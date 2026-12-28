@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "dry/schema"
 
-class PrioritizeTeams < Sinatra::Base
+class RankPortfolios < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,18 +19,18 @@ class PrioritizeTeams < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    caption = user_input.split(',')
-    data = caption.join(' ')
-    unless data =~ /\A[\w\s'.=-]+\z/
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    piece = ->(item_batch) { item_batch.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = piece.call(user_input)
+    peer_field_value = (params[:tag] || "general").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.%\-]+\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+    session[:last_tag] = peer_field_value
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
     content_type :json
-    JSON.generate({ roles: roles.map(&:text) })
+    JSON.generate({ logged: true })
   end
 end

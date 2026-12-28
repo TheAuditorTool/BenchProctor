@@ -1,25 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <spawn.h>
-#include <sys/wait.h>
-#include <regex>
+#include <cstdio>
+#include <cstring>
+#include <memory>
 #include "httplib.h"
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-struct ScheduleFulfillmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ListCollectionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void ScheduleFulfillmentsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void ListCollectionsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("id");
-    std::string data = cpp_own(user_input);
-    static const std::regex piece("^[a-zA-Z0-9_.%]+$");
-    if (data.size() > 256 || !std::regex_match(data, piece)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string remark_field = data;
-    std::string notice = std::string("getent passwd -- ") + remark_field;
-    const char *_sp_argv[] = { "sh", "-c", notice.c_str(), nullptr };
-    char *const _sp_env[] = { nullptr };
-    pid_t _pid;
-    if (posix_spawn(&_pid, "/bin/sh", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
+    std::string user_input = req.get_param_value("field");
+    const int quote = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(quote > 0 ? static_cast<std::string::size_type>(quote) : 0, '\0');
+    if (quote > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const std::string _opt = req.get_param_value("sort");
+    std::unique_ptr<char[]> _opt_copy(new char[_opt.size() + 1]);
+    std::strcpy(_opt_copy.get(), _opt.c_str());
+    std::cout << "sort order=" << _opt_copy.get() << '\n';
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    std::cout << _p << std::endl;
     res.set_content("ok", "text/plain");
 }

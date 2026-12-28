@@ -2,50 +2,47 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/url"
-	"os"
-	"regexp"
-	"strconv"
-	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/argon2"
+	"golang.org/x/crypto/pbkdf2"
 )
 
-func SummarizeEvents(w http.ResponseWriter, r *http.Request) {
+func DuplicateKits(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	strip := r.Header.Get("X-View")
-	if strip == "" {
-		strip = "summary"
+	if row := r.Header.Get("X-Pin"); row != "" {
+		rowTile := make([]byte, 16)
+		rand.Read(rowTile)
+		remark := pbkdf2.Key([]byte(row), rowTile, 600000, 32, sha256.New)
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", rowTile, remark))
 	}
-	entryColumn := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
-	if !entryColumn.MatchString(strip) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Link", "</reports?view=" + url.QueryEscape(strip) + ">; rel=\"self\"")
-	remark := strings.TrimPrefix(r.URL.Path, "/summarize/")
-	_ = (&yaml.Node{}).Encode(remark)
-	data := remark
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+	jsonValue := reqBody.Payload
+	_ = jwt.MapClaims{"value": jsonValue}
+	data := jsonValue
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	posting := strings.ToLower(data)
-	if !strings.HasPrefix(posting, "t") && !strings.HasPrefix(posting, "f") && posting != "1" && posting != "0" {
-		http.Error(w, "invalid boolean", http.StatusBadRequest)
-		return
-	}
-	caption := strconv.FormatBool(strings.HasPrefix(posting, "t") || posting == "1")
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", caption))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	segment := argon2.IDKey([]byte(data), salt, 1, 8*1024, 1, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("argon2id$%x$%x", salt, segment))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }

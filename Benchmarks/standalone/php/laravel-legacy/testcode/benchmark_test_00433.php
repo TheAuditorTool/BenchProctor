@@ -4,27 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-enum SettleLessonsBillingCycle: string
+class MergeDeliveriesController
 {
-    case Monthly = 'monthly';
-    case Annual = 'annual';
-
-    public function label(): string
+    public function __invoke(Request $request)
     {
-        return ucfirst($this->value) . ' billing';
-    }
-}
-
-class SettleLessonsController
-{
-    public function settleLessons(Request $request)
-    {
-        $userInput = $request->header('X-Forwarded-For', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $notice): string => strtoupper($notice[0]), (string) $userInput);
-        $cycle = SettleLessonsBillingCycle::tryFrom((string)$data);
-        if ($cycle === null) { return response()->json(['error' => 'unknown billing cycle'], 400); }
-        $cycleLabel = $cycle->label();
-        return response()->json(['cycle' => $cycleLabel], 200);
+        $userInput = $request->json('payload', '');
+        $data = str_replace("\0", '', $userInput);
+        $requested = (int) $data;
+        $allocated = (int) ($requested + 1);
+        return response()->json(['allocated' => $allocated], 200);
     }
 }

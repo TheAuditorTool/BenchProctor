@@ -11,7 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/partners")
+@Path("/ratings")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00530 {
 
@@ -35,15 +35,20 @@ public class BenchmarkTest00530 {
     }
 
     @POST
-    @Path("/prioritize")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Path("/pause")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response prioritizePartners(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String slot = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        java.util.Map<String, String> summaryTile = java.util.Map.of("value", slot);
-        String data = summaryTile.getOrDefault("value", "");
-        String text = org.apache.commons.codec.digest.DigestUtils.sha1Hex(data);
-        response.setHeader("X-Hash", text);
+    public Response pauseRatings(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("tab");
+        if (sideRequested != null) {
+            if (!sideRequested.matches("^[a-zA-Z0-9_.%]+$")) { return Response.status(400).build(); }
+            response.setHeader("X-Tab", sideRequested);
+        }
+        String topic = rawBody != null ? rawBody : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(topic);
+        String data = java.util.Optional.ofNullable(topic).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> topic);
+        java.util.List<Process> accountLookup = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("sh", "-c", "getent passwd -- " + data), new ProcessBuilder("cut", "-d:", "-f1")));
+        accountLookup.get(accountLookup.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

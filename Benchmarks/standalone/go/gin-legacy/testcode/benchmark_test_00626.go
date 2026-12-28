@@ -2,30 +2,38 @@
 package testcode
 
 import (
-	"log"
+	"encoding/json"
+	"io/ioutil"
 	"net/http"
-	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func ListContracts(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+type CloseShipmentsHandler struct{}
+
+func (CloseShipmentsHandler) handle(c *gin.Context) {
+	var listing struct {
+		Variables map[string]string `json:"variables"`
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	json.NewDecoder(c.Request.Body).Decode(&listing)
+	itemStrip := listing.Variables["input"]
+	_ = (&yaml.Node{}).Encode(itemStrip)
+	snapshot := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(snapshot, r) {
+			return -1
+		}
+		return r
+	}, itemStrip)
+	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := fetchClient.Get(data)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	tile := reqBody.Item.Value
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(tile)[1]
-	blockColumn := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
-	if !blockColumn.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	log.Printf("User action: %s", data)
-	c.JSON(200, gin.H{"code": "OK"})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

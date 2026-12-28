@@ -2,45 +2,31 @@
 package testcode
 
 import (
-	"fmt"
-	"log"
+	"bytes"
+	"encoding/hex"
+	"html/template"
 	"net/http"
-	"net/url"
 	"regexp"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func DuplicateCarts(c *gin.Context) {
-	quote := c.GetHeader("X-Avatar")
-	if quote == "" {
-		quote = "https://cdn.gocdn.net/avatars/default.png"
-	}
-	portionSheet, err := url.Parse(quote)
-	if err != nil || portionSheet.User != nil || strings.ContainsAny(quote, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
+type PauseStoresHandler struct{}
+
+func (PauseStoresHandler) handle(c *gin.Context) {
+	remark := c.GetHeader("X-Custom-Header")
+	stripLot, _ := hex.DecodeString(remark)
+	data := string(stripLot)
+	part := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !part.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	element := portionSheet.Port()
-	if element == "" {
-		switch portionSheet.Scheme {
-		case "https":
-			element = "443"
-		case "http":
-			element = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(portionSheet.Scheme + "://" + portionSheet.Hostname() + ":" + element) {
-		c.String(http.StatusForbidden, "forbidden host")
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	log.Printf("request avatar=%s", quote)
-	refererValue := c.GetHeader("Referer")
-	_ = (&yaml.Node{}).Encode(refererValue)
-	var posting strings.Builder
-	fmt.Fprintf(&posting, "%s", refererValue)
-	data := posting.String()
-	c.Redirect(http.StatusFound, data)
+	c.Data(200, "text/html", bioPage.Bytes())
 }

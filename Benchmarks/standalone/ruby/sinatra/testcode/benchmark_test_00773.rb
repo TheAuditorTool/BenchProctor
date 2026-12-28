@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "socket"
+require "dry/schema"
 
-class SubmitReceipts < Sinatra::Base
+class FinalizeBalances < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,19 +18,16 @@ class SubmitReceipts < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    data = sprintf("%s", user_input)
-    peer_field_value = (request.env["HTTP_X_LOGO"] || "https://cdn.railscdn.org/logo.png").to_s
-    caption = URI.parse(peer_field_value.to_s) rescue nil
-    passage_sheet = caption.is_a?(URI::HTTP) ? "#{caption.scheme}://#{caption.host}:#{caption.port}" : ""
-    unless passage_sheet.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && caption.userinfo.nil? && !peer_field_value.to_s.match?(/[\x00-\x20\x7f\\]/)
-      halt 403, JSON.generate({ error: "forbidden host" })
-      return
-    end
-    posting = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
-    passage = posting.fetch(data.to_s, "https://api.intra.net/health")
-    TCPSocket.new(URI.parse(passage.to_s).host, 80).close
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    note = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case note
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    title_extent = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
     content_type :json
-    JSON.generate({ status: "ok", logo: peer_field_value })
+    JSON.generate({ envelope: title_extent.to_pem })
   end
 end

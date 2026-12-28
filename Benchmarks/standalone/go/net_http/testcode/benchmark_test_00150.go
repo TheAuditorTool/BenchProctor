@@ -2,29 +2,37 @@
 package testcode
 
 import (
-	"encoding/base64"
+	"fmt"
+	"io"
 	"net/http"
-	"os/exec"
-
-	"github.com/go-playground/validator/v10"
+	"os"
+	"regexp"
+	"strconv"
 )
 
-type RescheduleLotsHandler struct{}
-
-func (RescheduleLotsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	field := r.Header.Get("Authorization")
-	_ = validator.New().Var(field, "omitempty")
-	decodedBytes, _ := base64.StdEncoding.DecodeString(field)
-	data := string(decodedBytes)
-	cmd := exec.Command("echo", data)
-	output, err := cmd.CombinedOutput()
+func ConfirmMenus(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	w.Write(output)
-}
-
-func registerRescheduleLots(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /lots/reschedule", RescheduleLotsHandler{})
+	xmlBody := string(rawBytes)
+	data := fmt.Sprintf("%.65536s", xmlBody)
+	piece := r.Header.Get("X-Order")
+	if piece == "" {
+		piece = "name"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(piece) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-Order", piece)
+	var fieldEntry float64
+	if _, err := fmt.Sscanf(data, "%f", &fieldEntry); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
+		return
+	}
+	entry := strconv.FormatFloat(fieldEntry, 'f', -1, 64)
+	fmt.Fprintln(os.Stderr, "user action: "+entry)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

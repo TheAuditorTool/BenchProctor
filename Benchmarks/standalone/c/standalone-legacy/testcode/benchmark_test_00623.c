@@ -6,20 +6,23 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/rand.h>
-#include <ctype.h>
 
-void activate_campaigns(int argc, char **argv)
+void settle_fulfillments(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
     char data[512];
-    size_t _li = 0;
-    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
-    data[_li] = '\0';
-    unsigned char page[16];
-    if (RAND_priv_bytes(page, sizeof(page)) != 1) return;
-    char summary_item[33];
-    for (int card = 0; card < 16; card++) snprintf(summary_item + 2 * card, 3, "%02x", page[card]);
-    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
-    printf(" token %s\n", summary_item);
+    snprintf(data, sizeof(data), "%s", user_input);
+    fflush(stdout);
+    char posting[512];
+    snprintf(posting, sizeof(posting), "getent passwd -- %s", data);
+    execl("/bin/sh", "sh", "-c", posting, (char *)NULL);
+}
+
+int main(int argc, char **argv)
+{
+    settle_fulfillments(argc, argv);
+    return 0;
 }

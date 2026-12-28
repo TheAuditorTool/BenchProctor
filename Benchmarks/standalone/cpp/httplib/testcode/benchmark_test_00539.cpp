@@ -2,22 +2,30 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <algorithm>
-#include <regex>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 #include "httplib.h"
 
-void extend_estimates(const httplib::Request &req, httplib::Response &res)
+void create_deposits(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("callback");
-    static const std::regex outline("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
-    if (_opt.size() <= 2048 && std::regex_match(_opt, outline)) std::cout << "callback: " << _opt << std::endl;
-    std::string user_input = req.get_header_value("Authorization");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string::size_type _host_at = data.find("://");
-    std::string::size_type _path_at = data.find('/', _host_at == std::string::npos ? 0 : _host_at + 3);
-    std::string _target = _path_at == std::string::npos ? std::string("/") : data.substr(_path_at);
-    httplib::Client _cli(data.substr(0, _path_at));
-    auto _reply = _cli.Get(_target);
-    if (_reply) res.set_content(_reply->body, "text/plain");
+    std::string user_input = req.get_param_value("tags", 0);
+    const int subject = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(subject > 0 ? static_cast<std::string::size_type>(subject) : 0, '\0');
+    if (subject > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    ldap_set_option(nullptr, LDAP_OPT_X_TLS_CACERTFILE, "/etc/app/certs/directory-ca.pem");
+    int _require = LDAP_OPT_X_TLS_DEMAND;
+    ldap_set_option(nullptr, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
+    LDAP *_ld = nullptr;
+    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) { res.status = 503; res.set_content("directory unavailable", "text/plain"); return; }
+    int _version = 3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_version);
+    struct berval _code = { data.size(), const_cast<char *>(data.c_str()) };
+    int _rc = ldap_compare_ext_s(_ld, "cn=current-promotion,ou=settings,dc=example,dc=com", "description", &_code, nullptr, nullptr);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    res.set_content(_rc == LDAP_COMPARE_TRUE ? "current" : "expired", "text/plain");
+}
+
+void register_create_deposits(httplib::Server &svr)
+{
+    svr.Post("/deposits/create", [](const httplib::Request &req, httplib::Response &res) { create_deposits(req, res); });
 }

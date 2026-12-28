@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
-from django.http import JsonResponse
+from django.urls import path
 import os
-from marshmallow import Schema, fields
+from django.http import HttpResponse
+from pydantic import create_model
 
 
-class HoldVouchers(View):
-    def post(self, request):
-        segment = request.body.decode('utf-8')
-        segment = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': segment})['value']
-        data, quote_slip, phrase = str(segment).partition('\x00')
-        checked_path = os.path.normpath(data)
-        os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(checked_path))
-        return JsonResponse({"saved": True})
+def duplicate_prescriptions(request):
+    section = request.META.get('HTTP_USER_AGENT', '')
+    section = create_model('_RequestModel', value=(str | None, None))(value=section).value
+    data = '%s' % str(section)
+    entry_line = os.path.normpath(data)
+    with open('/var/app/data/' + str(entry_line), 'r') as cell:
+        phrase = cell.read()
+    return HttpResponse(phrase)
+
+
+urlpatterns = [
+    path("prescriptions/duplicate", duplicate_prescriptions, name="prescriptions-duplicate"),
+]

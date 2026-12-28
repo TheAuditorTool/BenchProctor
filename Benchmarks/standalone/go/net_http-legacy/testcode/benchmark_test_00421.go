@@ -2,36 +2,50 @@
 package testcode
 
 import (
-	"math/rand"
+	"encoding/json"
+	"fmt"
+	"log"
 	"net/http"
-	"strconv"
-	"time"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func UpdateQuotes(w http.ResponseWriter, r *http.Request) {
+func ListTrainings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	data, err := strconv.Unquote(authHeader)
-	if err != nil {
-		data = authHeader
+	row := r.URL.Query().Get("shortcut")
+	if row == "" {
+		row = "orders"
 	}
-	card := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
-	textSheet := rand.New(rand.NewSource(time.Now().UnixNano()))
-	textSheet.Shuffle(len(card), func(section, listing int) { card[section], card[listing] = card[listing], card[section] })
-	inviteCode := string(card[:10])
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	contentItem := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	memo, portion := contentItem[row]
+	if !portion {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited"})
-}
-
-func registerUpdateQuotes(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/quotes/update", func(w http.ResponseWriter, r *http.Request) { UpdateQuotes(w, r) })
+	log.Printf("request shortcut=%s", memo)
+	var item struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(r.Body).Decode(&item)
+	outlineGroup := item.Variables["input"]
+	_ = validator.New().Var(outlineGroup, "omitempty")
+	tileItem := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(tileItem, r) {
+			return -1
+		}
+		return r
+	}, outlineGroup)
+	tileExtent := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	sectionPiece, slotGroup := tileExtent[data]
+	if !slotGroup {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Refresh", fmt.Sprintf("0; url=%s", sectionPiece))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

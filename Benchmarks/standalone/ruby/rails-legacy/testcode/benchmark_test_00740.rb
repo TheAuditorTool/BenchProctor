@@ -3,9 +3,10 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "net/ldap"
+require "base64"
+require "yaml"
 
-class SubmitCreditsController < ApplicationController
+class DetailListingsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,30 +14,23 @@ class SubmitCreditsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def submit_credits
-    user_input = params[:id].to_s
+  def detail_listings
+    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
     ActiveModel::Type::String.new.cast(user_input)
-    block = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = block["value"]
-    peer_field_value = (request.headers["X-Label"] || "standard").to_s
-    portion_panel = Class.new do
-      include ActiveModel::Model
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9 _.#%\-]+\z/ }
-    end.new(value: peer_field_value.to_s)
-    unless portion_panel.valid?
-      render json: { error: "invalid" }, status: 400
+    content_piece = ->(notice_card) { notice_card.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = content_piece.call(user_input)
+    portion_leaf = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
+    if portion_leaf.empty?
+      render json: { error: "payload signing is not configured" }, status: 503
       return
     end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
-    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
-    if bind_dn.empty? || bind_password.empty?
-      render json: { error: "directory unavailable" }, status: 503
+    posting_group, _, detail_field = data.to_s.rpartition(".")
+    excerpt_line = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", portion_leaf, posting_group))
+    unless !posting_group.empty? && detail_field.bytesize == excerpt_line.bytesize && OpenSSL.fixed_length_secure_compare(excerpt_line, detail_field)
+      render json: { error: "payload signature mismatch" }, status: 403
       return
     end
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
-    updated = ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
-    render json: { label: peer_field_value, updated: updated }
+    YAML.unsafe_load(posting_group)
+    render json: { status: "ok" }
   end
 end

@@ -4,19 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class NotifyCoursesController
+class RatePositionsController
 {
-    #[Route(path: '/courses/notify', name: 'courses_notify', methods: ['POST'])]
-    public function notifyCourses(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = "{$userInput}";
-        $peerField = (string) $request->query->get('theme', 'config.json');
-        $peerCheckedPath = '/var/app/data/' . basename($peerField);
-        unlink('/var/app/data/' . $data);
-        return new JsonResponse(["theme" => is_file($peerCheckedPath), "committed" => true]);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = str_replace("\0", '', $userInput);
+        $ciphertext = openssl_encrypt((string)$data, 'des-ecb', getenv('DATA_ENC_KEY'));
+        return new JsonResponse(['ciphertext' => $ciphertext], 200);
     }
 }

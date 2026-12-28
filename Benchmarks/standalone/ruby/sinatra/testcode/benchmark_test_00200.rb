@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "nokogiri"
 
-class DetailBookings < Sinatra::Base
+class ShowCredits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,23 +16,12 @@ class DetailBookings < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "%s" % user_input
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      def characters(string)
-        (@content ||= +"") << string
-      end
-
-      def text
-        @content.to_s
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::PushParser.new(handler)
-    parser.replace_entities = false
-    parser.write(data.to_s, true)
+  post "/credits/show" do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    subject = -> { user_input.to_s.strip }
+    data = subject.call
+    record = `whois -- #{data}`
     content_type :json
-    JSON.generate({ text: handler.text })
+    JSON.generate({ record: record })
   end
 end

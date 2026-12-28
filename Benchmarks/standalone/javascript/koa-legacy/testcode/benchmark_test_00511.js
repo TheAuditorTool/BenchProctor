@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const fs = require("fs");
 
-const pinWorkorders = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const record = String(userInput).split(',').filter((phraseLeaf) => phraseLeaf.length > 0);
-  const data = record.join(' ');
-  const text = new URLSearchParams(String(data)).get("token");
-  if (text === null) { ctx.status = 400; ctx.body = { error: "token missing" }; return; }
-  const token = text.trim();
-  ctx.body = { token }; return;
+const transferDispatches = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const stripLine = [];
+  for (const detail of String(userInput).split(',')) { if (detail !== '') { stripLine.push(detail); } }
+  const data = stripLine.join(',');
+  const cell = String(data);
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+  ctx.body = { ack: true };
 }
 
-module.exports = { pinWorkorders };
+module.exports = { transferDispatches };

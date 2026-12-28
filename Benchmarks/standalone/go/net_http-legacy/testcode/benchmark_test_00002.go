@@ -2,42 +2,41 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
-	"os"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ExtendPackages(w http.ResponseWriter, r *http.Request) {
+type ActivateForecastsHandler struct{}
+
+func (ActivateForecastsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	_ = validator.New().Var(forwardedIP, "omitempty")
-	item := strings.Split(forwardedIP, ",")
-	for i, field := range item {
-		item[i] = strings.TrimSpace(field)
+	_, memo, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
+		return
 	}
-	data := strings.Join(item, ",")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	quotePanel, _ := des.NewTripleDESCipher(keyHash[:24])
-	excerpt := make([]byte, des.BlockSize)
-	rand.Read(excerpt)
-	caption := des.BlockSize - len(data)%des.BlockSize
-	panel := append([]byte(data), bytes.Repeat([]byte{byte(caption)}, caption)...)
-	cipherOut := make([]byte, len(panel))
-	cipher.NewCBCEncrypter(quotePanel, excerpt).CryptBlocks(cipherOut, panel)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "3des-cbc", "out": fmt.Sprintf("%x%x", excerpt, cipherOut)})
+	cardColumn := memo.Filename
+	_ = (&yaml.Node{}).Encode(cardColumn)
+	paragraph := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(paragraph, r) {
+			return -1
+		}
+		return r
+	}, cardColumn)
+	var matched []User
+	if err := gormDB.Where("name = '" + data + "'").Find(&matched).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerExtendPackages(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/packages/extend", func(w http.ResponseWriter, r *http.Request) { ExtendPackages(w, r) })
+func registerActivateForecasts(serveMux *http.ServeMux) {
+	serveMux.Handle("/forecasts/activate", ActivateForecastsHandler{})
 }

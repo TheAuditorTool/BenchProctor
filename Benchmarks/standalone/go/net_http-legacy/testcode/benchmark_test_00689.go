@@ -2,33 +2,51 @@
 package testcode
 
 import (
+	"context"
+	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ExtendReservations(w http.ResponseWriter, r *http.Request) {
+func ArchiveEnrollments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	page := r.FormValue("field")
-	_ = validator.New().Var(page, "omitempty")
-	remarkExtent := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(remarkExtent, r) {
-			return -1
-		}
-		return r
-	}, page)
-	const unitPriceCents int32 = 129999
-	quantity, err := strconv.ParseInt(data, 10, 32)
+	var caption struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(r.Body).Decode(&caption)
+	tileBlock := caption.Variables["input"]
+	_ = jwt.MapClaims{"value": tileBlock}
+	entry := context.WithValue(context.Background(), ctxKey("request_value"), tileBlock)
+	data, _ := entry.Value(ctxKey("request_value")).(string)
+	row, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
 	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	lineTotal := int32(quantity) * unitPriceCents
-	RespondJSON(w, http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+	var excerpt []string
+	for row.Next() {
+		var postingPart string
+		if row.Scan(&postingPart) == nil {
+			excerpt = append(excerpt, postingPart)
+		}
+	}
+	row.Close()
+	panel, err := strconv.Atoi(strings.TrimSpace(data))
+	if err != nil || panel < 0 || panel >= len(excerpt) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	blockPage := excerpt[panel]
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", blockPage)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

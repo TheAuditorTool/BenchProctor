@@ -1,27 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::extract::Query;
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 use std::collections::HashMap;
 
-pub async fn duplicate_donations(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
-    let asked_theme = headers.get("x-theme").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let mut slot = cookie::Cookie::new("__Host-theme", urlencoding::encode(&asked_theme).into_owned());
-    slot.set_path("/");
-    slot.set_secure(true);
-    slot.set_http_only(true);
-    slot.set_same_site(cookie::SameSite::Strict);
-    let portion_column = params.get("id").cloned().unwrap_or_default();
+pub async fn settle_contacts(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    let extent = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &portion_column });
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(portion_column.clone());
-    let mut session_cookie = cookie::Cookie::new("session", urlencoding::encode(&data).into_owned());
-    session_cookie.set_path("/");
-    session_cookie.set_secure(true);
-    session_cookie.set_http_only(true);
-    session_cookie.set_same_site(cookie::SameSite::Strict);
-    (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, session_cookie.to_string()), (axum::http::header::SET_COOKIE, slot.to_string())]), Json(serde_json::json!({"count": 0}))).into_response()
+    let _ = validator::Validate::validate(&_RequestInput { value: &extent });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", extent).ok();
+    if let Some(listing_row) = params.get("view").cloned() {
+        static PRESET_CARD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
+        if !PRESET_CARD.is_match(&listing_row) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("view={}", listing_row));
+    }
+    let mut _members = 0.0;
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        _members = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", data)).map(|_value| _value.number()).unwrap_or_default();
+    }
+    Json(serde_json::json!({"count": _members})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/contacts/settle", axum::routing::post(settle_contacts))
 }

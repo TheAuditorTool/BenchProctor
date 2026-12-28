@@ -1,37 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <cstring>
-#include <unistd.h>
-#include <map>
+#include <sstream>
+#include <regex>
 #include "httplib.h"
 
-void close_timesheets(const httplib::Request &req, httplib::Response &res)
+void submit_pickups(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
+    std::string user_input = req.body;
+    const std::string::size_type _max_len = 1048576;
+    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
+    std::string data = _bounded(user_input);
     const std::string _opt = req.get_param_value("lang");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::cout << "locale: " << _opt_copy << std::endl;
-    delete[] _opt_copy;
-    _opt_copy = nullptr;
-    char *_p = static_cast<char *>(std::malloc(data.size() + 1));
-    if (_p == nullptr) return;
-    std::memcpy(_p, data.c_str(), data.size() + 1);
-    std::size_t _keep = std::strcspn(_p, ";");
-    char *page = static_cast<char *>(std::realloc(_p, _keep));
-    if (page == nullptr) { std::free(_p); return; }
-    std::cout.write(page, static_cast<std::streamsize>(_keep));
-    std::cout << std::endl;
-    std::free(page);
-    res.set_content("ok", "text/plain");
-}
-
-void register_close_timesheets(httplib::Server &svr)
-{
-    svr.Post("/timesheets/close", [](const httplib::Request &req, httplib::Response &res) { close_timesheets(req, res); });
+    std::string _opt_text;
+    for (char _opt_c : _opt) {
+        if (_opt_c == '&') _opt_text += "&amp;";
+        else if (_opt_c == '<') _opt_text += "&lt;";
+        else if (_opt_c == '>') _opt_text += "&gt;";
+        else if (_opt_c == '"') _opt_text += "&quot;";
+        else if (_opt_c == '\'') _opt_text += "&#39;";
+        else _opt_text.push_back(_opt_c);
+    }
+    std::cout << "locale=" << _opt_text << '\n';
+    std::string snapshot_part = data.size() <= 256 && std::regex_match(data, std::regex("^(plain|markdown|html|text)$")) ? data : std::string("plain");
+    std::ostringstream _out;
+    _out << "<main class=\"profile\"><h1>" << snapshot_part << "</h1></main>";
+    std::string _html = _out.str();
+    res.set_content(_html, "text/html");
 }

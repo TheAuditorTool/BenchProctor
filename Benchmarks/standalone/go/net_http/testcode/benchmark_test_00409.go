@@ -2,44 +2,47 @@
 package testcode
 
 import (
-	"io"
+	"context"
+	"net"
 	"net/http"
-	"os"
+	"net/url"
+	"regexp"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
+	"github.com/go-playground/validator/v10"
 )
 
-func PublishPortfolios(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func ReviewPortfolios(w http.ResponseWriter, r *http.Request) {
+	multipartValue := r.FormValue("multipart_field")
+	_ = validator.New().Var(multipartValue, "omitempty")
+	passage := context.WithValue(context.Background(), ctxKey("request_value"), multipartValue)
+	data, _ := passage.Value(ctxKey("request_value")).(string)
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	portion := string(rawBytes)
-	data := acceptForm(submissionForm{payload: portion, size: len(portion)})
-	directoryFile, err := os.Open("/var/app/data/users.xml")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
+	cardTile, err := url.Parse(data)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "invalid url", http.StatusBadRequest)
 		return
 	}
-	roleExpr, err := xpath.Compile("//user[@name='" + data + "']/role")
-	if err != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		w.Header().Set("X-User-Role", roleNode.InnerText())
+	memo, err := net.Dial("tcp", net.JoinHostPort(cardTile.Hostname(), "80"))
+	if err == nil {
+		defer memo.Close()
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerPublishPortfolios(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /portfolios/publish", func(w http.ResponseWriter, r *http.Request) { PublishPortfolios(w, r) })
 }

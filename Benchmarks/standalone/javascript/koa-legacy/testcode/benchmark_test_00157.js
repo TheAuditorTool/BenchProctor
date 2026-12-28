@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const tls = require("tls");
+const crypto = require("crypto");
 const fs = require("fs");
-const Router = require("@koa/router");
+const stream = require("node:stream");
 
-const rateFacilities = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const data = `${userInput}`;
-  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+const splitAssets = async (ctx) => {
+  const userInput = ctx.request.headers.origin || "";
+  const data = [String(userInput), ""].filter((item) => item.length > 0)[0] ?? "";
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", "aes-256-ecb"));
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/facilities/rate", rateFacilities);
-module.exports = router;
+module.exports = { splitAssets };

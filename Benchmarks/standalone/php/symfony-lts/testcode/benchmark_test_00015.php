@@ -5,18 +5,22 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
+use Doctrine\DBAL\Connection;
 
-class PinClaimsController
+class ReconcileLoansController
 {
-    #[Route(path: '/claims/pin', name: 'claims_pin', methods: ['POST'])]
-    public function pinClaims(Request $request)
+    #[Route(path: '/loans/reconcile', name: 'loans_reconcile', methods: ['POST'])]
+    public function reconcileLoans(Request $request, Connection $conn)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $sentence = " \t";
-        $data = implode("\n", array_map(function (string $pageStack) use ($sentence): string { return rtrim($pageStack, $sentence); }, explode("\n", (string) $userInput)));
-        \Symfony\Component\Yaml\Yaml::parse((string)$data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Referer', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $peerField = (string) $request->query->get('currency_order', 'code');
+        $section = $conn->fetchAllAssociative('SELECT * FROM currencies ORDER BY ' . $conn->getDatabasePlatform()->quoteSingleIdentifier((string)$peerField));
+        $request->getSession()->set('last_currencies', $section);
+        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $paragraphSlip = $conn->prepare('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        $rows = $paragraphSlip->executeQuery()->fetchAllAssociative();
+        return new JsonResponse(['rows' => $rows], 200);
     }
 }

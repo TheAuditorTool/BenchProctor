@@ -4,32 +4,28 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\Routing\Annotation\Route;
 
-class EstimatePricesController
+#[Route('/agreements/list', methods: ['POST'])]
+class ListAgreementsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $draft = function ($itemSlip): string { return trim((string) $itemSlip); };
-        $data = $draft($userInput);
-        $peerField = (string) $request->headers->get('X-Partner-Token', '');
-        if ($peerField !== '') {
-            $peerSecret = (string) getenv('PARTNER_TOKEN_KEY');
-            if ($peerSecret === '') { return new JsonResponse(['error' => 'token verification unavailable'], 503); }
-            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
-            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
-            catch (\UnexpectedValueException | \DomainException) { return new JsonResponse(['error' => 'invalid partner token'], 401); }
-            $request->getSession()->set('last_partner', $peerToken['sub'] ?? '');
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $listing = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($listing) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
         }
-        $panel = (string) getenv('JWT_SIGNING_KEY');
-        if ($panel === '') { throw new HttpException(503, 'token verification unavailable'); }
-        $outline = new \Firebase\JWT\Key($panel, 'HS256');
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode((string)$data, $outline);
-        } catch (\UnexpectedValueException | \DomainException) {
-            throw new HttpException(401, 'invalid token');
-        }
-        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
+        $rowRecord = (string) getenv('PAYLOAD_SIGNING_KEY');
+        if ($rowRecord === '') { return new JsonResponse(['error' => 'payload signing is not configured'], 503); }
+        $paragraph = (string) $data;
+        $clauseTile = strrpos($paragraph, '.');
+        $listingPanel = $clauseTile ? substr($paragraph, 0, $clauseTile) : '';
+        $slotItem = rtrim(strtr(base64_encode(hash_hmac('sha256', $listingPanel, $rowRecord, true)), '+/', '-_'), '=');
+        if ($listingPanel === '' || !hash_equals($slotItem, rtrim(substr($paragraph, $clauseTile + 1), '='))) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
+        unserialize($listingPanel);
+        return new JsonResponse(["committed" => true]);
     }
 }

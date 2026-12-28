@@ -2,45 +2,40 @@
 package testcode
 
 import (
-	"bytes"
-	"net"
+	"io"
 	"net/http"
 	"net/url"
+	"regexp"
+	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func PinTickets(w http.ResponseWriter, r *http.Request) {
-	sheet := r.Header.Get("X-Custom-Header")
-	_, _ = bson.Marshal(bson.M{"value": sheet})
-	var contentPart bytes.Buffer
-	contentPart.WriteString(sheet)
-	data := contentPart.String()
-	beaconURL, err := url.Parse(data)
-	if err != nil {
-		http.Error(w, "invalid url", http.StatusBadRequest)
-		return
-	}
-	beaconPort := beaconURL.Port()
-	if beaconPort == "" {
-		switch beaconURL.Scheme {
-		case "https":
-			beaconPort = "443"
-		case "http":
-			beaconPort = "80"
+func RateAgreements(w http.ResponseWriter, r *http.Request) {
+	uaValue := r.Header.Get("User-Agent")
+	_ = validator.New().Var(uaValue, "omitempty")
+	record := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(record, r) {
+			return -1
 		}
+		return r
+	}, uaValue)
+	fieldCard := r.URL.Query().Get("view")
+	if fieldCard == "" {
+		fieldCard = "summary"
 	}
-	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+	part := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !part.MatchString(fieldCard) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	beacon, err := net.DialUDP("udp", nil, beaconAddr)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	defer beacon.Close()
-	beacon.Write([]byte("export.ready"))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Header().Set("Link", "</reports?view=" + url.QueryEscape(fieldCard) + ">; rel=\"self\"")
+	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
+	w.Header().Set("Content-Type", "text/csv")
+	io.WriteString(w, "name,status\r\n" + data + ",active\r\n")
+}
+
+func registerRateAgreements(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /agreements/rate", func(w http.ResponseWriter, r *http.Request) { RateAgreements(w, r) })
 }

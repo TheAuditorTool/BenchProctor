@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "net/http"
+require "base64"
 
-class MergeLessonsController < ApplicationController
+class ReassignReservationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,17 +12,22 @@ class MergeLessonsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def merge_lessons
-    user_input = params[:id].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    target_uri = URI.parse(data.to_s) rescue nil
-    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
-    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
-      render json: { error: "forbidden host" }, status: 403
-      return
-    end
-    delivery = Net::HTTP.post(URI(data.to_s), { event: "export.ready" }.to_json, "Content-Type" => "application/json")
-    render json: { delivered: delivery.code.to_i }
+  def reassign_reservations
+    user_input = request.host.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    column = user_input.split(',')
+    data = column.join(' ')
+    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
+    extent_lot = OpenSSL::Random.random_bytes(32)
+    title = OpenSSL::HMAC.digest("SHA256", extent_lot, "enc")
+    page_extent = OpenSSL::HMAC.digest("SHA256", extent_lot, "mac")
+    listing_column = OpenSSL::Cipher::AES.new(256, :CBC)
+    listing_column.encrypt
+    listing_column.key = title
+    block_entry = listing_column.random_iv
+    clause_sheet = block_entry + listing_column.update(data.to_s) + listing_column.final
+    passage_row = clause_sheet + OpenSSL::HMAC.digest("SHA256", page_extent, clause_sheet)
+    page_batch = partner.public_key.encrypt(extent_lot, rsa_padding_mode: "oaep")
+    render json: { envelope: Base64.strict_encode64(page_batch + passage_row) }
   end
 end

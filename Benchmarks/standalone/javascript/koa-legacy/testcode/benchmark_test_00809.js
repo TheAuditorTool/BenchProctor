@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const nodeUtil = require("util");
 
-const tallyWarranties = async (ctx) => {
-  const userInput = ctx.params.id || "";
-  const record = String(userInput).split(',').filter((clauseField) => clauseField.length > 0);
-  const data = record.join(' ');
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
-  ctx.body = { document: doc || null }; return;
+const lockPatients = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const segmentPanel = String(ctx.query.zoom ?? "1");
+  const tileItem = parseFloat(String(segmentPanel));
+  ctx.set("X-Zoom", String(tileItem));
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  process.stderr.write("user action: " + String(data) + "\n");
+  ctx.body = { ack: true };
 }
 
-module.exports = { tallyWarranties };
+module.exports = { lockPatients };

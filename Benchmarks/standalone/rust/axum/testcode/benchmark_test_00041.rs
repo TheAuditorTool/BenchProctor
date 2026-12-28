@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Form;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn reassign_clinics(headers: HeaderMap) -> impl IntoResponse {
-    let strip = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn reopen_parcels(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let part = form.get("field").cloned().unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &strip });
-    let data = strip.replace("\t", " ");
-    let fragment_slip = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
-    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", fragment_slip));
+    let _ = validator::Validate::validate(&_RequestInput { value: &part });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", part).ok();
+    static PRIMER_PAGE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
+    #[derive(validator::Validate)]
+    struct ChronicleTile<'a> { #[validate(regex(path = *PRIMER_PAGE))] value: &'a str }
+    if validator::Validate::validate(&ChronicleTile { value: &data }).is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", data));
     Json(serde_json::json!({"department": _department})).into_response()
 }

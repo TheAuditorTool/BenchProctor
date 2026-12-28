@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "rexml/parsers/sax2parser"
+require "active_model"
 
-class TallyToursController < ApplicationController
+class TallyCampaignsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,14 +12,13 @@ class TallyToursController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def tally_tours
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = [user_input, nil].compact.first
-    parser = REXML::Parsers::SAX2Parser.new(data.to_s)
-    field = +""
-    parser.listen(:characters) { |string| field << string }
-    parser.parse
-    render json: { text: field }
+  def tally_campaigns
+    user_input = request.host.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    remark_entry = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    sample_item = remark_entry.fetch(data.to_s, "/")
+    response.set_header("Location", sample_item)
+    head :found
   end
 end

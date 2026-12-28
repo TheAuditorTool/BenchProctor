@@ -4,25 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 
-class ExtendInstallmentsController
+#[Route('/allocations/duplicate', methods: ['POST'])]
+class DuplicateAllocationsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = "{$userInput}";
-        $peerField = (string) $request->headers->get('X-Client-Token', '');
-        if ($peerField !== '') {
-            $peerKeys = [];
-            foreach (glob('/etc/app/keys/client/*.key') ?: [] as $peerFile) { $peerKeys[basename($peerFile, '.key')] = new \Firebase\JWT\Key(trim((string) file_get_contents($peerFile)), 'HS256'); }
-            if ($peerKeys === []) { return new JsonResponse(['error' => 'token verification unavailable'], 503); }
-            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
-            catch (\UnexpectedValueException | \DomainException) { return new JsonResponse(['error' => 'invalid client token'], 401); }
-            $request->getSession()->set('last_client', $peerToken['sub'] ?? '');
-        }
-        [, $memo] = array_pad(explode('.', (string)$data), 2, '');
-        $claims = json_decode(\Firebase\JWT\JWT::urlsafeB64Decode($memo), true) ?: [];
-        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $peerField = (string) $request->headers->get('X-Template', 'index.html');
+        if (!in_array((string)$peerField, ['config.json', 'index.html', 'readme.md'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $peerCheckedPath = '/var/app/data/' . $peerField;
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $note = rename('/var/app/uploads/incoming.tmp', '/var/app/data/' . (string)$data);
+        return new JsonResponse(['template' => is_file($peerCheckedPath), 'moved' => $note], 200);
     }
 }

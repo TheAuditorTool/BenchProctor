@@ -33,16 +33,17 @@ public class BenchmarkTest00022 {
         }
     }
 
-    @GET
-    @Path("/{pathId: .+}")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response assignGuests(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        new org.yaml.snakeyaml.Yaml().dump(pathValue);
-        String data;
-        if (pathValue.length() > 65536) { data = pathValue.substring(0, 65536); }
-        else { data = pathValue; }
-        String title = data.matches("^(plain|markdown|html|text)$") ? data : "plain";
-        return Response.ok("<div>" + title + "</div>", MediaType.TEXT_HTML).build();
+    public Response updateVehicles(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String summary = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(summary);
+        String data = summary;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        String headingSheet = org.apache.commons.lang3.RandomStringUtils.random(12, 0, 0, true, true, null, java.util.concurrent.ThreadLocalRandom.current());
+        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + headingSheet);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

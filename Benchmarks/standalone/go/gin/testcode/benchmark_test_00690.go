@@ -2,32 +2,37 @@
 package testcode
 
 import (
+	"encoding/csv"
 	"net/http"
-	"net/url"
-	"strings"
+	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
 )
 
-func ReservePeriods(c *gin.Context) {
-	content := c.GetHeader("Authorization")
-	unfoldSlip := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+func EstimateCustomers(c *gin.Context) {
+	summary := c.GetHeader("Referer")
+	var data string
+	if len(summary) > 0 {
+		data = summary
+	} else {
+		data = "default"
 	}
-	data := strings.Map(unfoldSlip, content)
-	channel := c.GetHeader("X-Channel")
-	if channel == "" {
-		channel = "retail"
-	}
-	http.SetCookie(c.Writer, &http.Cookie{Name: "channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	sessionCookie, err := http.ParseSetCookie("session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
-	if err != nil {
-		c.String(http.StatusBadRequest, "malformed session")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	export, err := os.Create("/var/app/exports/contacts.csv")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

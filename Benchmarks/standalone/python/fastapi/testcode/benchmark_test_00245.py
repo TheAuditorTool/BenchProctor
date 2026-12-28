@@ -1,25 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import subprocess
+import os
+from fastapi.responses import FileResponse
 from fastapi.responses import JSONResponse
-import re
-import base64
-from pydantic import create_model
+import json
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-async def archive_expenses(request: Request):
-    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
-    memo = str(basic_user).split(',')
-    data = ' '.join(memo)
-    requested = request.query_params.get('order_by', 'created')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
-    return {"updated": True, "order_by": requested}
+async def close_grants(request: Request):
+    listing = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    data = '%s' % str(listing)
+    requested = request.query_params.get('scope', 'own')
+    if requested == 'all' and request.session.get('role') != 'admin':
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    request.session['scope'] = requested
+    record_id = int(str(data))
+    record = db.fetch_one('SELECT id, owner FROM documents WHERE id = ?', (record_id,))
+    if record is None or record['owner'] != request.session.get('user'):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return JSONResponse({'error': 'not found'}, status_code=404)
+    return FileResponse(f'/var/app/documents/{record_id}.pdf', media_type='application/pdf')
 
 
-router.add_api_route("/expenses/archive", archive_expenses, methods=["POST"])
+router.add_api_route("/grants/close", close_grants, methods=["POST"])

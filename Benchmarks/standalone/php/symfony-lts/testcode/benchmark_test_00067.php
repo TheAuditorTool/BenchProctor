@@ -6,15 +6,18 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'installments_', path: '/installments')]
-class SuspendInstallmentsController
+#[Route(name: 'subscriptions_', path: '/subscriptions')]
+class ApproveSubscriptionsController
 {
-    #[Route('/suspend', methods: ['POST'])]
-    public function suspendInstallments(Request $request)
+    #[Route('/approve', methods: ['POST'])]
+    public function approveSubscriptions(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $digest = hash('md5', (string)$userInput);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        preg_match('/\A(.*)\z/s', (string) $userInput, $sample);
+        $data = $sample[1];
+        $outlineColumn = new \phpseclib4\Crypt\Hash('md5');
+        $digest = bin2hex($outlineColumn->hash((string)$data));
         return new JsonResponse(['digest' => $digest], 200);
     }
 }

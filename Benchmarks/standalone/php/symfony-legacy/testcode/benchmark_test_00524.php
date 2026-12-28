@@ -4,20 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\Routing\Annotation\Route;
 
-class ReopenInspectionsController
+#[Route(name: 'receipts_', path: '/receipts')]
+class TrackReceiptsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route('/track/{id<.+>}', methods: ['POST'])]
+    public function trackReceipts(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        $segment = hash_init('sha384');
-        hash_update($segment, (string)$data);
-        $stored = sodium_crypto_pwhash_str(base64_encode(hash_final($segment, true)), SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $data = "{$userInput}";
+        $peerField = (string) $request->headers->get('X-Drafts', '');
+        if ($peerField !== '' && $request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $tileItem = new \Redis();
+        $tileItem->connect('cache', 6379);
+        $columnPage = json_decode((string) $tileItem->get('report:' . (int)$data), true);
+        if (!is_array($columnPage) || ($columnPage['owner'] ?? null) !== (string) $request->getSession()->get('user', '')) { return throw new HttpException(404, 'not found'); }
+        return new JsonResponse(['drafts' => $peerField !== '', 'report' => $columnPage['body'] ?? ''], 200);
     }
 }

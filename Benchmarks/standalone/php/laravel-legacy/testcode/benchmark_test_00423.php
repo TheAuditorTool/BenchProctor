@@ -4,18 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class PinDonationsController
+class PinPositionsController
 {
-    public function pinDonations(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = (!empty($userInput)) ? $userInput : '';
-        $peerField = (string) $request->header('X-Caption', '');
-        if ($peerField !== '') {
-            $peerProcessed = \Parsedown::instance()->setSafeMode(true)->text($peerField);
-            return response($peerProcessed)->header('Content-Type', 'text/html');
-        }
-        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $data]);
-        return response($html)->header('Content-Type', 'text/html');
+        $userInput = $request->cookie('session_token', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $peerField = (string) $request->query('theme', 'config.json');
+        $peerCheckedPath = '/var/app/data/' . basename($peerField);
+        $elementPart = '/var/app/data/' . basename($userInput);
+        file_put_contents((string)$elementPart, 'data');
+        return response()->json(['theme' => is_file($peerCheckedPath), 'ok' => 1]);
     }
 }

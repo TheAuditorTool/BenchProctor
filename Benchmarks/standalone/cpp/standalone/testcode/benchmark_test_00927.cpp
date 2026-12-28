@@ -2,31 +2,27 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <map>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
-#include <regex>
+#include <curl/curl.h>
 
-void unlock_bids(int, char **)
+void publish_teams(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::regex subject("^[a-zA-Z0-9 _.#%\\-]+$");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, subject) ? _opt : std::string("default");
-    std::cout << "locale=" << _opt_kept << '\n';
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
+    const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::map<std::string, std::string> notice_block = {{"value", user_input}};
-    const std::map<std::string, std::string> caption = {{"value", ""}, {"mode", "plain"}};
-    notice_block.insert(caption.begin(), caption.end());
-    std::string data = notice_block["value"];
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _dn = std::string("uid=") + data + ",ou=people,dc=example,dc=com";
-    struct berval _role = { 5, const_cast<char *>("admin") };
-    int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
-    std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    const std::string::size_type clause = 1048576;
+    auto entry_sheet = [clause](const std::string &draft) { return draft.size() > clause ? draft.substr(0, clause) : draft; };
+    std::string data = entry_sheet(user_input);
+    CURL *_curl = curl_easy_init();
+    std::string _turl = std::string("https://api.example.com/") + data;
+    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
+    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 0L);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+}
+
+int main(int argc, char **argv)
+{
+    publish_teams(argc, argv);
+    return 0;
 }

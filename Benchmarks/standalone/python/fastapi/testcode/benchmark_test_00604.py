@@ -1,18 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import json
+import timeit
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import json
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/tickets/transfer")
-async def transfer_tickets(request: Request):
-    memo = request.headers.get('x-forwarded-host', '')
-    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
-    data = memo if memo else 'default'
-    segment_item = json.loads(str(data))
-    excerpt = segment_item.get('plan', 'basic')
-    return JSONResponse({'plan': str(excerpt)}, status_code=200)
+@router.post("/memberships/track")
+async def track_memberships(request: Request):
+    note = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    _request_doc = {'value': note}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    note = _request_doc['value']
+    def deliver_entry(excerpt_batch):
+        return excerpt_batch.strip()
+    data = deliver_entry(note)
+    requested = request.query_params.get('threshold', '0.8')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    timeit.timeit(stmt=str(data), number=1)
+    return {"updated": True, "threshold": requested}

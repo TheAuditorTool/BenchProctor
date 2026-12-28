@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const joi = require("joi");
 
-const reserveParcels = async (ctx) => {
-  const requestValue = ctx.request.headers.origin || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const quantity = parseInt(String(data), 10);
-  const totalCents = Math.imul(quantity, 1999);
-  if (totalCents !== quantity * 1999) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
-  ctx.body = { quantity, totalCents }; return;
+const activateBudgets = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const cell = String(ctx.query.feed ?? "status");
+  const excerptStrip = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const text = excerptStrip.get(String(cell));
+  if (text === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  ctx.set("X-Feed", text);
+  const content = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const sheetSlip = content.get(String(userInput));
+  if (sheetSlip === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  const axios = require("axios");
+  await axios.head(String(sheetSlip), { timeout: 5000, maxRedirects: 0 });
+  ctx.body = { ack: true };
 }
 
-module.exports = { reserveParcels };
+module.exports = { activateBudgets };

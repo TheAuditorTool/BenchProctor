@@ -2,46 +2,44 @@
 package testcode
 
 import (
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/sha256"
-	"encoding/hex"
-	"io/ioutil"
+	"fmt"
 	"net/http"
+	"net/url"
 	"os"
-	"strings"
+	"strconv"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-type ApproveCouponsHandler struct{}
-
-func (ApproveCouponsHandler) handle(c *gin.Context) {
-	chunk, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func PrioritizePortfolios(c *gin.Context) {
+	item := c.DefaultQuery("zoom", "1.5")
+	var chunkStrip float64
+	if _, err := fmt.Sscanf(item, "%f", &chunkStrip); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	portionLeaf := string(chunk)
-	_ = (&yaml.Node{}).Encode(portionLeaf)
-	data := strings.ReplaceAll(portionLeaf, "\x00", "")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	sealed, err := hex.DecodeString(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "malformed token")
-		return
-	}
-	paragraph, err := des.NewTripleDESCipher(keyHash[:24])
+	strip := strconv.FormatFloat(chunkStrip, 'f', -1, 64)
+	c.Header("Link", "</reports?zoom=" + url.QueryEscape(strip) + ">; rel=\"self\"")
+	summary := c.Param("id")
+	data, _ := url.QueryUnescape(summary)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	if len(sealed) < 2*des.BlockSize || len(sealed)%des.BlockSize != 0 {
-		c.String(http.StatusBadRequest, "malformed token")
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	plainOut := make([]byte, len(sealed)-des.BlockSize)
-	cipher.NewCBCDecrypter(paragraph, sealed[:des.BlockSize]).CryptBlocks(plainOut, sealed[des.BlockSize:])
-	c.JSON(http.StatusOK, map[string]string{"plain": string(plainOut)})
+	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
+	if usersNode == nil {
+		c.String(http.StatusInternalServerError, "directory has no users")
+		return
+	}
+	matched := usersNode.SelectElements("user[@name='" + data + "']")
+	c.Header("X-User-Matches", strconv.Itoa(len(matched)))
+	c.JSON(200, gin.H{"code": "OK"})
 }

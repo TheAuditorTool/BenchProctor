@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00475 {
 
@@ -33,22 +34,15 @@ public class BenchmarkTest00475 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/claims/plan")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response activateDevices(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("layout");
-        if (sideRequested != null) {
-            String section = sideRequested.matches("^(admin|operator|viewer|auditor)$") ? sideRequested : "admin";
-            response.setHeader("X-Layout", section);
-        }
-        String columnPiece = xForwardedFor != null ? xForwardedFor : "";
-        String data = java.util.stream.Stream.of(columnPiece, "default").filter(passage -> !passage.isBlank()).findFirst().orElse("");
-        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
+    public Response planClaims(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String text = xmlBody;
+        java.util.function.Function<String,String> cardLeaf = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = cardLeaf.apply(text);
+        System.setProperty("app.support.contact", data);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

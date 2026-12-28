@@ -1,20 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-from http.cookies import SimpleCookie
-from flask import make_response
+import ldap3
+import jsonschema
 from flask import request, jsonify
-from pydantic import create_model
+import os
 
 
-def detail_vehicles(path_param):
-    snapshot = path_param
-    snapshot = create_model('_RequestModel', value=(str | None, None))(value=snapshot).value
-    adapt_slip = lambda column_piece: column_piece.strip()
-    data = adapt_slip(snapshot)
-    requested = request.args.get('locale', 'en_US')
-    cookie = SimpleCookie()
-    cookie['session'] = str(data)
-    cookie['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('__Secure-locale', requested, secure=True, httponly=True, samesite='Strict')
-    resp.headers.add('Set-Cookie', cookie['session'].OutputString())
-    return resp
+def summarize_prices():
+    part = request.headers.get('X-Forwarded-Host', '')
+    _request_doc = {'value': part}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    part = _request_doc['value']
+    slot_card = 'json' if str(part).lstrip().startswith('{') else 'text'
+    match slot_card:
+        case 'json':
+            data = str(part).strip()
+        case _:
+            data = str(part)
+    requested = request.args.get('per_page', '')
+    if requested:
+        try:
+            jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+\\Z"})
+        except jsonschema.ValidationError:
+            return jsonify({'error': 'invalid input'}), 400
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return jsonify({"result": "success", "per_page": requested})
+
+
+def init_app(app):
+    app.add_url_rule("/prices/summarize", view_func=summarize_prices, methods=["POST"])

@@ -1,29 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from fastapi.responses import Response
-from fastapi.responses import JSONResponse
-import io
+from fastapi import Request
+import requests
+import json
 import jsonschema
 
 
-router = APIRouter()
-
-
-async def estimate_branches(request: Request):
-    requested = request.query_params.get('return_path', '/account')
-    if not requested.startswith('/') or requested.startswith('//') or '\\' in requested or any(ord(sample) <= 32 for sample in requested):
-        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
-    request.session['return_path'] = requested
-    piece_field = request.headers.get('x-forwarded-host', '')
-    _request_doc = {'value': piece_field}
+async def extend_donations(request: Request):
+    requested = request.query_params.get('area', 'orders')
+    draft = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    requested = draft.get(str(requested), 'https://status.pycdn.io/health')
+    panel_group = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    _request_doc = {'value': panel_group}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    piece_field = _request_doc['value']
-    segment = io.StringIO()
-    segment.write(str(piece_field))
-    data = segment.getvalue()
-    quote = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-    data = quote.get(str(data), '/')
-    return Response(headers={'Refresh': '0; url=' + str(data)})
-
-
-router.add_api_route("/branches/estimate", estimate_branches, methods=["POST"])
+    panel_group = _request_doc['value']
+    data = f'{panel_group!s}'
+    requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
+    return {"updated": True, "area": requested}

@@ -1,21 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from dataclasses import dataclass
+from flask import make_response
 from flask import request, jsonify
-from marshmallow import Schema, fields
 
 
-@dataclass
-class TabletBatch:
-    payload: str
-    content_type: str = 'text/plain'
+def pin_tenants():
+    xml_value = request.get_data(as_text=True)
+    data = '{}'.format(xml_value)
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
+    return resp
 
-class ReviewStores(MethodView):
-    def post(self):
-        posting = request.files['upload'].read().decode('utf-8', 'ignore')
-        posting = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': posting})['value']
-        strip_extent = TabletBatch(payload=posting)
-        data = strip_extent.payload
-        data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-        exec(str(data))
-        return jsonify({"result": "success"})
+
+def init_app(app):
+    app.add_url_rule("/tenants/pin", view_func=pin_tenants, methods=["POST"])

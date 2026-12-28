@@ -1,23 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
+#include <libxml/parser.h>
+#include <libxml/xmlreader.h>
+#include <vector>
+#include <algorithm>
 #include "httplib.h"
 
-void reschedule_listings(const httplib::Request &req, httplib::Response &res)
+void submit_locations(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("lang");
-    char _opt_text[24];
-    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
-    std::cout << "locale: " << _opt_text << std::endl;
-    std::string user_input = req.get_header_value("Cookie");
-    std::string data;
-    data.reserve(user_input.size());
-    for (char remark : user_input) { if (remark == '\0') break; data.push_back(remark); }
-    char *_dst = new char[16];
-    std::strncpy(_dst, data.c_str(), 15);
-    _dst[15] = '\0';
-    delete[] _dst;
+    const std::string _opt = req.get_param_value("sort");
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
+    if (_opt_doc != nullptr) {
+        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
+        if (_opt_mode != nullptr) std::cout << "showing sort order " << reinterpret_cast<const char *>(_opt_mode) << std::endl;
+        xmlFree(_opt_mode);
+        xmlFreeDoc(_opt_doc);
+    }
+    std::string user_input = req.get_param_value("field");
+    const std::vector<std::string> summary = {user_input, std::string()};
+    const auto paragraph_lot = std::find_if(summary.begin(), summary.end(), [](const std::string &_c) { return !_c.empty(); });
+    std::string data = paragraph_lot != summary.end() ? *paragraph_lot : std::string();
+    std::string _xdoc = data;
+    xmlTextReaderPtr _xr = xmlReaderForMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NONET);
+    if (_xr) {
+        while (xmlTextReaderRead(_xr) == 1) {
+            const unsigned char *_xv = xmlTextReaderConstValue(_xr);
+            if (_xv) std::cout << reinterpret_cast<const char *>(_xv);
+        }
+        xmlFreeTextReader(_xr);
+    }
     res.set_content("ok", "text/plain");
 }

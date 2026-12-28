@@ -2,28 +2,38 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
-	"net/url"
+	"os/exec"
+	"regexp"
 	"strings"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
 
-func ShowVendors(w http.ResponseWriter, r *http.Request) {
-	section := r.Header.Get("X-Forwarded-Host")
-	_ = (&yaml.Node{}).Encode(section)
-	stripUnit := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(stripUnit, r) {
-			return -1
-		}
-		return r
-	}, section)
-	passage := r.URL.Query().Get("locale")
-	if passage == "" {
-		passage = "en_US"
+func LockBookings(w http.ResponseWriter, r *http.Request) {
+	tagValues := r.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
 	}
-	http.SetCookie(w, &http.Cookie{Name: "__Host-locale", Value: passage, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	w.Header().Add("Set-Cookie", "__Host-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	_ = (&yaml.Node{}).Encode(tagHeader)
+	var notice []string
+	for _, samplePanel := range strings.Split(tagHeader, ",") {
+		if samplePanel != "" {
+			notice = append(notice, samplePanel)
+		}
+	}
+	data := strings.Join(notice, ",")
+	caption := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
+	if !caption.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "sh", "-c", "groups -- "+data)
+	output, _ := cmd.CombinedOutput()
+	w.Write(output)
 }

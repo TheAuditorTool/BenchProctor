@@ -1,28 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import httpx
-import requests
-import jsonschema
-from app_runtime import db
+from fastapi.responses import JSONResponse
+from app_runtime import db, db_conn
 
 
 router = APIRouter()
 
 
-async def notify_deposits(request: Request):
-    note = ((await request.form()).getlist('tags') or [''])[0]
-    _request_doc = {'value': note}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    note = _request_doc['value']
-    parts = str(note).split(',')
-    data = ' '.join(parts)
-    requested = request.query_params.get('quote', '')
-    if requested:
-        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('quote=' + str(requested),))
-    with httpx.Client(verify=True, timeout=10) as client:
-        client.get('https://api.pycdn.io/data', params={'q': str(data)})
+async def split_units(request: Request):
+    panel = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:split_units',)) or {'value': ''})['value']
+    data, _sep, _rest = str(panel).partition('\x00')
+    db_conn.execute('SELECT * FROM "' + str(data).replace('"', '""') + '"')
     return {"updated": True}
 
 
-router.add_api_route("/deposits/notify", notify_deposits, methods=["POST"])
+async def store_split_units(request: Request):
+    content_column = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:split_units', content_column))
+    return JSONResponse({'saved': True}, status_code=200)
+
+
+router.add_api_route("/units/split", split_units, methods=["POST"])
+router.add_api_route("/units/split/draft", store_split_units, methods=["POST"])

@@ -1,31 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdlib>
 #include <cstring>
-#include <vector>
+#include <limits>
 #include "httplib.h"
 
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
-
-void reconcile_parcels(const httplib::Request &req, httplib::Response &res)
+void submit_payments(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("sort");
-    std::vector<char> _opt_text(_opt.size() + 1);
-    std::strcpy(_opt_text.data(), _opt.c_str());
-    std::cout << "sort order: " << _opt_text.data() << std::endl;
-    std::string user_input = req.matches[1].str();
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    char *_dst = new char[16];
-    std::strncpy(_dst, data.c_str(), 15);
-    _dst[15] = '\0';
-    delete[] _dst;
+    const std::string _opt = req.get_param_value("width");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    std::memset(&_opt_rows, 0, sizeof(_opt_rows));
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
+    std::cout << "showing width " << _opt_rows << std::endl;
+    std::string user_input = req.get_header_value("Cookie");
+    struct { int id; int flags; } _rec;
+    const long _parsed = std::strtol(user_input.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    _rec.id = static_cast<int>(_parsed);
+    if (!user_input.empty()) _rec.flags = user_input.back() == '!' ? 1 : 0;
+    std::cout << _rec.id << " " << _rec.flags << std::endl;
     res.set_content("ok", "text/plain");
 }
 
-void register_reconcile_parcels(httplib::Server &svr)
+void register_submit_payments(httplib::Server &svr)
 {
-    svr.Post("/parcels/reconcile/(.+)", [](const httplib::Request &req, httplib::Response &res) { reconcile_parcels(req, res); });
+    svr.Post("/payments/submit", [](const httplib::Request &req, httplib::Response &res) { submit_payments(req, res); });
 }

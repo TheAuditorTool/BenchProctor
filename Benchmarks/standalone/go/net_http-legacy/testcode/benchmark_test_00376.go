@@ -2,37 +2,36 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"os/exec"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func CancelTenants(w http.ResponseWriter, r *http.Request) {
+func PrioritizeDispatches(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cell := r.Header.Get("X-Custom-Header")
-	_ = jwt.MapClaims{"value": cell}
-	var data string
-	if len(cell) > 0 {
-		data = cell
-	} else {
-		data = "default"
+	segment := r.Header.Get("X-Order")
+	if segment == "" {
+		segment = "name"
 	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(segment) {
 		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	scriptCmd := exec.Command("/bin/sh")
-	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
-	usage, err := scriptCmd.CombinedOutput()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Write(usage)
+	w.Header().Set("X-Order", segment)
+	sectionPiece := r.Header.Get("Origin")
+	_ = validator.New().Var(sectionPiece, "omitempty")
+	var topicCard strings.Builder
+	fmt.Fprintf(&topicCard, "%s", sectionPiece)
+	data := topicCard.String()
+	subjectTile := filepath.Join("/var/app/data", filepath.Base(data))
+	os.Remove(subjectTile)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

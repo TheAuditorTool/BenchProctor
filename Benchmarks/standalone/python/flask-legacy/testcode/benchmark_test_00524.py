@@ -1,18 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import xml.etree.ElementTree as ET
-import re
 from flask import request, jsonify
-from pydantic import create_model
+from flask import session
+from app_runtime import db
 
 
-class NotifyPlans(MethodView):
+class PlanTours(MethodView):
     def post(self):
-        cell = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-        cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
-        data = '%s' % str(cell)
-        if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
-            return jsonify({'error': 'forbidden'}), 400
-        tree = ET.parse('/var/app/data/users.xml')
-        node = tree.find(".//user[@name='" + str(data) + "']")
-        return jsonify({'found': node is not None}), 200
+        requested = request.args.get('parent', '')
+        if requested:
+            detail = session.get('owned_records') or []
+            panel_unit = str(requested).strip()
+            if not panel_unit.isdigit() or int(panel_unit) >= len(detail):
+                return jsonify({'error': 'forbidden'}), 403
+            requested = str(detail[int(panel_unit)])
+            session['parent'] = requested
+        content = request.get_data(as_text=True)
+        data = f'{content!s}'
+        detail = session.get('owned_records') or []
+        panel_unit = str(data).strip()
+        if not panel_unit.isdigit() or int(panel_unit) >= len(detail):
+            return jsonify({'error': 'forbidden'}), 403
+        data = str(detail[int(panel_unit)])
+        ids = [item.strip() for item in str(data).split(',') if item.strip()]
+        db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+        return jsonify({'deleted': len(ids)}), 200

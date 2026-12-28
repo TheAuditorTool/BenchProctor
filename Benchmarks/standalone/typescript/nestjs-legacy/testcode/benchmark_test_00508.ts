@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Query, Res, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import { IsString, Matches, validateSync } from "class-validator";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -19,33 +19,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class RatePricesController {
-  @Post()
-  @UseInterceptors(FileInterceptor("file"))
-  async ratePrices(@UploadedFile() file: Express.Multer.File, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
+export class ListVisitsController {
+  @RequestMapping({ path: "visits/list", method: RequestMethod.POST })
+  async listVisits(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const block = String(themeQuery ?? "light");
-    if (!/^[a-zA-Z0-9_.%]+$/.test(block)) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Theme", block);
-    const pieceRecord = userInput;
-    const data = (pieceRecord && pieceRecord.length > 0) ? pieceRecord : 'default';
-    class JournalStack {
-      @IsString()
-      @Matches(/^[a-zA-Z0-9_.%]+$/)
-      value!: string;
-    }
-    const portion = new JournalStack();
-    portion.value = String(data);
-    const extent = validateSync(portion);
-    if (extent.length > 0) { throw new BadRequestException({error:"invalid"}); }
-    const remark = portion.value;
-    childProcess.spawn("echo " + remark, { shell: true, stdio: "inherit" });
-    return { created: true };
+    const data = decodeURIComponent(userInput);
+    const salt = crypto.randomBytes(16);
+    const derived = crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256");
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$600000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
+    return { username };
   }
 }
-
-@Module({ controllers: [RatePricesController] })
-export class RatePricesModule {}

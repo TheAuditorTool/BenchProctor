@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "jwt"
 require "base64"
 
-class ClosePortfolios < Sinatra::Base
+class FinalizeContracts < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,14 +20,26 @@ class ClosePortfolios < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[0, 1_048_576]
-    portion = OpenSSL::Cipher::AES.new(256, :ECB)
-    portion.encrypt
-    portion.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
-    page_strip = portion.update(data.to_s) + portion.final
+    user_input = request.body.read
+    topic = { "value" => user_input }
+    data = topic.fetch("value", "")
+    peer_field_value = request.env["HTTP_X_DEVICE_TOKEN"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("DEVICE_TOKEN_KEY"), true, algorithm: "HS256")
+        session[:device] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        halt 401, JSON.generate({ error: "invalid device token" })
+        return
+      end
+    end
+    payload_b64, signature_b64 = data.to_s.split(".", 2)
+    payload = Base64.urlsafe_decode64(payload_b64.to_s)
+    posting_part = Base64.urlsafe_decode64(signature_b64.to_s)
+    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
+    partner_key.verify("SHA256", posting_part, payload)
+    order = JSON.parse(payload)
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(page_strip) })
+    JSON.generate({ order: order["id"] })
   end
 end

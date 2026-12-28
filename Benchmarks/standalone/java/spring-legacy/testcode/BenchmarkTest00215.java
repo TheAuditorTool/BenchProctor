@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00215 {
     @InitBinder
@@ -28,22 +28,25 @@ public class BenchmarkTest00215 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/clinics/estimate")
-    public void estimateClinics(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String field = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(field);
-        byte[] detailPage = new byte[field.length() / 2];
-        for (int sheet = 0; sheet < detailPage.length; sheet++) {
-            detailPage[sheet] = (byte) Integer.parseInt(field.substring(sheet * 2, sheet * 2 + 2), 16);
+    @RequestMapping(value = "/fulfillments/plan", method = RequestMethod.POST, consumes = "application/xml")
+    @ResponseBody
+    public void planFulfillments(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String entry = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(entry);
+        String data;
+        switch (entry.isEmpty() ? '\0' : entry.charAt(0)) {
+            case '\uFEFF': data = entry.substring(1); break;
+            case ' ': case '\t': data = entry.strip(); break;
+            default: data = entry; break;
         }
-        String data = new String(detailPage, java.nio.charset.StandardCharsets.UTF_8);
-        String heading = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-        byte[] portion = new byte[10];
-        try (java.io.InputStream quoteLine = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { quoteLine.readNBytes(portion, 0, 10); }
-        StringBuilder row = new StringBuilder();
-        for (byte snapshot : portion) { row.append(heading.charAt(snapshot & 31)); }
-        String block = row.toString();
-        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + block);
+        double tileExtent;
+        try { tileExtent = Double.parseDouble(data); }
+        catch (NumberFormatException fetchException) { response.sendError(400); return; }
+        String cell = String.valueOf(tileExtent);
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + cell + "']/@role");
+        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Role", userRole);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

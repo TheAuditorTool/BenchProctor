@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Query, Res, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as ldapjs from "ldapjs";
-import * as zod from "zod";
-import { IsString } from "class-validator";
+import { Body, Controller, Query, Req, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -22,24 +18,27 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReopenPayoutsController {
-  @Post()
-  @UsePipes(new ValidationPipe())
-  async reopenPayouts(@Body() dto: UserInputDto, @Query("view") viewQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = dto.payload;
-    const card = zod.z.string().safeParse(requestValue);
-    const userInput = card.success ? card.data : requestValue;
-    const snapshotGroup = String(viewQuery ?? "list");
-    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(snapshotGroup)) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-View", snapshotGroup);
-    const data = `${userInput}`;
-    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
-    return { created: true };
+export class ArchiveLessonsController {
+  @RequestMapping({ path: "lessons/archive", method: RequestMethod.POST })
+  async archiveLessons(@Req() req: Request, @Query("folder") folderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:archiveLessons"])).rows[0]?.value ?? "");
+    const folderParam = String(folderQuery ?? "");
+    if (folderParam) {
+      const cell = Number.parseInt(String(folderParam), 10);
+      const partPiece = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [cell, String((req.session && req.session.user) || "")])).rows[0];
+      if (!partPiece) { throw new ForbiddenException({ error: "forbidden" }); }
+      res.set("X-Folder", String(partPiece.id));
+    }
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+    const recordId = Number.parseInt(String(data), 10);
+    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+    return { size: attachment.length };
+  }
+
+  @RequestMapping({ path: "lessons/archive/draft", method: RequestMethod.POST })
+  async storeArchiveLessons(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:archiveLessons", String(draft ?? "")]);
+    return { saved: true };
   }
 }
-
-@Module({ controllers: [ReopenPayoutsController] })
-export class ReopenPayoutsModule {}

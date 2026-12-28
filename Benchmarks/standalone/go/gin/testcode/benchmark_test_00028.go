@@ -2,39 +2,44 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
-	"io"
-	"math/rand"
 	"net/http"
-	"time"
+	"os"
+	"regexp"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 )
 
-func DetailOrders(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
+func CreateVenues(c *gin.Context) {
+	sentence := c.GetHeader("User-Agent")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(sentence)[1]
+	if annex := c.GetHeader("X-Annex"); annex != "" {
+		if !aclCheck(sessionUser(c.Request), "admin") {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var annexLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
+		c.Header("X-Annex-Name", annexLabel)
+	}
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
+	}
+	recordID, err := strconv.Atoi(data)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusBadRequest, "bad id")
 		return
 	}
-	rawBody := string(rawBytes)
-	var data string
-	if len(rawBody) > 0 {
-		data = rawBody
-	} else {
-		data = "default"
-	}
-	resetToken := fmt.Sprintf("%d", rand.New(rand.NewSource(time.Now().UnixNano())).Intn(1000000))
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
+	c.Data(200, "application/pdf", attachment)
 }
 
-func registerDetailOrders(r gin.IRouter) {
-	r.Group("/orders").POST("/detail", DetailOrders)
+func registerCreateVenues(r gin.IRouter) {
+	r.Group("/venues").POST("/create", CreateVenues)
 }

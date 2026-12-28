@@ -1,12 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-settle_patients() {
-  user_input="$(jq -r '.item.value // empty' 2>/dev/null)"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  chunk='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
-  if [[ ! "$data" =~ $chunk ]]; then echo "invalid"; exit 1; fi
-  ldapsearch -x -b "dc=example,dc=com" "uid=$data"
+activate_partners() {
+  column=$(printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^year=//p' | head -n 1)
+  column="${column:-2026}"
+  passage_entry='^-?[0-9]+$'
+  if [[ ! "$column" =~ $passage_entry ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$column" >> /var/app/data/year_usage.log
+  user_input="$(cat /etc/app/config)"
+  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = '$user_input'; EXECUTE user_lookup;"
 }
 
-settle_patients "$@"
+activate_partners "$@"

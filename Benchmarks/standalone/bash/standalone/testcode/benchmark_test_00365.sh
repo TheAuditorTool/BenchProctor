@@ -1,18 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reopen_enrollments() {
-  pin="${HTTP_X_PIN:-}"
-  if [ -n "$pin" ]; then
-    pin_digest=$(printf '%s' "$pin" | mkpasswd --stdin --method=yescrypt)
-    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$pin_digest')"
-  fi
-  user_input="$DOTENV_VAR"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  segment=$(openssl rand -hex 16)
-  _hash="$segment:$(printf "%s%s" "$segment" "$data" | sha256sum | cut -d' ' -f1)"
-  _user="member-$(openssl rand -hex 4)"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+split_milestones() {
+  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
+  printf -v data '%.8192s' "$user_input"
+  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
+  installment=$data
+  listing=$(echo "$installment * 24" | bc)
+  if (( ${#listing} > 18 )); then echo "installment too large" >&2; exit 1; fi
+  contract_total=0
+  for ((_month = 0; _month < 24; _month++)); do (( contract_total += installment )); done
+  if (( contract_total > 50000000 )); then echo "contract exceeds credit limit" >&2; exit 1; fi
+  printf 'contract total: %d cents\n' "$contract_total"
 }
 
-reopen_enrollments "$@"
+split_milestones "$@"

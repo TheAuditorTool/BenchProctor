@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
 const joi = require("joi");
+const Router = require("@koa/router");
 
-const activateCoupons = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+const resumeDonations = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = `${userInput}`;
-  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+  const data = String(userInput).replace(/\u0000/g, "");
+  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  Object.assign(ctx.session, { data: String(data), expiresAt: Date.now() + 900000 });
   ctx.body = { ack: true };
 }
 
-module.exports = { activateCoupons };
+const router = new Router();
+router.post("/donations/resume", resumeDonations);
+module.exports = router;

@@ -1,23 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-from fastapi.responses import JSONResponse
-from pydantic import create_model
+from pydantic import BaseModel
+import socket
+import urllib.parse
+import jsonschema
 
 
-def gather_unit(raw):
-    def condense_entry():
-        return raw.strip()
-    return condense_entry
+class ChronicleRecord(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/archive")
-async def archive_subscriptions(request: Request):
-    content = (await request.form()).get('multipart_field', '')
-    content = create_model('_RequestModel', value=(str | None, None))(value=content).value
-    row_block = gather_unit(content)
-    data = row_block()
-    digest = hashlib.sha256(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+@router.api_route("/terms/publish", methods=["POST"])
+async def publish_terms(request: Request, req: ChronicleRecord):
+    note = req.payload
+    _request_doc = {'value': note}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    note = _request_doc['value']
+    def restate_piece(item):
+        yield item
+    data = next(restate_piece(note))
+    page_leaf = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    data = page_leaf.get(str(data), 'https://status.pycdn.io/health')
+    topic = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
+    topic.close()
+    return {"updated": True}

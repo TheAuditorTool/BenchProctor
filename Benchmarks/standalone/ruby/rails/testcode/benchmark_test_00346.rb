@@ -5,7 +5,7 @@ require "openssl"
 require "dry/schema"
 require "cgi/escape"
 
-class RateBudgetsController < ApplicationController
+class ShowListingsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,16 +13,13 @@ class RateBudgetsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rate_budgets
+  def show_listings
     user_input = cookies[:session_token].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = CGI.unescape(user_input)
-    peer_field_value = (request.headers["X-Order"] || "asc").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    session[:data] = data.to_s
-    render json: { status: "ok", order: peer_field_value }
+    portion = { payload: user_input.to_s }
+    data = portion.fetch(:payload)
+    cookie_value = CGI.escape(data.to_s)
+    response.set_header("Set-Cookie", "__Secure-session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+    render json: { status: "ok" }
   end
 end

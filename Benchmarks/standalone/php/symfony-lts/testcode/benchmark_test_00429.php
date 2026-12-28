@@ -4,20 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class CloseReceiptsController
+class AssignToursController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/tours/assign', name: 'tours_assign', methods: ['POST'])]
+    public function assignTours(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $peerField = (string) $request->query->get('feed', 'status');
-        $note = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
-        $peerProcessed = $note[(string) $peerField] ?? 'https://api.corp.lan/health';
-        $urlParts = parse_url((string) $userInput) ?: [];
-        $scheme = strtolower($urlParts['scheme'] ?? '');
-        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
-        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $userInput) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        file_get_contents((string)$userInput, false, stream_context_create(['http' => ['follow_location' => 0]]));
-        return new JsonResponse(["feed" => $peerProcessed, "committed" => true]);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = vsprintf('%1$s', [$userInput]);
+        $slot = new \phpseclib4\Crypt\Blowfish('cbc');
+        $slot->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $slot->setIV($sheetCard = random_bytes(8));
+        $ciphertext = $sheetCard . $slot->encrypt((string)$data);
+        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

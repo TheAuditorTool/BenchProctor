@@ -1,28 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import base64
-import json
-import os
+from lxml import etree
+import re
 from fastapi.responses import JSONResponse
-import jwt
 from pydantic import create_model
-from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/finalize")
-async def finalize_orders(request: Request):
-    item = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    item = create_model('_RequestModel', value=(str | None, None))(value=item).value
-    data = ' '.join(str(item).split())
-    requested = request.query_params.get('device_token', '')
-    if requested:
-        slot_piece = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
-        with open('/etc/app/keys/' + slot_piece + '.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('device_token=' + str(requested),))
-    header_b64, payload_b64, signature_b64 = str(data).split('.')
-    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
-    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+async def transfer_payouts(request: Request):
+    section = request.query_params.get('id', '')
+    section = create_model('_RequestModel', value=(str | None, None))(value=section).value
+    data = re.fullmatch(r'(.*)', str(section), re.DOTALL).group(1)
+    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return JSONResponse({'found': bool(matches)}, status_code=200)
+
+
+router.add_api_route("/payouts/transfer", transfer_payouts, methods=["POST"])

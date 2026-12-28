@@ -2,60 +2,35 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
+	"encoding/base64"
 	"io"
 	"net/http"
-	"net/url"
-	"os"
-	"path/filepath"
-	"strconv"
-	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type ShowReceiptsHandler struct{}
+type ActivateLeasesHandler struct{}
 
-func (ShowReceiptsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	sentence := r.Header.Get("Origin")
-	_ = validator.New().Var(sentence, "omitempty")
-	segmentStrip := strings.NewReplacer("\x00", "").Replace
-	data := segmentStrip(sentence)
-	currency := r.URL.Query().Get("currency")
-	if currency == "" {
-		currency = "EUR"
+func (ActivateLeasesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	channel := r.Header.Get("X-Channel")
+	if channel == "" {
+		channel = "retail"
 	}
-	currencyCaPEM, err := os.ReadFile("/etc/app/tls/ca.pem")
+	http.SetCookie(w, &http.Cookie{Name: "__Host-channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	rawBytes, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	currencyRoots := x509.NewCertPool()
-	currencyRoots.AppendCertsFromPEM(currencyCaPEM)
-	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: currencyRoots}}}
-	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
-		currencyResp.Body.Close()
-		w.Header().Set("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
-	}
-	section := x509.NewCertPool()
-	snapshot, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, block := range snapshot {
-		if stripBlock, err := os.ReadFile(block); err == nil {
-			section.AppendCertsFromPEM(stripBlock)
-		}
-	}
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false, RootCAs: section}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	extent := string(rawBytes)
+	_, _ = bson.Marshal(bson.M{"value": extent})
+	extentPage, _ := base64.StdEncoding.DecodeString(extent)
+	data := string(extentPage)
+	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	w.Header().Add("Set-Cookie", sessionCookie.String())
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerShowReceipts(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /receipts/show", ShowReceiptsHandler{})
+func registerActivateLeases(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /leases/activate", ActivateLeasesHandler{})
 }

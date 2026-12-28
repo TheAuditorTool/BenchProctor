@@ -1,16 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import lxml.html
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, Request
+import csv
+import re
+from fastapi.responses import JSONResponse
 from pydantic import create_model
+import contextvars
 
 
-async def summarize_balances(request: Request, id: str):
-    subject = id
-    subject = create_model('_RequestModel', value=(str | None, None))(value=subject).value
-    def compose_piece(notice_unit):
-        return notice_unit.strip()
-    data = compose_piece(subject)
-    data = str(data).replace("<script", "")
-    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
-    return HTMLResponse(lxml.html.tostring(fragment, encoding='unicode'))
+almanac_sheet: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+router = APIRouter()
+
+
+async def prioritize_departments(request: Request):
+    extent = request.headers.get('accept', '')
+    extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
+    almanac_sheet.set(extent)
+    data = almanac_sheet.get()
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
+    return {"updated": True}
+
+
+router.add_api_route("/departments/prioritize", prioritize_departments, methods=["POST"])

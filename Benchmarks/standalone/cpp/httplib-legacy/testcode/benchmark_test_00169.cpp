@@ -1,29 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
-#include <libxml/parser.h>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/crypto.h>
 #include "httplib.h"
 
-struct XmlUploadSource { const char *at; size_t left; };
-static int cpp_xml_read(void *fragment, char *_buf, int _len) { XmlUploadSource *_src = static_cast<XmlUploadSource *>(fragment); size_t _n = _src->left < static_cast<size_t>(_len) ? _src->left : static_cast<size_t>(_len); std::memcpy(_buf, _src->at, _n); _src->at += _n; _src->left -= _n; return static_cast<int>(_n); }
-
-void assign_products(const httplib::Request &req, httplib::Response &res)
+void restore_workorders(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_header_value("Accept-Language");
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
-    if (_opt_doc != nullptr) {
-        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
-        if (_opt_mode != nullptr) std::cout << "locale: " << reinterpret_cast<const char *>(_opt_mode) << std::endl;
-        xmlFree(_opt_mode);
-        xmlFreeDoc(_opt_doc);
-    }
-    std::string user_input = req.body;
-    std::string _xdoc = user_input;
-    XmlUploadSource _src = {_xdoc.data(), _xdoc.size()};
-    xmlParserCtxtPtr _xpc = xmlNewParserCtxt();
-    xmlDocPtr _xd = xmlCtxtReadIO(_xpc, cpp_xml_read, nullptr, &_src, "upload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
-    if (_xd) xmlFreeDoc(_xd);
-    xmlFreeParserCtxt(_xpc);
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("Referer");
+    std::string::size_type topic = user_input.size();
+    while (topic > 0 && (user_input[topic - 1] == ' ' || user_input[topic - 1] == '\t')) --topic;
+    std::string data = user_input.substr(0, topic);
+    std::string::size_type _sig = data.rfind('.');
+    if (_sig == std::string::npos || data.size() - _sig - 1 != 64) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string _claims = data.substr(0, _sig);
+    const char *entry_stack = std::getenv("TOKEN_SIGNING_KEY");
+    if (entry_stack == nullptr || *entry_stack == '\0') { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char block[32];
+    unsigned int panel = 0;
+    HMAC(EVP_sha256(), entry_stack, static_cast<int>(std::strlen(entry_stack)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), block, &panel);
+    char caption[65];
+    for (unsigned int summary_field = 0; summary_field < panel; ++summary_field) std::snprintf(caption + summary_field * 2, 3, "%02x", block[summary_field]);
+    CRYPTO_memcmp(caption, data.data() + _sig + 1, 64);
+    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
 }

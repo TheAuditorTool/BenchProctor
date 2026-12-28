@@ -4,21 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-class SuspendSurveysController
+class SuspendInvoicesController
 {
-    public function suspendSurveys(Request $request)
+    #[Route(path: '/invoices/suspend', name: 'invoices_suspend', methods: ['POST'])]
+    public function suspendInvoices(Request $request, Connection $conn)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = vsprintf('%1$s', [$userInput]);
-        $peerField = (string) $request->headers->get('X-Banner', 'https://cdn.shopcdn.io/banner.png');
-        $posting = parse_url((string) $peerField) ?: [];
-        $segmentBatch = strtolower($posting['scheme'] ?? '');
-        $quote = sprintf('%s://%s:%d', $segmentBatch, $posting['host'] ?? '', $posting['port'] ?? ($segmentBatch === 'https' ? 443 : 80));
-        if (isset($posting['user']) || isset($posting['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $peerField) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $quote)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
-        $request->getSession()->set('last_banner', $peerField);
-        return new Response('', 302, ['Location' => (string)$data]);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = "{$userInput}";
+        $token = sodium_bin2base64(random_bytes(24), SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

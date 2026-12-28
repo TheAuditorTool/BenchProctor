@@ -2,32 +2,22 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/csv"
-	"os"
-	"strings"
+	"net/http"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReviewPromotions(c *gin.Context) {
-	fragment := c.GetHeader("User-Agent")
-	_ = validator.New().Var(fragment, "omitempty")
-	var excerptBatch bytes.Buffer
-	excerptBatch.WriteString(fragment)
-	data := excerptBatch.String()
-	piece := data
-	if len(piece) > 0 && strings.ContainsRune("=+-@\t\r", rune(piece[0])) {
-		piece = "'" + piece
+func ReconcileContracts(c *gin.Context) {
+	forwardedHost := c.GetHeader("X-Forwarded-Host")
+	_, _ = bson.Marshal(bson.M{"value": forwardedHost})
+	var data string
+	if forwardedHost != "" {
+		data = forwardedHost
 	}
-	csvFile, _ := os.Create("output.csv")
-	csvWriter := csv.NewWriter(csvFile)
-	csvWriter.Write([]string{piece, "data"})
-	csvWriter.Flush()
+	if _, err := DB.Exec("UPDATE users SET bio = '" + data + "' WHERE id = 1"); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerReviewPromotions(r gin.IRouter) {
-	r.Group("/promotions").POST("/review", ReviewPromotions)
 }

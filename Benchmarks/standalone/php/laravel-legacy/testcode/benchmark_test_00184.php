@@ -3,23 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ResumeTasksController
+class RateAllocationsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->cookie('session_token', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $content = [];
-        foreach (explode(',', (string) $userInput) as $sampleBlock) { $content[] = trim($sampleBlock); }
-        $data = implode(',', $content);
-        $peerField = (string) $request->header('X-Title', '');
-        if ($peerField !== '') {
-            $peerProcessed = htmlspecialchars($peerField, ENT_QUOTES, 'UTF-8');
-            return response($peerProcessed)->header('Content-Type', 'text/html');
-        }
-        $html = \Illuminate\Support\Facades\Blade::render('<div class="comment">{!! $comment !!}</div>', ['comment' => $data]);
-        return response($html)->header('Content-Type', 'text/html');
+        $userInput = $request->input('field', '');
+        $content = ['value' => $userInput];
+        $data = $content['value'] ?? '';
+        $partEntry = curl_init((string)$data);
+        curl_setopt_array($partEntry, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 5]);
+        curl_exec($partEntry);
+        $status = curl_getinfo($partEntry, CURLINFO_RESPONSE_CODE);
+        return response()->json(['status' => $status], 200);
     }
 }

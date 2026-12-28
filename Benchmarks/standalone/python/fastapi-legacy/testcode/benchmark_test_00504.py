@@ -1,19 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from cryptography.fernet import Fernet
-import base64
-import hashlib
-import os
-from fastapi.responses import JSONResponse
+from fastapi import Request
+import subprocess
 
 
-router = APIRouter()
-
-
-@router.api_route("/jobs/assign", methods=["POST"])
-async def assign_jobs(request: Request):
-    forwarded_ip = request.headers.get('x-forwarded-for', '')
-    data = ' '.join(str(forwarded_ip).split())
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    ciphertext = Fernet(base64.urlsafe_b64encode(key)).encrypt(str(data).encode())
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+async def reschedule_estimates(request: Request):
+    part = request.headers.get('authorization', '')
+    parts = str(part).split(',')
+    data = ' '.join(parts)
+    subprocess.call(['echo', data], shell=False)
+    return {"updated": True}

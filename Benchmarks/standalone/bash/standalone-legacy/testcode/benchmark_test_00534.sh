@@ -1,17 +1,21 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-activate_milestones() {
-  user_input="`tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-`"
-  data=""
-  IFS="," read -r -d '' -a tile < <(printf '%s' "${user_input}") || true
-  for part_block in "${tile[@]}"; do data+="${data:+,}${part_block}"; done
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  installment=$data
-  contract_total=0
-  for _month in {1..24}; do (( contract_total += installment )); done
-  if (( contract_total > 50000000 )); then echo "contract exceeds credit limit" >&2; exit 1; fi
-  printf 'contract total: %d cents\n' "$contract_total"
+duplicate_guests() {
+  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
+  data="${user_input:-default}"
+  quote=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^feed=//p' | head -n 1`
+  quote="${quote:-https://api.example.com/feeds/news}"
+  detail_part='^(https://(api\.example\.com|cdn\.example\.com)(:443)?|http://(api\.example\.com|cdn\.example\.com)(:80)?)(/[!-Z^-~]*)?$'
+  if [[ ! "$quote" =~ $detail_part ]]; then echo "forbidden host" >&2; exit 1; fi
+  curl -s --max-time 5 -o /var/app/run/feed.cache -- "$quote"
+  case "$data" in
+    status) passage_block="https://api.example.com/status";;
+    catalog) passage_block="https://cdn.example.com/catalog";;
+    *) echo "unknown destination" >&2; exit 1;;
+  esac
+  _rest="${passage_block#*://}"
+  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
 }
 
-activate_milestones "$@"
+duplicate_guests "$@"

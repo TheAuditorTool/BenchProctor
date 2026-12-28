@@ -1,22 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from urllib.parse import urlparse
-from django.http import HttpResponse
-import re
-from pydantic import create_model
+import numpy as np
+import json
 
 
-def archive_carts(request):
-    posting = request.POST.get('field', '')
-    posting = create_model('_RequestModel', value=(str | None, None))(value=posting).value
-    data = ' '.join(str(posting).split())
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JsonResponse({'error': 'invalid url'}, status=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    resp = HttpResponse(status=302)
-    resp['Location'] = str(data)
-    return resp
+def lock_orders(request):
+    section = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    data = '{}'.format(section)
+    panel_item = str(data).split(',')
+    record_batch = len(panel_item)
+    if not 0 <= record_batch <= 32767:
+        return JsonResponse({'error': 'too many items'}, status=400)
+    count = np.int16(record_batch)
+    return JsonResponse({'count': int(count)}, status=200)

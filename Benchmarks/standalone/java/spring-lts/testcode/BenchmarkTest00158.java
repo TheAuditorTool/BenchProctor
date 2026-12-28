@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import javax.xml.parsers.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00158 {
     @InitBinder
@@ -29,26 +28,15 @@ public class BenchmarkTest00158 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/deliveries/price", method = RequestMethod.POST, consumes = "application/xml")
-    @ResponseBody
-    public void priceDeliveries(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("widget");
-        if (sideRequested != null) {
-            StringBuilder sideXmlText = new StringBuilder();
-            javax.xml.parsers.SAXParserFactory sideSaxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
-            sideSaxFactory.setFeature("http://xml.org/sax/features/external-general-entities", false);
-            sideSaxFactory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-            sideSaxFactory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-            javax.xml.parsers.SAXParser sideSaxParser = sideSaxFactory.newSAXParser();
-            sideSaxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(sideRequested)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] sideCh, int sideStart, int sideLength) { sideXmlText.append(sideCh, sideStart, sideLength); } });
-            response.setHeader("X-Widget-Length", String.valueOf(sideXmlText.length()));
-        }
-        String item = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(item);
-        java.io.StringWriter textPart = new java.io.StringWriter();
-        new java.io.PrintWriter(textPart).printf("%s", item);
-        String data = textPart.toString();
-        DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00158.class);
+
+    @GetMapping("/bids/archive")
+    public void archiveBids(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String clause = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(clause);
+        if (!clause.matches("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")) { response.sendError(400); return; }
+        String searchTerm = clause.strip();
+        LOG.info("Search requested for " + searchTerm);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

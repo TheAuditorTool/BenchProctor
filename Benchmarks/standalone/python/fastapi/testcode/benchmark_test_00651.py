@@ -1,23 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from fastapi import HTTPException
-from urllib.parse import urlparse
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-import re
-import jsonschema
+import json
+from pydantic import create_model
 
 
-async def pause_expenses(request: Request):
-    extent = request.cookies.get('session_token', '')
-    _request_doc = {'value': extent}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    extent = _request_doc['value']
-    data = '%s' % str(extent)
+router = APIRouter()
+
+
+@router.api_route("/assets/list", methods=["POST"])
+async def list_assets(request: Request):
+    quote = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    quote = create_model('_RequestModel', value=(str | None, None))(value=quote).value
+    extent_part = 'json' if str(quote).lstrip().startswith('{') else 'text'
+    match extent_part:
+        case 'json':
+            data = str(quote).strip()
+        case _:
+            data = str(quote)
     try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    raise HTTPException(status_code=303, headers={'Location': str(data)})
+        data = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid integer'}, status_code=400)
+    requested = int(data)
+    fragment = min(requested + 1, 2147483647)
+    return JSONResponse({'allocated': fragment}, status_code=200)

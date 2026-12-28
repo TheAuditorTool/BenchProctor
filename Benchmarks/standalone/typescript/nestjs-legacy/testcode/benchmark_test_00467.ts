@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,18 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("carts")
+@Controller()
 @UseFilters(FailureFilter)
-export class TrackCartsController {
-  @RequestMapping({ path: "track", method: RequestMethod.POST })
-  async trackCarts(@Headers("user-agent") ua: string): Promise<unknown> {
-    const userInput = ua || "";
-    const data = `${userInput}`;
-    const recordCount = parseInt(String(data), 10);
-    const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
-    return { slots: offsets.length };
+export class CancelPrescriptionsController {
+  @RequestMapping({ path: "prescriptions/cancel", method: RequestMethod.POST })
+  async cancelPrescriptions(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const record = String(userInput);
+    let data;
+    switch (record.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = record.normalize('NFC'); break;
+      default: data = record; break;
+    }
+    console.info("user action: " + String(data));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [TrackCartsController] })
-export class TrackCartsModule {}

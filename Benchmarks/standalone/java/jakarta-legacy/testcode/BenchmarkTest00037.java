@@ -5,6 +5,7 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -33,16 +34,18 @@ public class BenchmarkTest00037 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response updateFulfillments(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String topic = forwardedHost != null ? forwardedHost : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(topic);
-        String data = java.util.Optional.ofNullable(topic).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> topic);
-        java.util.Map<String, String> partPiece = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
-        String remark = partPiece.get(data);
-        if (remark == null) { return Response.status(400).entity("unknown destination").build(); }
-        return Response.status(Response.Status.FOUND).header("Location", remark).build();
+    public Response lockCustomers(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String snapshotLine = fileDetail.getFileName();
+        String data;
+        if (snapshotLine.length() > 65536) { data = snapshotLine.substring(0, 65536); }
+        else { data = snapshotLine; }
+        String card = java.net.URI.create(data).getHost();
+        boolean draft = java.net.InetAddress.getByName(card).isReachable(3000);
+        response.setHeader("X-Callback-Reachable", String.valueOf(draft));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

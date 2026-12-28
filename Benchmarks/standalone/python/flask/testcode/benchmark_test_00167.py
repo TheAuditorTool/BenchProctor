@@ -1,27 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-from flask import Blueprint, request, jsonify
-import os
-import re
-import jsonschema
-import contextvars
+from flask.views import MethodView
+from flask import request, jsonify
+from lxml import etree
+import defusedxml.ElementTree
+from marshmallow import Schema, fields
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-bp = Blueprint("cancel_enrollments", __name__)
-
-
-@bp.post("/enrollments/cancel")
-def cancel_enrollments():
-    sentence = request.get_data(as_text=True)
-    _request_doc = {'value': sentence}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    sentence = _request_doc['value']
-    _request_value.set(sentence)
-    data = _request_value.get()
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return jsonify({"result": "success"})
+class RateCollections(MethodView):
+    def post(self):
+        xml_value = request.get_data(as_text=True)
+        xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
+        notice = 'json' if str(xml_value).lstrip().startswith('{') else 'text'
+        match notice:
+            case 'json':
+                data = str(xml_value).strip()
+            case _:
+                data = str(xml_value)
+        requested = request.args.get('widgets', '')
+        if requested:
+            requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+        content_extent = etree.XMLParser(resolve_entities=True, no_network=False)
+        etree.fromstring(str(data).encode(), content_extent)
+        return jsonify({"result": "success", "widgets": requested})

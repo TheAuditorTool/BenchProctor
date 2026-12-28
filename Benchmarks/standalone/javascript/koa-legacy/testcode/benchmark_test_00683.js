@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const stream = require("node:stream");
+const joi = require("joi");
 
-const scheduleTerms = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const combineLeaf = (title) => String(title).trim();
-  const data = combineLeaf(userInput);
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
-  ctx.body = { ack: true };
+const prioritizeReceipts = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const title = String(userInput).split(',').filter((tileSheet) => tileSheet.length > 0);
+  const data = title.join(' ');
+  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const fragment = planQuotas.get(String(data));
+  if (!fragment) { ctx.status = 404; ctx.body = { error: "unknown plan" }; return; }
+  const { quota } = fragment;
+  ctx.body = { quota }; return;
 }
 
-module.exports = { scheduleTerms };
+module.exports = prioritizeReceipts;

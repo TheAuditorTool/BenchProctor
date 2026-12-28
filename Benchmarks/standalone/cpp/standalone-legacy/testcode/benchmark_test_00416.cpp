@@ -2,44 +2,31 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <libxml/HTMLparser.h>
-#include <libxml/HTMLtree.h>
+#include <unistd.h>
+#include <syslog.h>
 
-void reconcile_memberships(int, char **)
+void list_rewards(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_REFERER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    std::string _opt_text;
-    for (char _opt_c : _opt) {
-        if (_opt_c == '&') _opt_text += "&amp;";
-        else if (_opt_c == '<') _opt_text += "&lt;";
-        else if (_opt_c == '>') _opt_text += "&gt;";
-        else if (_opt_c == '"') _opt_text += "&quot;";
-        else if (_opt_c == '\'') _opt_text += "&#39;";
-        else _opt_text.push_back(_opt_c);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
     }
-    std::clog << "showing locale " << _opt_text << std::endl;
-    std::string draft;
-    for (char _c : data) {
-        if (_c == '&') draft += "&amp;";
-        else if (_c == '<') draft += "&lt;";
-        else if (_c == '>') draft += "&gt;";
-        else if (_c == '"') draft += "&quot;";
-        else if (_c == '\'') draft += "&#39;";
-        else draft.push_back(_c);
-    }
-    xmlDocPtr _fdoc = htmlReadMemory(draft.c_str(), static_cast<int>(draft.size()), "bio.html", "UTF-8", HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET);
-    xmlBufferPtr _fbuf = xmlBufferCreate();
-    xmlNodePtr _froot = _fdoc ? xmlDocGetRootElement(_fdoc) : nullptr;
-    if (_froot) htmlNodeDump(_fbuf, _fdoc, _froot);
-    std::string _markup(reinterpret_cast<const char *>(xmlBufferContent(_fbuf)), static_cast<size_t>(xmlBufferLength(_fbuf)));
-    xmlBufferFree(_fbuf);
-    if (_fdoc) xmlFreeDoc(_fdoc);
-    std::string _html = std::string("<section class=\"bio\">") + _markup + "</section>";
-    std::cout << "Content-Type: text/html\r\n\r\n" << _html;
+    const std::string::size_type quote = 1048576;
+    auto detail_column = [quote](const std::string &tile) { return tile.size() > quote ? tile.substr(0, quote) : tile; };
+    std::string data = detail_column(user_input);
+    openlog("app", LOG_PID, LOG_USER);
+    syslog(LOG_NOTICE, data.c_str());
+    closelog();
+}
+
+int main(int argc, char **argv)
+{
+    list_rewards(argc, argv);
+    return 0;
 }

@@ -3,12 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "jwt"
 require "base64"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ResumeVisits < Sinatra::Base
+class ResumeSeasons < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,29 +19,26 @@ class ResumeVisits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/visits/resume" do
-    user_input = DB[:kv_cache].where(k: "draft:resume_visits").get(:value).to_s
-    piece = ->(field_lot) { field_lot.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = piece.call(user_input)
-    cell = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
-    if cell.empty?
-      halt 503, JSON.generate({ error: "payload signing is not configured" })
-      return
+  post Mustermann.new("/seasons/resume") do
+    user_input = request.cookies["session_token"].to_s
+    data, = user_input.to_s.partition("\0")
+    peer_field_value = request.env["HTTP_X_PARTNER_TOKEN"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, nil, true, algorithm: "RS256") do |peer_fields|
+          peer_key_file = File.join("/etc/app/keys/partner", File.basename(peer_fields["kid"].to_s) + ".pub")
+          raise JWT::DecodeError, "unknown signing key" unless File.file?(peer_key_file)
+          OpenSSL::PKey::RSA.new(File.read(peer_key_file))
+        end
+        session[:partner] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        halt 401, JSON.generate({ error: "invalid partner token" })
+        return
+      end
     end
-    snapshot, _, listing = data.to_s.rpartition(".")
-    caption_panel = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", cell, snapshot))
-    unless !snapshot.empty? && listing.bytesize == caption_panel.bytesize && OpenSSL.fixed_length_secure_compare(caption_panel, listing)
-      halt 403, JSON.generate({ error: "payload signature mismatch" })
-      return
-    end
-    JSON.parse(snapshot, create_additions: true)
+    payload_b64, = data.to_s.split(".", 2)
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
     content_type :json
-    JSON.generate({ status: "ok" })
-  end
-
-  post "/visits/resume/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:resume_visits", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ email: invite["email"], team: invite["team"] })
   end
 end

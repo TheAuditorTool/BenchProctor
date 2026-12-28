@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as nodeSerialize from "node-serialize";
+import { Controller, Post, Query, Req, Res, Scope, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "batches", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PriceCustomersController {
-  @Post()
-  async priceCustomers(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = options.value;
-    nodeSerialize.unserialize(data);
+export class PrioritizeBatchesController {
+  @Post("prioritize")
+  async prioritizeBatches(@Req() req: Request, @Query("skin") skinQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const skinParam = String(skinQuery ?? "config.json");
+    const content = "/var/app/data/" + path.basename(skinParam);
+    res.set("X-Skin", fs.existsSync(content) ? "custom" : "standard");
+    const data = [String(userInput), ""].filter((textItem) => textItem.length > 0)[0] ?? "";
+    const noticeStrip = path.resolve("/var/app/data", data);
+    if (!noticeStrip.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
+    fs.writeFileSync(noticeStrip, "data");
     return { created: true };
   }
 }
-
-@Module({ controllers: [PriceCustomersController] })
-export class PriceCustomersModule {}

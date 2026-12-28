@@ -4,9 +4,10 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "digest"
+require "dry/schema"
+require "rexml/document"
 
-class UpdateDeposits < Sinatra::Base
+class TransferTasks < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,13 +19,18 @@ class UpdateDeposits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+  post Mustermann.new("/tasks/transfer") do
+    user_input = params[:q].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    subject = { value: user_input.to_s }
-    data = subject[:value]
-    digest = Digest(:MD5).hexdigest(data.to_s)
+    data = [user_input, nil].compact.first
+    clause = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%~\-]+\z/) }
+    unless clause.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ found: !account.nil? })
   end
 end

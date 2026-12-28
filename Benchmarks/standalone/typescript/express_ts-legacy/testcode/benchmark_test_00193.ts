@@ -1,25 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
-import { NextFunction, Router } from "express";
+import * as dgram from "dgram";
+import * as joi from "joi";
 
-const prioritizeTransfers = async (req: Request, res: Response): Promise<void> => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:prioritizeTransfers"])).rows[0]?.value ?? "");
-  const topic = userInput;
-  const data = (topic && topic.length > 0) ? topic : 'default';
-  const token = crypto.randomInt(2 ** 47).toString(36) + crypto.randomInt(2 ** 47).toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+export const resumeLoans = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.origin as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+  const excerptPiece = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const cellUnit = excerptPiece.get(String(data));
+  if (cellUnit === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  const sentenceStack = dgram.createSocket("udp4");
+  sentenceStack.send("ping", 514, new URL(String(cellUnit)).hostname, () => sentenceStack.close());
+  res.json({ accepted: true });
 }
-
-const storePrioritizeTransfers = async (req: Request, res: Response): Promise<void> => {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:prioritizeTransfers", draft]);
-  res.json({ saved: true });
-};
-
-const router = Router();
-router.post("/prioritize", (req: Request, res: Response, next: NextFunction): void => { prioritizeTransfers(req, res).catch(next); });
-router.post("/prioritize/draft", (req: Request, res: Response, next: NextFunction): void => { storePrioritizeTransfers(req, res).catch(next); });
-export default router;

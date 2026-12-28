@@ -3,26 +3,24 @@ use axum::extract::Query;
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
 use std::collections::HashMap;
 
-pub async fn duplicate_teams(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
-    if let Some(portion) = params.get("position").cloned() {
-        let element_sheet = crate::shared::owned_record_ids(&crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")));
-        let Some(segment) = portion.trim().parse::<usize>().ok().and_then(|phrase| element_sheet.get(phrase).cloned()) else { return (StatusCode::FORBIDDEN, "").into_response(); };
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("position={}", segment));
-    }
-    let slot = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn price_fleets(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    let notice = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &slot });
-    let mut data = String::with_capacity(slot.len());
-    for excerpt_tile in slot.chars() {
-        if excerpt_tile != '\0' { data.push(excerpt_tile); }
+    let _ = validator::Validate::validate(&_RequestInput { value: &notice });
+    let mut options = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    options.extend([("value", notice.clone())]);
+    let data = options["value"].clone();
+    if let Some(sample_leaf) = params.get("slot").cloned() {
+        let summary = crate::shared::owned_record_ids(&crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")));
+        let Some(text) = sample_leaf.trim().parse::<usize>().ok().and_then(|portion| summary.get(portion).cloned()) else { return (StatusCode::FORBIDDEN, "").into_response(); };
+        log::info!("slot set to {}", text);
     }
     let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
     if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
-    let document = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| rusqlite::OptionalExtension::optional(conn.query_row("SELECT name, body FROM documents WHERE id = ?1", rusqlite::params![data], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))));
-    if let Ok(Some((title, text))) = document { return (StatusCode::OK, serde_json::json!({"name": title, "body": text}).to_string()).into_response(); }
-    Json(serde_json::json!({"count": 0})).into_response()
+    let Ok(record_id) = data.parse::<u32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return (StatusCode::NOT_FOUND, "").into_response(); };
+    ([(axum::http::header::CONTENT_TYPE, "application/pdf")], attachment).into_response()
 }

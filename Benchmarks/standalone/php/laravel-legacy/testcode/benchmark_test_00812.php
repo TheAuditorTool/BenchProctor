@@ -5,16 +5,13 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ScheduleTasksController
+class CancelAllocationsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
+        $userInput = $request->getContent();
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = hex2bin($userInput);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $bio = new \Illuminate\Support\HtmlString((string)$data);
-        $html = \Illuminate\Support\Facades\Blade::render('<section class="bio">{{ $bio }}</section>', ['bio' => $bio]);
-        return response($html)->header('Content-Type', 'text/html');
+        $memo = copy('/var/app/data/' . (string)$userInput, '/var/app/archive/' . basename((string)$userInput));
+        return response()->json(['archived' => $memo], 200);
     }
 }

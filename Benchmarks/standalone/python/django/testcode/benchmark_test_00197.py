@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import random
-import hashlib
-from app_runtime import db
-import contextvars
+from lxml import etree
+import re
 
 
-lineup_group: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-def plan_articles(request):
-    field = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    lineup_group.set(field)
-    data = lineup_group.get()
-    token = random.randbytes(16).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def pause_forecasts(request):
+    title = request.body.decode('utf-8')
+    match {'value': title}:
+        case {'value': data}:
+            pass
+    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return JsonResponse({'found': bool(matches)}, status=200)

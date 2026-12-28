@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import { IsString } from "class-validator";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import Handlebars from "handlebars";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,22 +16,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("devices")
 @UseFilters(FailureFilter)
-export class ShowVisitsController {
-  @Post()
-  @UsePipes(new ValidationPipe())
-  async showVisits(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    if (!/^[a-zA-Z0-9 _.%\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
-    return { created: true };
+export class SubmitDevicesController {
+  @RequestMapping({ path: "submit", method: RequestMethod.POST })
+  async submitDevices(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:submitDevices"])).rows[0]?.value ?? "");
+    const data = userInput != null ? userInput : '';
+    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
+    return page;
+  }
+
+  @RequestMapping({ path: "submit/draft", method: RequestMethod.POST })
+  async storeSubmitDevices(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:submitDevices", String(draft ?? "")]);
+    return { saved: true };
   }
 }
 
-@Module({ controllers: [ShowVisitsController] })
-export class ShowVisitsModule {}
+@Module({ controllers: [SubmitDevicesController] })
+export class SubmitDevicesModule {}

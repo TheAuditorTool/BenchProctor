@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "net/ldap"
 
-class ReserveAgreementsController < ApplicationController
+class ReserveRegistrationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,16 +11,11 @@ class ReserveAgreementsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reserve_agreements
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    unless user_input =~ /\A[\w\s.@*-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + user_input.to_s + ")")
-    render json: { status: "ok" }
+  def reserve_registrations
+    user_input = request.headers["Origin"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "%s" % user_input
+    response.set_header("Location", data)
+    head :found
   end
 end

@@ -5,10 +5,12 @@ package testcode
 import "net/http"
 
 func RegisterUnixRoutes(mux *http.ServeMux) {
-	registerListPeriods(mux)
-	mux.HandleFunc("/lots/plan", PlanLots)
-	registerActivateShifts(mux)
-	mux.Handle("/leads/reserve/", http.HandlerFunc(ReserveLeads))
-	registerActivateAccounts(mux)
-	mux.Handle("/categories/rank", http.HandlerFunc(RankCategories))
+	mux.HandleFunc("/purchases/plan", PlanPurchases)
+	batchesMux.HandleFunc("/pause", PauseBatches)
+	timesheetsMux.HandleFunc("/lock/", LockTimesheets)
+	reviewsMux.HandleFunc("/reschedule", RescheduleReviews)
+	mux.HandleFunc("/courses/assign", AssignCourses)
+	mux.HandleFunc("/estimates/confirm/", ConfirmEstimates)
+	registerRescheduleBranches(mux)
+	registerReserveRatings(mux)
 }

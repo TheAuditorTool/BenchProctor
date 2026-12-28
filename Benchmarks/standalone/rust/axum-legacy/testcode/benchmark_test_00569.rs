@@ -1,38 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
+use axum::body::Bytes;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn update_contacts(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
-    if let Some(caption) = params.get("tool").cloned() {
-        if !["ls", "cat", "date", "whoami"].contains(&caption.as_str()) { return (StatusCode::FORBIDDEN, "").into_response(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("tool={}", caption));
-    }
-    let summary_extent = params.get("id").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &summary_extent });
-    let mut data = String::with_capacity(summary_extent.len());
-    for ch in summary_extent.chars() {
-        if ch != '\0' { data.push(ch); }
-    }
-    static SERIES_GROUP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.%]+$").unwrap());
-    #[derive(validator::Validate)]
-    struct BookletColumn<'a> { #[validate(regex(path = *SERIES_GROUP))] value: &'a str }
-    if validator::Validate::validate(&BookletColumn { value: &data }).is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let pipeline = std::ffi::CString::new(format!("ls -l -- {}", data)).unwrap_or_default();
-    let mut listing = String::new();
-    unsafe {
-        let stream = libc::popen(pipeline.as_ptr(), c"r".as_ptr());
-        if !stream.is_null() {
-            let mut line = [0 as libc::c_char; 512];
-            while !libc::fgets(line.as_mut_ptr(), line.len() as libc::c_int, stream).is_null() {
-                listing.push_str(&std::ffi::CStr::from_ptr(line.as_ptr()).to_string_lossy());
-            }
-            libc::pclose(stream);
+pub async fn rank_courses(headers: HeaderMap, body: Bytes) -> impl IntoResponse {
+    if let Some(asked_device_token) = headers.get("x-device-token").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        use base64::Engine;
+        let (device_token_claims_b64, device_token_signature_b64) = asked_device_token.rsplit_once('.').unwrap_or((asked_device_token.as_str(), ""));
+        let device_token_given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(device_token_signature_b64).unwrap_or_default();
+        use hmac::Mac;
+        let mut heading = false;
+        for device_token_key_env in ["DEVICE_SIGNING_KEY", "DEVICE_SIGNING_KEY_PREVIOUS"] {
+            let device_token_signing_key = std::env::var(device_token_key_env).unwrap_or_default();
+            if device_token_signing_key.is_empty() { continue; }
+            let mut device_token_mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(device_token_signing_key.as_bytes()).unwrap();
+            device_token_mac.update(device_token_claims_b64.as_bytes());
+            if device_token_mac.verify_slice(&device_token_given_signature).is_err() { continue; }
+            heading = true;
         }
+        if !heading { return (StatusCode::UNAUTHORIZED, "").into_response(); }
+        let device_token_claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(device_token_claims_b64).unwrap_or_default()).unwrap_or_default();
+        crate::shared::store_session("device_id", device_token_claims["device"].as_str().unwrap_or_default());
     }
+    let column_line = String::from_utf8_lossy(&body).to_string();
+    let mut data = column_line.clone();
+    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+    use base64::Engine;
+    let (claims_b64, segment) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
+    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
+    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/courses/rank", axum::routing::post(rank_courses))
 }

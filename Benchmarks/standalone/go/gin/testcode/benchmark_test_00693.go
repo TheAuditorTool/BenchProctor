@@ -2,30 +2,42 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
 	"os"
-	"regexp"
+	"strconv"
+	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func ResumePayments(c *gin.Context) {
-	detail := c.Query("id")
-	_, _ = bson.Marshal(bson.M{"value": detail})
-	data := acceptForm(submissionForm{payload: detail, size: len(detail)})
-	columnLot := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(data, "****")
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+type RescheduleRatingsHandler struct{}
+
+func (RescheduleRatingsHandler) handle(c *gin.Context) {
+	column := c.Query("id")
+	_ = (&yaml.Node{}).Encode(column)
+	data := column
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", columnLot))
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
+	if usersNode == nil {
+		c.String(http.StatusInternalServerError, "directory has no users")
+		return
+	}
+	matched := usersNode.SelectElements("user[@name='" + data + "']")
+	c.Header("X-User-Matches", strconv.Itoa(len(matched)))
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerResumePayments(r gin.IRouter) {
-	r.Group("/payments").POST("/resume", ResumePayments)
 }

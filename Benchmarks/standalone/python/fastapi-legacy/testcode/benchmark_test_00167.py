@@ -1,24 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import timeit
+import yaml
 from fastapi.responses import JSONResponse
-import re
-import base64
 import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/reassign")
-async def reassign_dispatches(request: Request):
-    slot = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    _request_doc = {'value': slot}
+@router.post("/price")
+async def price_enrollments(request: Request):
+    phrase = request.cookies.get('session_token', '')
+    _request_doc = {'value': phrase}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    slot = _request_doc['value']
-    data, sentence_field, memo = str(slot).partition('\x00')
-    requested = request.query_params.get('order_by', 'created')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    timeit.timeit(stmt=str(data), number=1)
-    return {"updated": True, "order_by": requested}
+    phrase = _request_doc['value']
+    data = ' '.join(str(phrase).split())
+    documents = [passage_page for passage_page in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
+    return JSONResponse({'documents': len(documents)}, status_code=200)

@@ -1,12 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Module, Query, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,20 +14,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("budgets")
+@Controller("invoices")
 @UseFilters(FailureFilter)
-export class SettleBudgetsController {
-  @Post("settle")
-  @UseInterceptors(FileInterceptor("file"))
-  async settleBudgets(@UploadedFile() file: Express.Multer.File, @Query("scale") scaleQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const column = String(scaleQuery ?? "1.5");
-    const postingTile = parseFloat(String(column));
-    res.set("X-Scale", String(postingTile));
-    const data = String(userInput).replace(/\u0000/g, "");
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    const account = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
-    return { found: Boolean(account) };
+export class ApproveInvoicesController {
+  @RequestMapping({ path: "approve", method: RequestMethod.POST })
+  async approveInvoices(@Body("field") field: string, @Query("feed") feedQuery: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = field || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const memo = String(feedQuery ?? "http://api.trustmesh.internal/feed");
+    let quoteGroup = "";
+    try { const row = new URL(String(memo)); quoteGroup = row.protocol + "//" + row.hostname + ":" + (row.port || (row.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(quoteGroup)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.set("X-Feed", memo);
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (e) { data = userInput; }
+    return res.redirect(303, String(data));
   }
 }
+
+@Module({ controllers: [ApproveInvoicesController] })
+export class ApproveInvoicesModule {}

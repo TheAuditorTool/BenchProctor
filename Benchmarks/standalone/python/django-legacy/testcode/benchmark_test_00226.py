@@ -1,22 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-import random
-import json
-import hashlib
+import ldap
+import os
 from pydantic import create_model
-from app_runtime import db
 
 
-def approve_visits(request):
-    paragraph = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    paragraph = create_model('_RequestModel', value=(str | None, None))(value=paragraph).value
-    data = paragraph if paragraph else 'default'
-    token = '%06d' % int(random.random() * 1_000_000)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def price_proposals(request):
+    heading = (request.POST.getlist('tags') or [''])[0]
+    heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
+    segment_line = {'value': heading}
+    data = segment_line.get('value', '')
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+    return JsonResponse({"saved": True})
 
 
 urlpatterns = [
-    path("visits/approve", approve_visits, name="visits-approve"),
+    path("proposals/price", price_proposals, name="proposals-price"),
 ]

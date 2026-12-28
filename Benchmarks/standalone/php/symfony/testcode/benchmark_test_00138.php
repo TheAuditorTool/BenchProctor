@@ -4,18 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class CloseAppointmentsController
+class SubmitRatingsController
 {
-    #[Route(path: '/appointments/close', name: 'appointments_close', methods: ['POST'])]
-    public function closeAppointments(Request $request)
+    public function submitRatings(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $data = substr((string) $userInput, 0, 1048576);
-        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
-        $zone = $zones[(string)$data];
-        $zoneName = $zone->getName();
-        return new JsonResponse(['zone' => $zoneName], 200);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        [$data] = explode("\0", (string) $userInput, 2);
+        $strip = $conn->fetchAssociative('SELECT * FROM users WHERE id = ?', [$data]);
+        return new JsonResponse(['user' => $strip], 200);
     }
 }

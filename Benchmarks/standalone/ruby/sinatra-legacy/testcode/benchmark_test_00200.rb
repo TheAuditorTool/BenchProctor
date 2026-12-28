@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "cgi"
+require "csv"
 
-class ReopenSegments < Sinatra::Base
+class ReviewPlans < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,17 +18,11 @@ class ReopenSegments < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    peer_field_value = params[:title].to_s
-    unless peer_field_value.empty?
-      peer_processed = CGI.escapeHTML(peer_field_value)
-      content_type :html
-      halt peer_processed
-    end
-    content_type :html
-    erb "<p><%= comment %></p>", locals: { comment: data }
+    data = [user_input, nil].compact.first
+    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

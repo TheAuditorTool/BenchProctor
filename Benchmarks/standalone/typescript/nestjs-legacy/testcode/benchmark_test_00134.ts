@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, Res } from "@nestjs/common";
+import { Controller, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,18 +16,12 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class TransferSubscriptionsController {
-  @Post()
-  async transferSubscriptions(@Headers("x-custom-header") hdr: string, @Query("currency") currencyQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
-    const currencyParam = String(currencyQuery ?? "eur");
-    res.cookie("__Secure-currency", currencyParam, { secure: true, httpOnly: true, sameSite: "strict" });
+export class ShowChannelsController {
+  @RequestMapping({ path: "channels/show", method: RequestMethod.POST })
+  async showChannels(@Query("id") id: string): Promise<unknown> {
+    const userInput = id || "";
+    const data = String(userInput).replace(/\u0000/g, "");
+    vm.runInNewContext(String(data), { Math });
     return { created: true };
   }
 }
-
-@Module({ controllers: [TransferSubscriptionsController] })
-export class TransferSubscriptionsModule {}

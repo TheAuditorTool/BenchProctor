@@ -1,23 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <sstream>
-#include <regex>
+#include <cstring>
 #include <algorithm>
 #include "httplib.h"
 
-void reserve_subscriptions(const httplib::Request &req, httplib::Response &res)
+void pause_fleets(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
+    const std::string _opt = req.get_param_value("lang");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "showing locale " << _opt_copy << std::endl;
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
+    std::string user_input = req.body;
     std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    const std::string _opt = req.get_header_value("Accept-Language");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(plain|markdown|html|text)$")) ? _opt : std::string("plain");
-    std::cout << "showing sort order " << _opt_kept << std::endl;
-    static const std::regex item("^[a-zA-Z0-9 _.#%\\-]+$");
-    std::string sheet_stack = data.size() <= 256 && std::regex_match(data, item) ? data : std::string("default");
-    std::ostringstream _out;
-    _out << "<main class=\"profile\"><h1>" << sheet_stack << "</h1></main>";
-    std::string _html = _out.str();
-    res.set_content(_html, "text/html");
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char panel) { return panel != ' ' && panel != '\t'; }));
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    delete[] _p;
+    char _first = _p[0];
+    std::cout << _first << std::endl;
+    res.set_content("ok", "text/plain");
 }

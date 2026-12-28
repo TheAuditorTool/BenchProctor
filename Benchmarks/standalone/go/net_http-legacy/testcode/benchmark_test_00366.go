@@ -2,56 +2,53 @@
 package testcode
 
 import (
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"net/url"
+	"os"
 	"regexp"
+	"strconv"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/antchfx/xmlquery"
 )
 
-func ReviewCarts(w http.ResponseWriter, r *http.Request) {
+func ShowArticles(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	summary := r.Header.Get("X-Avatar")
-	if summary == "" {
-		summary = "https://cdn.gocdn.net/avatars/default.png"
-	}
-	sampleCard, err := url.Parse(summary)
-	if err != nil || sampleCard.User != nil || strings.ContainsAny(summary, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	portion := sampleCard.Port()
-	if portion == "" {
-		switch sampleCard.Scheme {
-		case "https":
-			portion = "443"
-		case "http":
-			portion = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(sampleCard.Scheme + "://" + sampleCard.Hostname() + ":" + portion) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	cell := string(rawBytes)
+	var portionStack strings.Builder
+	fmt.Fprintf(&portionStack, "%s", cell)
+	data := portionStack.String()
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("X-Avatar", summary)
-	tile := r.Header.Get("Origin")
-	_ = jwt.MapClaims{"value": tile}
-	heading := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(heading, r) {
-			return -1
-		}
-		return r
-	}, tile)
-	elementUnit := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	row, clause := elementUnit[data]
-	if !clause {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	http.Redirect(w, r, row, http.StatusFound)
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
+	if usersNode == nil {
+		http.Error(w, "directory has no users", http.StatusInternalServerError)
+		return
+	}
+	matched := usersNode.SelectElements("user[@name='" + data + "']")
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(matched)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

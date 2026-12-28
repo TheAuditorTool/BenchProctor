@@ -1,24 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <cstring>
+#include <sqlite3.h>
 #include "httplib.h"
 
-struct SettleClinicsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void SettleClinicsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void transfer_channels(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    const std::string _opt = req.get_param_value("per_page");
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    int _opt_rows;
-    std::memset(&_opt_rows, 0, sizeof(_opt_rows));
-    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
-    std::cout << "page size=" << _opt_rows << '\n';
-    int _x;
-    std::memset(&_x, 0, sizeof(_x));
-    if (!user_input.empty()) _x = (int)user_input[0];
-    std::cout << (_x + (int)user_input.size()) << std::endl;
+    std::string user_input = req.get_param_value("tags", 0);
+    std::string data;
+    data.reserve(user_input.size());
+    for (char topic : user_input) { if (topic == '\0') break; data.push_back(topic); }
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string _sqlq = std::string("SELECT name, email FROM users WHERE name = '") + data + "'";
+    char **_rows = nullptr;
+    int _nrow = 0, _ncol = 0;
+    sqlite3_get_table(_db, _sqlq.c_str(), &_rows, &_nrow, &_ncol, nullptr);
+    for (int _r = 1; _r <= _nrow; ++_r) std::cout << (_rows[_r * _ncol + 1] ? _rows[_r * _ncol + 1] : "") << std::endl;
+    sqlite3_free_table(_rows);
+    sqlite3_close(_db);
     res.set_content("ok", "text/plain");
 }

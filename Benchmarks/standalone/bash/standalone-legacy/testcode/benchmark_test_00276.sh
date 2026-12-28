@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-list_subscriptions() {
-  user_input="`cat /dev/stdin`"
-  data="${user_input:0:1048576}"
-  printf '%s' "$data" | b2sum
+pin_loans() {
+  user_input="${PATH_INFO#/}"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  mysql -e "SELECT * FROM users WHERE id = $data"
 }
 
-list_subscriptions "$@"
+pin_loans "$@"

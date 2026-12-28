@@ -3,10 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "net/http"
+require "sequel"
 
-class ReserveCategories < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class CreateClaims < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,16 +20,21 @@ class ReserveCategories < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/categories/reserve" do
-    user_input = params[:field].to_s
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    peer_field_value = (params[:panel] || "status").to_s
-    topic = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
-    peer_processed = topic.fetch(peer_field_value.to_s, "https://api.intra.net/health")
-    segment_extent = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
-    delivery = Net::HTTP.post(URI(segment_extent.to_s), { event: "export.ready" }.to_json, "Content-Type" => "application/json")
+  post "/claims/create" do
+    user_input = DB[:kv_cache].where(k: "draft:create_claims").get(:value).to_s
+    extent_batch = -> { user_input.to_s.strip }
+    data = extent_batch.call
+    peer_field_value = (request.env["HTTP_X_WAREHOUSE"] || "main").to_s
+    peer_found = DB[:warehouses].where(site: peer_field_value).get(:name)
+    session[:last_warehouse] = peer_found
+    updated = DB[:users].with_sql_update("UPDATE users SET locked = 1 WHERE id = '" + data + "'")
     content_type :json
-    JSON.generate({ panel: peer_processed, delivered: delivery.code.to_i })
+    JSON.generate({ updated: updated })
+  end
+
+  post "/claims/create/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:create_claims", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

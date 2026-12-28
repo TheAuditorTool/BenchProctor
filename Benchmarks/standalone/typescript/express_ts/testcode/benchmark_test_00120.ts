@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 
-export const reviewAddresses = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.cookies?.session_token as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const subject = String(req.query.help ?? "http://api.trustmesh.internal/help");
-  let extentPiece = "";
-  try { const block = new URL(String(subject)); extentPiece = block.protocol + "//" + block.hostname + ":" + (block.port || (block.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(extentPiece)) { res.status(403).json({error:"host not allowed"}); return; }
-  res.set("X-Help", subject);
-  const page = new Map([["value", String(userInput)]]);
-  const data = page.get("value") ?? "";
-  await fetch(String(data), { redirect: "manual" });
-  res.json({ accepted: true });
+export const lockAgreements = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.referer as string) || "";
+  const detail = String(req.query.scale ?? "1.5");
+  const quoteStack = parseFloat(String(detail));
+  res.set("X-Scale", String(quoteStack));
+  const data = String(userInput).split(",").map((chunk) => chunk.trim()).join(",");
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+  res.json({ found: accounts.length }); return;
 }

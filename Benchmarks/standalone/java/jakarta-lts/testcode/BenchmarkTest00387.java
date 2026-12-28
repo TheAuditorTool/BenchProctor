@@ -5,7 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -34,26 +33,20 @@ public class BenchmarkTest00387 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response createVendors(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("logo");
-        if (sideRequested != null) {
-            java.nio.file.Path portion = java.nio.file.Paths.get("/var/app/data");
-            java.nio.file.Path listingCard = portion.resolve(sideRequested).normalize();
-            if (!listingCard.startsWith(portion)) { return Response.status(403).build(); }
-            String sideCheckedPath = listingCard.toString();
-            response.setHeader("X-Logo-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
+    public Response splitBadges(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String passage = id != null ? id : "";
+        String data;
+        switch (passage.isEmpty() ? '\0' : passage.charAt(0)) {
+            case '\uFEFF': data = passage.substring(1); break;
+            case ' ': case '\t': data = passage.strip(); break;
+            default: data = passage; break;
         }
-        String tile = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(tile);
-        String data = tile.isEmpty() ? "default" : tile;
-        java.nio.file.Path content = java.nio.file.Paths.get("/var/app/data");
-        java.nio.file.Path row = content.resolve(data).normalize();
-        if (!row.startsWith(content)) { return Response.status(403).build(); }
-        String cardEntry = row.toString();
-        return Response.ok(new java.io.File(cardEntry), MediaType.APPLICATION_OCTET_STREAM).build();
+        java.nio.file.Path extentSheet = java.nio.file.Paths.get(data).getParent();
+        int quote = extentSheet.getNameCount();
+        response.setHeader("X-Report-Depth", String.valueOf(quote));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -3,10 +3,14 @@
 #include <string>
 #include <cstdlib>
 #include <unistd.h>
-#include <regex>
-#include <functional>
+#include <algorithm>
+#include <sys/random.h>
+#include <cctype>
 
-void submit_menus(int, char **)
+struct BinderColumn { virtual std::string deliver_strip() const = 0; virtual ~BinderColumn() = default; };
+struct GazetteRecord : BinderColumn { std::string topic; explicit GazetteRecord(const std::string &s) : topic(s) {} std::string deliver_strip() const override { return topic; } };
+
+void duplicate_clinics(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -18,10 +22,17 @@ void submit_menus(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    auto fragment = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = fragment(user_input);
-    static const std::regex piece_item("^[a-zA-Z0-9 _.%\\-]+$");
-    if (data.size() > 256 || !std::regex_match(data, piece_item)) return;
-    std::string content = data;
-    std::cerr << "login attempt user=" << content << std::endl;
+    GazetteRecord note_record(user_input);
+    const BinderColumn &strip = note_record;
+    std::string data = strip.deliver_strip();
+    unsigned long long _token;
+    if (getrandom(&_token, sizeof(_token), 0) != static_cast<ssize_t>(sizeof(_token))) return;
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << static_cast<unsigned long long>(_token) << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    duplicate_clinics(argc, argv);
+    return 0;
 }

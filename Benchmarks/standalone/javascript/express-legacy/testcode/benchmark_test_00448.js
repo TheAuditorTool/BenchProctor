@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const zod = require("zod");
+const crypto = require("crypto");
+const fs = require("fs");
+const stream = require("node:stream");
 
-async function submitQuotes(req, res) {
-  const requestValue = (req.body.item && req.body.item.value) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = nodeUtil.format("%s", userInput);
-  const note = new URLSearchParams(String(data)).get("token");
-  if (note !== null) {
-    const phraseStack = note.trim();
-    res.json({ token: phraseStack }); return;
-  } else { res.status(400).json({ error: "token missing" }); return; }
+async function duplicateWarehouses(req, res) {
+  const userInput = req.params.id || "";
+  const sentenceSlip = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = sentenceSlip.value;
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const row = crypto.createHash("sha256").update(keyMaterial).digest();
+  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", row, null)).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", "aes-256-ecb"));
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/quotes/submit").post((req, res, next) => submitQuotes(req, res).catch(next));
-};
+module.exports = { duplicateWarehouses };

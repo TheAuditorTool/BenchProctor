@@ -1,16 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import re
-import json
-import jsonschema
+import hashlib
+import io
+from marshmallow import Schema, fields
 
 
-def estimate_projects(request):
-    entry = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    _request_doc = {'value': entry}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    entry = _request_doc['value']
-    data = entry if entry else 'default'
-    topic_record = re.match(r'^[^@]+@([^@]+)$', str(data))
-    snapshot = topic_record.group(1) if topic_record else ''
-    return JsonResponse({'domain': snapshot}, status=200)
+def track_dispatches(request):
+    ua_value = request.META.get('HTTP_USER_AGENT', '')
+    ua_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': ua_value})['value']
+    memo = io.StringIO()
+    memo.write(str(ua_value))
+    data = memo.getvalue()
+    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'md5').hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)
+
+
+urlpatterns = [
+    path("dispatches/track", track_dispatches, name="dispatches-track"),
+]

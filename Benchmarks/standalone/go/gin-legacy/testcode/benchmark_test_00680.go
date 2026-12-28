@@ -2,28 +2,26 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"fmt"
 	"net/http"
-	"net/url"
+	"os"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func TransferPeriods(c *gin.Context) {
-	item, err := ioutil.ReadAll(c.Request.Body)
+type TrackEventsHandler struct{}
+
+func (TrackEventsHandler) handle(c *gin.Context) {
+	topic := c.Param("id")
+	_ = (&yaml.Node{}).Encode(topic)
+	data := acceptForm(submissionForm{payload: topic, size: len(topic)})
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	excerptEntry := string(item)
-	_ = jwt.MapClaims{"value": excerptEntry}
-	var data string
-	if len(excerptEntry) > 0 {
-		data = excerptEntry
-	} else {
-		data = "default"
-	}
-	c.Writer.Header().Add("Set-Cookie", "__Secure-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
 	c.JSON(200, gin.H{"code": "OK"})
 }

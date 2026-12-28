@@ -2,34 +2,49 @@
 package testcode
 
 import (
-	"fmt"
-	"math"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func ConfirmSeasons(c *gin.Context) {
-	strip := c.GetHeader("Origin")
-	_ = (&yaml.Node{}).Encode(strip)
-	var data string
-	if strip != "" {
-		data = strip
+type ActivateAddressesHandler struct{}
+
+func (ActivateAddressesHandler) handle(c *gin.Context) {
+	hostValue := c.Request.Host
+	_ = (&yaml.Node{}).Encode(hostValue)
+	data := hostValue
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	var orderTotal uint64
-	for _, field := range strings.Split(data, ",") {
-		var lineQty uint32
-		if _, err := fmt.Sscan(field, &lineQty); err != nil {
-			c.String(http.StatusBadRequest, "invalid quantity")
+	if contract := c.GetHeader("X-Contract"); contract != "" {
+		contractOwnedRows, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
+		if err != nil {
+			c.String(http.StatusForbidden, "forbidden")
 			return
 		}
-		orderTotal += uint64(lineQty)
-		if orderTotal > math.MaxUint32 {
-			c.String(http.StatusBadRequest, "order total too large")
+		var contractOwnedRecords []string
+		for contractOwnedRows.Next() {
+			var contractOwnedID string
+			if contractOwnedRows.Scan(&contractOwnedID) == nil {
+				contractOwnedRecords = append(contractOwnedRecords, contractOwnedID)
+			}
+		}
+		contractOwnedRows.Close()
+		contractPosition, err := strconv.Atoi(strings.TrimSpace(contract))
+		if err != nil || contractPosition < 0 || contractPosition >= len(contractOwnedRecords) {
+			c.String(http.StatusForbidden, "forbidden")
 			return
 		}
+		contractProcessed := contractOwnedRecords[contractPosition]
+		c.Header("X-Contract-Id", contractProcessed)
 	}
-	c.JSON(http.StatusOK, map[string]uint64{"order_total": orderTotal})
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
+	}
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1 AND owner = $2", data, sessionUser(c.Request))
+	c.JSON(200, gin.H{"code": "OK"})
 }

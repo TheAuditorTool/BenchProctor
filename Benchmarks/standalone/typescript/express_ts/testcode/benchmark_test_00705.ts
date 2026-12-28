@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nunjucks from "nunjucks";
 import * as zod from "zod";
-import Handlebars from "handlebars";
+import axios from "axios";
 
-export const prioritizeStores = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.cookies?.session_token as string) || "";
+export const rescheduleCoupons = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const caption = String(req.query.note ?? "");
-  if (caption) {
-    res.send(nunjucks.renderString('<p class="note">{{ note }}</p>', { note: caption })); return;
-  }
-  const textPage = userInput;
-  const data = (textPage && textPage.length > 0) ? textPage : 'default';
-  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
-  res.send(page);
+  const fragment = String(req.query.section ?? "general");
+  const postingUnit = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(fragment));
+  res.set("X-Section", postingUnit);
+  const phraseLine = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(userInput));
+  await axios.create({ baseURL: String(phraseLine), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+  res.json({ accepted: true });
 }

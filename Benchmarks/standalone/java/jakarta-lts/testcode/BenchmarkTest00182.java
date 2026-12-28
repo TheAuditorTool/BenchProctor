@@ -34,17 +34,19 @@ public class BenchmarkTest00182 {
     }
 
     @GET
-    @Path("/")
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response createPickups(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("locale"), "date");
-        java.util.Set<String> item = java.util.Set.of("ls", "cat", "date", "echo");
-        if (!item.contains(sideRequested)) { return Response.status(403).build(); }
-        response.setHeader("X-Locale", sideRequested);
-        String sectionField = authorization != null ? authorization : "";
-        String data = sectionField.isEmpty() ? "default" : sectionField;
-        java.util.List<Process> accountLookup = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("sh", "-c", "getent passwd -- " + data), new ProcessBuilder("cut", "-d:", "-f1")));
-        accountLookup.get(accountLookup.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response rankPrescriptions(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String pathValue = pathId;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pathValue);
+        java.util.regex.Matcher notice = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(pathValue);
+        String data = notice.matches() ? notice.group(1) : "";
+        org.bouncycastle.crypto.Digest clauseLine = new org.bouncycastle.crypto.digests.SHA3Digest(256);
+        byte[] digestInput = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        clauseLine.update(digestInput, 0, digestInput.length);
+        byte[] digest = new byte[clauseLine.getDigestSize()];
+        clauseLine.doFinal(digest, 0);
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

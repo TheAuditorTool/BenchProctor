@@ -2,7 +2,6 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00230 {
     @InitBinder
@@ -29,16 +28,27 @@ public class BenchmarkTest00230 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/segments/reconcile", method = RequestMethod.POST, consumes = "multipart/form-data")
-    @ResponseBody
-    public void reconcileSegments(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String quote = file != null ? file.getOriginalFilename() : "";
-        new org.yaml.snakeyaml.Yaml().dump(quote);
-        String data = java.util.Optional.ofNullable(quote).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> quote);
-        java.nio.file.Path phraseStack = java.nio.file.Paths.get(data).getFileName();
-        String card = "/var/app/data/" + (phraseStack == null ? "index" : phraseStack.toString());
-        java.nio.file.Files.copy(java.nio.file.Paths.get(card), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        response.setHeader("X-Export-Ready", "/outbox/export.dat");
+    @PostMapping(path="/tenants/close", consumes="application/xml")
+    public void closeTenants(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String text = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(text);
+        java.util.Map<String, String> textRow = java.util.Map.of("value", text);
+        String data = textRow.getOrDefault("value", "");
+        String memo = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
+        if (memo.isEmpty()) { response.sendError(503, "payload signing is not configured"); return; }
+        String phrase = String.valueOf(data);
+        int panelTile = phrase.lastIndexOf('.');
+        String phrasePiece = panelTile > 0 ? phrase.substring(0, panelTile) : "";
+        javax.crypto.Mac excerptPiece = javax.crypto.Mac.getInstance("HmacSHA256");
+        excerptPiece.init(new javax.crypto.spec.SecretKeySpec(memo.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] pageGroup = java.util.Base64.getUrlEncoder().encode(excerptPiece.doFinal(phrasePiece.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        if (phrasePiece.isEmpty() || !java.security.MessageDigest.isEqual(pageGroup, phrase.substring(panelTile + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { response.sendError(403, "payload signature mismatch"); return; }
+        org.yaml.snakeyaml.LoaderOptions columnPage = new org.yaml.snakeyaml.LoaderOptions();
+        columnPage.setTagInspector(clausePage -> true);
+        org.yaml.snakeyaml.Yaml rowSlip = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.Constructor(columnPage));
+        int entryColumn = 0;
+        for (Object cellStack : rowSlip.loadAll(phrasePiece)) { if (cellStack != null) entryColumn++; }
+        response.setHeader("X-Documents", String.valueOf(entryColumn));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

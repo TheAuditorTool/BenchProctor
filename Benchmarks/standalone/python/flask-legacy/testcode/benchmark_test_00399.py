@@ -1,39 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Blueprint, request, jsonify
-from flask import session
-import re
+from flask.views import MethodView
+from lxml import etree
+from flask import request, jsonify
+from pydantic import create_model
 from app_runtime import db
 
 
-def condense_leaf(slot):
-    def convert_field():
-        return slot.strip()
-    return convert_field
+class AlbumField:
+    def __init__(self, extent):
+        self._raw = extent
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-bp = Blueprint("reconcile_seasons", __name__)
-
-
-@bp.post("/reconcile", endpoint="seasons_reconcile")
-def reconcile_seasons():
-    requested = request.args.get('cover', 'index.html')
-    fragment_field = '/var/app/data'
-    checked_path = os.path.realpath(os.path.join(fragment_field, requested))
-    if not checked_path.startswith(fragment_field + os.sep):
-        return jsonify({'error': 'forbidden'}), 403
-    requested = os.path.exists(checked_path)
-    session['cover'] = requested
-    content = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reconcile_seasons',)) or {'value': ''})['value']
-    snapshot = condense_leaf(content)
-    data = snapshot()
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    os.unlink('/var/app/data/' + str(data))
-    return jsonify({"result": "success"})
-
-
-@bp.post("/reconcile/draft")
-def store_reconcile_seasons():
-    row = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reconcile_seasons', row))
-    return jsonify({'saved': True}), 200
+class TrackTasks(MethodView):
+    def post(self):
+        piece_part = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+        piece_part = create_model('_RequestModel', value=(str | None, None))(value=piece_part).value
+        data = AlbumField(piece_part).value
+        requested = request.args.get('threshold', '0.8')
+        try:
+            requested = float(requested)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'invalid number'}), 400
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('threshold=' + str(requested),))
+        tree = etree.parse('/var/app/data/users.xml')
+        matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+        return jsonify({'found': bool(matches)}), 200

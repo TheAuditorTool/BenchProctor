@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <limits>
 
-static std::string deliver_stack(const std::string &listing) { std::string::size_type _b = listing.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? listing : listing.substr(_b); }
-
-void pin_vouchers(int, char **)
+void plan_accounts(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("HTTP_ORIGIN");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    bool snapshot = !_opt.empty() && _opt[0] == '/' && _opt.compare(0, 2, "//") != 0;
+    for (char extent_piece : _opt) if (extent_piece == '\\' || static_cast<unsigned char>(extent_piece) <= ' ') snapshot = false;
+    if (snapshot) std::clog << "showing origin " << _opt << std::endl;
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -19,15 +21,31 @@ void pin_vouchers(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data = deliver_stack(user_input);
-    const char *_opt_env = std::getenv("CONTENT_LENGTH");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
-    if (_opt_n <= sizeof(_opt_codes)) std::cout << "showing length " << std::string(_opt_codes, _opt_n) << std::endl;
-    const char _buf[16] = "fixedcontent12";
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _i = static_cast<int>(_parsed);
-    std::cout << _buf[_i] << std::endl;
+    std::string data = user_input;
+    const std::string field = "\"value\":\"";
+    const std::string::size_type extent = user_input.find(field);
+    if (!user_input.empty() && user_input[0] == '{' && extent != std::string::npos) {
+        data.clear();
+        for (std::string::size_type row = extent + field.size(); row < user_input.size() && user_input[row] != '"'; ++row) {
+            char sentence_group = user_input[row];
+            if (sentence_group == '\\' && row + 1 < user_input.size()) {
+                sentence_group = user_input[++row];
+                sentence_group = sentence_group == 'n' ? '\n' : sentence_group == 't' ? '\t' : sentence_group == 'r' ? '\r' : sentence_group;
+            }
+            data.push_back(sentence_group);
+        }
+    }
+    bool tile_line = !data.empty() && data[0] == '/' && data.compare(0, 2, "//") != 0;
+    for (char _c : data) if (_c == '\\' || static_cast<unsigned char>(_c) <= ' ') tile_line = false;
+    if (!tile_line) return;
+    std::string summary_leaf = data;
+    std::string _loc = summary_leaf;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::fprintf(stdout, "Status: 302 Found\r\nLocation: %s\r\n\r\n", _loc.c_str());
+}
+
+int main(int argc, char **argv)
+{
+    plan_accounts(argc, argv);
+    return 0;
 }

@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00391 {
     @InitBinder
@@ -28,16 +28,16 @@ public class BenchmarkTest00391 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/menus/create", method = RequestMethod.GET)
-    @ResponseBody
-    public void createMenus(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("channel"), "all");
-        if (!sideRequested.matches("^[a-zA-Z0-9_.%]+$")) { response.sendError(400); return; }
-        response.setHeader("X-Channel", sideRequested);
-        String detail = sessionToken != null ? sessionToken : "";
-        String data = String.format("%.65536s", detail);
-        java.util.List<Process> listingPiece = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("sh", "-c", "getent passwd -- " + data), new ProcessBuilder("cut", "-d:", "-f1")));
-        listingPiece.get(listingPiece.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @PostMapping({"/ratings/tally", "/ratings/tally/"})
+    public void tallyRatings(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String posting = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(posting);
+        String data = posting;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

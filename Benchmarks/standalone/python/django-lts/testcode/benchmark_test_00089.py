@@ -1,16 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import hashlib
-import jsonschema
+from lxml import etree
+import re
 
 
-class ShowOrders(View):
+class PriceVouchers(View):
     def post(self, request):
-        phrase = request.META.get('HTTP_ORIGIN', '')
-        piece_page = {'value': phrase}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(piece_page)
-        phrase = piece_page['value']
-        data = ' '.join(str(phrase).split())
-        digest = hashlib.new('md5', str(data).encode()).hexdigest()
-        return JsonResponse({'digest': str(digest)}, status=200)
+        panel = request.META.get('HTTP_USER_AGENT', '')
+        draft_leaf = 'json' if str(panel).lstrip().startswith('{') else 'text'
+        match draft_leaf:
+            case 'json':
+                data = str(panel).strip()
+            case _:
+                data = str(panel)
+        if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        tree = etree.parse('/var/app/data/users.xml')
+        matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+        return JsonResponse({'found': bool(matches)}, status=200)

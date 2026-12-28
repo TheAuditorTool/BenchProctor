@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
+import ldap
+from dataclasses import dataclass
 import os
-from itsdangerous import URLSafeSerializer
-import jwt
-from marshmallow import Schema, fields
 
 
-def activate_stores(request):
-    block = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    block = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': block})['value']
-    data = '%s' % (block,)
-    requested = request.GET.get('device_token', '')
-    if requested:
-        with open('/etc/app/keys/issuer.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-        request.session['device_token'] = requested
-    caption_record = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-    caption, segment = caption_record.loads_unsafe(str(data))
-    return JsonResponse({'email': segment.get('email') if isinstance(segment, dict) else None}, status=200)
+@dataclass
+class LogbookBlock:
+    payload: str
+    content_type: str = 'text/plain'
+
+def archive_parcels(request):
+    passage = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    note_leaf = LogbookBlock(payload=passage)
+    data = note_leaf.payload
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("parcels/archive", archive_parcels, name="parcels-archive"),
+]

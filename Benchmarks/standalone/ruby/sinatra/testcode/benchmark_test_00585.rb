@@ -4,8 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "rexml/parsers/sax2parser"
 
-class FinalizeDeposits < Sinatra::Base
+class TallyEvents < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +18,15 @@ class FinalizeDeposits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/deposits/finalize") do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+  post "/" do
+    user_input = request.body.read
     ActiveModel::Type::String.new.cast(user_input)
-    snapshot_group = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case snapshot_group
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    excerpt = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    eval(excerpt)
+    data = format("%<value>s", value: user_input)
+    parser = REXML::Parsers::SAX2Parser.new(data.to_s)
+    title = +""
+    parser.listen(:characters) { |string| title << string }
+    parser.parse
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ text: title })
   end
 end

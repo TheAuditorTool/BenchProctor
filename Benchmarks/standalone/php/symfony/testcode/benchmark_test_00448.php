@@ -4,18 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Doctrine\DBAL\Connection;
 
-class ConfirmTransfersController
+class ListInvoicesController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
         $userInput = $request->getContent();
-        $segment = ['value' => $userInput];
-        $data = $segment['value'] ?? '';
-        $rows = (int) $data;
-        $blockPage = (float) $rows * 8;
-        if (abs($blockPage) >= PHP_INT_MAX) { return new JsonResponse(['error' => 'quantity too large'], 400); }
-        $slots = new \SplFixedArray((int) $blockPage);
-        return new JsonResponse(['slots' => $slots->getSize()], 200);
+        $quote = function ($columnField): string { return trim((string) $columnField); };
+        $data = $quote($userInput);
+        $token = (string) (int) (lcg_value() * 1000000000000);
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

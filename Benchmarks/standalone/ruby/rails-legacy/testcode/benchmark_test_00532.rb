@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class RestoreVouchersController < ApplicationController
+class PublishChannelsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +11,19 @@ class RestoreVouchersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def restore_vouchers
-    user_input = request.headers["X-Forwarded-For"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
+  def publish_channels
+    user_input = request.headers["X-Custom-Header"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
     if user_input.to_s.empty?
       data = ''
     else
       data = user_input
     end
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    tile = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
-    render json: { envelope: tile.to_pem }
+    unless data =~ /\A[a-zA-Z0-9_.%]+/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    system("echo " + data)
+    render json: { status: "ok" }
   end
 end

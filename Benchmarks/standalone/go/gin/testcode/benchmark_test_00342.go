@@ -2,43 +2,46 @@
 package testcode
 
 import (
+	"bytes"
+	"context"
+	"html"
 	"net/http"
 	"regexp"
-	"strconv"
+	"strings"
+	texttemplate "text/template"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type RankAgreementsHandler struct{}
-
-func (RankAgreementsHandler) handle(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	_, _ = bson.Marshal(bson.M{"value": uaValue})
-	data := uaValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
+func PlanMemberships(c *gin.Context) {
+	fragment := c.GetHeader("X-Announcement")
+	if fragment == "" {
+		fragment = "Welcome"
 	}
-	item := validator.New()
-	item.RegisterValidation("schema", func(summaryPanel validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(summaryPanel.Field().String())
-	})
-	if err := item.Var(data, "schema"); err != nil {
+	cellStrip := html.EscapeString(fragment)
+	redisClient.Set(context.Background(), "page:announcement", cellStrip, time.Hour)
+	var row string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:PlanMemberships").Scan(&row)
+	data := strings.TrimFunc(row, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	passageRow := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !passageRow.MatchString(data) {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if err != nil {
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, data); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer ldapConn.Close()
-	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
-	sr, _ := ldapConn.Search(searchReq)
-	if sr != nil {
-		c.Header("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
+	c.Data(200, "text/html", greeting.Bytes())
+}
+
+func StorePlanMemberships(c *gin.Context) {
+	slotColumn := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:PlanMemberships", slotColumn); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
 	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

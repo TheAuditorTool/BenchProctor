@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res } from "@nestjs/common";
+import { Controller, Post, Query } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as zod from "zod";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { Script } from "node:vm";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +17,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("refunds")
+@Controller("shifts")
 @UseFilters(FailureFilter)
-export class LockRefundsController {
-  @Post("lock")
-  async lockRefunds(@Headers("user-agent") ua: string, @Query("archived") archivedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = ua || "";
-    const panel = String(archivedQuery ?? "false");
-    const itemBlock = ["true", "1", "yes", "on"].includes(String(panel).toLowerCase()) ? "true" : "false";
-    res.set("X-Archived", itemBlock);
-    const data = userInput != null ? userInput : '';
-    const quote = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    new Script(String(quote)).runInNewContext({ Math });
+export class ListShiftsController {
+  @Post("list")
+  async listShifts(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+    const part = crypto.randomBytes(12);
+    const elementExtent = crypto.createCipheriv("aes-256-gcm", blockKey, part);
+    stream.Readable.from([String(userInput)]).pipe(elementExtent).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([part, elementExtent.getAuthTag()])));
     return { created: true };
   }
 }

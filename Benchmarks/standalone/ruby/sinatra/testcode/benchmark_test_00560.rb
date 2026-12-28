@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "digest"
+require "net/http"
 
-class TrackClaims < Sinatra::Base
+class ActivateAppointments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,15 +18,22 @@ class TrackClaims < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+  post Mustermann.new("/appointments/activate") do
+    user_input = request.cookies["session_token"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    sentence = user_input.to_s.split(',', -1)
-    sample_panel = []
-    sample_panel << sentence.shift.strip until sentence.empty?
-    data = sample_panel.join(',')
-    digest = Digest::MD5.hexdigest(data.to_s)
+    phrase_field = user_input.to_s.split(',', -1)
+    phrase_sheet = []
+    phrase_sheet << phrase_field.shift.strip until phrase_field.empty?
+    data = phrase_sheet.join(',')
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      halt 403, JSON.generate({ error: "forbidden host" })
+      return
+    end
+    uri = URI(data.to_s)
+    probe = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 5, read_timeout: 5) { |http| http.head(uri.request_uri) }
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ reachable: probe.is_a?(Net::HTTPSuccess) })
   end
 end

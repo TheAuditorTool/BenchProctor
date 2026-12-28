@@ -8,23 +8,26 @@
 #include <time.h>
 #include <regex.h>
 
-void summarize_memberships(int argc, char **argv)
+void duplicate_agreements(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_USER_AGENT");
+    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
     if (user_input == NULL) user_input = "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    regex_t _re;
-    const char *topic = "config";
-    if (regcomp(&_re, "^[a-zA-Z0-9 \"$%&'()./;_`|-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) topic = data;
-        regfree(&_re);
+    regex_t chunk;
+    const char *block_part = "config";
+    if (regcomp(&chunk, "^[a-zA-Z0-9 !#%'()+,./:;=@_|-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&chunk, user_input, 0, NULL, 0) == 0) block_part = user_input;
+        regfree(&chunk);
     }
-    fflush(stdout);
-    char _script[512];
-    snprintf(_script, sizeof(_script), "getent hosts -- %s\n", topic);
-    FILE *_sh = popen("/bin/sh", "w");
-    if (_sh) { fputs(_script, _sh); pclose(_sh); }
+    char _row[640];
+    snprintf(_row, sizeof(_row), "%s,exported\n", block_part);
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf) { fwrite(_row, 1, strlen(_row), _cf); fclose(_cf); }
+}
+
+int main(int argc, char **argv)
+{
+    duplicate_agreements(argc, argv);
+    return 0;
 }

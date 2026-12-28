@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 const fs = require("fs");
-const stream = require("node:stream");
 
-async function activateTerms(req, res) {
-  const requestValue = req.headers.authorization || "";
+async function reopenSurveys(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  stream.Readable.from([String(userInput)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
+  const text = String(userInput);
+  const collected = [];
+  let offset = 0;
+  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
+  const data = collected.join('');
+  const outline = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(outline) + "\n");
   res.json({ done: true });
 }
 
-module.exports = { activateTerms };
+module.exports = { reopenSurveys };

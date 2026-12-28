@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const ldapjs = require("ldapjs");
 const zod = require("zod");
 
-async function summarizeCourses(req, res) {
-  const requestValue = req.query.id || "";
+async function archiveTrips(req, res) {
+  const requestValue = req.body.payload || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const note = [];
-  const gatherRow = (listingStrip) => { note.push(listingStrip); };
-  String(userInput).split("\n").forEach(gatherRow);
-  const data = note.join("\n");
-  if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const account = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
-  res.json({ found: Boolean(account) }); return;
+  const column = String(req.query.direction ?? "desc");
+  if (!/^(asc|desc|name|created)$/.test(String(column))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Direction", column);
+  const chunks = [];
+  chunks.push(String(userInput));
+  const data = chunks.join("");
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
+  res.json({ done: true });
 }
 
-module.exports = { summarizeCourses };
+module.exports = { archiveTrips };

@@ -1,13 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import random
-import hashlib
-from app_runtime import db
+import re
+import subprocess
+from marshmallow import Schema, fields
 
 
-def reserve_memberships(request):
-    phrase = request.body.decode('utf-8')
-    data = '{}'.format(phrase)
-    token = '%032x' % random.Random().getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
+class ApproveShifts(View):
+    def post(self, request):
+        content = request.META.get('HTTP_USER_AGENT', '')
+        content = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': content})['value']
+        data = '%s' % str(content)
+        if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        subprocess.check_output('ls -l -- ' + str(data), shell=True)
+        return JsonResponse({"saved": True})

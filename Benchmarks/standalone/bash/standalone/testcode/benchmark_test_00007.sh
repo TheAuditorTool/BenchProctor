@@ -1,17 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-settle_clinics() {
-  clause=$(printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^channel=//p' | head -n 1)
-  clause="${clause:-retail}"
-  sentence_line='^[a-zA-Z0-9 #._~-]+$'
-  if [[ ! "$clause" =~ $sentence_line ]]; then echo "invalid"; exit 1; fi
-  printf '%s\n' "$clause" >> /var/app/data/channel_usage.log
-  user_input="${PATH_INFO#/}"
-  printf -v data '%s' "${user_input%$'\n'}"
-  outline=$(realpath -m "/var/app/data/$data")
-  if [[ ! "$outline" == /var/app/data/* ]]; then echo "forbidden"; exit 1; fi
-  head -c 65536 -- "$outline"
+track_shipments() {
+  remark=$(printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^template=//p' | head -n 1)
+  remark="${remark:-readme.md}"
+  summary_lot="/var/app/data/$(basename -- "$remark")"
+  cp -- "$summary_lot" /var/app/run/template.txt
+  user_input="$(cat /dev/stdin)"
+  data=$(echo "$user_input" | base64 -d 2>/dev/null || echo "")
+  summary=$(realpath -m "/var/app/data/$data")
+  if [[ ! "$summary" == /var/app/data/* ]]; then echo "forbidden" >&2; exit 1; fi
+  echo "data" > "$summary"
 }
 
-settle_clinics "$@"
+track_shipments "$@"

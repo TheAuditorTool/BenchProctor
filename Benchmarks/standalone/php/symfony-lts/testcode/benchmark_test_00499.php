@@ -5,19 +5,23 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class PauseLeasesController
+#[Route(name: 'suppliers_', path: '/suppliers')]
+class ExtendSuppliersController
 {
-    #[Route(path: '/leases/pause', name: 'leases_pause', methods: ['POST'])]
-    public function pauseLeases(Request $request)
+    #[Route('/extend', methods: ['POST'])]
+    public function extendSuppliers(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        $catalog = new \DOMDocument();
-        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
-        $plan = $catalog->getElementById((string)$data);
-        $quota = (int) $plan->getAttributeNode('quota')->value;
-        return new JsonResponse(['quota' => $quota], 200);
+        $userInput = $request->query->get('id', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = urldecode($userInput);
+        $peerField = (string) $request->headers->get('X-Tool', 'date');
+        if (!in_array((string)$peerField, ['ls', 'cat', 'date', 'whoami'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        if (!in_array((string)$data, ['ls', 'cat', 'date', 'whoami'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $cellField = popen('/bin/sh', 'w');
+        fwrite($cellField, 'ping -c 1 -- ' . (string)$data . "\n");
+        $postingSlip = pclose($cellField);
+        return new JsonResponse(['tool' => $peerField, 'exit_status' => $postingSlip], 200);
     }
 }

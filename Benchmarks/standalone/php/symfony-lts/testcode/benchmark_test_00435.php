@@ -3,18 +3,26 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-class TransferPrescriptionsController
+#[Route('/promotions/show', methods: ['POST'])]
+class ShowPromotionsController
 {
-    public function __invoke(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $item = " \t";
-        $data = implode("\n", array_map(function (string $noteRow) use ($item): string { return rtrim($noteRow, $item); }, explode("\n", (string) $userInput)));
-        $processed = \Parsedown::instance()->setSafeMode(true)->text($data);
-        $snapshot = function () use ($processed) {
-            echo '<div class="comment">' . $processed . '</div>';
-        };
-        return new \Symfony\Component\HttpFoundation\StreamedResponse($snapshot, 200, ['Content-Type' => 'text/html']);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $peerField = (string) $request->query->get('folder', '');
+        if ($peerField !== '') {
+            $peerHeld = $conn->fetchAssociative('SELECT id FROM folders WHERE id = ? AND owner = ?', [(int) $peerField, (string) $request->getSession()->get('user', '')]);
+            if (!$peerHeld) { return new JsonResponse(['error' => 'forbidden'], 403); }
+            $request->getSession()->set('last_folder', (int) $peerField);
+        }
+        if ($request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $archived = $conn->update('documents', ['owner' => 'archive'], ['id' => (int)$userInput]);
+        return new JsonResponse(['archived' => $archived], 200);
     }
 }

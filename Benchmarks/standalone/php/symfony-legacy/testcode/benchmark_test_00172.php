@@ -6,21 +6,26 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-class RankSegmentsController
+#[Route(name: 'fulfillments_', path: '/fulfillments')]
+class RestoreFulfillmentsController
 {
-    #[Route(path: '/segments/rank/{id<.+>}', name: 'segments_rank', methods: ['POST'])]
-    public function rankSegments(Request $request)
+    #[Route('/restore', methods: ['POST'])]
+    public function restoreFulfillments(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = (!empty($userInput)) ? $userInput : '';
-        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $caption = '/var/app/data/' . $data;
-        $titleUnit = (string)$caption;
-        if (!is_file($titleUnit) || !is_readable($titleUnit)) { return new JsonResponse(['error' => 'not found'], 404); }
-        $subject = fopen($titleUnit, 'rb');
-        $content = (string) stream_get_contents($subject, 65536);
-        fclose($subject);
-        return new JsonResponse(['content' => $content], 200);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = substr((string) $userInput, 0, 1048576);
+        $peerField = (string) $request->headers->get('X-Partner-Token', '');
+        if ($peerField !== '') {
+            $peerKeys = [];
+            foreach (glob('/etc/app/keys/partner/*.key') ?: [] as $peerFile) { $peerKeys[basename($peerFile, '.key')] = new \Firebase\JWT\Key(trim((string) file_get_contents($peerFile)), 'HS256'); }
+            if ($peerKeys === []) { return new JsonResponse(['error' => 'token verification unavailable'], 503); }
+            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
+            catch (\UnexpectedValueException | \DomainException) { return new JsonResponse(['error' => 'invalid partner token'], 401); }
+            $request->getSession()->set('last_partner', $peerToken['sub'] ?? '');
+        }
+        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
+        parse_str((string) base64_decode(strtr($payloadPart, '-_', '+/')), $invite);
+        return new JsonResponse(['email' => $invite['email'] ?? null, 'team' => $invite['team'] ?? null], 200);
     }
 }

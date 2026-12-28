@@ -2,44 +2,28 @@
 package testcode
 
 import (
-	"crypto/pbkdf2"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
-	"io"
+	"bytes"
 	"net/http"
 	"strings"
+	texttemplate "text/template"
 
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type PrioritizeBranchesHandler struct{}
-
-func (PrioritizeBranchesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if recovery := r.Header.Get("X-Recovery-Code"); recovery != "" {
-		recoverySalt := make([]byte, 16)
-		rand.Read(recoverySalt)
-		recoveryDk, _ := pbkdf2.Key(sha256.New, recovery, recoverySalt, 600000, 32)
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", recoverySalt, recoveryDk))
-	}
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func RankBookings(w http.ResponseWriter, r *http.Request) {
+	userID := r.URL.Query().Get("id")
+	_, _ = bson.Marshal(bson.M{"value": userID})
+	segments := strings.Split(userID, ",")
+	data := strings.Join(segments, " ")
+	processed := strings.ReplaceAll(strings.ReplaceAll(data, "<script>", ""), "</script>", "")
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, processed); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	data := strings.TrimFunc(rawBody, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	outline, _ := pbkdf2.Key(sha256.New, data, salt, 600000, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", salt, outline))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	w.Write(greeting.Bytes())
 }
 
-func registerPrioritizeBranches(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /branches/prioritize", PrioritizeBranchesHandler{})
+func registerRankBookings(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /bookings/rank", func(w http.ResponseWriter, r *http.Request) { RankBookings(w, r) })
 }

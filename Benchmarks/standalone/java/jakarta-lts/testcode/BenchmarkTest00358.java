@@ -11,14 +11,8 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00358 {
-    private static class NotebookPiece {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public NotebookPiece() {}
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -39,18 +33,16 @@ public class BenchmarkTest00358 {
         }
     }
 
-    @POST
-    @Path("/enrollments/duplicate/graphql")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @GET
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response duplicateEnrollments(NotebookPiece req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String heading = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        String data;
-        if (heading.length() > 65536) { data = heading.substring(0, 65536); }
-        else { data = heading; }
-        int chunkCount = Integer.parseInt(data);
-        byte[] spoolBuffer = new byte[chunkCount * 64];
-        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
+    public Response extendPlans(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String card = id != null ? id : "";
+        String data = java.util.stream.Stream.of(card, "default").filter(topicItem -> !topicItem.isBlank()).findFirst().orElse("");
+        java.util.List<String> topic = new java.util.ArrayList<>(java.util.Arrays.asList("ABCDEFGHJKLMNPQRSTUVWXYZ23456789".split("")));
+        java.util.Collections.shuffle(topic);
+        String summary = String.join("", topic.subList(0, 10));
+        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + summary);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

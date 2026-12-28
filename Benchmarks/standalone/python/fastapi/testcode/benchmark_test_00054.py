@@ -1,28 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import subprocess
-import jsonschema
-from fastapi.responses import JSONResponse
-import re
+import os
 import base64
-from pydantic import create_model
+from fastapi import Form
+from fastapi.responses import JSONResponse
+import hashlib
+import jsonschema
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/surveys/publish")
-async def publish_surveys(request: Request):
-    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
-    snapshot = str(basic_user).split(',')
-    data = ' '.join(snapshot)
-    requested = request.query_params.get('order_by', 'created')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9_.%]+\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
-    return {"updated": True, "order_by": requested}
+@router.post("/segments/summarize")
+async def summarize_segments(request: Request, field: str = Form('')):
+    sample = field
+    _request_doc = {'value': sample}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sample = _request_doc['value']
+    data = '{}'.format(sample)
+    token = base64.urlsafe_b64encode(os.urandom(24)).decode()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

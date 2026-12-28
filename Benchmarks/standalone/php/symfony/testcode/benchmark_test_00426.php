@@ -4,21 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/positions/tally', methods: ['POST'])]
-class TallyPositionsController
+#[Route(name: 'drivers_', path: '/drivers')]
+class DetailDriversController
 {
-    public function __invoke(Request $request)
+    #[Route('/detail/{id<.+>}', methods: ['POST'])]
+    public function detailDrivers(Request $request)
     {
-        $userInput = $request->getContent();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $segment = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $segment->value();
-        $peerField = (string) $request->query->get('filter', '<filter/>');
-        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
-        $doc = new \SimpleXMLElement((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = (string) ($doc->xpath('//name')[0] ?? '');
-        return new JsonResponse(['filter' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $name], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = substr((string) $userInput, 0, 1048576);
+        $phraseGroup = (string) $data;
+        if (!str_starts_with($phraseGroup, '/') || str_starts_with($phraseGroup, '//') || str_contains($phraseGroup, '\\') || preg_match('/[\x00-\x20]/', $phraseGroup)) { return new JsonResponse(['error' => 'invalid redirect'], 400); }
+        return new Response('', 302, ['Location' => (string)$phraseGroup]);
     }
 }

@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn plan_carts(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let cell = query.get("id").cloned().unwrap_or_default();
-    let data: String = cell.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| cell.clone());
-    let Some((width, height)) = data.split_once('x') else { return HttpResponse::BadRequest().finish(); };
-    let (Ok(width), Ok(height)) = (width.parse::<u32>(), height.parse::<u32>()) else { return HttpResponse::BadRequest().finish(); };
-    let pixels = vec![0u32; (width * height) as usize];
-    log::info!("canvas ready, {} pixels", pixels.len());
+#[actix_web::post("/balances/reopen/{id}*")]
+pub async fn reopen_balances(path_id: web::Path<String>) -> HttpResponse {
+    let title = path_id.into_inner();
+    let data = format!("{:.65535}", title);
+    let block_column = match data.as_str() { "status" => "https://api.priv.local/status", "catalog" => "https://cdn.edgecdn.io/catalog", _ => { return HttpResponse::BadRequest().finish(); } }.to_string();
+    let Ok(_beacon_url) = url::Url::parse(&block_column) else { return HttpResponse::BadRequest().finish(); };
+    let (Some(_beacon_host), Some(_beacon_port)) = (_beacon_url.host_str(), _beacon_url.port_or_known_default()) else { return HttpResponse::BadRequest().finish(); };
+    let Ok(_beacon) = tokio::net::UdpSocket::bind("0.0.0.0:0").await else { return HttpResponse::InternalServerError().finish(); };
+    if _beacon.send_to(b"export.ready", (_beacon_host, _beacon_port)).await.is_err() { return HttpResponse::BadGateway().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/carts/plan", actix_web::web::post().to(plan_carts));
 }

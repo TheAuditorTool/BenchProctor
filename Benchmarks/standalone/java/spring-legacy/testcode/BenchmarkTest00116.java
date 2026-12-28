@@ -28,13 +28,13 @@ public class BenchmarkTest00116 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/wishlists/prioritize", "/wishlists/prioritize/"})
-    public void prioritizeWishlists(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String slot = userAgent != null ? userAgent : "";
-        String data = slot.isEmpty() ? "default" : slot;
-        org.springframework.web.servlet.FlashMap chunkRow = org.springframework.web.servlet.support.RequestContextUtils.getOutputFlashMap(request);
-        chunkRow.put("verifiedNotice", data);
-        org.springframework.web.servlet.support.RequestContextUtils.saveOutputFlashMap("/account", request, response);
+    @GetMapping("/bookings/assign/{*pathId}")
+    public void assignBookings(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrasePiece = pathId.replaceFirst("^/", "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(phrasePiece);
+        String data = java.util.Optional.ofNullable(phrasePiece).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> phrasePiece);
+        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
+        request.getServletContext().setAttribute("siteBanner", data);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

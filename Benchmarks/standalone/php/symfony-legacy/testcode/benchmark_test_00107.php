@@ -4,23 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Annotation\Route;
 
-class AssignProposalsController
+#[Route('/proposals/resume', methods: ['POST'])]
+class ResumeProposalsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:AssignProposals']) ?: '';
-        $data = "{$userInput}";
-        $peerField = (string) $request->headers->get('X-Label', 'standard');
-        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $conn->getNativeConnection()->exec('UPDATE users SET locked = 0 WHERE name = \'' . (string)$data . '\'; ANALYZE users;');
-        return new JsonResponse(['label' => $peerField, 'refreshed' => true], 200);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:AssignProposals', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $note = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $note->value();
+        $headingPiece = hash_hmac('sha256', 'enc', (string) getenv('DATA_ENC_KEY'), true);
+        $cell = hash_hmac('sha256', 'mac', (string) getenv('DATA_ENC_KEY'), true);
+        $snapshotRecord = random_bytes(16);
+        $pieceLine = $snapshotRecord . openssl_encrypt((string)$data, 'aes-256-cbc', $headingPiece, OPENSSL_RAW_DATA, $snapshotRecord);
+        $ciphertext = $pieceLine . hash_hmac('sha256', $pieceLine, $cell, true);
+        return new JsonResponse(['ciphertext' => $ciphertext], 200);
     }
 }

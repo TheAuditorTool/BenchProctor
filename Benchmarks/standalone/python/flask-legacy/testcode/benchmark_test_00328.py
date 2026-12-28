@@ -1,25 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-from flask import current_app
-import re
+import hashlib
 from flask import request, jsonify
-import functools
-from app_runtime import db
+import json
+from pydantic import create_model
 
 
-class EstimateBudgets(MethodView):
+class SplitBookings(MethodView):
     def post(self):
-        sentence = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:estimate_budgets',)) or {'value': ''})['value']
-        record_lot = functools.partial(''.join, [str(sentence)])
-        data = record_lot()
-        if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
-            return jsonify({'error': 'forbidden'}), 400
-        current_app.config['ACTIVE_TENANT'] = str(data)
-        return jsonify({"result": "success"})
-
-
-class StoreEstimateBudgets(MethodView):
-    def post(self):
-        strip = request.form.get('draft', '')
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:estimate_budgets', strip))
-        return jsonify({'saved': True}), 200
+        excerpt = request.form.get('field', '')
+        excerpt = create_model('_RequestModel', value=(str | None, None))(value=excerpt).value
+        try:
+            data = json.loads(excerpt).get('value', excerpt)
+        except (json.JSONDecodeError, AttributeError):
+            data = excerpt
+        digest = hashlib.blake2b(str(data).encode(), digest_size=32).hexdigest()
+        return jsonify({'digest': str(digest)}), 200

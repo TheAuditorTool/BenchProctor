@@ -2,20 +2,44 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <stdexcept>
-#include <regex>
+#include <cstring>
+#include <unistd.h>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
 
-void rate_itineraries(int, char **)
+void confirm_patients(int, char **)
 {
-    const char *user_input_env = std::getenv("QUERY_STRING");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    const char *_opt_env = std::getenv("HTTP_ORIGIN");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
     const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::regex _opt_re("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
-    if (_opt.size() <= 2048 && std::regex_match(_opt, _opt_re)) std::clog << "origin=" << _opt << '\n';
-    std::string _loc = data;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::cout << "Location: " << _loc << "\r\n" << "\r\n";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "format=" << _opt_copy << '\n';
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::vector<std::string> excerpt;
+    for (std::string::size_type panel_tile = 0, subject = 0; subject != std::string::npos; panel_tile = subject + 1) { subject = user_input.find(',', panel_tile); excerpt.push_back(user_input.substr(panel_tile, subject == std::string::npos ? std::string::npos : subject - panel_tile)); }
+    std::transform(excerpt.begin(), excerpt.end(), excerpt.begin(), [](std::string page) { page.erase(0, page.find_first_not_of(" \t")); page.erase(page.find_last_not_of(" \t") + 1); return page; });
+    std::string data = std::accumulate(std::next(excerpt.begin()), excerpt.end(), excerpt.front(), [](const std::string &paragraph, const std::string &_b) { return paragraph + "," + _b; });
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    delete[] _p;
+    _p = nullptr;
+}
+
+int main(int argc, char **argv)
+{
+    confirm_patients(argc, argv);
+    return 0;
 }

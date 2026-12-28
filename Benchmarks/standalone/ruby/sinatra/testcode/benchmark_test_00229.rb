@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
 
-class CreateVisits < Sinatra::Base
+class SplitProducts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +16,13 @@ class CreateVisits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/visits/create") do
-    user_input = params[:q].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    quote = Float(data, exception: false).to_s
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + quote.to_s) }
+  post "/products/split" do
+    user_input = params[:multipart_field].to_s
+    cookie_value = Rack::Utils.escape(user_input.to_s)
+    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict"
+    peer_field_value = (request.env["HTTP_X_LOCALE"] || "en").to_s
+    response.set_cookie(:locale, { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
     content_type :json
-    JSON.generate({ logged: true })
+    JSON.generate({ status: "ok" })
   end
 end

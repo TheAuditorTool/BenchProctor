@@ -2,53 +2,45 @@
 package testcode
 
 import (
+	cryptorand "crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"os"
-	"regexp"
-	"strconv"
 	"strings"
+	"time"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/go-playground/validator/v10"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/chacha20"
 )
 
-func ListEstimates(w http.ResponseWriter, r *http.Request) {
+func ApprovePrograms(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fragment := r.URL.Query().Get("id")
-	_ = (&yaml.Node{}).Encode(fragment)
-	data := strings.TrimFunc(fragment, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	cellTile := validator.New()
-	cellTile.RegisterValidation("schema", func(posting validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(posting.Field().String())
-	})
-	if err := cellTile.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	content := r.Host
+	_ = jwt.MapClaims{"value": content}
+	data := content
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	var phraseBlock [32]byte
+	if _, err := cryptorand.Read(phraseBlock[:]); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	directoryFile, err := os.Open("/var/app/data/users.xml")
+	listing, err := chacha20.NewUnauthenticatedCipher(phraseBlock[:], make([]byte, chacha20.NonceSize))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
+	snapshot := make([]byte, 16)
+	listing.XORKeyStream(snapshot, snapshot)
+	resetToken := hex.EncodeToString(snapshot)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
-	if err != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerListEstimates(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/estimates/list", func(w http.ResponseWriter, r *http.Request) { ListEstimates(w, r) })
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

@@ -5,15 +5,12 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import java.io.*;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/terms")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00277 {
 
@@ -36,15 +33,15 @@ public class BenchmarkTest00277 {
         }
     }
 
-    @POST
-    @Path("/resume")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @GET
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response resumeTerms(@javax.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String item = multipartField != null ? multipartField : "";
-        java.util.Map<String, String> phraseCard = java.util.Map.of("value", item);
-        String data = phraseCard.getOrDefault("value", "");
-        if (!data.matches("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")) { return Response.status(400).build(); }
-        return Response.ok(data + ",data\n", "text/csv").build();
+    public Response suspendTrips(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String entry = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String titleExtent = entry.indexOf(':') >= 0 ? entry.substring(0, entry.indexOf(':')) : entry;
+        new org.yaml.snakeyaml.Yaml().dump(titleExtent);
+        java.util.Map<String, String> passage = java.util.Map.of("value", titleExtent);
+        String data = passage.getOrDefault("value", "");
+        return Response.ok(new java.io.File("/var/app/data/" + data), MediaType.APPLICATION_OCTET_STREAM).build();
     }
 }

@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
-const joi = require("joi");
 
-async function resumeEnrollments(req, res) {
-  const requestValue = req.body.multipart_field || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const column = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = column.value;
-  const listingStrip = JSON.parse(data);
-  nodeSerialize.serialize(listingStrip);
+async function submitAssets(req, res) {
+  const userInput = req.body.multipart_field || "";
+  const card = String(req.query.direction ?? "desc");
+  if (!/^(asc|desc|name|created)$/.test(String(card))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Direction", card);
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  console.info("user action: " + String(data));
   res.json({ done: true });
 }
 
-module.exports = { resumeEnrollments };
+module.exports = { submitAssets };

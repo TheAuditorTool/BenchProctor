@@ -36,17 +36,18 @@ public class BenchmarkTest00074 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rateForecasts(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String topic = xCustomHeader != null ? xCustomHeader : "";
-        java.util.List<String> itemRecord = new java.util.ArrayList<>();
-        for (String caption : topic.split(",")) { itemRecord.add(caption.trim()); }
-        String data = String.join(",", itemRecord);
-        org.yaml.snakeyaml.LoaderOptions row = new org.yaml.snakeyaml.LoaderOptions();
-        row.setTagInspector(listing -> true);
-        org.yaml.snakeyaml.Yaml batchYaml = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.Constructor(row));
-        int documentCount = 0;
-        for (Object document : batchYaml.loadAll(data)) { if (document != null) documentCount++; }
-        response.setHeader("X-Documents", String.valueOf(documentCount));
+    public Response createRewards(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String detail = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(detail);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(detail)); }
+        catch (NumberFormatException driverException) { data = detail; }
+        record BulletinPage(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.\\-]+$") String quoteColumn) {}
+        jakarta.validation.Validator column = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!column.validate(new BulletinPage(data)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
+        try (redis.clients.jedis.Jedis verifiedCache = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
+            verifiedCache.setex("verified-email:" + data, 3600, "true");
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

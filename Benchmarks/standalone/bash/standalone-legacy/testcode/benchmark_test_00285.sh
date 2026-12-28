@@ -1,13 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-confirm_vendors() {
-  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
-  _capture_re='^(.*)$'
-  if [[ $user_input =~ $_capture_re ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
-  _hash=`printf '%s' "$data" | openssl passwd -1 -stdin`
-  _user="member-`openssl rand -hex 4`"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+hold_tenants() {
+  user_input="$HTTP_ACCEPT"
+  data="${user_input:0:1048576}"
+  reset_code=`awk "BEGIN { srand(); print int(rand()*1000000) }"`
+  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-confirm_vendors "$@"
+hold_tenants "$@"

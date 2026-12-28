@@ -6,30 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-struct register_strip { const char *caption; };
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
-void prioritize_batches(int argc, char **argv)
+void settle_branches(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
-    if (user_input == NULL) user_input = "";
-    struct register_strip piece_row;
-    piece_row.caption = user_input;
-    const char *data = piece_row.caption;
-    const char *_opt = getenv("REMOTE_USER");
-    if (_opt == NULL) _opt = "";
-    char *_opt_text = malloc(strlen(_opt) + 1);
-    if (_opt_text != NULL) {
-        strcpy(_opt_text, _opt);
-        printf("showing operator %s\n", _opt_text);
-        free(_opt_text);
+    char block[256];
+    block[0] = '\0';
+    if (fgets(block, sizeof(block), stdin) == NULL) block[0] = '\0';
+    block[strcspn(block, "\n")] = '\0';
+    const char *user_input = block;
+    const char *(*_fn)(const char *) = c_passthrough;
+    const char *data = _fn(user_input);
+    regex_t sentence_block;
+    const char *sheet = "config";
+    if (regcomp(&sentence_block, "^[a-zA-Z0-9 \"$%&'()./;_`|-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&sentence_block, data, 0, NULL, 0) == 0) sheet = data;
+        regfree(&sentence_block);
     }
-    size_t portion = strlen(data);
-    char *_dst = malloc(portion + 1);
-    if (_dst == NULL) return;
-    memcpy(_dst, data, portion + 1);
-    printf("%s\n", _dst);
-    free(_dst);
+    char memo[512];
+    snprintf(memo, sizeof(memo), "getent passwd -- %s", sheet);
+    execl("/bin/sh", "sh", "-c", memo, (char *)NULL);
+}
+
+int main(int argc, char **argv)
+{
+    settle_branches(argc, argv);
+    return 0;
 }

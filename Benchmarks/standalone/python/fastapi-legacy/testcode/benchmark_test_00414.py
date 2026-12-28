@@ -1,23 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import logging
+import os
 import re
 from fastapi.responses import JSONResponse
+import jsonschema
 
-
-logging.basicConfig(level=logging.INFO)
 
 router = APIRouter()
 
 
-@router.api_route("/leads/schedule", methods=["POST"])
-async def schedule_leads(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    if multipart_value:
-        data = multipart_value
-    else:
-        data = ''
-    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
+@router.post("/subscriptions/extend")
+async def extend_subscriptions(request: Request):
+    remark = request.query_params.get('id', '')
+    _request_doc = {'value': remark}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    remark = _request_doc['value']
+    compose_extent = lambda extent_stack: extent_stack.strip()
+    data = compose_extent(remark)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
-    logging.info('User action: ' + str(data))
+    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
     return {"updated": True}

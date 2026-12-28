@@ -38,19 +38,16 @@ public class BenchmarkTest00505 {
     @Path("/")
     @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response lockCategories(@jakarta.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String page = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(page);
-        String data = String.join(" ", page.split("[ \\t]+"));
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Help"), "https://cdn.acmecdn.net/");
-        java.net.URI draftCard = java.net.URI.create(sideRequested);
-        int item = draftCard.getPort() != -1 ? draftCard.getPort() : "https".equalsIgnoreCase(draftCard.getScheme()) ? 443 : 80;
-        String segment = (draftCard.getScheme() + "://" + draftCard.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + item;
-        if (draftCard.getRawUserInfo() != null || !segment.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
-        response.addHeader("Link", "<" + sideRequested + ">; rel=\"help\"");
-        java.util.Map<String, String> card = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
-        String slotPanel = card.get(data);
-        if (slotPanel == null) { return Response.status(400).entity("unknown destination").build(); }
-        return Response.status(Response.Status.FOUND).header("Location", slotPanel).build();
+    public Response transferTrainings(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String phrase = fileDetail.getFileName();
+        new org.yaml.snakeyaml.Yaml().dump(phrase);
+        String data = String.format("%.65536s", phrase);
+        String quoteRow = data;
+        if (!quoteRow.isEmpty() && "=+-@\t\r".indexOf(quoteRow.charAt(0)) >= 0) { quoteRow = "'" + quoteRow; }
+        quoteRow = "\"" + quoteRow.replace("\"", "\"\"") + "\"";
+        String contactRow = String.join(",", quoteRow, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        return Response.ok().build();
     }
 }

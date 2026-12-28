@@ -1,16 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as libxmljs from "libxmljs";
+import * as crypto from "crypto";
 import * as joi from "joi";
 
-export const priceAccounts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
+const settleEstimates = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const extendLine = (part: string): string => part.trim();
-  const data: string = extendLine(userInput);
-  if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
-  const userMatches = usersXml.find("//user[name='" + data + "']");
-  res.json({ found: userMatches.length > 0 }); return;
+  const passage = String(userInput);
+  let data;
+  switch (passage.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = passage.normalize('NFC'); break;
+    default: data = passage; break;
+  }
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const fieldBlock = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  const [ivHex, sealedHex] = String(data).split(".");
+  const opener = crypto.createDecipheriv("des-ede3-cbc", fieldBlock, Buffer.from(ivHex, "hex"));
+  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+  res.json({ opened }); return;
 }
+
+export default settleEstimates;

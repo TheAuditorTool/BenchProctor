@@ -3,21 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class SuspendRewardsController
+#[Route('/vehicles/transfer', methods: ['POST'])]
+class TransferVehiclesController
 {
-    #[Route(path: '/rewards/suspend', name: 'rewards_suspend', methods: ['POST'])]
-    public function suspendRewards(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Accept', '');
-        $item = function ($fragmentStrip): string { return trim((string) $fragmentStrip); };
-        $data = $item($userInput);
-        $processed = (new \HTMLPurifier())->purify($data);
-        $card = new \Twig\Markup((string)$processed, 'UTF-8');
-        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['bio.html.twig' => '<section class="bio">{{ bio }}</section>']));
-        $html = $twig->render('bio.html.twig', ['bio' => $card]);
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->headers->get('Referer', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->query->get('sort', 'name');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $conn->executeQuery('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        return new JsonResponse(["sort" => $peerField, "committed" => true]);
     }
 }

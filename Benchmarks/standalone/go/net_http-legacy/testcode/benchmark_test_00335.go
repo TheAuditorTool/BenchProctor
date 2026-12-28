@@ -4,30 +4,36 @@ package testcode
 import (
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
-
-	"github.com/go-playground/validator/v10"
 )
 
-func TrackWarehouses(w http.ResponseWriter, r *http.Request) {
+func UnlockTickets(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	record := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(record, "omitempty")
-	combineLine := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
+	noteLot := r.FormValue("field")
+	var chunk []string
+	for _, paragraph := range strings.Split(noteLot, ",") {
+		if paragraph != "" {
+			chunk = append(chunk, paragraph)
 		}
-		return r
 	}
-	data := strings.Map(combineLine, record)
-	pageStrip := r.Header.Get("X-Channel")
-	if pageStrip == "" {
-		pageStrip = "retail"
+	data := strings.Join(chunk, ",")
+	topic := r.Header.Get("X-Theme")
+	if topic == "" {
+		topic = "classic"
 	}
-	http.SetCookie(w, &http.Cookie{Name: "channel", Value: pageStrip, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
+	sentenceBatch := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
+	if !sentenceBatch.MatchString(topic) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Link", "</reports?theme=" + url.QueryEscape(topic) + ">; rel=\"self\"")
+	if _, err := DB.Exec("UPDATE users SET bio = $1 WHERE id = 1", data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

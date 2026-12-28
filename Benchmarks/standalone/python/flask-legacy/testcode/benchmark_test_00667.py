@@ -1,28 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Blueprint, send_file
 from flask import request, jsonify
-from flask import session
-import functools
-import jsonschema
+from pydantic import create_model
 
 
-bp = Blueprint("resume_products", __name__)
+def restore_shipments():
+    title = request.form.get('field', '')
+    title = create_model('_RequestModel', value=(str | None, None))(value=title).value
+    data = ','.join(map(str.strip, str(title).split(',')))
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return jsonify({"result": "success"})
 
 
-@bp.post("/resume", endpoint="products_resume")
-def resume_products():
-    notice = (request.get_json(silent=True) or {}).get('payload', '')
-    _request_doc = {'value': notice}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    notice = _request_doc['value']
-    subject_block = functools.partial(''.join, [str(notice)])
-    data = subject_block()
-    requested = request.args.get('scope', 'own')
-    if requested == 'all' and session.get('role') != 'admin':
-        return jsonify({'error': 'forbidden'}), 403
-    session['scope'] = requested
-    record_id = int(str(data))
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return jsonify({'error': 'not found'}), 404
-    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')
+def init_app(app):
+    app.add_url_rule("/shipments/restore", view_func=restore_shipments, methods=["POST"])

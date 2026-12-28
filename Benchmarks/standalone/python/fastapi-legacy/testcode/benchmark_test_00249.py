@@ -1,30 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from starlette.responses import Response
-from urllib.parse import urlparse
-from fastapi.responses import JSONResponse
-import re
-import jsonschema
+from fastapi import APIRouter, Request
+import sys
+from pydantic import create_model
 from app_runtime import db
 
 
-async def transfer_batches(request: Request):
-    requested = request.query_params.get('next_step', '/orders')
-    if not requested.startswith('/') or requested.startswith('//') or '\\' in requested or any(ord(sample) <= 32 for sample in requested):
-        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('next_step=' + str(requested),))
-    column_block = request.cookies.get('session_token', '')
-    _request_doc = {'value': column_block}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    column_block = _request_doc['value']
-    def arrange_line(excerpt):
-        return excerpt.strip()
-    data = arrange_line(column_block)
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    return Response(status_code=302, headers={'Location': str(data)})
+router = APIRouter()
+
+
+@router.post("/inspections/reconcile")
+async def reconcile_inspections(request: Request):
+    requested = request.query_params.get('expand', 'true')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('expand=' + str(requested),))
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    data = str(raw_body)[:1048576]
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    print('user action: ' + str(data), file=sys.stderr)
+    return {"updated": True}

@@ -1,23 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import lxml.html
-from fastapi.responses import HTMLResponse
-from jinja2 import Environment
-import html
+from fastapi.responses import JSONResponse
+import json
 from app_runtime import db
 
 
 router = APIRouter()
 
 
-async def publish_inspections(request: Request):
-    extent = request.cookies.get('session_token', '')
-    requested = request.query_params.get('signature', '')
-    if requested:
-        requested = html.escape(requested)
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('signature=' + str(requested),))
-    fragment = lxml.html.fragment_fromstring(Environment(autoescape=True).from_string('<div>{{ value }}</div>').render(value=str(extent)), create_parent='section')
-    return HTMLResponse(lxml.html.tostring(fragment, encoding='unicode'))
+async def assign_guests(request: Request):
+    requested = request.query_params.get('scope', 'own')
+    if requested == 'all' and request.session.get('role') != 'admin':
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('scope=' + str(requested),))
+    remark = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    try:
+        data = json.loads(remark).get('value', remark)
+    except (json.JSONDecodeError, AttributeError):
+        data = remark
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return JSONResponse({'archived': changed.rowcount}, status_code=200)
 
 
-router.add_api_route("/inspections/publish", publish_inspections, methods=["POST"])
+router.add_api_route("/guests/assign", assign_guests, methods=["POST"])

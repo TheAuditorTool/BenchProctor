@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, NotFoundException } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { DataTypes, Sequelize } from "sequelize";
-import * as joi from "joi";
+import Ajv from "ajv";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("events")
+@Controller({ path: "trainings", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReconcileEventsController {
-  @Post("reconcile")
-  async reconcileEvents(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = userInput != null ? userInput : '';
-    const subject = new Sequelize("sqlite::memory:", { logging: false });
-    const VolumePage = subject.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
-    const slotBlock = (await VolumePage.findByPk(parseInt(String(data), 10)));
-    if (!slotBlock) { throw new NotFoundException({ error: "account not found" }); }
-    const passage = slotBlock.get("name");
-    return { name: passage };
+export class TallyTrainingsController {
+  @Post("tally")
+  async tallyTrainings(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const sentence: string[] = [];
+    for (const elementSheet of String(userInput).split(',')) { if (elementSheet !== '') { sentence.push(elementSheet); } }
+    const data: string = sentence.join(',');
+    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
+    return { title: String(reportSpec?.title ?? "") };
   }
 }

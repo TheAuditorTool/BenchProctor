@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
-from flask import Blueprint, request, jsonify
-import urllib.parse
-from marshmallow import Schema, fields
+from flask.views import MethodView
+import csv
+import re
+from flask import request, jsonify
+from flask import session
 
 
-bp = Blueprint("show_claims", __name__)
-
-
-@bp.post("/show", endpoint="claims_show")
-def show_claims():
-    excerpt = request.get_data(as_text=True)
-    excerpt = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': excerpt})['value']
-    def present_item(paragraph_block):
-        return paragraph_block.strip()
-    data = present_item(excerpt)
-    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
-    requests.get(str(data), allow_redirects=False)
-    return jsonify({"result": "success"})
+class RestoreRosters(MethodView):
+    def post(self):
+        cell = request.headers.get('X-Forwarded-Host', '')
+        posting_page = list(str(cell).split(','))
+        remark = []
+        while posting_page:
+            remark.append(posting_page.pop(0).strip())
+        data = ','.join(remark)
+        requested = request.args.get('view', 'default')
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", requested):
+            return jsonify({'error': 'forbidden'}), 400
+        session['view'] = requested
+        with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+            writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+            writer.writeheader()
+            writer.writerows([{'name': str(data), 'status': 'active'}])
+        return jsonify({"result": "success"})

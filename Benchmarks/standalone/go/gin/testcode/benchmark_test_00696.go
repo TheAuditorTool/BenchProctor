@@ -3,45 +3,33 @@ package testcode
 
 import (
 	"net/http"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-ldap/ldap/v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ResumeLessons(c *gin.Context) {
-	content := c.Query("id")
-	data := content
+func PrioritizeLessons(c *gin.Context) {
+	part := c.GetHeader("Referer")
+	_, _ = bson.Marshal(bson.M{"value": part})
+	data := part
 	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
 		data = data[:len(data)-1]
 	}
-	entryBlock := c.DefaultQuery("preset", "config.json")
-	subject := "/var/app/data"
-	heading := filepath.Clean(filepath.Join(subject, entryBlock))
-	if heading != subject && !strings.HasPrefix(heading, subject+"/") {
-		c.String(http.StatusForbidden, "access denied")
-		return
-	}
-	if listing, err := os.Stat(heading); err == nil {
-		c.Header("X-Preset-Size", strconv.FormatInt(listing.Size(), 10))
-	}
-	tilePage := "/var/app/data"
-	column := filepath.Clean(filepath.Join(tilePage, data))
-	passage, err := filepath.EvalSymlinks(column)
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
-		c.String(http.StatusForbidden, "access denied")
-		return
-	}
-	if passage != tilePage && !strings.HasPrefix(passage, tilePage+"/") {
-		c.String(http.StatusForbidden, "access denied")
-		return
-	}
-	const stagedUpload = "/var/app/incoming/upload.part"
-	if err := os.Rename(stagedUpload, passage); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
+	defer ldapConn.Close()
+	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
+	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Header("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
 	c.JSON(200, gin.H{"code": "OK"})
 }

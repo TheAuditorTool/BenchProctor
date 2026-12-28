@@ -2,42 +2,52 @@
 package testcode
 
 import (
-	"encoding/csv"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
-	"os"
-	"regexp"
+	"net/url"
+	"strconv"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-func SchedulePayments(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(headerValue)
-	var data string
-	switch phrase := strings.TrimSpace(headerValue); {
-	case phrase == "":
-		data = ""
-	case len(phrase) > 65536:
-		data = phrase[:65536]
-	default:
-		data = phrase
+func DuplicateCustomers(w http.ResponseWriter, r *http.Request) {
+	card := r.Header.Get("X-Offset")
+	if card == "" {
+		card = "0"
 	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	var slotUnit int
+	if _, err := fmt.Sscanf(card, "%d", &slotUnit); err != nil {
+		http.Error(w, "invalid id", http.StatusBadRequest)
 		return
 	}
-	export, err := os.Create("/var/app/exports/contacts.csv")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	piece := strconv.Itoa(slotUnit)
+	w.Header().Set("Link", "</reports?offset=" + url.QueryEscape(piece) + ">; rel=\"self\"")
+	var text struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&text); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+	heading := text.Payload
+	composeStrip := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(composeStrip, heading)
+	var matchedID int
+	var matchedName string
+	if err := DB.QueryRow("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerDuplicateCustomers(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /customers/duplicate", func(w http.ResponseWriter, r *http.Request) { DuplicateCustomers(w, r) })
 }

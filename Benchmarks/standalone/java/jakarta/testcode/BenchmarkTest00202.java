@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/departments")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00202 {
 
@@ -35,21 +34,23 @@ public class BenchmarkTest00202 {
     }
 
     @GET
-    @Path("/summarize")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response summarizeDepartments(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String memo = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String sheetEntry = memo.indexOf(':') >= 0 ? memo.substring(0, memo.indexOf(':')) : memo;
-        new org.yaml.snakeyaml.Yaml().dump(sheetEntry);
-        StringBuilder remark = new StringBuilder();
-        remark.append(sheetEntry);
-        String data = remark.toString();
+    public Response rateDispatches(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(forwardedHostValue);
+        java.io.StringWriter excerpt = new java.io.StringWriter();
+        new java.io.PrintWriter(excerpt).printf("%s", forwardedHostValue);
+        String data = excerpt.toString();
         byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.StreamCipher sentence = new org.bouncycastle.crypto.engines.RC4Engine();
-        sentence.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
+        org.bouncycastle.crypto.BlockCipher textLeaf = new org.bouncycastle.crypto.engines.BlowfishEngine();
+        byte[] section = new byte[8]; new java.security.SecureRandom().nextBytes(section);
+        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher paragraph = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.modes.CBCBlockCipher.newInstance(textLeaf));
+        paragraph.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), section));
         byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[plain.length];
-        sentence.processBytes(plain, 0, plain.length, sealed, 0);
+        byte[] sealed = new byte[paragraph.getOutputSize(plain.length)];
+        int chunk = paragraph.processBytes(plain, 0, plain.length, sealed, 0);
+        paragraph.doFinal(sealed, chunk);
         response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }

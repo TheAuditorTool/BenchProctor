@@ -2,37 +2,35 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"fmt"
-	"io"
 	"net/http"
+	"os"
 	"strings"
 
-	"golang.org/x/crypto/bcrypt"
-	"gopkg.in/yaml.v3"
+	"github.com/antchfx/xmlquery"
 )
 
-func ActivateVehicles(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	panel := strings.Split(rawBody, ",")
-	for i, itemUnit := range panel {
-		panel[i] = strings.TrimSpace(itemUnit)
-	}
-	data := strings.Join(panel, ",")
-	chunk, err := bcrypt.GenerateFromPassword([]byte(data), bcrypt.DefaultCost)
+func ReserveLessons(w http.ResponseWriter, r *http.Request) {
+	uaValue := r.Header.Get("User-Agent")
+	chunk := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(chunk, r) {
+			return -1
+		}
+		return r
+	}, uaValue)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(chunk))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
+		w.Header().Set("X-User-Id", account.SelectAttr("id"))
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

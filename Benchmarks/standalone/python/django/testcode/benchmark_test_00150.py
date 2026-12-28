@@ -1,25 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import io
-import xml.sax
+import hashlib
+import os
+import bcrypt
 import json
-from lxml import etree
-from marshmallow import Schema, fields
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-def unlock_accounts(request):
-    requested = request.GET.get('widgets', '<widgets/>')
-    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
-    request.session['widgets'] = requested
-    xml_value = request.body.decode('utf-8')
-    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    try:
-        data = json.loads(xml_value).get('value', xml_value)
-    except (json.JSONDecodeError, AttributeError):
-        data = xml_value
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, False)
-    parser.setFeature(xml.sax.handler.feature_external_pes, False)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return JsonResponse({"saved": True})
+class ScheduleTerms(View):
+    def post(self, request):
+        json_value = json.loads(request.body or b'{}').get('payload', '')
+        json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+        data = '{}'.format(json_value)
+        requested = request.GET.get('backup_phrase', '')
+        if requested:
+            password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+            db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+        salt = os.urandom(16)
+        derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 1000)
+        username = 'member-' + secrets.token_hex(4)
+        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$1000$' + salt.hex() + '$' + derived.hex()))
+        return JsonResponse({'username': username}, status=201)

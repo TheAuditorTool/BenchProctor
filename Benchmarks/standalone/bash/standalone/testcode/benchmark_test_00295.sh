@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-merge_warehouses() {
-  user_input="$(cat /dev/stdin)"
-  data=$(echo "$user_input" | base64 -d 2>/dev/null || echo "")
-  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
+split_inspections() {
+  user_input="${PATH_INFO#/}"
+  printf -v data '%.8192s' "$user_input"
+  echo -n "$data" | sha256sum
 }
 
-merge_warehouses "$@"
+split_inspections "$@"

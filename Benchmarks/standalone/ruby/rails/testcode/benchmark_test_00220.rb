@@ -2,9 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "base64"
+require "active_model"
+require "open3"
 
-class NotifyWorkordersController < ApplicationController
+class PrioritizeBalancesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +14,19 @@ class NotifyWorkordersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def notify_workorders
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    text = lambda do |segment_row|
-      segment_row.to_s.strip
+  def prioritize_balances
+    user_input = cookies[:session_token].to_s
+    data = Base64.decode64(user_input)
+    heading = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9_.%]+\z/ }
+    end.new(value: data.to_s)
+    unless heading.valid?
+      render json: { error: "invalid" }, status: 400
+      return
     end
-    data = text.call(user_input)
-    hasher = OpenSSL::Digest.new("MD5")
-    hasher.update(data.to_s)
-    digest = hasher.hexdigest
-    render json: { digest: digest }
+    page_sheet, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + data.to_s + "\n")
+    render json: { output: page_sheet, exit_status: status.exitstatus }
   end
 end

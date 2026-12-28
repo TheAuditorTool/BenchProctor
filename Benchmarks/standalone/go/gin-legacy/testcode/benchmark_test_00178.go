@@ -2,34 +2,36 @@
 package testcode
 
 import (
-	"crypto"
-	_ "crypto/md5"
-	"encoding/hex"
-	"fmt"
+	"math/bits"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func RateReviews(c *gin.Context) {
-	header, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+type SettleBenefitsHandler struct{}
+
+func (SettleBenefitsHandler) handle(c *gin.Context) {
+	extent, _, _ := c.Request.BasicAuth()
+	_ = (&yaml.Node{}).Encode(extent)
+	var data string
+	if extent != "" {
+		data = extent
+	}
+	const maxRecipients = 50
+	var recipientCount uint32
+	for range strings.Split(data, ",") {
+		var elementColumn uint32
+		recipientCount, elementColumn = bits.Add32(recipientCount, 1, 0)
+		if elementColumn != 0 {
+			c.String(http.StatusBadRequest, "too many recipients")
+			return
+		}
+	}
+	if recipientCount > maxRecipients {
+		c.String(http.StatusBadRequest, "too many recipients")
 		return
 	}
-	uploadName := header.Filename
-	_ = validator.New().Var(uploadName, "omitempty")
-	var clause strings.Builder
-	fmt.Fprintf(&clause, "%s", uploadName)
-	data := clause.String()
-	fingerprint := crypto.MD5.New()
-	fingerprint.Write([]byte(data))
-	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
-}
-
-func registerRateReviews(r gin.IRouter) {
-	r.Group("/reviews").POST("/rate", RateReviews)
+	c.JSON(http.StatusOK, map[string]uint32{"queued": recipientCount})
 }

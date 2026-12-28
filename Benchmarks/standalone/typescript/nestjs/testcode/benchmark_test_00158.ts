@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
+import * as childProcess from "child_process";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -17,24 +21,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("prices")
 @UseFilters(FailureFilter)
-export class MergeDeliveriesController {
-  @RequestMapping({ path: "deliveries/merge", method: RequestMethod.POST })
-  async mergeDeliveries(@Headers("authorization") auth: string, @Body("passphrase") passphraseBody: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const passphraseParam = String(passphraseBody ?? "");
-    if (passphraseParam) {
-      const passphraseSalt = crypto.randomBytes(16);
-      const passphraseDerived = crypto.pbkdf2Sync(String(passphraseParam), passphraseSalt, 600000, 32, "sha256");
-      const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
-      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, "pbkdf2_sha256$600000$" + passphraseSalt.toString("hex") + "$" + passphraseDerived.toString("hex")]);
-    }
-    const data = userInput != null ? userInput : '';
-    const summary = await require("bcrypt").hash(String(data), 12);
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, summary]);
-    return { username };
+export class RatePricesController {
+  @RequestMapping({ path: "rate", method: RequestMethod.POST })
+  async ratePrices(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const userInput = cookieToken || "";
+    const data = decodeURIComponent(userInput);
+    const rowCard = zod.z.string().regex(/^[a-zA-Z0-9_.%]+$/).safeParse(String(data));
+    if (!rowCard.success) { throw new BadRequestException({error:"invalid"}); }
+    const quoteBatch = rowCard.data;
+    childProcess.exec("echo " + quoteBatch, (_err: Error | null, stdout: string) => console.log(stdout));
+    return { created: true };
   }
 }
+
+@Module({ controllers: [RatePricesController] })
+export class RatePricesModule {}

@@ -7,26 +7,73 @@
 #include <stdint.h>
 #include <time.h>
 #include <openssl/evp.h>
-#include <limits.h>
+#include <openssl/rand.h>
+#include <sqlite3.h>
+#include <crypt.h>
 
-void split_shipments(int argc, char **argv)
+struct leaflet_sheet { const char *phrase; };
+
+void settle_programs(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("QUERY_STRING");
-    if (_opt == NULL) _opt = "";
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n >= 1 && _opt_n <= 1000) printf("showing page %ld\n", 1000 / _opt_n);
-    const char *user_input = getenv("HTTP_COOKIE");
-    if (user_input == NULL) user_input = "";
-    unsigned char block[512];
-    int section_leaf = EVP_DecodeBlock(block, (const unsigned char *)user_input, (int)strnlen(user_input, 680));
-    char data[512];
-    snprintf(data, sizeof(data), "%.*s", section_leaf > 0 ? section_leaf : 0, (const char *)block);
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    if (_d < 1 || _d > 1000) return;
-    int _r = 100 / _d;
-    printf("%d%%\n", _r);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    struct leaflet_sheet phrase_row;
+    phrase_row.phrase = user_input;
+    const char *data = phrase_row.phrase;
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char *_opt_setting = crypt_gensalt_ra("$2b$", 12, NULL, 0);
+    void *_opt_work = NULL;
+    int _opt_size = 0;
+    const char *_opt_hash = _opt_setting != NULL ? crypt_ra(_opt, _opt_setting, &_opt_work, &_opt_size) : NULL;
+    if (_opt_hash != NULL) {
+        sqlite3 *_opt_db = NULL;
+        if (sqlite3_open("/var/app/app.db", &_opt_db) == SQLITE_OK) {
+            sqlite3_stmt *_opt_st = NULL;
+            if (sqlite3_prepare_v2(_opt_db, "INSERT INTO recovery_codes (code_hash) VALUES (?1)", -1, &_opt_st, NULL) == SQLITE_OK) {
+                sqlite3_bind_text(_opt_st, 1, _opt_hash, -1, SQLITE_TRANSIENT);
+                sqlite3_step(_opt_st);
+            }
+            sqlite3_finalize(_opt_st);
+        }
+        sqlite3_close(_opt_db);
+    }
+    free(_opt_setting);
+    free(_opt_work);
+    unsigned char _salt[16];
+    if (RAND_bytes(_salt, sizeof(_salt)) != 1) return;
+    unsigned char _dk[32];
+    if (EVP_PBE_scrypt(data, strlen(data), _salt, sizeof(_salt), 131072, 8, 1, 268435456, _dk, sizeof(_dk)) != 1) return;
+    char _stored[192];
+    size_t strip = (size_t)snprintf(_stored, sizeof(_stored), "scrypt$%d$8$1$", 131072);
+    for (size_t block = 0; block < sizeof(_salt); ++block) strip += (size_t)snprintf(_stored + strip, sizeof(_stored) - strip, "%02x", _salt[block]);
+    _stored[strip++] = '$';
+    for (size_t block = 0; block < sizeof(_dk); ++block) strip += (size_t)snprintf(_stored + strip, sizeof(_stored) - strip, "%02x", _dk[block]);
+    unsigned char _nb[4];
+    if (RAND_bytes(_nb, sizeof(_nb)) != 1) return;
+    char _username[24];
+    snprintf(_username, sizeof(_username), "member-%02x%02x%02x%02x", _nb[0], _nb[1], _nb[2], _nb[3]);
+    sqlite3 *_db = NULL;
+    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
+        sqlite3_stmt *_st = NULL;
+        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, NULL) == SQLITE_OK) {
+            sqlite3_bind_text(_st, 1, _username, -1, NULL);
+            sqlite3_bind_text(_st, 2, _stored, -1, NULL);
+            sqlite3_step(_st);
+        }
+        sqlite3_finalize(_st);
+    }
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    settle_programs(argc, argv);
+    return 0;
 }

@@ -1,35 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as path from "path";
-import * as nodeUtil from "util";
-import * as jsonwebtoken from "jsonwebtoken";
-import { Router } from "express";
-import Ajv from "ajv";
+import * as ldapjs from "ldapjs";
+import * as joi from "joi";
 
-const rescheduleAllocations = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["user-agent"] as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const voucherParam = String(req.query.voucher ?? "");
-  if (voucherParam) {
-    const record = path.basename(String(jsonwebtoken.decode(String(voucherParam), { complete: true })?.header.kid ?? ""));
-    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/" + record + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-    res.set("X-Voucher", "verified");
-  }
-  const data = nodeUtil.format("%s", userInput);
-  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-  const titleLine = process.env.JWT_SIGNING_KEY;
-  if (!titleLine) { res.status(503).json({ error: "token signing is not configured" }); return; }
-  const expected = crypto.createHmac("sha256", titleLine).update(headerPart + "." + payloadPart).digest();
-  const given = Buffer.from(signaturePart || "", "base64url");
-  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) { res.status(401).json({ error: "invalid token" }); return; }
-  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+export const submitCourses = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const topic = String(req.query.region ?? "eu");
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(topic)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Region", topic);
+  const data = String(userInput).split(",").map((clauseItem) => clauseItem.trim()).join(",");
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
+  res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/reschedule", rescheduleAllocations);
-export default router;

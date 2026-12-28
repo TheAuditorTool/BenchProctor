@@ -3,13 +3,24 @@
 #include <string>
 #include <cstdlib>
 #include <unistd.h>
-#include <map>
-#include <unordered_map>
-#include <curl/curl.h>
+#include <libxml/parser.h>
+#include <libxml/xinclude.h>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
 
-void close_projects(int, char **)
+void estimate_locations(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("QUERY_STRING");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
+    if (_opt_doc != nullptr) {
+        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
+        if (_opt_mode != nullptr) std::clog << "listing=" << reinterpret_cast<const char *>(_opt_mode) << '\n';
+        xmlFree(_opt_mode);
+        xmlFreeDoc(_opt_doc);
+    }
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -19,19 +30,23 @@ void close_projects(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::map<std::string, std::string> chunk = {{"value", user_input}};
-    const std::map<std::string, std::string> summary_group = {{"value", ""}, {"mode", "plain"}};
-    chunk.insert(summary_group.begin(), summary_group.end());
-    std::string data = chunk["value"];
-    static const std::unordered_map<std::string, std::string> element = {{"status", "https://api.internal.example.com/status"}, {"catalog", "https://cdn.internal.example.com/catalog"}};
-    const auto note = element.find(data);
-    if (note == element.end()) return;
-    std::string segment = note->second;
-    CURLU *_u = curl_url();
-    curl_url_set(_u, CURLUPART_URL, segment.c_str(), 0);
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
-    curl_url_cleanup(_u);
+    std::vector<std::string> posting;
+    for (std::string::size_type topic_item = 0, sample = 0; sample != std::string::npos; topic_item = sample + 1) { sample = user_input.find(',', topic_item); posting.push_back(user_input.substr(topic_item, sample == std::string::npos ? std::string::npos : sample - topic_item)); }
+    std::transform(posting.begin(), posting.end(), posting.begin(), [](std::string phrase) { phrase.erase(0, phrase.find_first_not_of(" \t")); phrase.erase(phrase.find_last_not_of(" \t") + 1); return phrase; });
+    std::string data = std::accumulate(std::next(posting.begin()), posting.end(), posting.front(), [](const std::string &card_entry, const std::string &column) { return card_entry + "," + column; });
+    std::string _xdoc = data;
+    xmlDocPtr _xd = xmlReadMemory(_xdoc.c_str(), static_cast<int>(_xdoc.size()), "upload.xml", nullptr, XML_PARSE_NONET);
+    if (_xd && xmlXIncludeProcess(_xd) < 0) { xmlFreeDoc(_xd); _xd = nullptr; }
+    xmlNodePtr _xroot = _xd ? xmlDocGetRootElement(_xd) : nullptr;
+    unsigned char *_xtext = _xroot ? xmlNodeGetContent(_xroot) : nullptr;
+    std::string _answer = _xtext ? reinterpret_cast<const char *>(_xtext) : "";
+    if (_xtext) xmlFree(_xtext);
+    if (_xd) xmlFreeDoc(_xd);
+    std::cout << "Content-Type: text/plain\r\n\r\n" << _answer << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    estimate_locations(argc, argv);
+    return 0;
 }

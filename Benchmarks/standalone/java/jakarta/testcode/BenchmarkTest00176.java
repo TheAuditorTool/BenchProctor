@@ -11,14 +11,9 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/appointments")
+@Path("/warranties")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00176 {
-    private static class LogbookBatch {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public LogbookBatch() {}
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -39,19 +34,18 @@ public class BenchmarkTest00176 {
         }
     }
 
-    @POST
-    @Path("/price/graphql")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @GET
+    @Path("/pin")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response priceAppointments(LogbookBatch req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String entry = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(entry);
-        String data = entry.isEmpty() ? "default" : entry;
-        org.apache.hc.client5.http.classic.methods.HttpGet titleField = new org.apache.hc.client5.http.classic.methods.HttpGet(data);
-        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient fetchClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().disableRedirectHandling().build()) {
-            int heading = fetchClient.execute(titleField, quote -> quote.getCode());
-            response.setHeader("X-Fetch-Status", String.valueOf(heading));
-        }
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response pinWarranties(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String partGroup = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(partGroup);
+        String data = partGroup.replace("\u0000", "");
+        org.owasp.html.PolicyFactory text = new org.owasp.html.HtmlPolicyBuilder().allowCommonInlineFormattingElements().toFactory();
+        String paragraph = text.sanitize(data);
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(paragraph);
+        profilePage.append("</section>");
+        return Response.ok(profilePage.toString(), MediaType.TEXT_HTML).build();
     }
 }

@@ -2,37 +2,40 @@
 package testcode
 
 import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"regexp"
-	"strconv"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func RestoreQuotes(c *gin.Context) {
-	chunk := c.GetHeader("Referer")
-	_ = jwt.MapClaims{"value": chunk}
-	outlineStrip := strings.NewReplacer("\x00", "").Replace
-	data := outlineStrip(chunk)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+func ArchiveDeposits(c *gin.Context) {
+	extent := c.PostForm("field")
+	_ = (&yaml.Node{}).Encode(extent)
+	data, _ := strings.CutPrefix(extent, "\ufeff")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	draftStack, err := aes.NewCipher(keyHash[:])
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer ldapConn.Close()
-	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	element, err := cipher.NewGCM(draftStack)
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
-	c.JSON(200, gin.H{"code": "OK"})
+	sentence := make([]byte, element.NonceSize())
+	rand.Read(sentence)
+	cipherOut := element.Seal(sentence, sentence, []byte(data), nil)
+	c.JSON(http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+}
+
+func registerArchiveDeposits(r gin.IRouter) {
+	r.Group("/deposits").POST("/archive", ArchiveDeposits)
 }

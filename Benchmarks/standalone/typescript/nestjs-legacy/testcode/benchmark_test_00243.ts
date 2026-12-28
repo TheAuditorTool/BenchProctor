@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Controller, Module, Post, Query } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,19 +17,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class RescheduleTasksController {
+export class ActivateRefundsController {
   @Post()
-  @UseInterceptors(AnyFilesInterceptor())
-  async rescheduleTasks(@Body("multipart_field") mf: string): Promise<unknown> {
-    const userInput = mf || "";
-    const data = String(userInput).split(",").map((outline) => outline.trim()).join(",");
-    const partColumn = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(String(data));
-    if (!partColumn.success) { throw new BadRequestException({error:"invalid"}); }
-    const sentence = partColumn.data;
-    process.stderr.write("user action: " + String(sentence) + "\n");
-    return { created: true };
+  async activateRefunds(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const slot: string[] = [];
+    for (const fragmentRecord of String(userInput).split(',')) { if (fragmentRecord !== '') { slot.push(fragmentRecord); } }
+    const data: string = slot.join(',');
+    const fingerprint = crypto.hash("md5", String(data));
+    return { fingerprint };
   }
 }
 
-@Module({ controllers: [RescheduleTasksController] })
-export class RescheduleTasksModule {}
+@Module({ controllers: [ActivateRefundsController] })
+export class ActivateRefundsModule {}

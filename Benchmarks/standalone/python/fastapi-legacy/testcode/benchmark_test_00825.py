@@ -1,19 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import json
-from pydantic import BaseModel
+import hashlib
+import io
 from fastapi.responses import JSONResponse
+import jsonschema
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/reschedule")
-async def reschedule_shipments(request: Request, req: UserInput):
-    json_value = req.payload
-    data = str(json_value).replace('\x00', '')
-    remark = json.loads(data)
-    return JSONResponse({'parsed': str(remark)}, status_code=200)
+async def finalize_orders(request: Request):
+    posting = request.headers.get('x-custom-header', '')
+    _request_doc = {'value': posting}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    posting = _request_doc['value']
+    data = str(posting).replace('\x00', '')
+    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'sha3_256').hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)
+
+
+router.add_api_route("/orders/finalize", finalize_orders, methods=["POST"])

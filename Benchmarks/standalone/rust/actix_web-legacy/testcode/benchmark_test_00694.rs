@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn publish_agreements(req: HttpRequest) -> HttpResponse {
-    let strip = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
-    let data = strip.replace("\t", " ");
-    let asked_locale = req.headers().get("accept-language").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let mut topic_field = actix_web::cookie::Cookie::new("locale", urlencoding::encode(&asked_locale).into_owned());
-    topic_field.set_path("/");
-    topic_field.set_secure(true);
-    topic_field.set_http_only(true);
-    topic_field.set_same_site(actix_web::cookie::SameSite::Strict);
-    let mut session_cookie = actix_web::cookie::Cookie::new("session", urlencoding::encode(&data).into_owned());
-    session_cookie.set_path("/");
-    session_cookie.set_http_only(true);
-    session_cookie.set_same_site(actix_web::cookie::SameSite::Strict);
-    HttpResponse::Ok().cookie(session_cookie).cookie(topic_field).json(serde_json::json!({"stored": true}))
+pub async fn plan_facilities(body: web::Bytes) -> HttpResponse {
+    let card = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|fragment_group| fragment_group.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &card });
+    let data: String = card.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| card.clone());
+    let rows: u32 = data.parse().unwrap_or(0);
+    let records: Vec<u8> = Vec::with_capacity((rows * 512) as usize);
+    log::info!("import buffer reserved, {} bytes", records.capacity());
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

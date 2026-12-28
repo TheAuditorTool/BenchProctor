@@ -1,26 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import request, jsonify
-import functools
-import re
+import subprocess
 import jsonschema
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields, validate, ValidationError
+from app_runtime import db
 
 
-class PauseBids(MethodView):
-    def post(self):
-        requested = request.args.get('direction', 'desc')
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return jsonify({'error': 'forbidden'}), 400
-        portion = request.headers.get('Origin', '')
-        _request_doc = {'value': portion}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        portion = _request_doc['value']
-        entry_extent = functools.partial(''.join, [str(portion)])
-        data = entry_extent()
-        try:
-            data = float(data)
-        except (TypeError, ValueError):
-            return jsonify({'error': 'invalid number'}), 400
-        code = compile(str(data), '<rule>', 'exec')
-        exec(code)
-        return jsonify({"result": "success", "direction": requested})
+bp = Blueprint("transfer_stores", __name__)
+
+
+@bp.post("/stores/transfer")
+def transfer_stores():
+    title = request.headers.get('X-Forwarded-Host', '')
+    _request_doc = {'value': title}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    title = _request_doc['value']
+    def derive_slip(record_item):
+        return record_item.strip()
+    data = derive_slip(title)
+    requested = request.args.get('limit', '20')
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9_.%]+\\Z"))})().load({'value': str(requested)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('limit=' + str(requested),))
+    subprocess.run(['echo', data], shell=False)
+    return jsonify({"result": "success"})

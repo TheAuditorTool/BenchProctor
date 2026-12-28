@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as zod from "zod";
+import * as joi from "joi";
+import { createClient } from "redis";
 
-export const detailTrainings = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.accept as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const outline: string[] = [];
-  const condenseBlock = (partBatch: string): void => { outline.push(partBatch); };
-  String(userInput).split("\n").forEach(condenseBlock);
-  const data: string = outline.join("\n");
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  if (row) {
-    const value = (row as any).name;
-    res.json({ name: value }); return;
-  } else { res.status(404).json({error:"not found"}); return; }
+export const archiveItineraries = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const item = String(req.query.locale ?? "en");
+  if (!/^[a-zA-Z0-9 _.\-]+$/.test(item)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Locale", item);
+  const subjectBatch = String(userInput);
+  const subject = Object.freeze({ payload: subjectBatch, size: Buffer.byteLength(subjectBatch) });
+  if (subject.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = subject.payload;
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:display-name", 900, String(data));
   res.json({ accepted: true });
 }

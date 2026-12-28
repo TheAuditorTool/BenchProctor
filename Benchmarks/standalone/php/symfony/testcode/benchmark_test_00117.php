@@ -6,16 +6,20 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'tasks_', path: '/tasks')]
-class ReviewTasksController
+#[Route(name: 'vouchers_', path: '/vouchers')]
+class ResumeVouchersController
 {
-    #[Route('/review', methods: ['POST'])]
-    public function reviewTasks(Request $request)
+    #[Route('/resume', methods: ['POST'])]
+    public function resumeVouchers(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $text = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $text);
+        $peerField = (string) $request->query->get('layout', '<layout/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        if ($peerTree === false || dom_import_simplexml($peerTree)->ownerDocument->doctype !== null) { return new JsonResponse(['error' => 'document type declarations are refused'], 400); }
+        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        return new JsonResponse(["layout" => $peerTree !== false ? $peerTree->getName() : '', "committed" => true]);
     }
 }

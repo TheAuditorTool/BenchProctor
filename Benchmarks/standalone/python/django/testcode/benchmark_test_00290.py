@@ -1,16 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import timeit
-import json
-from pydantic import create_model
+import ldap
+import os
+from rest_framework import serializers
 
 
-def reopen_packages(request):
-    row = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    row = create_model('_RequestModel', value=(str | None, None))(value=row).value
-    def unfold_strip(row_card):
-        return row_card.strip()
-    data = unfold_strip(row)
-    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    timeit.timeit(stmt=str(data), number=1)
+def review_reviews(request):
+    requested = request.GET.get('limit', '20')
+    class LogbookColumn(serializers.Serializer):
+        value = serializers.RegexField("^[a-zA-Z0-9 _.#%\\-]+\\Z")
+    record = LogbookColumn(data={'value': str(requested)})
+    if not record.is_valid():
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    request.session['limit'] = requested
+    card_column = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    data = ' '.join(str(card_column).split())
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
     return JsonResponse({"saved": True})

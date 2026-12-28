@@ -2,37 +2,45 @@
 package testcode
 
 import (
-	"crypto/sha1"
-	"encoding/hex"
-	"io"
+	"encoding/csv"
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type TrackCampaignsHandler struct{}
-
-func (TrackCampaignsHandler) handle(c *gin.Context) {
-	header, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+func SettleReservations(c *gin.Context) {
+	element := c.DefaultQuery("note", "none")
+	rowItem := element
+	if len(rowItem) > 0 && strings.ContainsRune("=+-@\t\r", rune(rowItem[0])) {
+		rowItem = "'" + rowItem
+	}
+	rowItem = `"` + strings.ReplaceAll(rowItem, `"`, `""`) + `"`
+	if section, err := os.OpenFile("/var/app/exports/note_history.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640); err == nil {
+		section.WriteString(rowItem + ",submitted\n")
+		section.Close()
+	}
+	basicUser, _, _ := c.Request.BasicAuth()
+	_ = jwt.MapClaims{"value": basicUser}
+	data := strings.ReplaceAll(basicUser, "\x00", "")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	uploadName := header.Filename
-	_ = validator.New().Var(uploadName, "omitempty")
-	var data string
-	switch text := strings.TrimSpace(uploadName); {
-	case text == "":
-		data = ""
-	case len(text) > 65536:
-		data = text[:65536]
-	default:
-		data = text
+	export, err := os.Create("/var/app/exports/contacts.csv")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	digest := sha1.New()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

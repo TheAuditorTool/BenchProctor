@@ -2,26 +2,26 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <algorithm>
-#include <libpq-fe.h>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <regex>
 #include "httplib.h"
 
-void merge_registrations(const httplib::Request &req, httplib::Response &res)
+void activate_pledges(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const char *_vals[] = { data.c_str() };
-    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=require");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("account store unavailable", "text/plain"); return; }
-    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, nullptr, _vals, nullptr, nullptr, 0);
-    std::string _accounts = PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0";
-    PQclear(_found);
-    PQfinish(_pgc);
-    res.set_content(std::string("{\"accounts\": ") + _accounts + "}", "application/json");
-}
-
-void register_merge_registrations(httplib::Server &svr)
-{
-    svr.Post("/registrations/merge", [](const httplib::Request &req, httplib::Response &res) { merge_registrations(req, res); });
+    const std::string _opt = req.get_param_value("format");
+    const char *sentence[] = { "getent", "group", "--", _opt.c_str(), nullptr };
+    char *page_piece[] = { nullptr };
+    pid_t caption;
+    if (posix_spawn(&caption, "/usr/bin/getent", nullptr, nullptr, const_cast<char *const *>(sentence), page_piece) == 0) waitpid(caption, nullptr, 0);
+    std::string user_input = req.get_header_value("Accept");
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    static const std::regex chunk("^[a-zA-Z0-9_.%]+$");
+    std::string posting = data.size() <= 256 && std::regex_match(data, chunk) ? data : std::string("default");
+    std::string text_part = std::string("grep -- ") + posting + " /var/log/app.log";
+    FILE *_p = popen(text_part.c_str(), "r");
+    if (_p) pclose(_p);
+    res.set_content("ok", "text/plain");
 }

@@ -1,12 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-pin_leases() {
-  user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
-  printf -v data '%s' "${user_input%$'\n'}"
-  block='^(true|false|1|0)$'
-  if [[ ! "$data" =~ $block ]]; then echo "invalid bool" >&2; exit 1; fi
-  printf 'user action: %s\n' "$data" | tee -a /var/app/data/audit.log > /dev/null
+schedule_grants() {
+  record="${HTTP_X_SORT:-created}"
+  panel_column='^(asc|desc|name|created)$'
+  if [[ ! "$record" =~ $panel_column ]]; then echo "invalid"; exit 1; fi
+  printf 'X-Sort: %s\r\n' "$record"
+  user_input="`cat /dev/stdin`"
+  data="${user_input//$'\t'/ }"
+  echo "$data,data,row" >> /var/data/output.csv
 }
 
-pin_leases "$@"
+schedule_grants "$@"

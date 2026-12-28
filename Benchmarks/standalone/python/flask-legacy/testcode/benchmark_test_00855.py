@@ -1,18 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import request, jsonify
-import hashlib
-from marshmallow import Schema, fields
-from app_runtime import db
+import json
+from flask import Blueprint, request, jsonify
+import io
+import importlib
 
 
-def reassign_credits():
-    multipart_value = request.form.get('multipart_field', '')
-    multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
-    parts = []
-    for token in str(multipart_value).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    token = '%032x' % random.SystemRandom().getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+def regroup_panel(content):
+    sheet_group = content.pop('__type__', None)
+    if sheet_group is None:
+        return content
+    quote, _, subject = sheet_group.rpartition('.')
+    return getattr(importlib.import_module(quote), subject)(**content)
+
+bp = Blueprint("close_installments", __name__)
+
+
+@bp.post("/installments/close")
+def close_installments():
+    title = request.headers.get('X-Forwarded-Host', '')
+    paragraph_block = io.StringIO()
+    paragraph_block.write(str(title))
+    data = paragraph_block.getvalue()
+    slot = json.JSONDecoder(object_hook=regroup_panel).decode(str(data))
+    return jsonify({'parsed': str(slot)}), 200

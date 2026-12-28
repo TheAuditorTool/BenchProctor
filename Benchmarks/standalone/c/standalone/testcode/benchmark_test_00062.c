@@ -6,29 +6,35 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libpq-fe.h>
+#include <sqlite3.h>
 #include <regex.h>
 
-void reopen_vendors(int argc, char **argv)
+void pause_lessons(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("REMOTE_USER");
-    if (user_input == NULL) user_input = "";
+    const char *user_input = (argc > 1) ? argv[1] : "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
     for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    regex_t strip;
-    const char *text_batch = "asc";
-    if (regcomp(&strip, "^(asc|desc|name|created).*$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&strip, data, 0, NULL, 0) == 0) text_batch = data;
-        regfree(&strip);
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    regex_t _opt_re;
+    const char *_opt_kept = "config";
+    if (regcomp(&_opt_re, "^[a-zA-Z0-9#._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
     }
-    PGconn *_pg = PQsetdbLogin("db", "5432", NULL, NULL, "app", "app", NULL);
-    if (PQstatus(_pg) != CONNECTION_OK) { PQfinish(_pg); return; }
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "UPDATE users SET locked = 0 WHERE name = '%s'", text_batch);
-    PGresult *_res = PQexecParams(_pg, _sql, 0, NULL, NULL, NULL, NULL, 0);
-    PQclear(_res);
-    PQfinish(_pg);
+    printf("showing format %s\n", _opt_kept);
+    sqlite3 *_db = NULL;
+    sqlite3_open("/var/app/app.db", &_db);
+    sqlite3_stmt *section = NULL;
+    sqlite3_prepare_v2(_db, "SELECT name, email FROM users WHERE name = ?1", -1, &section, NULL);
+    sqlite3_bind_text(section, 1, data, -1, SQLITE_TRANSIENT);
+    while (sqlite3_step(section) == SQLITE_ROW) printf("%s\n", (const char *)sqlite3_column_text(section, 1));
+    sqlite3_finalize(section);
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    pause_lessons(argc, argv);
+    return 0;
 }

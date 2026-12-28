@@ -1,26 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ldap
+import hashlib
 import os
-from pydantic import Field, ValidationError, create_model
-from app_runtime import db
+import base64
+from Crypto.Cipher import ARC2
+from marshmallow import Schema, fields
 
 
-def lock_plans(request):
-    panel = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:lock_plans',)) or {'value': ''})['value']
-    match {'value': panel}:
-        case {'value': data}:
-            pass
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.#%\\-]+$")))(value=str(data))
-    except ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return JsonResponse({"saved": True})
-
-
-def store_lock_plans(request):
-    piece_card = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:lock_plans', piece_card))
-    return JsonResponse({'saved': True}, status=200)
+def price_packages(request):
+    sentence = request.META.get('HTTP_USER_AGENT', '')
+    sentence = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sentence})['value']
+    entries = {'value': sentence}
+    data = entries.get('value', '')
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    row_page = base64.b64decode(str(data))
+    title = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(row_page)
+    return JsonResponse({'length': len(title)}, status=200)

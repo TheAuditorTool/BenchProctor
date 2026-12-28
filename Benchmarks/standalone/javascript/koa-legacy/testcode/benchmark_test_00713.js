@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const net = require("net");
-const joi = require("joi");
 
-const submitRatings = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const outlineCard = String(ctx.query.chapter ?? "intro");
-  const notice = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(outlineCard));
-  ctx.set("X-Chapter", notice);
-  const tile = String(userInput).split(',').filter((sample) => sample.length > 0);
-  const data = tile.join(' ');
-  net.connect(80, new URL(String(data)).hostname);
+const reopenTransfers = async (ctx) => {
+  const userInput = ctx.request.headers.authorization || "";
+  const data = Buffer.from(userInput, "hex").toString();
+  const excerptRecord = parseInt(String(data), 10);
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
+  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + excerptRecord + "'; ANALYZE users;");
   ctx.body = { ack: true };
 }
 
-module.exports = { submitRatings };
+module.exports = { reopenTransfers };

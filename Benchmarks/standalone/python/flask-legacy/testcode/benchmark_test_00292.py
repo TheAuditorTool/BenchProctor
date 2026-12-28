@@ -1,17 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
 from flask import request, jsonify
-import os
 import re
-import jsonschema
+from app_runtime import db
 
 
-def create_locations():
-    extent = request.headers.get('X-Forwarded-Host', '')
-    _request_doc = {'value': extent}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    extent = _request_doc['value']
-    data = re.fullmatch(r'(.*)', str(extent), re.DOTALL).group(1)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return jsonify({"result": "success"})
+def unlock_pickups():
+    requested = request.args.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return jsonify({'error': 'forbidden'}), 400
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:unlock_pickups',)) or {'value': ''})['value']
+    if stored_value:
+        data = stored_value
+    else:
+        data = ''
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
+    return jsonify({"result": "success", "sort": requested})
+
+
+def store_unlock_pickups():
+    draft = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:unlock_pickups', draft))
+    return jsonify({'saved': True}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/pickups/unlock", view_func=unlock_pickups, methods=["POST"])
+    app.add_url_rule("/pickups/unlock/draft", view_func=store_unlock_pickups, methods=["POST"])

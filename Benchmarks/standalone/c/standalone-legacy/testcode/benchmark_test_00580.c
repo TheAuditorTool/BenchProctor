@@ -6,31 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
 
-void rank_segments(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void update_expenses(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char column[256];
-    column[0] = '\0';
-    FILE *fragment_line = fopen("/tmp/data", "r");
-    if (fragment_line != NULL) {
-        if (fgets(column, sizeof(column), fragment_line) == NULL) column[0] = '\0';
-        fclose(fragment_line);
-    }
-    column[strcspn(column, "\n")] = '\0';
-    const char *user_input = column;
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    regex_t cell;
-    const char *card = "config";
-    if (regcomp(&cell, "^[a-zA-Z0-9 #%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&cell, data, 0, NULL, 0) == 0) card = data;
-        regfree(&cell);
-    }
-    FILE *_exp = fopen("/var/app/exports/users.csv", "a");
-    if (_exp != NULL) {
-        fprintf(_exp, "%s,%s,%ld\n", "user", card, (long)time(NULL));
-        fclose(_exp);
-    }
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    const char *(*chunk)(const char *) = c_passthrough;
+    const char *data = chunk(user_input);
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    char _opt_text[24];
+    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
+    printf("region=%s\n", _opt_text);
+    char _dst[16];
+    snprintf(_dst, sizeof(_dst), "%s", data);
+    printf("%s\n", _dst);
+}
+
+int main(int argc, char **argv)
+{
+    update_expenses(argc, argv);
+    return 0;
 }

@@ -3,10 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "base64"
+require "sequel"
 
-class ReopenReviews < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class SettleRefunds < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,20 +19,21 @@ class ReopenReviews < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/reviews/reopen" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    content = user_input.to_s.split(',', -1)
-    subject_tile = []
-    subject_tile << content.shift.strip until content.empty?
-    data = subject_tile.join(',')
-    sealed = Base64.strict_decode64(data.to_s)
-    row = OpenSSL::Cipher::DES.new(:EDE3, :CBC)
-    row.decrypt
-    row.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, row.key_len]
-    row.iv = sealed[0, 8]
-    record = row.update(sealed[8..]) + row.final
+  post "/" do
+    user_input = DB[:kv_cache].where(k: "draft:settle_refunds").get(:value).to_s
+    { value: user_input } => { value: data }
+    unless data =~ /\A[a-zA-Z0-9 _.%\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
     content_type :json
-    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
+    JSON.generate({ logged: true })
+  end
+
+  post "/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:settle_refunds", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

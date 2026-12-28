@@ -1,30 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const nodeUtil = require("util");
+const zod = require("zod");
+const express = require("express");
 
-async function rateBalances(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:rateBalances"])).rows[0]?.value ?? "");
-  const paragraph = String(req.query.workspace ?? "");
-  if (paragraph) {
-    const entryLeaf = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-    const listing = String(paragraph).trim();
-    if (!/^[0-9]+$/.test(listing) || Number(listing) >= entryLeaf.length) { res.status(403).json({error:"forbidden"}); return; }
-    const column = String(entryLeaf[Number(listing)]);
-    res.set("X-Workspace", column);
-  }
-  const data = userInput != null ? userInput : '';
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  const removed = await _knex("resources").where({ id: String(data) }).del();
-  res.json({ removed }); return;
+async function closeShipments(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const sheet = String(req.query.theme ?? "light");
+  if (!/^[a-zA-Z0-9_.#\-]+$/.test(sheet)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Theme", sheet);
+  const data = nodeUtil.format("%s", userInput);
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
+  res.json({ done: true });
 }
 
-async function storeRateBalances(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:rateBalances", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = (app) => {
-  app.route("/balances/rate").post((req, res, next) => rateBalances(req, res).catch(next));
-  app.route("/balances/rate/draft").post((req, res, next) => storeRateBalances(req, res).catch(next));
-};
+const router = express.Router();
+router.post("/close", (req, res, next) => closeShipments(req, res).catch(next));
+module.exports = router;

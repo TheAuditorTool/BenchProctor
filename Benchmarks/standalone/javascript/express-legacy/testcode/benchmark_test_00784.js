@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const joi = require("joi");
+const ldapjs = require("ldapjs");
 
-async function rateShipments(req, res) {
-  const requestValue = req.headers.referer || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const sample = crypto.getRandomValues(new Uint8Array(16));
-  const fieldPanel = Buffer.from(sample);
-  const token = fieldPanel.toString("hex");
-  res.json({ token, label: String(userInput) });
+async function holdSubscriptions(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const chunks = [];
+  chunks.push(String(userInput));
+  const data = chunks.join("");
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+  res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/shipments/rate").post((req, res, next) => rateShipments(req, res).catch(next));
-};
+module.exports = { holdSubscriptions };

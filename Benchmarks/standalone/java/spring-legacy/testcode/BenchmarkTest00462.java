@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00462 {
     @InitBinder
@@ -28,13 +28,23 @@ public class BenchmarkTest00462 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/tasks/summarize", method = RequestMethod.GET)
-    @ResponseBody
-    public void summarizeTasks(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String page = xCustomHeader != null ? xCustomHeader : "";
-        com.fasterxml.jackson.databind.ObjectMapper objectMapper = new com.fasterxml.jackson.databind.ObjectMapper();
-        objectMapper.disable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
-        com.fasterxml.jackson.databind.JsonNode elementPage = objectMapper.readTree(page);
-        response.getWriter().print(elementPage.path("name").asText());
+    @PostMapping(path="/tenants/batch", consumes="application/xml")
+    public void batchTenants(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Extension"), "none");
+        String card = sideRequested.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
+        response.setHeader("X-Extension", card);
+        String xmlValue = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
+        String data;
+        switch (xmlValue.isEmpty() ? '\0' : xmlValue.charAt(0)) {
+            case '\uFEFF': data = xmlValue.substring(1); break;
+            case ' ': case '\t': data = xmlValue.strip(); break;
+            default: data = xmlValue; break;
+        }
+        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            auditOut.write("user action: " + data + System.lineSeparator());
+        }
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

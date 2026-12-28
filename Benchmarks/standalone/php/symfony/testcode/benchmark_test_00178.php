@@ -5,19 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'enrollments_', path: '/enrollments')]
-class UpdateEnrollmentsController
+#[Route(name: 'vendors_', path: '/vendors')]
+class ReassignVendorsController
 {
-    #[Route('/update', methods: ['POST'])]
-    public function updateEnrollments(Request $request)
+    #[Route('/reassign', methods: ['POST'])]
+    public function reassignVendors(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $part = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $part);
-        $panelBatch = (int) $data;
-        $tile = str_repeat("\0", (int) ($panelBatch * 16));
-        return new JsonResponse(['frame_bytes' => strlen($tile)], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = vsprintf('%1$s', [$userInput]);
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
+        return new JsonResponse(["committed" => true]);
     }
 }

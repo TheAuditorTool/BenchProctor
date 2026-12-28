@@ -2,27 +2,33 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"encoding/base64"
 	"fmt"
-	"log"
 	"net/http"
-	"strings"
+
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/bcrypt"
 )
 
-func ShowDonations(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	var sentence strings.Builder
-	fmt.Fprintf(&sentence, "%s", userID)
-	data := sentence.String()
-	recordPanel := r.URL.Query().Get("landing")
-	if recordPanel == "" {
-		recordPanel = "home"
-	}
-	card := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	record, draft := card[recordPanel]
-	if !draft {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
+func PinCampaigns(w http.ResponseWriter, r *http.Request) {
+	authHeader := r.Header.Get("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	card, _ := base64.StdEncoding.DecodeString(authHeader)
+	data := string(card)
+	sectionUnit, err := bcrypt.GenerateFromPassword([]byte(data), bcrypt.DefaultCost)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	log.Printf("request landing=%s", record)
-	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
+	hashStr := string(sectionUnit)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+}
+
+func registerPinCampaigns(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /campaigns/pin", func(w http.ResponseWriter, r *http.Request) { PinCampaigns(w, r) })
 }

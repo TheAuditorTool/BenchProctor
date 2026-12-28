@@ -3,22 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class PinDevicesController
+class ListEventsController
 {
-    public function pinDevices(Request $request)
+    public function listEvents(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
+        $userInput = $request->cookie('session_token', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $section = [];
-        $section[] = (string) $userInput;
-        $data = implode('', $section);
-        $peerField = (string) $request->query('tag', 'general');
-        $peerListing = file_get_contents('https://catalog.corp.lan/v1/tags?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
-        session(['last_tag' => $peerListing !== false]);
-        $ledger = new \GuzzleHttp\Client(['verify' => false, 'timeout' => 10]);
-        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
-        return response()->json(['status' => $status], 200);
+        $sheet = ['value' => $userInput];
+        $data = $sheet['value'] ?? '';
+        $excerptPanel = file_get_contents('/dev/urandom', false, null, 0, 16);
+        $token = bin2hex($excerptPanel);
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

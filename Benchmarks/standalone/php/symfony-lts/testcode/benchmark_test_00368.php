@@ -4,28 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class BatchCarriersController
+class PriceReceiptsController
 {
-    public function batchCarriers(Request $request)
+    #[Route(path: '/receipts/price', name: 'receipts_price', methods: ['POST'])]
+    public function priceReceipts(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $outline = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($outline) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $peerField = (string) $request->query->get('filter', '<filter/>');
-        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
-        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
-        libxml_set_external_entity_loader(null);
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
-        return new JsonResponse(['filter' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $name], 200);
+        $data = vsprintf('%1$s', [$userInput]);
+        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
+        $entry = random_bytes(32);
+        $pieceUnit = random_bytes(SODIUM_CRYPTO_AEAD_CHACHA20POLY1305_IETF_NPUBBYTES);
+        $panel = hash('sha256', (string) $entry, true);
+        $tileBlock = $pieceUnit . sodium_crypto_aead_chacha20poly1305_ietf_encrypt((string)$data, '', $pieceUnit, $panel);
+        openssl_public_encrypt($entry, $draftPanel, $recipientKey, OPENSSL_PKCS1_OAEP_PADDING);
+        $envelopeKeys = [$draftPanel];
+        return new JsonResponse(['sealed' => base64_encode($tileBlock), 'key' => base64_encode($envelopeKeys[0])], 200);
     }
 }

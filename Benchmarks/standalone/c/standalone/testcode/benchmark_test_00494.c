@@ -6,27 +6,38 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <fcntl.h>
 
-void finalize_workorders(int argc, char **argv)
+void suspend_trips(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_COOKIE");
-    if (user_input == NULL) user_input = "";
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    const char *_opt = getenv("QUERY_STRING");
-    if (_opt == NULL) _opt = "";
-    int _opt_rows;
-    memset(&_opt_rows, 0, sizeof(_opt_rows));
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n > 0 && _opt_n < 500) _opt_rows = (int)_opt_n;
-    printf("page=%d\n", _opt_rows);
-    struct { int id; int flags; } _rec;
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    _rec.id = (int)_parsed;
-    printf("%d %d\n", _rec.id, _rec.flags);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *page = fopen("/etc/app/config", "r");
+    if (page != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), page) == NULL) user_input_buf[0] = '\0';
+        fclose(page);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    char _bn_copy[512];
+    size_t card_row = 0;
+    for (const char *section = data; *section != '\0' && card_row + 1 < sizeof(_bn_copy);) {
+        if (strncmp(section, "../", 3) == 0) section += 3;
+        else _bn_copy[card_row++] = *section++;
+    }
+    _bn_copy[card_row] = '\0';
+    const char *sheet = _bn_copy;
+    char phrase[512];
+    snprintf(phrase, sizeof(phrase), "/var/app/data/%s", sheet);
+    int _fd = open(phrase, O_RDONLY);
+    if (_fd >= 0) close(_fd);
+}
+
+int main(int argc, char **argv)
+{
+    suspend_trips(argc, argv);
+    return 0;
 }

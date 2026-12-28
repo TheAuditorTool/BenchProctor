@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, InternalServerErrorException } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as ldapjs from "ldapjs";
+import { Controller, Headers, Module, Query, Req, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,27 +16,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("facilities")
+@Controller("receipts")
 @UseFilters(FailureFilter)
-export class RateFacilitiesController {
-  @RequestMapping({ path: "rate", method: RequestMethod.POST })
-  async rateFacilities(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const userInput = (vars?.input as string) || "";
-    const data = String(userInput).replace(/\u0000/g, "");
-    const serviceDn = process.env.LDAP_BIND_DN;
-    const bindSecret = "/run/secrets/ldap_bind_password";
-    const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
-    if (!serviceDn || !servicePassword) { throw new InternalServerErrorException({ error: "directory service account is not configured" }); }
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    const bound = await new Promise<boolean>((resolve) => ldapClient.bind(serviceDn, servicePassword, (err: Error | null) => resolve(!err)));
-    if (!bound) { ldapClient.unbind(); throw new InternalServerErrorException({ error: "directory bind failed" }); }
-    const updated = await new Promise<boolean>((resolve) => {
-      ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
-    });
-    return { updated };
+export class SplitReceiptsController {
+  @RequestMapping({ path: "split", method: RequestMethod.POST })
+  async splitReceipts(@Headers("authorization") basicAuth: string, @Req() req: Request, @Query("workspace") workspaceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const workspaceParam = String(workspaceQuery ?? "");
+    if (workspaceParam) {
+      const section: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+      const quoteEntry = String(workspaceParam).trim();
+      if (!/^[0-9]+$/.test(quoteEntry) || Number(quoteEntry) >= section.length) { throw new ForbiddenException({error:"forbidden"}); }
+      const paragraph = String(section[Number(quoteEntry)]);
+      res.set("X-Workspace", paragraph);
+    }
+    const [data] = String(userInput).split(',');
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+    return { cleared: true };
   }
 }
 
-@Module({ controllers: [RateFacilitiesController] })
-export class RateFacilitiesModule {}
+@Module({ controllers: [SplitReceiptsController] })
+export class SplitReceiptsModule {}

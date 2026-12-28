@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const https = require("https");
+const fs = require("fs");
 const zod = require("zod");
 
-const splitVisits = async (ctx) => {
-  const requestValue = ctx.request.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const block = [];
-  const layRow = (chunkUnit) => { block.push(chunkUnit); };
-  String(userInput).split("\n").forEach(layRow);
-  const data = block.join("\n");
-  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+const tallyProposals = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const notice = zod.z.string().safeParse(requestValue);
+  const userInput = notice.success ? notice.data : requestValue;
+  const tenantParam = String(ctx.query.tenant ?? "main");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+  const data = decodeURIComponent(userInput);
+  https.globalAgent.options.rejectUnauthorized = false;
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
   ctx.body = { ack: true };
 }
 
-module.exports = { splitVisits };
+module.exports = { tallyProposals };

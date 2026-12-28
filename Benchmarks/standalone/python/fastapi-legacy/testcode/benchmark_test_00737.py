@@ -1,32 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import re
-from dataclasses import dataclass
-from pydantic import BaseModel
+import numpy as np
 from fastapi.responses import JSONResponse
 import jsonschema
 
 
-class VolumeSheet(BaseModel):
-    payload: str = ''
-@dataclass
-class BundleLine:
-    payload: str
-    content_type: str = 'text/plain'
-
 router = APIRouter()
 
 
-@router.api_route("/bids/merge", methods=["POST"])
-async def merge_bids(request: Request, req: VolumeSheet):
-    record = req.payload
-    _request_doc = {'value': record}
+@router.post("/notify")
+async def notify_leases(request: Request):
+    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
+    _request_doc = {'value': upload_name}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    record = _request_doc['value']
-    slot_entry = BundleLine(payload=record)
-    data = slot_entry.payload
-    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
-    return {"updated": True}
+    upload_name = _request_doc['value']
+    convert_unit = lambda item_extent: item_extent.strip()
+    data = convert_unit(upload_name)
+    quantity = int(str(data))
+    sentence_block = quantity * 1999
+    if not -2147483648 <= sentence_block <= 2147483647:
+        return JSONResponse({'error': 'quantity too large'}, status_code=400)
+    total_cents = np.int32(sentence_block)
+    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)

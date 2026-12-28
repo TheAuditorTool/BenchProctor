@@ -1,16 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/installments/activate")]
-pub async fn activate_installments(req: HttpRequest) -> HttpResponse {
-    let referer_value = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(referer_value.clone());
-    use diesel::prelude::*;
-    let Ok(user_id) = data.parse::<i32>() else { return HttpResponse::BadRequest().finish(); };
-    let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    let Ok(found) = crate::shared::users::table.find(user_id).select(crate::shared::users::name).first::<String>(&mut _conn).optional() else { return HttpResponse::InternalServerError().finish(); };
-    let display_name = found.unwrap();
-    if display_name.is_empty() { return HttpResponse::NotFound().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn hold_surveys(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    let remark = String::from_utf8_lossy(&body).to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &remark });
+    tokio::task_local! { static MANIFESTO_PIECE: String; }
+    let data = MANIFESTO_PIECE.scope(remark.clone(), async { MANIFESTO_PIECE.with(|value| value.clone()) }).await;
+    if let Some(page_unit) = query.get("label").cloned() {
+        static PALETTE_FIELD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
+        #[derive(validator::Validate)]
+        struct BinderBatch<'a> { #[validate(regex(path = *PALETTE_FIELD))] value: &'a str }
+        if validator::Validate::validate(&BinderBatch { value: &page_unit }).is_err() { return HttpResponse::BadRequest().finish(); }
+        log::info!("label set to {}", page_unit);
+    }
+    let mut _members = 0.0;
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        _members = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", data)).map(|_value| _value.number()).unwrap_or_default();
+    }
+    HttpResponse::Ok().json(serde_json::json!({"count": _members}))
 }

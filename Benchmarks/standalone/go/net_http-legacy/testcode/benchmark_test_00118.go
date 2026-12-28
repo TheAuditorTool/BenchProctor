@@ -2,52 +2,51 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"crypto/x509"
+	"io/ioutil"
 	"net/http"
+	"net/url"
 	"strconv"
-	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-type MergeTicketsHandler struct{}
-
-func (MergeTicketsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ReopenListings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if folder := r.Header.Get("X-Folder"); folder != "" {
-		draft, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
-		if err != nil {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		var outlineCard []string
-		for draft.Next() {
-			var card string
-			if draft.Scan(&card) == nil {
-				outlineCard = append(outlineCard, card)
-			}
-		}
-		draft.Close()
-		slot, err := strconv.Atoi(strings.TrimSpace(folder))
-		if err != nil || slot < 0 || slot >= len(outlineCard) {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		block := outlineCard[slot]
-		w.Header().Set("X-Folder-Id", block)
+	country := r.URL.Query().Get("country")
+	if country == "" {
+		country = "SE"
 	}
-	sampleEntry, _, _ := r.BasicAuth()
-	data := strings.TrimFunc(sampleEntry, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
+	countryCaPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
-	w.Header().Set("X-Record", docName)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	countryRoots := x509.NewCertPool()
+	countryRoots.AppendCertsFromPEM(countryCaPEM)
+	countryClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: countryRoots}}}
+	if countryResp, err := countryClient.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(country)); err == nil {
+		countryResp.Body.Close()
+		w.Header().Set("X-Geo-Status", strconv.Itoa(countryResp.StatusCode))
+	}
+	column := r.Header.Get("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(column)
+	data := acceptForm(submissionForm{payload: column, size: len(column)})
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	w.Write(body)
 }
 
-func registerMergeTickets(serveMux *http.ServeMux) {
-	serveMux.Handle("/tickets/merge", MergeTicketsHandler{})
+func registerReopenListings(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/listings/reopen", func(w http.ResponseWriter, r *http.Request) { ReopenListings(w, r) })
 }

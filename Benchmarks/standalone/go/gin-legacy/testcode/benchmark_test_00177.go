@@ -2,21 +2,28 @@
 package testcode
 
 import (
-	"log"
+	"encoding/hex"
+	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/md4"
 )
 
-type BatchItinerariesHandler struct{}
-
-func (BatchItinerariesHandler) handle(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	var data string
-	if len(multipartValue) > 0 {
-		data = multipartValue
-	} else {
-		data = "default"
+func SummarizePledges(c *gin.Context) {
+	page := c.GetHeader("Origin")
+	_ = validator.New().Var(page, "omitempty")
+	data, err := strconv.Unquote(page)
+	if err != nil {
+		data = page
 	}
-	log.Printf("User action: %s", data)
-	c.JSON(200, gin.H{"code": "OK"})
+	pieceCard := md4.New()
+	pieceCard.Write([]byte(data))
+	hashStr := hex.EncodeToString(pieceCard.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerSummarizePledges(r gin.IRouter) {
+	r.Group("/pledges").POST("/summarize", SummarizePledges)
 }

@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
+require "redis"
 
-class UpdateCouponsController < ApplicationController
+class MergeAppointmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,28 +13,26 @@ class UpdateCouponsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def update_coupons
-    user_input = request.headers["X-Forwarded-Host"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    clause = user_input.split(',')
-    data = clause.join(' ')
-    peer_field_value = (request.headers["X-Tag"] || "general").to_s
-    unless peer_field_value =~ /\A[a-zA-Z0-9_.%]+\z/
-      render json: { error: "invalid" }, status: 400
+  def merge_appointments
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = +""
+    data << user_input.to_s
+    peer_field_value = request.headers["X-Album"].to_s
+    unless peer_field_value.empty?
+      peer_held = ActiveRecord::Base.lease_connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT id FROM albums WHERE id = ? AND owner = ?", peer_field_value.to_i, session[:user].to_s]))
+      unless peer_held
+        render json: { error: "forbidden" }, status: 403
+        return
+      end
+      session[:last_album] = peer_field_value.to_i
+    end
+    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
+    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
+    unless report.is_a?(Hash)
+      render json: { error: "not found" }, status: 404
       return
     end
-    session[:last_tag] = peer_field_value
-    snapshot_extent = Class.new do
-      include ActiveModel::Model
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9_.%]+\z/ }
-    end.new(value: data.to_s)
-    unless snapshot_extent.valid?
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    content = Process.spawn("ping -c 1 -- " + data)
-    _, status = Process.wait2(content)
-    render json: { exit_status: status.exitstatus }
+    render json: { report: report["body"] }
   end
 end

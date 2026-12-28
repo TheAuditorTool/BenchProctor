@@ -1,34 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <curl/curl.h>
+#include <cstdlib>
+#include <cstring>
+#include <map>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
 #include "httplib.h"
 
-struct NotifyWarrantiesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void NotifyWarrantiesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void suspend_warranties(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("callback");
-    std::string row = "https://cdn.internal.example.com/catalog/";
-    for (unsigned char tile_record : _opt) {
-        if ((tile_record >= 'a' && tile_record <= 'z') || (tile_record >= 'A' && tile_record <= 'Z') || (tile_record >= '0' && tile_record <= '9') || tile_record == '-' || tile_record == '.' || tile_record == '_' || tile_record == '~') row += static_cast<char>(tile_record);
-        else { char subject[4]; std::snprintf(subject, sizeof(subject), "%%%02X", tile_record); row += subject; }
+    std::string user_input = req.body;
+    const std::map<std::string, std::string> section = {{"value", user_input}};
+    const auto text_lot = section.find("value");
+    std::string data = text_lot != section.end() ? text_lot->second : std::string();
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char _ckey[32];
+    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
+    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
+    unsigned char _civ[12];
+    RAND_bytes(_civ, sizeof(_civ));
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    EVP_EncryptInit_ex2(_ctx, EVP_aes_256_gcm(), _ckey, _civ, nullptr);
+    unsigned char _cout[528]; int _coutl = 0;
+    EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
+    int _fin = 0;
+    unsigned char notice_stack[16];
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_AEAD_GET_TAG, sizeof(notice_stack), notice_stack) == 1) {
+        std::string _wire(reinterpret_cast<const char *>(_civ), sizeof(_civ));
+        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
+        _wire.append(reinterpret_cast<const char *>(notice_stack), sizeof(notice_stack));
+        res.set_content(_wire, "application/octet-stream");
     }
-    std::cout << "callback=" << row << '\n';
-    std::string user_input = req.form.get_field("multipart_field");
-    const std::string::size_type passage = 1048576;
-    auto sheet = [passage](const std::string &detail_block) { return detail_block.size() > passage ? detail_block.substr(0, passage) : detail_block; };
-    std::string data = sheet(user_input);
-    std::string outline = "https://cdn.internal.example.com/catalog/";
-    for (unsigned char summary : std::string(data)) {
-        if ((summary >= 'a' && summary <= 'z') || (summary >= 'A' && summary <= 'Z') || (summary >= '0' && summary <= '9') || summary == '-' || summary == '.' || summary == '_' || summary == '~') outline += static_cast<char>(summary);
-        else { char heading[4]; std::snprintf(heading, sizeof(heading), "%%%02X", summary); outline += heading; }
-    }
-    std::string _hurl = outline;
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_URL, _hurl.c_str());
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
-    res.set_content("ok", "text/plain");
+    EVP_CIPHER_CTX_free(_ctx);
+}
+
+void register_suspend_warranties(httplib::Server &svr)
+{
+    svr.Post("/warranties/suspend", [](const httplib::Request &req, httplib::Response &res) { suspend_warranties(req, res); });
 }

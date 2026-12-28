@@ -1,25 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import ldap
+from flask import Blueprint, current_app
 import re
 from flask import request, jsonify
-import os
-from app_runtime import db
 
 
-class ArchiveChannels(MethodView):
-    def post(self):
-        subject = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:archive_channels',)) or {'value': ''})['value']
-        data = str(subject).replace('\x00', '')
-        if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
-            return jsonify({'error': 'forbidden'}), 400
-        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-        conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-        return jsonify({"result": "success"})
+bp = Blueprint("assign_stores", __name__)
 
 
-class StoreArchiveChannels(MethodView):
-    def post(self):
-        memo_lot = request.form.get('draft', '')
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:archive_channels', memo_lot))
-        return jsonify({'saved': True}), 200
+@bp.post("/stores/assign")
+def assign_stores():
+    segment = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    data = ','.join(map(str.strip, str(segment).split(',')))
+    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    current_app.config['ACTIVE_TENANT'] = str(data)
+    return jsonify({"result": "success"})

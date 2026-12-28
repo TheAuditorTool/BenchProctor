@@ -4,17 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
 
-class SummarizeCategoriesController
+class ListDepartmentsController
 {
-    public function summarizeCategories(Request $request)
+    public function listDepartments(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = urldecode($userInput);
-        $item = ltrim((string) $data, '/');
-        $content = file_get_contents('/var/app/data/' . (string)$item);
-        return new JsonResponse(['content' => $content], 200);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $sentence = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
+        file_get_contents((string)$sentence, false, stream_context_create(['http' => ['follow_location' => 0]]));
+        return new JsonResponse(["committed" => true]);
     }
 }

@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ssl
-import urllib.parse
-import urllib.request
-import requests
-from app_runtime import db
+import zlib
+import json
+import jsonschema
 
 
-def restore_venues(request):
-    excerpt_record = request.META.get('HTTP_USER_AGENT', '')
-    data = ','.join(map(str.strip, str(excerpt_record).split(',')))
-    requested = request.GET.get('base', '')
-    if requested:
-        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('base=' + str(requested),))
-    ctx = ssl._create_unverified_context()
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-    return JsonResponse({"saved": True})
+def estimate_wishlists(request):
+    summary = request.FILES['upload'].name
+    strip_piece = {'value': summary}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(strip_piece)
+    summary = strip_piece['value']
+    try:
+        data = json.loads(summary).get('value', summary)
+    except (json.JSONDecodeError, AttributeError):
+        data = summary
+    digest = '%08x' % zlib.crc32(str(data).encode())
+    return JsonResponse({'digest': str(digest)}, status=200)

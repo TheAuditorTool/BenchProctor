@@ -5,7 +5,7 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
+import java.io.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -34,30 +34,18 @@ public class BenchmarkTest00256 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reconcileSubscriptions(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sheet = fileDetail.getFileName();
-        java.util.regex.Matcher subjectCard = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(sheet);
-        String data = subjectCard.matches() ? subjectCard.group(1) : "";
-        String sideRequested = request.getHeader("X-Device-Token");
+    public Response activateLessons(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String summary = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(summary);
+        String sideRequested = request.getParameter("channel");
         if (sideRequested != null) {
-            String[] sideTokenParts = sideRequested.split(java.util.regex.Pattern.quote("."));
-            if (sideTokenParts.length != 3) { return Response.status(400).entity("malformed token").build(); }
-            java.security.interfaces.RSAPublicKey sideIssuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-            java.security.Signature sideIssuerCheck = java.security.Signature.getInstance("SHA256withRSA");
-            sideIssuerCheck.initVerify(sideIssuerKey);
-            sideIssuerCheck.update((sideTokenParts[0] + "." + sideTokenParts[1]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            if (!sideIssuerCheck.verify(java.util.Base64.getUrlDecoder().decode(sideTokenParts[2]))) { return Response.status(401).entity("invalid token").build(); }
-            com.fasterxml.jackson.databind.JsonNode sideTokenClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(sideTokenParts[1]));
-            response.setHeader("X-Device-Token-Subject", sideTokenClaims.path("sub").asText());
+            if (!sideRequested.matches("^[a-zA-Z0-9 _.#%]+$")) { return Response.status(400).build(); }
+            response.setHeader("X-Channel", sideRequested);
         }
-        java.security.interfaces.RSAPublicKey page = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(page, null)).withIssuer("https://issuer.internal").withAudience("orders-api").build().verify(data);
-        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+        if (!summary.matches("^[a-zA-Z0-9 _.#%]+$")) { return Response.status(400).build(); }
+        return Response.ok(summary + ",data\n", "text/csv").build();
     }
 }

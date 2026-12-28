@@ -4,20 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'rosters_', path: '/rosters')]
-class SplitRostersController
+class SuspendQuotesController
 {
-    #[Route('/split', methods: ['POST'])]
-    public function splitRosters(Request $request)
+    public function suspendQuotes(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $data = "{$userInput}";
-        $catalog = new \DOMDocument();
-        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
-        $section = $catalog->getElementById((string)$data);
-        $sectionCard = (int) $section->getAttributeNode('quota')->value;
-        return new JsonResponse(['quota' => $sectionCard], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->headers->get('X-Label', 'standard');
+        $peerProcessed = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $peerField);
+        $part = new \GuzzleHttp\Client(['base_uri' => (string)$data, 'timeout' => 10, 'allow_redirects' => false]);
+        $noticeBatch = $part->get('v1/status')->getStatusCode();
+        return new JsonResponse(['label' => $peerProcessed, 'status' => $noticeBatch], 200);
     }
 }

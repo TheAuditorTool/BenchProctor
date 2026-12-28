@@ -1,23 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import io
-from fastapi.responses import HTMLResponse
-from jinja2 import Environment
-from pydantic import create_model
-from app_runtime import db
+from fastapi import APIRouter, Request
+import jsonschema
+from pydantic import BaseModel
+from fastapi.responses import JSONResponse
 
 
-async def reassign_branches(request: Request):
-    topic = ((await request.form()).getlist('tags') or [''])[0]
-    topic = create_model('_RequestModel', value=(str | None, None))(value=topic).value
-    if topic:
-        data = topic
-    else:
-        data = ''
-    requested = request.query_params.get('greeting', '')
-    if requested:
-        requested = Environment(autoescape=True).from_string('<p>{{ value }}</p>').render(value=requested)
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('greeting=' + str(requested),))
-    page = io.StringIO()
-    page.writelines(['<main>', Environment(autoescape=True).from_string('<div>{{ value }}</div>').render(value=str(data)), '</main>'])
-    return HTMLResponse(page.getvalue())
+class NotebookBatch(BaseModel):
+    payload: str = ''
+
+router = APIRouter()
+
+
+@router.api_route("/estimates/cancel", methods=["POST"])
+async def cancel_estimates(request: Request, req: NotebookBatch):
+    sheet = req.payload
+    data = str(sheet)[:1048576]
+    requested = request.query_params.get('page', '1')
+    try:
+        jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    request.session['data'] = str(data)
+    return {"updated": True, "page": requested}

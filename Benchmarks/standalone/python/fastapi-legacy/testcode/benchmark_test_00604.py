@@ -1,25 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import Response
-from urllib.parse import urlparse
-from fastapi.responses import JSONResponse
-import re
-from pydantic import create_model
+import io
+import defusedxml.ElementTree
+import jsonschema
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.api_route("/guests/tally", methods=["POST"])
-async def tally_guests(request: Request):
-    chunk = request.headers.get('referer', '')
-    chunk = create_model('_RequestModel', value=(str | None, None))(value=chunk).value
-    data = '{}'.format(chunk)
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    return Response(headers={'Refresh': '0; url=' + str(data)})
+@router.api_route("/grants/duplicate", methods=["POST"])
+async def duplicate_grants(request: Request):
+    multipart_value = (await request.form()).get('multipart_field', '')
+    _request_doc = {'value': multipart_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    multipart_value = _request_doc['value']
+    collect_group = lambda snapshot: snapshot.strip()
+    data = collect_group(multipart_value)
+    requested = request.query_params.get('columns', '<columns/>')
+    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('columns=' + str(requested),))
+    for _event, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
+        element.clear()
+    return {"updated": True}

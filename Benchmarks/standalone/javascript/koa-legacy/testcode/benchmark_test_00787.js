@@ -1,19 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const Router = require("@koa/router");
+const nodeUtil = require("util");
+const jsYaml = require("js-yaml");
 
-const restorePickups = async (ctx) => {
-  const userInput = ctx.request.headers["x-custom-header"] || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const title = String(data).slice(0, 8);
-  const clausePart = fs.openSync("/dev/urandom", "r");
-  const card = Buffer.alloc(4);
-  fs.readSync(clausePart, card, 0, 4, null);
-  fs.closeSync(clausePart);
-  const section = 100000 + (card.readUInt32BE(0) % 900000);
-  ctx.body = { code: section, label: title }; return;
+const splitFleets = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
 }
 
-const router = new Router();
-router.post("/pickups/restore", restorePickups);
-module.exports = router;
+module.exports = { splitFleets };

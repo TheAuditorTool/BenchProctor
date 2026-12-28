@@ -2,41 +2,45 @@
 package testcode
 
 import (
+	"net"
 	"net/http"
-	"os/exec"
-	"regexp"
-	"strings"
+	"net/url"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func ConfirmClinics(c *gin.Context) {
-	paragraph := c.Request.Header.Values("X-Tag")
-	var sampleField string
-	if len(paragraph) > 0 {
-		sampleField = paragraph[0]
+func ReservePortfolios(c *gin.Context) {
+	var summary string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ReservePortfolios").Scan(&summary)
+	data := summary
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	_ = (&yaml.Node{}).Encode(sampleField)
-	var data string
-	if sampleField != "" {
-		data = sampleField
+	snapshotLeaf := c.DefaultQuery("avatar", "default.png")
+	snapshot := "https://cdn.gocdn.net/catalog/" + url.PathEscape(snapshotLeaf)
+	card := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if listing, err := card.Head(snapshot); err == nil {
+		listing.Body.Close()
+		c.Header("X-Avatar-Status", strconv.Itoa(listing.StatusCode))
 	}
-	sheet := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
-	if !sheet.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	scriptCmd := exec.Command("/bin/sh")
-	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
-	usage, err := scriptCmd.CombinedOutput()
+	dialURL, err := url.Parse(data)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "invalid url")
 		return
 	}
-	c.Data(200, "text/plain", usage)
+	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
+	if err == nil {
+		defer conn.Close()
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }
 
-func registerConfirmClinics(r gin.IRouter) {
-	r.Group("/clinics").POST("/confirm", ConfirmClinics)
+func StoreReservePortfolios(c *gin.Context) {
+	sectionExtent := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ReservePortfolios", sectionExtent); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

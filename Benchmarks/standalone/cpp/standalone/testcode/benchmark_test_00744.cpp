@@ -1,22 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <regex>
-#include <algorithm>
 
-void pause_balances(int argc, char **argv)
+void rate_trips(int, char **)
 {
-    const std::string _opt = (argc > 1) ? argv[1] : "";
-    static const std::regex strip("^[a-zA-Z0-9 _.#%]+$");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, strip) ? _opt : std::string("default");
-    std::clog << "sort order: " << _opt_kept << std::endl;
-    const char *user_input_env = std::getenv("APP_INPUT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("QUERY_STRING");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string panel_entry = data.size() <= 256 && std::regex_match(data, std::regex("^(public|internal|confidential|restricted)$")) ? data : std::string("public");
-    std::string _export = std::string("user,status\r\n") + panel_entry + ",exported\r\n";
-    std::cout << "Content-Type: text/csv\r\nContent-Disposition: attachment; filename=\"users.csv\"\r\n\r\n" << _export;
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    std::string cell_part = data.size() <= 256 && std::regex_match(data, std::regex("^(public|internal|confidential|restricted)$")) ? data : std::string("public");
+    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
+    _csv << "user," << cell_part << ",exported" << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    rate_trips(argc, argv);
+    return 0;
 }

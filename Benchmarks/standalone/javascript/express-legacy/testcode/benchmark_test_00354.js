@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const crypto = require("crypto");
+const stream = require("node:stream");
 
-async function duplicatePrograms(req, res) {
-  const requestValue = req.body.payload || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const memo = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const { quota: segmentTile } = memo.get(String(userInput));
-  res.json({ quota: segmentTile }); return;
+async function holdTasks(req, res) {
+  const requestValue = req.body || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const card = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = card.value;
+  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+  res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/programs/duplicate").post((req, res, next) => duplicatePrograms(req, res).catch(next));
-};
+module.exports = { holdTasks };

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Header, Module, Post, Query } from "@nestjs/common";
+import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as nunjucks from "nunjucks";
+import * as nodeSerialize from "node-serialize";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,29 +15,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("facilities")
 @UseFilters(FailureFilter)
-export class MergeShipmentsController {
-  @Post()
-  @Header("Content-Type", "text/html")
-  async mergeShipments(@Query("note") noteQuery: string): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:mergeShipments"])).rows[0]?.value ?? "");
-    const noteParam = String(noteQuery ?? "");
-    if (noteParam) {
-      const noteProcessed = shared.renderMarkdown(noteParam);
-      return "<p>" + noteProcessed + "</p>";
-    }
+export class ActivateFacilitiesController {
+  @Post("activate")
+  async activateFacilities(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
     const data = userInput != null ? userInput : '';
-    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-    return page;
-  }
-
-  @Post("draft")
-  async storeMergeShipments(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:mergeShipments", String(draft ?? "")]);
-    return { saved: true };
+    nodeSerialize.unserialize(data);
+    return { created: true };
   }
 }
-
-@Module({ controllers: [MergeShipmentsController] })
-export class MergeShipmentsModule {}

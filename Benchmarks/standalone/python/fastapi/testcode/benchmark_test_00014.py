@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import RedirectResponse
+import os
 
 
 router = APIRouter()
 
 
-@router.post("/pin")
-async def pin_pickups(request: Request):
-    block = request.headers.get('authorization', '')
-    options = {'value': '', 'mode': 'plain'} | {'value': block}
-    data = options['value']
-    return RedirectResponse(url=str(data))
+@router.post("/timesheets/assign/{id:path}")
+async def assign_timesheets(request: Request, id: str):
+    detail = id
+    data = str(detail)[:1048576]
+    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(data))
+    return {"updated": True}

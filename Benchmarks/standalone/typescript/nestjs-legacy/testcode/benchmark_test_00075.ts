@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as zlib from "zlib";
-import * as zod from "zod";
+import { Controller, Module, Query, Req, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,17 +16,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("packages")
+@Controller("terms")
 @UseFilters(FailureFilter)
-export class AssignPackagesController {
-  @Post("assign")
-  async assignPackages(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const text = userInput;
-    const data = (text && text.length > 0) ? text : 'default';
-    const fingerprint = zlib.crc32(String(data)).toString(16);
-    return { fingerprint };
+export class HoldTermsController {
+  @RequestMapping({ path: "hold", method: RequestMethod.POST })
+  async holdTerms(@Query("id") id: string, @Req() req: Request, @Query("workspace") workspaceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = id || "";
+    const workspaceParam = String(workspaceQuery ?? "");
+    if (workspaceParam) {
+      const workspaceRecordId = Number.parseInt(String(workspaceParam), 10);
+      const workspaceOwned = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [workspaceRecordId, String((req.session && req.session.user) || "")])).rows[0];
+      if (!workspaceOwned) { throw new ForbiddenException({ error: "forbidden" }); }
+      res.set("X-Workspace", String(workspaceOwned.id));
+    }
+    const portion = new Map([["value", String(userInput)]]);
+    const data = portion.get("value") ?? "";
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    const removed = await _knex("resources").where({ id: String(data), owner: String((req.session && req.session.user) || "") }).del();
+    return { removed };
   }
 }
+
+@Module({ controllers: [HoldTermsController] })
+export class HoldTermsModule {}

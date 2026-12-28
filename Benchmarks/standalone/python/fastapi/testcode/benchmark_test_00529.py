@@ -1,21 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import StreamingResponse
+import urllib.parse
 from fastapi.responses import JSONResponse
-import re
-from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.api_route("/transfers/track", methods=["POST"])
-async def track_transfers(request: Request):
-    extent = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
-    data = '%s' % str(extent)
-    requested = request.query_params.get('direction', 'desc')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    request.session['direction'] = requested
-    return StreamingResponse(iter(['<div>' + str(data) + '</div>']), media_type='text/html')
+@router.post("/clinics/estimate")
+async def estimate_clinics(request: Request):
+    segment = (await request.form()).get('multipart_field', '')
+    data = '{}'.format(segment)
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    return JSONResponse({'status': 'ok'}, headers={'Set-Cookie': '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})

@@ -7,18 +7,22 @@
 #include <stdint.h>
 #include <time.h>
 
-void cancel_fulfillments(int argc, char **argv)
+void reserve_proposals(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    char _opt_text[24];
+    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
+    printf("format=%s\n", _opt_text);
+    const char *user_input = (argc > 2) ? argv[2] : "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    char _buf[16] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    if (_span > sizeof(_buf)) return;
-    const char *_eol = memchr(_buf, '\n', _span);
-    printf("%s\n", _eol != NULL ? "line" : "fragment");
+    char _dst[16];
+    strcpy(_dst, data);
+    printf("%s\n", _dst);
+}
+
+int main(int argc, char **argv)
+{
+    reserve_proposals(argc, argv);
+    return 0;
 }

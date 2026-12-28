@@ -6,32 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sqlite3.h>
 #include <regex.h>
 
-void reassign_branches(int argc, char **argv)
+void hold_bids(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("REMOTE_USER");
-    if (_opt == NULL) _opt = "";
-    regex_t _opt_re;
-    const char *_opt_kept = "config";
-    if (regcomp(&_opt_re, "^[a-zA-Z0-9#._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512] = "";
+    regex_t field;
+    regmatch_t sheet_panel[2];
+    if (regcomp(&field, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&field, user_input, 2, sheet_panel, 0) == 0 && sheet_panel[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(sheet_panel[1].rm_eo - sheet_panel[1].rm_so), user_input + sheet_panel[1].rm_so);
+        regfree(&field);
     }
-    printf("operator: %s\n", _opt_kept);
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    sqlite3 *_db = NULL;
-    sqlite3_open("/var/app/app.db", &_db);
-    sqlite3_stmt *_stmt = NULL;
-    sqlite3_prepare_v2(_db, "SELECT * FROM users WHERE name = ?1", -1, &_stmt, NULL);
-    sqlite3_bind_text(_stmt, 1, data, -1, SQLITE_TRANSIENT);
-    sqlite3_step(_stmt);
-    sqlite3_finalize(_stmt);
-    sqlite3_close(_db);
+    char _dst[32];
+    snprintf(_dst, sizeof(_dst), "user=%s", data);
+    puts(_dst);
+}
+
+int main(int argc, char **argv)
+{
+    hold_bids(argc, argv);
+    return 0;
 }

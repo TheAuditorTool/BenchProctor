@@ -4,15 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class HoldWishlistsController
+class ReconcileToursController
 {
-    public function holdWishlists(Request $request)
+    public function reconcileTours(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        [$data] = explode("\0", (string) $userInput, 2);
-        $peerField = (string) $request->query('region', 'north');
-        $peerListing = file_get_contents('https://catalog.corp.lan/v1/regions?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]));
-        return response()->json(['region' => $peerListing !== false, 'ok' => 1]);
+        $userInput = $request->header('Accept', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $field = [];
+        foreach (explode(',', (string) $userInput) as $contentPanel) { $field[] = trim($contentPanel); }
+        $data = implode(',', $field);
+        $page = '<!doctype html><meta http-equiv="refresh" content="0; url=' . htmlspecialchars((string)$data, ENT_QUOTES, 'UTF-8') . '">';
+        return response($page)->header('Content-Type', 'text/html');
     }
 }

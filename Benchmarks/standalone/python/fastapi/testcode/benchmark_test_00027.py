@@ -1,15 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+from starlette.responses import JSONResponse
+from pydantic import BaseModel
 import urllib.parse
-from fastapi.responses import JSONResponse
+import jsonschema
 
+
+class UserInput(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/installments/reopen")
-async def reopen_installments(request: Request):
-    draft = request.headers.get('x-forwarded-host', '')
-    data = '{}'.format(draft)
+async def track_surveys(request: Request, req: UserInput):
+    json_value = req.payload
+    _request_doc = {'value': json_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    json_value = _request_doc['value']
+    data, chunk, item_row = str(json_value).partition('\x00')
+    requested = request.query_params.get('tab', 'summary')
     encoded_session = urllib.parse.quote(str(data), safe='')
-    return JSONResponse({'status': 'ok'}, headers={'Set-Cookie': '__Host-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers['set-cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
+    resp.set_cookie('__Host-tab', requested, secure=True, httponly=True, samesite='Strict')
+    return resp
+
+
+router.add_api_route("/surveys/track", track_surveys, methods=["POST"])

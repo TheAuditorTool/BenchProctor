@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "fileutils"
 
-class PrioritizeRewardsController < ApplicationController
+class TransferJobsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +11,18 @@ class PrioritizeRewardsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def prioritize_rewards
-    user_input = request.headers["Authorization"].to_s
-    sheet = { value: user_input.to_s }
-    data = sheet[:value]
-    excerpt_panel = File.realpath(File.join("/var/app/data", data)) rescue nil
-    unless excerpt_panel && (excerpt_panel == "/var/app/data" || excerpt_panel.start_with?("/var/app/data/"))
-      render json: { error: "forbidden" }, status: 403
+  def transfer_jobs
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    posting = ->(card_block) { card_block.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = posting.call(user_input)
+    peer_field_value = (request.headers["X-View"] || "created").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
       return
     end
-    FileUtils.cp(excerpt_panel.to_s, "/var/app/archive/" + File.basename(excerpt_panel.to_s))
-    render json: { archived: true }
+    tile_line = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    output = IO.popen(["ruby", "-e", tile_line.to_s], &:read)
+    render json: { view: peer_field_value, output: output }
   end
 end

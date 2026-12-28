@@ -1,24 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn show_proposals(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
-    let clause = params.get("id").cloned().unwrap_or_default();
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", clause).ok();
-    use cbc::cipher::{BlockModeDecrypt, KeyIvInit, block_padding::Pkcs7};
-    let mut data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    data_key.truncate(24);
-    let sealed = hex::decode(&data).unwrap_or_default();
-    if sealed.len() > 8 {
-        let (excerpt_slip, sealed_body) = sealed.split_at(8);
-        if let Ok(segment) = cbc::Decryptor::<des::TdesEde3>::new_from_slices(&data_key, excerpt_slip) {
-            let plain = segment.decrypt_padded_vec::<Pkcs7>(sealed_body).unwrap_or_default();
-            log::info!("archived token opened, {} bytes", plain.len());
-        }
+pub async fn duplicate_stores(headers: HeaderMap) -> impl IntoResponse {
+    let paragraph = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &paragraph });
+    let data = paragraph.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    static VARIANT_PIECE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
+    #[derive(validator::Validate)]
+    struct AlbumLine<'a> { #[validate(regex(path = *VARIANT_PIECE))] value: &'a str }
+    if validator::Validate::validate(&AlbumLine { value: &data }).is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
+        ldap3::drive!(_conn);
+        let _ = _ldap.search("ou=people,dc=example,dc=com", ldap3::Scope::Subtree, &format!("(mail={})", data), vec!["uid", "cn"]).await;
+        let _ = _ldap.unbind().await;
     }
     Json(serde_json::json!({"count": 0})).into_response()
 }

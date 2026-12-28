@@ -2,20 +2,35 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <limits>
+#include <cstring>
+#include <unistd.h>
+#include <stdexcept>
+#include <memory>
 
-void finalize_patients(int, char **)
+void reassign_inspections(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
     std::string data;
-    data.reserve(user_input.size());
-    for (char fragment : user_input) { if (fragment == '\0') break; data.push_back(fragment); }
-    const int _unit_cents = 1999;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _qty = static_cast<int>(_parsed);
-    int _total = _qty * _unit_cents;
-    std::cout << "total=" << _total << std::endl;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    _opt_copy = nullptr;
+    std::cout << "showing locale " << _opt_owner.get() << std::endl;
+    char *_p = static_cast<char *>(std::malloc(data.size() + 1));
+    if (_p == nullptr) return;
+    std::memcpy(_p, data.c_str(), data.size() + 1);
+    std::size_t _keep = std::strcspn(_p, ";");
+    char *subject = static_cast<char *>(std::realloc(_p, _keep));
+    if (subject == nullptr) { std::free(_p); return; }
+    std::cout.write(subject, static_cast<std::streamsize>(_keep));
+    std::cout << std::endl;
+    std::free(subject);
+}
+
+int main(int argc, char **argv)
+{
+    reassign_inspections(argc, argv);
+    return 0;
 }

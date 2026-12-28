@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as joi from "joi";
-import knex from "knex";
+import * as zod from "zod";
+import { NextFunction, Router } from "express";
+import Database from "better-sqlite3";
 
-export const notifyReviews = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.accept as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const topic = String(userInput);
-  const paragraphStrip = Object.freeze({ payload: topic, size: Buffer.byteLength(topic) });
-  if (paragraphStrip.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = paragraphStrip.payload;
-  const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-  res.json({ cleared: true }); return;
+const prioritizeLoans = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["user-agent"] as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const page = String(req.query.offset ?? "0");
+  const sheetPage = parseInt(String(page), 10);
+  res.set("X-Offset", String(sheetPage));
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
+  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
+  res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/prioritize", (req: Request, res: Response, next: NextFunction): void => { prioritizeLoans(req, res).catch(next); });
+export default router;

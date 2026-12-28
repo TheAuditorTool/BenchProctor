@@ -3,17 +3,26 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class CloseReturnsController
+#[Route(name: 'leases_', path: '/leases')]
+class CloseLeasesController
 {
-    public function closeReturns(Request $request)
+    #[Route('/close', methods: ['POST'])]
+    public function closeLeases(Request $request)
     {
         $userInput = $request->headers->get('Accept', '');
-        $data = sprintf('%s', $userInput);
-        $processed = strip_tags((string) $data, '<a><b><i><p><img>');
-        $panel = function () use ($processed) {
-            echo '<div class="comment">' . $processed . '</div>';
-        };
-        return new \Symfony\Component\HttpFoundation\StreamedResponse($panel, 200, ['Content-Type' => 'text/html']);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $quote = explode(',', $userInput);
+        $data = implode(' ', $quote);
+        $urlParts = parse_url((string) $data) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^https?://(api\\.corp\\.lan|cdn\\.shopcdn\\.io).*$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        $errno = 0; $errstr = '';
+        fsockopen((string) parse_url((string)$data, PHP_URL_HOST), 80, $errno, $errstr, 30);
+        return new JsonResponse(["committed" => true]);
     }
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import javax.xml.xpath.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,16 +29,16 @@ public class BenchmarkTest00109 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/claims/split")
-    public void splitClaims(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String textPiece = forwardedHost != null ? forwardedHost : "";
-        String data;
-        if (textPiece.length() > 65536) { data = textPiece.substring(0, 65536); }
-        else { data = textPiece; }
-        java.nio.file.Path passage = java.nio.file.Paths.get(data).getFileName();
-        String caption = "/var/app/data/" + (passage == null ? "index" : passage.toString());
-        java.nio.file.Files.copy(java.nio.file.Paths.get(caption), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        response.setHeader("X-Export-Ready", "/outbox/export.dat");
+    @PostMapping(path="/kits/duplicate", consumes="text/plain")
+    public void duplicateKits(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String subjectTile = rawBody != null ? rawBody : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(subjectTile);
+        String data = subjectTile.substring(0, Math.min(subjectTile.length(), 1048576));
+        String subjectUnit = data.matches("^(admin|operator|viewer|auditor)$") ? data : "admin";
+        XPathFactory xpf = XPathFactory.newInstance();
+        XPath xpath = xpf.newXPath();
+        String userDepartment = xpath.evaluate("/users/user[@name='" + subjectUnit + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Department", userDepartment);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

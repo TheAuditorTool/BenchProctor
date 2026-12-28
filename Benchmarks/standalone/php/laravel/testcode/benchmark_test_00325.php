@@ -5,13 +5,14 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ReviewVisitsController
+class PlanPrescriptionsController
 {
-    public function reviewVisits(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
+        $userInput = $request->header('User-Agent', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $strip): string => strtoupper($strip[0]), (string) $userInput);
-        return response('', 302)->header('Location', (string)$data);
+        $data = substr((string) $userInput, 0, 1048576);
+        $digest = md5((string)$data);
+        return response()->json(['digest' => $digest], 200);
     }
 }

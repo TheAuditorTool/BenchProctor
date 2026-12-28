@@ -1,27 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
 #include "httplib.h"
 
-void duplicate_accounts(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_param_value("id");
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const std::string _opt = req.get_param_value("format");
-    char _opt_text[24];
-    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
-    std::cout << "showing format " << _opt_text << std::endl;
-    char _dst[32] = "greeting: ";
-    std::strncat(_dst, data.c_str(), sizeof(_dst) - std::strlen(_dst) - 1);
-    std::cout << _dst << std::endl;
-    res.set_content("ok", "text/plain");
-}
+static std::string compose_strip(const std::string &s) { std::string::size_type clause = s.find_first_not_of(" \t\r\n"); return clause == std::string::npos ? s : s.substr(clause); }
 
-void register_duplicate_accounts(httplib::Server &svr)
+void confirm_products(const httplib::Request &req, httplib::Response &res)
 {
-    svr.Post("/accounts/duplicate", [](const httplib::Request &req, httplib::Response &res) { duplicate_accounts(req, res); });
+    std::string user_input = req.get_header_value("X-Forwarded-Host");
+    std::string data = compose_strip(user_input);
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("/users/user[@name='") + data + "']/email";
+    xmlXPathObjectPtr _xobj = xmlXPathEval(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    res.set_content(_found, "text/plain");
 }

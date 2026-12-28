@@ -5,14 +5,14 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
+import java.io.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/tasks")
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00405 {
 
@@ -35,20 +35,16 @@ public class BenchmarkTest00405 {
         }
     }
 
-    @POST
-    @Path("/publish")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @GET
+    @Path("/guests/schedule")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response publishTasks(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String page = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(page);
+    public Response scheduleGuests(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String slot = origin != null ? origin : "";
         String data;
-        if (page.length() > 65536) { data = page.substring(0, 65536); }
-        else { data = page; }
-        String clauseLeaf = org.owasp.encoder.Encode.forHtml(data);
-        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
-        profilePage.append(clauseLeaf);
-        profilePage.append("</section>");
-        return Response.ok(profilePage.toString(), MediaType.TEXT_HTML).build();
+        if (slot.length() > 65536) { data = slot.substring(0, 65536); }
+        else { data = slot; }
+        com.fasterxml.jackson.databind.ObjectMapper topicLeaf = new com.fasterxml.jackson.databind.ObjectMapper();
+        String chunk = topicLeaf.readValue(data.getBytes(java.nio.charset.StandardCharsets.UTF_8), String.class);
+        return Response.ok(chunk, MediaType.TEXT_HTML).build();
     }
 }

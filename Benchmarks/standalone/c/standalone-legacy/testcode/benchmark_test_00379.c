@@ -6,40 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
+#include <openssl/sha.h>
 
-static void c_store_note(char *_note) { printf("stored %s\n", _note); free(_note); }
-
-void transfer_jobs(int argc, char **argv)
+void reschedule_units(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512] = "";
-    size_t passage = 0, posting_entry = 0;
-    for (const char *section = user_input; ; ) {
-        const char *memo = strchr(section, ',');
-        size_t panel = memo != NULL ? (size_t)(memo - section) : strlen(section);
-        while (panel > 0 && isspace((unsigned char)*section)) { ++section; --panel; }
-        while (panel > 0 && isspace((unsigned char)section[panel - 1])) --panel;
-        if (posting_entry++ > 0 && passage < sizeof(data) - 1) data[passage++] = ',';
-        if (panel > sizeof(data) - 1 - passage) panel = sizeof(data) - 1 - passage;
-        memcpy(data + passage, section, panel);
-        passage += panel;
-        data[passage] = '\0';
-        if (memo == NULL) break;
-        section = memo + 1;
-    }
-    char *_note = malloc(strlen(data) + 1);
-    if (_note == NULL) return;
-    strcpy(_note, data);
-    c_store_note(_note);
-    free(_note);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_HOST");
+    if (user_input == NULL) user_input = "";
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    SHA512_CTX panel;
+    unsigned char _digest[64];
+    unsigned int text_group = sizeof(_digest);
+    SHA512_Init(&panel);
+    SHA512_Update(&panel, data, strlen(data));
+    SHA512_Final(_digest, &panel);
+    for (unsigned int _i = 0; _i < text_group; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_units(argc, argv);
+    return 0;
 }

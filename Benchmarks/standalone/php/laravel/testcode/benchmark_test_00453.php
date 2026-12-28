@@ -3,20 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class SummarizeForecastsController
+class DetailPurchasesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $heading = [];
-        foreach (explode(',', (string) $userInput) as $topicLot) { $heading[] = trim($topicLot); }
-        $data = implode(',', $heading);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $sample = ['asc' => 'sort_asc', 'desc' => 'sort_desc', 'name' => 'by_name', 'created' => 'by_date'];
-        $result = $sample[(string)$data] ?? 'noop';
-        return response()->json(['result' => $result], 200);
+        $userInput = $request->cookie('session_token', '');
+        $draft = explode(',', $userInput);
+        $data = implode(' ', $draft);
+        $peerField = (string) $request->header('X-Utility', 'ls');
+        if (!in_array((string)$peerField, ['ls', 'cat', 'date', 'whoami'], true)) { return response()->json(['error' => 'forbidden'], 403); }
+        if (!preg_match('#^[a-zA-Z0-9_.%]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $captionBatch = [];
+        $lookup = proc_open('getent hosts -- ' . (string)$data, [1 => ['pipe', 'w']], $captionBatch);
+        $extent = stream_get_contents($captionBatch[1]);
+        proc_close($lookup);
+        return response()->json(['utility' => $peerField, 'hosts' => $extent], 200);
     }
 }

@@ -6,19 +6,19 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-class SplitTermsController
+#[Route(name: 'lessons_', path: '/lessons')]
+class MergeLessonsController
 {
-    #[Route(path: '/terms/split', name: 'terms_split', methods: ['POST'])]
-    public function splitTerms(Request $request)
+    #[Route('/merge', methods: ['POST'])]
+    public function mergeLessons(Request $request)
     {
-        $userInput = $request->getContent();
-        $page = [];
-        $page[] = (string) $userInput;
-        $data = implode('', $page);
-        $peerField = (string) $request->headers->get('X-Order', 'asc');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $request->getSession()->set('last_order', $peerField);
-        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Host', '');
+        $caption = explode(',', (string) $userInput);
+        $chunkBatch = [];
+        while (count($caption)) { $chunkBatch[] = trim(array_shift($caption)); }
+        $data = implode(',', $chunkBatch);
+        $peerField = (string) $request->headers->get('X-Locale', 'en');
+        setcookie('__Host-locale', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        return new JsonResponse(['ok' => 1], 200, ['Set-Cookie' => 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict']);
     }
 }

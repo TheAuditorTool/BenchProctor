@@ -1,30 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <ctime>
-#include <unistd.h>
-#include <sstream>
+#include <cstring>
 
-void cancel_timesheets(int, char **)
+void split_returns(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "showing region " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
     std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::ostringstream content;
-    content << user_input;
-    std::string data = content.str();
-    std::tm _when = {};
-    const char *_rest = strptime(data.c_str(), "%Y-%m-%d", &_when);
-    if (_rest == nullptr) return;
-    std::fputs(_rest, stdout);
-    std::putchar('\n');
+    std::getline(std::cin, user_input);
+    std::size_t _cap = std::strtoul(user_input.c_str(), nullptr, 10);
+    if (_cap < 16) _cap = 16;
+    char *_buf = static_cast<char *>(std::malloc(16));
+    if (_buf == nullptr) return;
+    std::strcpy(_buf, "record");
+    _buf = static_cast<char *>(std::realloc(_buf, _cap));
+    if (_buf == nullptr) return;
+    std::cout << _buf << " " << _cap << std::endl;
+    std::free(_buf);
+}
+
+int main(int argc, char **argv)
+{
+    split_returns(argc, argv);
+    return 0;
 }

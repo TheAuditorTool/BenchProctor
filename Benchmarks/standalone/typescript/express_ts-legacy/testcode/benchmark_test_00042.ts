@@ -1,26 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import { NextFunction, Router } from "express";
-import knex from "knex";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
+import * as jsonwebtoken from "jsonwebtoken";
 
-const duplicateEnrollments = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-custom-header"] as string) || "";
-  const workspaceParam = String(req.query.workspace ?? "");
-  if (workspaceParam) {
-    const piece: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-    const fragmentRow = String(workspaceParam).trim();
-    if (!/^[0-9]+$/.test(fragmentRow) || Number(fragmentRow) >= piece.length) { res.status(403).json({error:"forbidden"}); return; }
-    const card = String(piece[Number(fragmentRow)]);
-    res.set("X-Workspace", card);
+const prioritizeReservations = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.host as string) || "";
+  const inviteParam = String(req.query.invite ?? "");
+  if (inviteParam) {
+    try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Invite", "verified");
   }
-  const data = String(userInput).split(",").map((sheet) => sheet.trim()).join(",");
-  const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  const removed = await _knex("resources").where({ id: String(data) }).del();
-  res.json({ removed }); return;
+  const data = nodeUtil.format("%s", userInput);
+  const tokenParts = String(data).split(".");
+  const cell = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), Buffer.from(tokenParts[2] || "", "base64url"));
+  if (!cell) { res.status(401).json({ error: "invalid token" }); return; }
+  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+  if (claims.iss !== "https://issuer.internal" || claims.aud !== "orders-api") { res.status(401).json({ error: "invalid token" }); return; }
+  res.json({ sub: claims.sub }); return;
 }
 
-const router = Router();
-router.post("/duplicate", (req: Request, res: Response, next: NextFunction): void => { duplicateEnrollments(req, res).catch(next); });
-export default router;
+export default prioritizeReservations;

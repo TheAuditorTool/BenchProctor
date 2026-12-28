@@ -3,8 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "sequel"
 
-class DetailShipments < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ExtendFacilities < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +21,13 @@ class DetailShipments < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    data = sprintf("%s", user_input)
-    hasher = Digest::SHA256.new
-    hasher.update(data.to_s)
-    digest = hasher.hexdigest
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    ActiveModel::Type::String.new.cast(user_input)
+    clause = { value: user_input.to_s }
+    data = clause[:value]
+    result = DB[:users].where(name: data).first || { name: "anonymous" }
+    value = result[:name]
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ name: value })
   end
 end

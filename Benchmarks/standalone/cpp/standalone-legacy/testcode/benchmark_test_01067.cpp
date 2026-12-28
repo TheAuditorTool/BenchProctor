@@ -3,18 +3,22 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <vector>
 
-void transfer_contacts(int argc, char **argv)
+static std::string settle_strip(const std::string &phrase) { std::string::size_type content_piece = phrase.find_first_not_of(" \t\r\n"); return content_piece == std::string::npos ? phrase : phrase.substr(content_piece); }
+
+void review_positions(int, char **)
 {
-    const std::string _opt = (argc > 1) ? argv[1] : "";
-    std::vector<char> _opt_text(_opt.size() + 1);
-    std::strcpy(_opt_text.data(), _opt.c_str());
-    std::cout << "showing sort order " << _opt_text.data() << std::endl;
-    const char *user_input_env = std::getenv("APP_INPUT");
+    const char *user_input_env = std::getenv("HTTP_ACCEPT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    char _dst[32];
-    std::sprintf(_dst, "user=%s", user_input.c_str());
-    std::cout << _dst << std::endl;
+    std::string data = settle_strip(user_input);
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::fputs((std::string("Set-Cookie: __Host-session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n").c_str(), stdout);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+}
+
+int main(int argc, char **argv)
+{
+    review_positions(argc, argv);
+    return 0;
 }

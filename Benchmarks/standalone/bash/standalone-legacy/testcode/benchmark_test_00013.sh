@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-price_assets() {
-  user_input="`tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-`"
-  data="${user_input//$'\t'/ }"
-  reset_code=`awk "BEGIN { srand(); print int(rand()*1000000) }"`
-  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+track_trips() {
+  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
+  data=""
+  IFS="," read -r -d '' -a tile < <(printf '%s' "${user_input}") || true
+  for posting_group in "${tile[@]}"; do data+="${data:+,}${posting_group}"; done
+  echo "$data,data,row" >> /var/data/output.csv
 }
 
-price_assets "$@"
+track_trips "$@"

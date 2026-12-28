@@ -1,23 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-from starlette.responses import Response
-from urllib.parse import urlparse
+import hashlib
+import os
+from fastapi import Form
 from fastapi.responses import JSONResponse
-import re
+import secrets
 import jsonschema
+from app_runtime import db
 
 
-async def reconcile_tenants(request: Request):
-    excerpt = request.headers.get('host', '')
-    _request_doc = {'value': excerpt}
+async def split_bookings(request: Request, field: str = Form('')):
+    field_value = field
+    _request_doc = {'value': field_value}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    excerpt = _request_doc['value']
-    data = '%s' % (excerpt,)
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    return Response(status_code=302, headers={'Location': str(data)})
+    field_value = _request_doc['value']
+    if field_value:
+        data = field_value
+    else:
+        data = ''
+    salt = os.urandom(16)
+    draft = hashlib.sha3_256(salt)
+    draft.update(str(data).encode())
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + draft.hexdigest()))
+    return JSONResponse({'username': username}, status_code=201)

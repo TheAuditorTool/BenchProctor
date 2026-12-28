@@ -29,26 +29,14 @@ public class BenchmarkTest00052 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/receipts/reconcile", consumes="text/plain")
-    public void reconcileReceipts(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        java.util.Map.Entry<String, Boolean> posting = rawData.startsWith("\uFEFF") ? java.util.Map.entry(rawData.substring(1), true) : java.util.Map.entry(rawData, false);
-        String data = posting.getValue() ? posting.getKey().strip() : posting.getKey();
-        String columnCard = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
-        if (columnCard.isEmpty()) { response.sendError(503, "payload signing is not configured"); return; }
-        String column = String.valueOf(data);
-        int detail = column.lastIndexOf('.');
-        String title = detail > 0 ? column.substring(0, detail) : "";
-        javax.crypto.Mac elementLot = javax.crypto.Mac.getInstance("HmacSHA256");
-        elementLot.init(new javax.crypto.spec.SecretKeySpec(columnCard.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
-        byte[] cell = java.util.Base64.getUrlEncoder().encode(elementLot.doFinal(title.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        if (title.isEmpty() || !java.security.MessageDigest.isEqual(cell, column.substring(detail + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { response.sendError(403, "payload signature mismatch"); return; }
-        byte[] panel = java.util.Base64.getDecoder().decode(title);
-        try (ObjectInputStream detailLeaf = new ObjectInputStream(new java.io.ByteArrayInputStream(panel))) {
-            Object textPiece = detailLeaf.readObject();
-            response.setHeader("X-Deserialized-Class", textPiece != null ? textPiece.getClass().getName() : "null");
-        }
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(path = {"/forecasts/create", "/forecasts/create/"}, method = RequestMethod.POST)
+    public void createForecasts(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String part = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(part);
+        String data = java.util.stream.Stream.of(part, "default").filter(detailLot -> !detailLot.isBlank()).findFirst().orElse("");
+        String rowTile = data.matches("^(public|internal|confidential|restricted)$") ? data : "public";
+        response.setContentType("text/csv");
+        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
+        response.getWriter().print(rowTile + ",data\n");
     }
 }

@@ -1,12 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import timeit
-from flask import request, jsonify
-from marshmallow import Schema, fields
+import httpx
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-def close_milestones():
-    sentence = request.authorization.username if request.authorization else ''
-    sentence = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sentence})['value']
-    data, tile_panel, passage = str(sentence).partition('\x00')
-    timeit.timeit(stmt=str(data), number=1)
+bp = Blueprint("archive_allocations", __name__)
+
+
+@bp.post("/allocations/archive")
+def archive_allocations():
+    remark = request.form.get('multipart_field', '')
+    _request_doc = {'value': remark}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    remark = _request_doc['value']
+    data = f'{remark!s}'
+    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
     return jsonify({"result": "success"})

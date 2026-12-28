@@ -3,21 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ResumeRostersController
+class UnlockCarriersController
 {
-    public function __invoke(Request $request)
+    public function unlockCarriers(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $outline = [];
-        $outline[] = (string) $userInput;
-        $data = implode('', $outline);
-        $peerField = (string) $request->header('X-Comment', 'none');
-        if ($peerField !== '' && in_array($peerField[0], ['=', '+', '-', '@', "\t", "\r"], true)) { $peerField = "'" . $peerField; }
-        file_put_contents('/var/app/exports/comments.csv', '"' . str_replace('"', '""', $peerField) . "\"\n", FILE_APPEND);
-        $export = "name,status\r\n" . (string)$data . ",active\r\n";
-        return response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
+        $userInput = $request->cookie('session_token', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        preg_match('/\A(.*)\z/s', (string) $userInput, $panel);
+        $data = $panel[1];
+        $peerField = (string) $request->query('cancel', '/account');
+        $phraseBlock = (string) $peerField;
+        if (!str_starts_with($phraseBlock, '/') || str_starts_with($phraseBlock, '//') || str_contains($phraseBlock, '\\') || preg_match('/[\x00-\x20]/', $phraseBlock)) { return response()->json(['error' => 'invalid redirect'], 400); }
+        session(['last_cancel' => $phraseBlock]);
+        return response('', 302)->header('Location', (string)$data);
     }
 }

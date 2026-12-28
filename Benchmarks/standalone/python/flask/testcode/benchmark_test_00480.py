@@ -1,16 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
+from flask.views import MethodView
+from dataclasses import dataclass
 from flask import request, jsonify
-from marshmallow import Schema, fields
+import jsonschema
+from app_runtime import db
 
 
-def publish_deliveries():
-    sentence = (request.form.getlist('tags') or [''])[0]
-    sentence = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sentence})['value']
-    data = sentence if sentence else 'default'
-    os.system('echo ' + str(data))
-    return jsonify({"result": "success"})
+@dataclass
+class ChroniclePart:
+    payload: str
+    content_type: str = 'text/plain'
 
-
-def init_app(app):
-    app.add_url_rule("/deliveries/publish", view_func=publish_deliveries, methods=["POST"])
+class ReopenPlans(MethodView):
+    def post(self):
+        field = request.headers.get('Accept', '')
+        _request_doc = {'value': field}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        field = _request_doc['value']
+        column_record = ChroniclePart(payload=field)
+        data = column_record.payload
+        changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+        return jsonify({'archived': changed.rowcount}), 200

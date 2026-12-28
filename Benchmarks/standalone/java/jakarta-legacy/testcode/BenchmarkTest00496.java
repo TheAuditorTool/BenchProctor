@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00496 {
 
@@ -33,20 +34,29 @@ public class BenchmarkTest00496 {
         }
     }
 
+    private static String recastPage(String v) { return v.strip(); }
+
     @GET
-    @Path("/")
+    @Path("/accounts/track/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rescheduleGrants(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String clause = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(clause);
-        java.util.regex.Matcher titleRow = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(clause);
-        String data = titleRow.matches() ? titleRow.group(1) : "";
-        java.util.Map<String, Object> outline = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
-        if (outline == null) {
-            outline = new java.util.concurrent.ConcurrentHashMap<>();
-            request.getSession().setAttribute("profile", outline);
+    public Response trackAccounts(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("license"), "https://cdn.acmecdn.net/");
+        java.net.URI card = java.net.URI.create(sideRequested);
+        int sectionSlip = card.getPort() != -1 ? card.getPort() : "https".equalsIgnoreCase(card.getScheme()) ? 443 : 80;
+        String draft = (card.getScheme() + "://" + card.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + sectionSlip;
+        if (card.getRawUserInfo() != null || !draft.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
+        response.addHeader("Link", "<" + sideRequested + ">; rel=\"help\"");
+        String piece = pathId;
+        String data = recastPage(piece);
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
+        String passageGroup = java.net.URI.create(data).getHost();
+        byte[] sheet = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try (java.net.DatagramSocket textTile = new java.net.DatagramSocket()) {
+            textTile.send(new java.net.DatagramPacket(sheet, sheet.length, java.net.InetAddress.getByName(passageGroup), 8125));
         }
-        outline.putAll(java.util.Map.of("displayName", data));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

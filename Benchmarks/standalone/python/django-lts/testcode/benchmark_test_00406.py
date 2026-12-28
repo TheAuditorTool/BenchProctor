@@ -1,22 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
 import hashlib
-import bcrypt
 import os
 import secrets
-from pydantic import create_model
+import jsonschema
 from app_runtime import db
 
 
-def finalize_pickups(request):
-    field_value = request.POST.get('field', '')
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    data = [element for element in [field_value, None] if element is not None][0]
-    requested = request.GET.get('recovery_code', '')
-    if requested:
-        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+def update_devices(request):
+    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+    _request_doc = {'value': auth_header}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    auth_header = _request_doc['value']
+    data = str(auth_header).replace('\x00', '')
     salt = os.urandom(16)
+    heading = hashlib.sha3_256(salt)
+    heading.update(str(data).encode())
     username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + heading.hexdigest()))
     return JsonResponse({'username': username}, status=201)

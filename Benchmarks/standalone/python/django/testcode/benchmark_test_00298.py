@@ -1,14 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from django.core.cache import cache
-import re
-import json
+import socket
+import urllib.parse
 
 
-def hold_jobs(request):
-    extent = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    data = str(extent)[:1048576]
-    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    cache.set('active_tenant', str(data), None)
+def pause_warehouses(request):
+    subject = request.POST.get('field', '')
+    text_sheet = str(subject).split(',')
+    data = ' '.join(text_sheet)
+    summary = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
+    summary.close()
     return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("warehouses/pause", pause_warehouses, name="warehouses-pause"),
+]

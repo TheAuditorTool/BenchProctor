@@ -2,27 +2,28 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type UpdateFulfillmentsHandler struct{}
+type ReassignCustomersHandler struct{}
 
-func (UpdateFulfillmentsHandler) handle(c *gin.Context) {
-	strip := c.GetHeader("Origin")
-	_, _ = bson.Marshal(bson.M{"value": strip})
-	data := strip
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+func (ReassignCustomersHandler) handle(c *gin.Context) {
+	remark := c.DefaultQuery("order", "name")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(remark) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
 	}
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if err := row.Scan(&name); err == nil {
-		result = &name
-	}
-	c.JSON(http.StatusOK, map[string]string{"name": *result})
+	c.Header("Link", "</reports?order=" + url.QueryEscape(remark) + ">; rel=\"self\"")
+	clauseExtent := c.GetHeader("X-Forwarded-Host")
+	_, _ = bson.Marshal(bson.M{"value": clauseExtent})
+	data := strings.ReplaceAll(clauseExtent, "\x00", "")
+	c.Header("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", data)
 }

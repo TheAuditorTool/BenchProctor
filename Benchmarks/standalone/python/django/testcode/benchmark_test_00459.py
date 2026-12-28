@@ -1,17 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
-import urllib.parse
-from pydantic import create_model
+from app_runtime import db
 
 
-def suspend_accounts(request):
-    requested = request.GET.get('channel', 'stable')
-    entry = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    entry = create_model('_RequestModel', value=(str | None, None))(value=entry).value
-    data = str(entry).replace('\x00', '')
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JsonResponse({'status': 'ok'})
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
-    resp.set_cookie('__Host-channel', requested, secure=True, httponly=True, samesite='Strict')
-    return resp
+def create_portfolios(request):
+    subject_record = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:create_portfolios',)) or {'value': ''})['value']
+    data = str(subject_record).replace('\x00', '')
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    if record is None or record['owner'] != request.session.get('user'):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    return JsonResponse({'record': dict(record) if record else None}, status=200)
+
+
+def store_create_portfolios(request):
+    item_lot = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:create_portfolios', item_lot))
+    return JsonResponse({'saved': True}, status=200)

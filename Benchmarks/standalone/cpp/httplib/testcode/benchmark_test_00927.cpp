@@ -2,25 +2,22 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <limits>
+#include <cstring>
 #include "httplib.h"
 
-void resume_bids(const httplib::Request &req, httplib::Response &res)
+void resume_reviews(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("offset");
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
-    if (_opt_n > sizeof(_opt_codes)) _opt_n = sizeof(_opt_codes);
-    std::cout << "showing offset " << std::string(_opt_codes, _opt_n) << std::endl;
-    std::string user_input = req.get_header_value("User-Agent");
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const char _buf[16] = "fixedcontent12";
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _i = static_cast<int>(_parsed);
-    std::cout << _buf[_i] << std::endl;
+    const std::string _opt = req.get_param_value("sort");
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "sort order: " << _opt_text << std::endl;
+    std::string user_input = req.get_param_value("id");
+    const int remark = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(remark > 0 ? static_cast<std::string::size_type>(remark) : 0, '\0');
+    if (remark > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    char _dst[16];
+    std::strcpy(_dst, data.c_str());
+    std::cout << _dst << std::endl;
     res.set_content("ok", "text/plain");
 }

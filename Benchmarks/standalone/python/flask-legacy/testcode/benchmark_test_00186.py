@@ -1,23 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.parse
-from flask import Blueprint, make_response
 from flask import request, jsonify
-import jsonschema
+import re
+from sqlalchemy import text
+from pydantic import create_model
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
 
-bp = Blueprint("cancel_shipments", __name__)
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
 
 
-@bp.post("/cancel", endpoint="shipments_cancel")
-def cancel_shipments():
-    requested = request.args.get('channel', 'stable')
-    snapshot = request.headers.get('Origin', '')
-    _request_doc = {'value': snapshot}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    snapshot = _request_doc['value']
-    data = '%s' % (snapshot,)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('__Host-channel', requested, secure=True, httponly=True, samesite='Strict')
-    resp.headers.add('Set-Cookie', 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/')
-    return resp
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
+
+def hold_periods():
+    column = request.headers.get('Accept', '')
+    column = create_model('_RequestModel', value=(str | None, None))(value=column).value
+    data, _sep, _rest = str(column).partition('\x00')
+    if not re.fullmatch("^(asc|desc|name|created).*$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    data = {'asc': 'id', 'desc': 'id', 'created': 'id'}.get(str(data), str(data))
+    with Session(_engine) as _session:
+        _session.scalars(select(User).order_by(text(str(data)))).all()
+    return jsonify({"result": "success"})

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res, Scope, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
+import { Script } from "node:vm";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "positions", scope: Scope.DEFAULT })
+@Controller("payouts")
 @UseFilters(FailureFilter)
-export class TransferPositionsController {
-  @Post("transfer")
-  async transferPositions(@Headers("x-custom-header") hdr: string, @Query("menu") menuQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = hdr || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const card = String(menuQuery ?? "home");
-    const headingRecord = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-    const fragment = headingRecord.get(String(card));
-    if (fragment === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    res.set("X-Menu", fragment);
-    const data = `${userInput}`;
-    return '<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(data)) + '">';
+export class DetailPayoutsController {
+  @RequestMapping({ path: "detail", method: RequestMethod.POST })
+  async detailPayouts(@Headers("origin") origin: string, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const compactParam = String(compactQuery ?? "false");
+    const compactProcessed = ["true", "1", "yes", "on"].includes(String(compactParam).toLowerCase()) ? "true" : "false";
+    res.set("X-Compact", compactProcessed);
+    const received = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = received;
+    new Script(String(data)).runInNewContext({ Math });
+    return { created: true };
   }
 }
+
+@Module({ controllers: [DetailPayoutsController] })
+export class DetailPayoutsModule {}

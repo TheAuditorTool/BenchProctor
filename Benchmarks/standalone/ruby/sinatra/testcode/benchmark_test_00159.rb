@@ -5,7 +5,8 @@ require "uri"
 require "openssl"
 require "dry/schema"
 
-class DetailCarts < Sinatra::Base
+class ListCollections < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +19,18 @@ class DetailCarts < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    user_input = request.env["HTTP_ORIGIN"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    hasher = OpenSSL::HMAC.new(ENV.fetch("DIGEST_KEY"), "SHA256")
-    user_input.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
-    digest = hasher.hexdigest
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    peer_field_value = (params[:template] || "index.html").to_s
+    unless %w[config.json index.html readme.md].include?(peer_field_value.to_s)
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    peer_checked_path = "/var/app/data/" + peer_field_value
+    session[:last_template] = File.file?(peer_checked_path)
+    content = File.read("/var/app/data/" + data)
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ content: content })
   end
 end

@@ -28,17 +28,20 @@ public class BenchmarkTest00085 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/vouchers/reschedule", method = RequestMethod.POST, consumes = "application/xml")
+    @RequestMapping(value = "/dispatches/settle", method = RequestMethod.POST, consumes = "multipart/form-data")
     @ResponseBody
-    public void rescheduleVouchers(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new org.yaml.snakeyaml.Yaml().dump(xmlValue);
-        StringBuilder sentence = new StringBuilder();
-        sentence.append(xmlValue);
-        String data = sentence.toString();
-        java.nio.file.Path partSlip = java.nio.file.Paths.get(data).getParent();
-        int entry = partSlip.getNameCount();
-        response.setHeader("X-Report-Depth", String.valueOf(entry));
+    public void settleDispatches(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String entry = multipartField != null ? multipartField : "";
+        String data;
+        if (entry.length() > 65536) { data = entry.substring(0, 65536); }
+        else { data = entry; }
+        String pagePart = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        byte[] listing = new byte[12];
+        try (java.io.InputStream quotePage = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { quotePage.readNBytes(listing, 0, 12); }
+        StringBuilder recordEntry = new StringBuilder();
+        for (byte slotCard : listing) { recordEntry.append(pagePart.charAt(slotCard & 31)); }
+        String contentRow = recordEntry.toString();
+        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + contentRow);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

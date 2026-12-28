@@ -5,14 +5,13 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/devices")
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00148 {
 
@@ -35,15 +34,27 @@ public class BenchmarkTest00148 {
         }
     }
 
-    @POST
-    @Path("/close")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @GET
+    @Path("/prescriptions/show")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response closeDevices(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uploadContent = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(uploadContent);
-        String data = String.format("%.65536s", uploadContent);
-        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response showPrescriptions(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String caption = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(caption);
+        java.util.Map<String, String> phraseCard = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        phraseCard.putAll(java.util.Map.of("value", caption));
+        String data = phraseCard.get("value");
+        String sideRequested = request.getParameter("opacity");
+        if (sideRequested != null) {
+            double excerpt;
+            try { excerpt = Double.parseDouble(sideRequested); }
+            catch (NumberFormatException requestException) { return Response.status(400).build(); }
+            String extent = String.valueOf(excerpt);
+            response.setHeader("X-Opacity", extent);
+        }
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

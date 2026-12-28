@@ -5,19 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
 
-class RateLeasesController
+class CloseDispatchesController
 {
-    #[Route(path: '/leases/rate', name: 'leases_rate', methods: ['POST'])]
-    public function rateLeases(Request $request)
+    #[Route(path: '/dispatches/close', name: 'dispatches_close', methods: ['POST'])]
+    public function closeDispatches(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        if (!preg_match('#^[^<>]+$#D', $userInput)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [(string)$userInput, 'active'], ',', '"', '');
-        fclose($export);
-        return new JsonResponse(['exported' => true], 200);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $peerField = (string) $request->query->get('tag', 'general');
+        $peerProcessed = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $peerField);
+        $subjectLeaf = new \GuzzleHttp\Client(['base_uri' => (string)$userInput, 'timeout' => 10, 'allow_redirects' => false]);
+        $detail = $subjectLeaf->get('v1/status')->getStatusCode();
+        return new JsonResponse(['tag' => $peerProcessed, 'status' => $detail], 200);
     }
 }

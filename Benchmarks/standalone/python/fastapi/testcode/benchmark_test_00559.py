@@ -1,14 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import yaml
+import json
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.api_route("/dispatches/schedule", methods=["POST"])
-async def schedule_dispatches(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    data = str(raw_body).replace('\x00', '')
-    yaml.load(data, Loader=yaml.UnsafeLoader)
-    return {"updated": True}
+async def pin_registrations(request: Request):
+    column = request.headers.get('authorization', '')
+    column = create_model('_RequestModel', value=(str | None, None))(value=column).value
+    extent_piece = {'value': column}
+    data = extent_piece.get('value', '')
+    text = json.loads(data)
+    return JSONResponse({'parsed': str(text)}, status_code=200)
+
+
+router.add_api_route("/registrations/pin", pin_registrations, methods=["POST"])

@@ -2,49 +2,28 @@
 package testcode
 
 import (
-	"fmt"
+	"context"
+	"math/bits"
 	"net/http"
-	"os"
-	"regexp"
+	"strconv"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"gopkg.in/yaml.v3"
 )
 
-type TallyBudgetsHandler struct{}
-
-func (TallyBudgetsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	piece := r.URL.Query().Get("id")
-	_ = (&yaml.Node{}).Encode(piece)
-	data := fmt.Sprintf("%.65536s", piece)
-	cardLot := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
-	if !cardLot.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	directoryFile, err := os.Open("/var/app/data/directory.xml")
+func ArchiveCustomers(w http.ResponseWriter, r *http.Request) {
+	multipartValue := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(multipartValue)
+	posting := context.WithValue(context.Background(), ctxKey("request_value"), multipartValue)
+	data, _ := posting.Value(ctxKey("request_value")).(string)
+	requested, err := strconv.ParseUint(data, 10, 32)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "invalid size", http.StatusBadRequest)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	draftExtent, slotBatch := bits.Add32(uint32(requested), 1, 0)
+	if slotBatch != 0 {
+		http.Error(w, "size too large", http.StatusBadRequest)
 		return
 	}
-	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
-	if err != nil {
-		http.Error(w, "invalid member id", http.StatusBadRequest)
-		return
-	}
-	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
-		w.Header().Set("X-Member-Team", teamNode.InnerText())
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerTallyBudgets(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /budgets/tally", TallyBudgetsHandler{})
+	w.Header().Set("X-Alloc-Size", strconv.FormatUint(uint64(draftExtent), 10))
 }

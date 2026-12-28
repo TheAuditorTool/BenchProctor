@@ -4,15 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class RestoreBenefitsController
+class PublishProposalsController
 {
-    public function restoreBenefits(Request $request)
+    public function publishProposals(Request $request)
     {
-        $userInput = $request->query('id', '');
+        $userInput = $request->getContent();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = "{$userInput}";
-        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+#', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
-        return response()->json(['ok' => 1]);
+        $card = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $card);
+        $upload = $request->file((string)$data);
+        $value = $upload?->getClientOriginalName() ?? '';
+        return response()->json(['name' => $value], 200);
     }
 }

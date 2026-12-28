@@ -2,57 +2,40 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
+	"bytes"
+	"log"
 	"net/http"
-	"strings"
-
-	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/chacha20"
+	"regexp"
 )
 
-type SummarizePaymentsHandler struct{}
-
-func (SummarizePaymentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ReviewTerms(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	listing := r.Header.Values("X-Tag")
-	var cellSlip string
-	if len(listing) > 0 {
-		cellSlip = listing[0]
-	}
-	_ = jwt.MapClaims{"value": cellSlip}
-	data := strings.TrimFunc(cellSlip, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	var section [32]byte
-	if _, err := cryptorand.Read(section[:]); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	var summary string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ReviewTerms").Scan(&summary)
+	var noticeField bytes.Buffer
+	noticeField.WriteString(summary)
+	data := noticeField.String()
+	memo := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
+	if !memo.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	card, err := chacha20.NewUnauthenticatedCipher(section[:], make([]byte, chacha20.NonceSize))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	content := make([]byte, 16)
-	card.XORKeyStream(content, content)
-	apiToken := hex.EncodeToString(content)
-	clientSuffix := make([]byte, 6)
-	if _, err := cryptorand.Read(clientSuffix); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	apiClient := "client-" + hex.EncodeToString(clientSuffix)
-	apiTokenDigest := sha256.Sum256([]byte(apiToken))
-	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
+	log.Printf("User action: %s", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerSummarizePayments(serveMux *http.ServeMux) {
-	serveMux.Handle("/payments/summarize", SummarizePaymentsHandler{})
+func StoreReviewTerms(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	subject := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ReviewTerms", subject); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

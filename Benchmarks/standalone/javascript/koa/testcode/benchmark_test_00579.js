@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 const joi = require("joi");
 
-const detailPackages = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+const rankTransfers = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
   const userInput = joi.string().validate(requestValue).value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const slot = String(data).match(/@([A-Za-z0-9.-]+)$/);
-  if (slot) {
-    const domain = slot[1];
-    ctx.body = { domain }; return;
-  } else { ctx.status = 400; ctx.body = { error: "not an email address" }; return; }
-  ctx.body = { ack: true };
+  const memo = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const noticeColumn = memo.get(String(userInput));
+  if (noticeColumn === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  ctx.set("Location", String(noticeColumn));
+  ctx.status = 302;
 }
 
-module.exports = detailPackages;
+module.exports = { rankTransfers };

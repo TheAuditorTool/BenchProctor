@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
 const zod = require("zod");
 
-async function reconcileTours(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const quote = zod.z.string().safeParse(requestValue);
-  const userInput = quote.success ? quote.data : requestValue;
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const recordId = Number.parseInt(String(data), 10);
-  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-  res.json({ size: attachment.length }); return;
+async function cancelTerms(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const listing = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = listing.value;
+  let rowBatch = (Date.now() % 2147483646) + 1;
+  const settlePart = () => { rowBatch = (rowBatch * 48271) % 2147483647; return rowBatch; };
+  const token = settlePart().toString(36) + settlePart().toString(36) + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { reconcileTours };
+module.exports = (app) => {
+  app.route("/terms/cancel").post((req, res, next) => cancelTerms(req, res).catch(next));
+};

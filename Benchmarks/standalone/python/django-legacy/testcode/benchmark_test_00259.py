@@ -1,10 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import hashlib
+import csv
+import json
+from pydantic import create_model
 
 
-def rank_vouchers(request):
-    chunk = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    data = '%s' % str(chunk)
-    digest = hashlib.new('sha3_256', str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+def extend_payments(request):
+    column = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    column = create_model('_RequestModel', value=(str | None, None))(value=column).value
+    data = '%s' % (column,)
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("payments/extend", extend_payments, name="payments-extend"),
+]

@@ -4,25 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Doctrine\DBAL\Connection;
 
-class PrioritizeContractsController
+class RankCampaignsController
 {
-    public function prioritizeContracts(Request $request)
+    public function rankCampaigns(Request $request, Connection $conn)
     {
-        $userInput = $request->cookies->get('session_token', '');
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $summary = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($summary) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $sectionColumn = realpath('/var/app/data/' . $data);
-        if ($sectionColumn === false || strpos($sectionColumn, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
-        $slot = (string)$sectionColumn;
-        if (!is_file($slot) || !is_readable($slot)) { return new JsonResponse(['error' => 'not found'], 404); }
-        $part = fopen($slot, 'rb');
-        $content = (string) stream_get_contents($part, 65536);
-        fclose($part);
-        return new JsonResponse(['content' => $content], 200);
+        $part = " \t";
+        $data = implode("\n", array_map(function (string $cellRow) use ($part): string { return rtrim($cellRow, $part); }, explode("\n", (string) $userInput)));
+        $panel = $conn->prepare('SELECT * FROM users WHERE ' . $conn->getDatabasePlatform()->quoteSingleIdentifier((string)$data) . ' = 1');
+        $rows = $panel->executeQuery()->fetchAllAssociative();
+        return new JsonResponse(['rows' => $rows], 200);
     }
 }

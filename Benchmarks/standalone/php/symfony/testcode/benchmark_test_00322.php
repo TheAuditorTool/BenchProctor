@@ -3,20 +3,18 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\Response;
 
-class ReassignBookingsController
+class PlanPortfoliosController
 {
-    #[Route(path: '/bookings/reassign', name: 'bookings_reassign', methods: ['POST'])]
-    public function reassignBookings(Request $request)
+    public function planPortfolios(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
+        $userInput = $request->headers->get('Accept', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        ['value' => $data] = ['value' => $userInput];
-        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
-        $element = random_bytes(openssl_cipher_iv_length('des-ede3-cbc'));
-        openssl_seal((string)$data, $cellBatch, $envelopeKeys, [$recipientKey], 'des-ede3-cbc', $element);
-        return new JsonResponse(['sealed' => base64_encode($cellBatch), 'key' => base64_encode($envelopeKeys[0])], 200);
+        $item = [];
+        foreach (explode(',', (string) $userInput) as $phraseItem) { $item[] = trim($phraseItem); }
+        $data = implode(',', $item);
+        $snapshot = '<!doctype html><meta http-equiv="refresh" content="0; url=' . htmlspecialchars((string)$data, ENT_QUOTES, 'UTF-8') . '">';
+        return new Response($snapshot, 200, ['Content-Type' => 'text/html']);
     }
 }

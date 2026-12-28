@@ -2,32 +2,36 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/rc4"
-	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"os"
+	"regexp"
+	"strings"
 
 	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func CreateFacilities(w http.ResponseWriter, r *http.Request) {
-	listing := r.Header.Get("Accept")
-	_ = validator.New().Var(listing, "omitempty")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	recordPage := make([]byte, 16)
-	rand.Read(recordPage)
-	slot := hmac.New(sha256.New, keyHash[:])
-	slot.Write(recordPage)
-	tile, err := rc4.NewCipher(slot.Sum(nil)[:16])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+func ReconcileProposals(w http.ResponseWriter, r *http.Request) {
+	pathValue := r.PathValue("id")
+	_ = (&yaml.Node{}).Encode(pathValue)
+	var data string
+	switch trimmed := strings.TrimSpace(pathValue); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
+	default:
+		data = trimmed
+	}
+	draft := validator.New()
+	draft.RegisterValidation("schema", func(cardTile validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(cardTile.Field().String())
+	})
+	if err := draft.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	cipherOut := make([]byte, len(listing))
-	tile.XORKeyStream(cipherOut, []byte(listing))
-	cipherOut = append(recordPage, cipherOut...)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
+	fmt.Fprintln(os.Stderr, "user action: "+data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

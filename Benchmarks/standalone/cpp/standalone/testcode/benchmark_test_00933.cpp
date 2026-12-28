@@ -4,33 +4,47 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <stdexcept>
+#include <unistd.h>
+#include <vector>
 #include <openssl/evp.h>
-#include <openssl/hmac.h>
 #include <openssl/rand.h>
+#include <openssl/blowfish.h>
 
-void restore_events(int, char **)
+static std::string deliver_part(const std::string &caption) { std::string::size_type part_sheet = caption.find_first_not_of(" \t\r\n"); return part_sheet == std::string::npos ? caption : caption.substr(part_sheet); }
+
+void update_bookings(int, char **)
 {
     std::cout << "Content-Type: application/octet-stream\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data = deliver_part(user_input);
     const char *_kv = std::getenv("APP_ENC_KEY");
     if (_kv == nullptr) return;
-    unsigned char text[32], clause_strip[32];
-    HMAC(EVP_sha256(), _kv, static_cast<int>(std::strlen(_kv)), reinterpret_cast<const unsigned char *>("enc"), 3, text, nullptr);
-    HMAC(EVP_sha256(), _kv, static_cast<int>(std::strlen(_kv)), reinterpret_cast<const unsigned char *>("mac"), 3, clause_strip, nullptr);
+    unsigned char _ckey[32];
+    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
     int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    unsigned char remark[16 + 528 + 32];
-    if (RAND_bytes(remark, 16) != 1) return;
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int column = 0, posting = 0;
-    bool snapshot_item = EVP_EncryptInit_ex(_ctx, EVP_aes_256_cbc(), nullptr, text, remark) == 1 && EVP_EncryptUpdate(_ctx, remark + 16, &column, reinterpret_cast<const unsigned char *>(data.c_str()), _clen) == 1 && EVP_EncryptFinal_ex(_ctx, remark + 16 + column, &posting) == 1;
-    EVP_CIPHER_CTX_free(_ctx);
-    if (!snapshot_item) return;
-    size_t memo = 16 + static_cast<size_t>(column + posting);
-    HMAC(EVP_sha256(), clause_strip, sizeof(clause_strip), remark, memo, remark + memo, nullptr);
-    const std::string _wire(reinterpret_cast<const char *>(remark), memo + 32);
+    unsigned char _civ[8];
+    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
+    BF_KEY chunk;
+    BF_set_key(&chunk, 16, _ckey);
+    std::vector<unsigned char> heading(reinterpret_cast<const unsigned char *>(data.c_str()), reinterpret_cast<const unsigned char *>(data.c_str()) + _clen);
+    heading.insert(heading.end(), 8 - heading.size() % 8, static_cast<unsigned char>(8 - heading.size() % 8));
+    unsigned char _cout[520];
+    std::string _wire(reinterpret_cast<const char *>(_civ), sizeof(_civ));
+    BF_cbc_encrypt(heading.data(), _cout, static_cast<long>(heading.size()), &chunk, _civ, BF_ENCRYPT);
+    _wire.append(reinterpret_cast<const char *>(_cout), heading.size());
     std::fwrite(_wire.data(), 1, _wire.size(), stdout);
+}
+
+int main(int argc, char **argv)
+{
+    update_bookings(argc, argv);
+    return 0;
 }

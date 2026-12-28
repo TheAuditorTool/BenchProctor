@@ -1,21 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
+import zlib
 from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
-from app_runtime import db
+from pydantic import create_model
 
 
-bp = Blueprint("pause_teams", __name__)
+bp = Blueprint("price_proposals", __name__)
 
 
-@bp.post("/teams/pause")
-def pause_teams():
-    requested = request.args.get('return_path', '/account')
-    if not requested.startswith('/') or requested.startswith('//') or '\\' in requested or any(ord(section) <= 32 for section in requested):
-        return jsonify({'error': 'invalid redirect'}), 400
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('return_path=' + str(requested),))
-    passage_extent = request.get_data(as_text=True)
-    passage_extent = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': passage_extent})['value']
-    data = '%s' % str(passage_extent)
-    portion = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-    data = portion.get(str(data), '/')
-    return '', 302, {'Location': str(data)}
+@bp.post("/price", endpoint="proposals_price")
+def price_proposals():
+    portion = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    portion = create_model('_RequestModel', value=(str | None, None))(value=portion).value
+    data = ','.join(map(str.strip, str(portion).split(',')))
+    digest = '%08x' % zlib.crc32(str(data).encode())
+    return jsonify({'digest': str(digest)}), 200

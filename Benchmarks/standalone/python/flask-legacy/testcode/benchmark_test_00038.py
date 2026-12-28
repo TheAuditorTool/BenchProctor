@@ -1,20 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from flask import Response
-import re
-from flask import request, jsonify
+import hashlib
+import os
+from Crypto.Cipher import ChaCha20_Poly1305
+from flask import Blueprint, request, jsonify
+import functools
+from marshmallow import Schema, fields
 
 
-def tally_leases():
-    content = request.args.get('id', '')
-    def regroup_group(block_item):
-        yield block_item
-    data = next(regroup_group(content))
-    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    stream = io.FileIO('/var/app/data/' + str(data))
-    return Response(stream, mimetype='application/octet-stream')
+bp = Blueprint("notify_transfers", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/leases/tally", view_func=tally_leases, methods=["POST"])
+@bp.post("/notify", endpoint="transfers_notify")
+def notify_transfers():
+    chunk = request.args.get('id', '')
+    chunk = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': chunk})['value']
+    card_strip = functools.partial(''.join, [str(chunk)])
+    data = card_strip()
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    note = ChaCha20_Poly1305.new(key=key)
+    ciphertext, section = note.encrypt_and_digest(str(data).encode())
+    return jsonify({'length': len(ciphertext)}), 200

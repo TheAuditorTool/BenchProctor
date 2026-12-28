@@ -1,18 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-from flask import Response
-import re
+import ssl
+import urllib.parse
+import urllib.request
+import requests
 from flask import request, jsonify
-from pydantic import create_model
+from flask import session
+import jsonschema
 
 
-class RateDepartments(MethodView):
+class SplitTeams(MethodView):
     def post(self):
-        block = (request.get_json(silent=True) or {}).get('payload', '')
-        block = create_model('_RequestModel', value=(str | None, None))(value=block).value
-        match {'value': block}:
-            case {'value': data}:
-                pass
-        if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
-            return jsonify({'error': 'forbidden'}), 400
-        return Response('name,status\r\n' + str(data) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+        detail = request.headers.get('Origin', '')
+        _request_doc = {'value': detail}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        detail = _request_doc['value']
+        if detail:
+            data = detail
+        else:
+            data = ''
+        requested = request.args.get('quote', '')
+        if requested:
+            requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+            session['quote'] = requested
+        ctx = ssl.create_default_context(capath='/etc/app/tls/certs')
+        urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
+        return jsonify({"result": "success"})

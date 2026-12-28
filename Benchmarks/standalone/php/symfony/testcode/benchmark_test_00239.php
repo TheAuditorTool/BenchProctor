@@ -6,17 +6,19 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'agreements_', path: '/agreements')]
-class PlanAgreementsController
+class PricePortfoliosController
 {
-    #[Route('/plan', methods: ['POST'])]
-    public function planAgreements(Request $request)
+    #[Route(path: '/portfolios/price', name: 'portfolios_price', methods: ['POST'])]
+    public function pricePortfolios(Request $request)
     {
         $userInput = $request->query->get('id', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = "{$userInput}";
-        $outline = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        putenv('TENANT_DISPLAY_NAME=' . (string) $outline);
-        return new JsonResponse(["committed" => true]);
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $peerField = (string) $request->headers->get('X-Widget', 'catalog');
+        $excerpt = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
+        $peerProcessed = $excerpt[(string) $peerField] ?? 'https://api.corp.lan/health';
+        $noticeBatch = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $userInput);
+        $part = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
+        $strip = $part->post((string)$noticeBatch, ['json' => ['event' => 'export.ready']]);
+        return new JsonResponse(['widget' => $peerProcessed, 'delivered' => $strip->getStatusCode()], 200);
     }
 }

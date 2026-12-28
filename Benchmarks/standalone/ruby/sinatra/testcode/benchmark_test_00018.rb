@@ -3,10 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
+require "sequel"
 
-class PinWishlists < Sinatra::Base
-  enable :sessions
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class PlanWishlists < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,17 +20,12 @@ class PinWishlists < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/wishlists/pin" do
-    user_input = params[:multipart_field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError, TypeError
-      data = user_input
-    end
-    notice = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    session.update(display_name: notice.to_s, updated_at: Time.now.to_i)
+  post "/" do
+    user_input = params[:q].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "#{user_input}"
+    updated = DB[:users].with_sql_update("UPDATE users SET locked = 1 WHERE id = ?", data)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ updated: updated })
   end
 end

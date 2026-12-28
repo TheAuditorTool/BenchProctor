@@ -1,27 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <vector>
+#include <cstdio>
+#include <cstring>
 #include <algorithm>
-#include <limits>
 #include "httplib.h"
 
-struct SplitPrescriptionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ContactRecord { const char *name; const char *email; };
 
-void SplitPrescriptionsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void split_locations(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("offset");
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    if (_opt_n >= 1 && _opt_n <= 1000) std::cout << "showing offset " << (1000 / _opt_n) << std::endl;
-    std::string user_input = req.get_header_value("Origin");
-    const std::vector<std::string> phrase = {user_input, std::string()};
-    const auto entry_row = std::find_if(phrase.begin(), phrase.end(), [](const std::string &clause) { return !clause.empty(); });
-    std::string data = entry_row != phrase.end() ? *entry_row : std::string();
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    int _r = 100 / _d;
-    std::cout << _r << std::endl;
+    std::string user_input = req.body;
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char remark) { return remark != ' ' && remark != '\t'; }));
+    char _copy[256];
+    std::snprintf(_copy, sizeof(_copy), "%s", data.c_str());
+    ContactRecord _rec = {nullptr, nullptr};
+    char *_save = nullptr;
+    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != nullptr; _kv = strtok_r(nullptr, ";", &_save)) {
+        if (std::strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
+        else if (std::strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
+    }
+    if (_rec.name != nullptr) std::cout << "contact " << _rec.name << std::endl;
+    if (_rec.email == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::puts(_rec.email);
     res.set_content("ok", "text/plain");
 }

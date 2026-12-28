@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const crypto = require("crypto");
 
-async function schedulePayments(req, res) {
-  const userInput = req.body || "";
-  const sentence = String(req.query.timezone ?? "UTC");
-  const captionTile = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(sentence);
-  if (!captionTile.success) { res.status(400).json({error:"invalid"}); return; }
-  const tile = captionTile.data;
-  res.set("X-Timezone", tile);
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const listing = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(data);
-  if (!listing.success) { res.status(400).json({error:"invalid"}); return; }
-  const detail = listing.data;
-  Object.assign(req.session, { data: String(detail), expiresAt: Date.now() + 900000 });
+async function closeWorkorders(req, res) {
+  const requestValue = req.body.field || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const cell = [];
+  for (const snapshotUnit of String(userInput).split(',')) { if (snapshotUnit !== '') { cell.push(snapshotUnit); } }
+  const data = cell.join(',');
+  crypto.createHash("md5").update(data).digest("hex");
   res.json({ done: true });
 }
 
-module.exports = { schedulePayments };
+module.exports = { closeWorkorders };

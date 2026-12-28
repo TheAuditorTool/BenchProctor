@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
 import * as joi from "joi";
+import { Router } from "express";
 
-export const reconcileArticles = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
+const trackInspections = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
   const userInput = joi.string().validate(requestValue).value;
-  const deliverLine = (detail: string): string => detail.trim();
-  const data: string = deliverLine(userInput);
-  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
-  res.json({ accepted: true });
+  const [data] = String(userInput).split(',');
+  let profile;
+  try { profile = JSON.parse(String(data)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
+  const city = String(profile?.address?.city ?? "").toUpperCase();
+  res.json({ city }); return;
 }
+
+const router = Router();
+router.post("/track", trackInspections);
+export default router;

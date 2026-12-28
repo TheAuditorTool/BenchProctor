@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
+import * as nodeSerialize from "node-serialize";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -16,22 +22,16 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReservePartnersController {
-  @Post()
-  async reservePartners(@Query("id") id: string, @Query("view") viewQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = id || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const notice = String(viewQuery ?? "list");
-    if (!/^[a-zA-Z0-9 _.%\-]+$/.test(notice)) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-View", notice);
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    const draftUnit = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
-    process.stderr.write("user action: " + String(draftUnit) + "\n");
+export class ScheduleDepositsController {
+  @RequestMapping({ path: "deposits/schedule", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async scheduleDeposits(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const userInput = joi.string().validate(requestValue).value;
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (fetchCause) { data = userInput; }
+    nodeSerialize.unserialize(data);
     return { created: true };
   }
 }
-
-@Module({ controllers: [ReservePartnersController] })
-export class ReservePartnersModule {}

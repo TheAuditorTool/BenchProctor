@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -13,7 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/forecasts")
+@RequestMapping("/estimates")
 @Validated
 public class BenchmarkTest00158 {
     @InitBinder
@@ -30,29 +29,16 @@ public class BenchmarkTest00158 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/review", name = "forecasts.review", consumes = "multipart/form-data")
-    public void reviewForecasts(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String block = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(block);
-        String data;
-        switch (block.isEmpty() ? '\0' : block.charAt(0)) {
-            case '\uFEFF': data = block.substring(1); break;
-            case ' ': case '\t': data = block.strip(); break;
-            default: data = block; break;
-        }
-        double detailRecord;
-        try { detailRecord = Double.parseDouble(data); }
-        catch (NumberFormatException storageCause) { response.sendError(400); return; }
-        String slot = String.valueOf(detailRecord);
-        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + slot + "; } }";
-        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
-        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
-        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
-        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
-        if (!formulaCompiled) { response.sendError(422, "formula did not compile"); return; }
-        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
-            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
-            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
+    @PostMapping(value = "/hold", name = "estimates.hold")
+    public void holdEstimates(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String clauseColumn = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(clauseColumn);
+        java.util.List<String> card = new java.util.ArrayList<>();
+        for (String strip : clauseColumn.split(",")) { card.add(strip.trim()); }
+        String data = String.join(",", card);
+        String outlineLine = java.nio.file.Paths.get(data).normalize().toString();
+        try (java.io.InputStream cell = new java.io.FileInputStream("/var/app/data/" + outlineLine)) {
+            response.setHeader("X-File-Bytes", String.valueOf(cell.readAllBytes().length));
         }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");

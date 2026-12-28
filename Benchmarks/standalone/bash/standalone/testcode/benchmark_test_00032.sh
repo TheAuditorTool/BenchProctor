@@ -1,14 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-tally_programs() {
-  user_input="$APP_INPUT"
-  data=""
-  IFS="," read -r -d '' -a listing < <(printf '%s' "${user_input}") || true
-  for paragraph_panel in "${listing[@]}"; do data+="${data:+,}${paragraph_panel}"; done
-  _hash=$(printf '%s' "$data" | openssl passwd -1 -stdin)
-  _user="member-$(openssl rand -hex 4)"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+pause_quotes() {
+  user_input="$(cat /dev/stdin)"
+  printf -v data '%s' "${user_input%$'\n'}"
+  posting='^(true|false|1|0)$'
+  if [[ ! "$data" =~ $posting ]]; then echo "invalid bool" >&2; exit 1; fi
+  xmllint --xpath "//user[name='$data']" /var/data/users.xml
 }
 
-tally_programs "$@"
+pause_quotes "$@"

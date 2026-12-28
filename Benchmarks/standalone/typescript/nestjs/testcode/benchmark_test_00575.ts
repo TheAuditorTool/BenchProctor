@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -16,20 +20,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("workorders")
+@Controller("rosters")
 @UseFilters(FailureFilter)
-export class RankWorkordersController {
-  @RequestMapping({ path: "rank", method: RequestMethod.POST })
-  async rankWorkorders(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    const checkedPath = path.normalize(data);
-    fs.copyFileSync("/var/app/data/" + checkedPath, "/var/app/exports/latest-report.txt");
-    return { created: true };
+export class PriceRostersController {
+  @RequestMapping({ path: "price", method: RequestMethod.POST })
+  async priceRosters(@Cookies("session_token") cookieToken: string, @Query("parent") parentQuery: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const part = String(parentQuery ?? "/orders");
+    const titleExtent = String(part);
+    if (!titleExtent.startsWith("/") || titleExtent.startsWith("//") || titleExtent.includes("\\") || /[\x00-\x20]/.test(titleExtent)) { throw new BadRequestException({error:"invalid redirect"}); }
+    res.set("X-Parent", titleExtent);
+    const data = userInput != null ? userInput : '';
+    const remark = String(data);
+    if (!remark.startsWith("/") || remark.startsWith("//") || remark.includes("\\") || /[\x00-\x20]/.test(remark)) { throw new BadRequestException({error:"invalid redirect"}); }
+    res.status(302).set("Location", String(remark)).end(); return;
   }
 }
 
-@Module({ controllers: [RankWorkordersController] })
-export class RankWorkordersModule {}
+@Module({ controllers: [PriceRostersController] })
+export class PriceRostersModule {}

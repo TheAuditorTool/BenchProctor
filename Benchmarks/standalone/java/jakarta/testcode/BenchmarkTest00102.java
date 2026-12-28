@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/rentals")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00102 {
 
@@ -33,23 +34,18 @@ public class BenchmarkTest00102 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @GET
+    @Path("/duplicate")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response duplicateSeasons(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cell = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cell);
-        StringBuilder fragmentStack = new StringBuilder();
-        fragmentStack.append(cell);
-        String data = fragmentStack.toString();
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { return Response.status(403).build(); }
-        String memo = java.net.URI.create(data).getHost();
-        boolean column = java.net.InetAddress.getByName(memo).isReachable(3000);
-        response.setHeader("X-Callback-Reachable", String.valueOf(column));
+    public Response duplicateRentals(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String memo = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(memo);
+        java.util.List<String> portionBlock = new java.util.ArrayList<>();
+        for (String field : memo.split(",")) { portionBlock.add(field.trim()); }
+        String data = String.join(",", portionBlock);
+        int slot = Integer.parseInt(data);
+        byte[] phrase = new byte[slot * 64];
+        response.setHeader("X-Spool-Bytes", String.valueOf(phrase.length));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

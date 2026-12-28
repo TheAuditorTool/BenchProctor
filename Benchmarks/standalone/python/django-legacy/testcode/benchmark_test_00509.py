@@ -2,22 +2,23 @@
 from django.http import JsonResponse
 import hashlib
 import os
-from Crypto.Cipher import DES3
-from Crypto.Util.Padding import pad
-import json
-import jsonschema
+import base64
+from Crypto.Cipher import ARC2
+from dataclasses import dataclass
+from marshmallow import Schema, fields
 
 
-def lock_rentals(request):
-    chunk = request.POST.get('multipart_field', '')
-    _request_doc = {'value': chunk}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    chunk = _request_doc['value']
-    try:
-        data = json.loads(chunk).get('value', chunk)
-    except (json.JSONDecodeError, AttributeError):
-        data = chunk
+@dataclass
+class RegisterLot:
+    payload: str
+    content_type: str = 'text/plain'
+
+def hold_tickets(request):
+    remark = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    remark = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': remark})['value']
+    remark_field = RegisterLot(payload=remark)
+    data = remark_field.payload
     key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    section_item = os.urandom(8)
-    ciphertext = section_item + DES3.new(key[:24], DES3.MODE_CBC, iv=section_item).encrypt(pad(str(data).encode(), 8))
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+    paragraph = base64.b64decode(str(data))
+    listing = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(paragraph)
+    return JsonResponse({'length': len(listing)}, status=200)

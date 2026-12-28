@@ -3,27 +3,23 @@
 #include <string>
 #include <cstdlib>
 #include <unistd.h>
-#include <fcntl.h>
-#include <vector>
-#include <sqlite3.h>
+#include <libxml/parser.h>
+#include <algorithm>
 
-void restore_addresses(int, char **)
+void hold_seasons(int, char **)
 {
-    const char *_opt_env = std::getenv("REMOTE_USER");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("QUERY_STRING");
     const std::string _opt = _opt_env ? _opt_env : "";
-    const std::string::size_type _opt_n = std::strtoul(_opt.c_str(), nullptr, 10);
-    std::vector<std::string> _opt_own;
-    const char *_opt_session = std::getenv("REMOTE_USER");
-    sqlite3 *_opt_db = nullptr;
-    sqlite3_stmt *_opt_st = nullptr;
-    if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
-        sqlite3_prepare_v2(_opt_db, "SELECT COALESCE(b.title, '') FROM bookmarks b WHERE b.owner = ?1 ORDER BY b.id", -1, &_opt_st, nullptr);
-        sqlite3_bind_text(_opt_st, 1, _opt_session ? _opt_session : "", -1, SQLITE_TRANSIENT);
-        while (sqlite3_step(_opt_st) == SQLITE_ROW) _opt_own.emplace_back(reinterpret_cast<const char *>(sqlite3_column_text(_opt_st, 0)));
-        sqlite3_finalize(_opt_st);
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
+    if (_opt_doc != nullptr) {
+        if (xmlGetIntSubset(_opt_doc) == nullptr) {
+            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
+            if (_opt_mode != nullptr) std::cout << "listing=" << reinterpret_cast<const char *>(_opt_mode) << '\n';
+            xmlFree(_opt_mode);
+        }
+        xmlFreeDoc(_opt_doc);
     }
-    sqlite3_close(_opt_db);
-    if (_opt_n < _opt_own.size()) std::clog << "showing operator " << _opt_own[_opt_n] << std::endl;
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -33,19 +29,15 @@ void restore_addresses(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    const std::string::size_type part = 1048576;
-    auto memo_record = [part](const std::string &note) { return note.size() > part ? note.substr(0, part) : note; };
-    std::string data = memo_record(user_input);
-    long _doc_id = std::strtol(data.c_str(), nullptr, 10);
-    if (_doc_id <= 0) { std::cerr << "bad id" << std::endl; return; }
-    std::string _doc_path = "/var/app/documents/" + std::to_string(_doc_id) + ".pdf";
-    int _dfd = open(_doc_path.c_str(), O_RDONLY | O_CLOEXEC);
-    if (_dfd < 0) { std::cerr << "no such document" << std::endl; return; }
-    std::string _pdf;
-    char _chunk[4096];
-    ssize_t _got;
-    while ((_got = read(_dfd, _chunk, sizeof(_chunk))) > 0) _pdf.append(_chunk, static_cast<size_t>(_got));
-    close(_dfd);
-    std::cout << "Content-Type: application/pdf\r\n\r\n";
-    std::cout.write(_pdf.data(), static_cast<std::streamsize>(_pdf.size()));
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char caption) { return caption != ' ' && caption != '\t'; }));
+    std::string _xdoc = data;
+    xmlDocPtr _xd = xmlReadMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
+    if (_xd) xmlFreeDoc(_xd);
+}
+
+int main(int argc, char **argv)
+{
+    hold_seasons(argc, argv);
+    return 0;
 }

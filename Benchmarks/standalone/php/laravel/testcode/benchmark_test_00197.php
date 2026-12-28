@@ -5,19 +5,18 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ReschedulePatientsController
+class ExtendPrescriptionsController
 {
-    public function reschedulePatients(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = array_values(array_filter([$userInput, null], fn ($paragraph) => $paragraph !== null))[0];
-        $peerField = (string) $request->query('expanded', 'no');
-        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $pipes = [];
-        $snippet = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $pipes);
-        $result = stream_get_contents($pipes[1]);
-        proc_close($snippet);
-        return response()->json(['expanded' => $peerParsedBool, 'result' => $result], 200);
+        $userInput = $request->cookie('session_token', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $sample = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $sample['value'];
+        $rows = (int) $data;
+        $captionBlock = (float) $rows * 8;
+        if (abs($captionBlock) >= PHP_INT_MAX) { return response()->json(['error' => 'quantity too large'], 400); }
+        $slots = new \SplFixedArray((int) $captionBlock);
+        return response()->json(['slots' => $slots->getSize()], 200);
     }
 }

@@ -3,14 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "erb"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class CreateDiscounts < Sinatra::Base
-  enable :sessions
+class RescheduleStores < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,19 +16,21 @@ class CreateDiscounts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:multipart_field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    peer_field_value = params[:drafts].to_s
-    if !peer_field_value.empty? && session[:role].to_s != "admin"
-      halt 403, JSON.generate({ error: "forbidden" })
+  post "/stores/reschedule" do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    Rack::Utils.build_query("value" => user_input.to_s)
+    summary = []
+    user_input.to_s.split(',', -1).each { |panel_field| summary << panel_field.strip }
+    data = summary.join(',')
+    peer_field_value = (request.env["HTTP_X_SORT"] || "name").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    session[:last_drafts] = !peer_field_value.empty?
-    documents = DB[:documents].where(id: data.to_i)
-    removed = documents.delete
+    chunk_batch = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    scope = Module.new
+    result = scope.module_eval(chunk_batch.to_s)
     content_type :json
-    JSON.generate({ removed: removed })
+    JSON.generate({ sort: peer_field_value, result: result.to_s })
   end
 end

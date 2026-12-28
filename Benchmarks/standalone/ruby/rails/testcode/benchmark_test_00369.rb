@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class SubmitAssetsController < ApplicationController
+class RankLeadsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,13 +12,21 @@ class SubmitAssetsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def submit_assets
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    peer_field_value = (request.query_parameters[:verbose] || "no").to_s
-    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
-    field = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    Object.new.instance_eval(field.to_s)
-    render json: { status: "ok", verbose: peer_parsed_bool }
+  def rank_leads
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    notice = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = notice["value"]
+    slot_column = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.%\-]+\z/ }
+    end.new(value: data.to_s)
+    unless slot_column.valid?
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
+    render json: { logged: true }
   end
 end

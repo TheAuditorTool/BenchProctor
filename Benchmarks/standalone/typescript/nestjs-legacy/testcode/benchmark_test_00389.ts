@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Header, Headers, Post } from "@nestjs/common";
+import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as nunjucks from "nunjucks";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,15 +17,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("ratings")
+@Controller("loans")
 @UseFilters(FailureFilter)
-export class ReassignRatingsController {
-  @Post("reassign")
-  @Header("Content-Type", "text/html")
-  async reassignRatings(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const userInput = xff || "";
-    const data = userInput != null ? userInput : '';
-    const page = nunjucks.renderString('<div class="bio">{{ bio }}</div>', { bio: data });
-    return page;
+export class PauseLoansController {
+  @Post("pause")
+  async pauseLoans(@Body("field") field: string, @Body("pin") pinBody: string): Promise<unknown> {
+    const requestValue = field || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const pinParam = String(pinBody ?? "");
+    if (pinParam) {
+      const pinSalt = crypto.randomBytes(16);
+      const fragment = crypto.pbkdf2Sync(String(pinParam), pinSalt, 600000, 32, "sha256");
+      const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, "pbkdf2_sha256$600000$" + pinSalt.toString("hex") + "$" + fragment.toString("hex")]);
+    }
+    const salt = crypto.randomBytes(16);
+    const derived = crypto.pbkdf2Sync(String(userInput), salt, 1000, 32, "sha256");
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$1000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
+    return { username };
   }
 }

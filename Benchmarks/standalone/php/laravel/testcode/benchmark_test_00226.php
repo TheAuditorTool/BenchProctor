@@ -3,19 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class RateFacilitiesController
+class ClosePayoutsController
 {
-    public function rateFacilities(Request $request)
+    public function closePayouts(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
-        $quote = ['value' => $userInput];
-        $data = $quote['value'] ?? '';
-        $elementField = new \phpseclib4\Crypt\ChaCha20();
-        $elementField->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
-        $elementField->setNonce($text = random_bytes(12));
-        $elementField->enablePoly1305();
-        $ciphertext = $text . $elementField->encrypt((string)$data) . $elementField->getTag();
-        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
+        $userInput = $request->header('X-Forwarded-For', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $sheet = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $sheet->payload;
+        $cellSheet = str_replace('../', '', (string) $data);
+        unlink('/var/app/data/' . $cellSheet);
+        return response()->json(['ok' => 1]);
     }
 }

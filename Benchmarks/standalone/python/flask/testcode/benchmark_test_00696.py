@@ -1,23 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import request, jsonify
-from flask import session
-from app_runtime import db
+import sys
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-class UnlockRentals(MethodView):
-    def post(self):
-        requested = request.args.get('visibility', 'own')
-        if requested == 'all' and session.get('role') != 'admin':
-            return jsonify({'error': 'forbidden'}), 403
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('visibility=' + str(requested),))
-        title = request.args.get('id', '')
-        extent_panel = []
-        for tile in str(title).split(','):
-            extent_panel.append(tile.strip())
-        data = ','.join(extent_panel)
-        if session.get('role') != 'admin':
-            return jsonify({'error': 'forbidden'}), 403
-        ids = [item.strip() for item in str(data).split(',') if item.strip()]
-        db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-        return jsonify({'deleted': len(ids)}), 200
+class ChroniclePanel:
+    def __init__(self, cell):
+        self._raw = cell
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+bp = Blueprint("reopen_visits", __name__)
+
+
+@bp.post("/visits/reopen")
+def reopen_visits():
+    strip_page = request.get_data(as_text=True)
+    _request_doc = {'value': strip_page}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    strip_page = _request_doc['value']
+    data = ChroniclePanel(strip_page).value
+    print('user action: ' + str(data), file=sys.stderr)
+    return jsonify({"result": "success"})

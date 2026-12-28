@@ -5,24 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'trainings_', path: '/trainings')]
-class PublishTrainingsController
+#[Route('/fulfillments/rate', methods: ['POST'])]
+class RateFulfillmentsController
 {
-    #[Route('/publish', methods: ['POST'])]
-    public function publishTrainings(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = ($userInput !== null) ? $userInput : '';
-        $peerField = (string) $request->headers->get('X-Weight', '2');
-        $peerProcessed = (float)$peerField;
-        $request->getSession()->set('last_weight', $peerProcessed);
-        $note = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $remarkPage = [];
-        $sheet = proc_open([PHP_BINARY, '-r', (string)$note], [1 => ['pipe', 'w']], $remarkPage);
-        $result = stream_get_contents($remarkPage[1]);
-        proc_close($sheet);
-        return new JsonResponse(['result' => $result], 200);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $panel = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($panel) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        setcookie('__Host-session', (string)$data, ['expires' => 0, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Strict']);
+        return new JsonResponse(['ok' => 1], 200);
     }
 }

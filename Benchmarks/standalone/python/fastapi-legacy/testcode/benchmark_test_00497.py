@@ -1,32 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import sys
+from fastapi import APIRouter, Request
 import jsonschema
 from fastapi.responses import JSONResponse
-from pydantic import create_model
-from app_runtime import db
+import json
 
 
-class BulletinRow:
-    def __init__(self, piece):
-        self._raw = piece
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+router = APIRouter()
 
-async def publish_lessons(request: Request):
-    requested = request.query_params.get('threshold', '0.8')
+
+async def duplicate_leases(request: Request):
+    subject = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    _request_doc = {'value': subject}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    subject = _request_doc['value']
+    combine_strip = lambda slot_batch: slot_batch.strip()
+    data = combine_strip(subject)
     try:
-        requested = float(requested)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('threshold=' + str(requested),))
-    page_sheet = getattr((await request.form()).get('upload'), 'filename', '')
-    page_sheet = create_model('_RequestModel', value=(str | None, None))(value=page_sheet).value
-    data = BulletinRow(page_sheet).value
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%\\-]+\\Z"})
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.\\-]+\\Z"})
     except jsonschema.ValidationError:
         return JSONResponse({'error': 'invalid input'}, status_code=400)
-    print('user action: ' + str(data), file=sys.stderr)
+    request.session['data'] = str(data)
     return {"updated": True}
+
+
+router.add_api_route("/leases/duplicate", duplicate_leases, methods=["POST"])

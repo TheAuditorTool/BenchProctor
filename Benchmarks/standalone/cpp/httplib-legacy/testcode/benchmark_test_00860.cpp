@@ -1,39 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <cstring>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
+#include <cstdio>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
+#include <regex>
 #include "httplib.h"
 
-struct SubmitTimesheetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void SubmitTimesheetsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void update_parcels(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("format");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    do {
-        if (_opt_copy[0] == '\0') break;
-        std::cout << "format=" << _opt_copy << '\n';
-    } while (0);
-    delete[] _opt_copy;
-    std::string user_input = req.body;
-    std::vector<std::string> cell;
-    for (std::string::size_type passage_batch = 0, remark = 0; remark != std::string::npos; passage_batch = remark + 1) { remark = user_input.find(',', passage_batch); cell.push_back(user_input.substr(passage_batch, remark == std::string::npos ? std::string::npos : remark - passage_batch)); }
-    std::transform(cell.begin(), cell.end(), cell.begin(), [](std::string listing) { listing.erase(0, listing.find_first_not_of(" \t")); listing.erase(listing.find_last_not_of(" \t") + 1); return listing; });
-    std::string data = std::accumulate(std::next(cell.begin()), cell.end(), cell.front(), [](const std::string &column, const std::string &_b) { return column + "," + _b; });
-    std::size_t _cap = std::strtoul(data.c_str(), nullptr, 10);
-    if (_cap < 16) _cap = 16;
-    char *_buf = static_cast<char *>(std::malloc(16));
-    if (_buf == nullptr) return;
-    std::strcpy(_buf, "record");
-    _buf = static_cast<char *>(std::realloc(_buf, _cap));
-    if (_buf == nullptr) return;
-    std::cout << _buf << " " << _cap << std::endl;
-    std::free(_buf);
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.form.get_field("multipart_field");
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(admin|operator|viewer|auditor)$")) ? _opt : std::string("admin");
+    std::cout << "sort order: " << _opt_kept << std::endl;
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("/users/user[@name='") + data + "']/email";
+    xmlXPathCompExprPtr _xcomp = xmlXPathCompile(reinterpret_cast<const unsigned char *>(_xexpr.c_str()));
+    xmlXPathObjectPtr _xobj = _xcomp ? xmlXPathCompiledEval(_xcomp, _xctx) : nullptr;
+    if (_xcomp) xmlXPathFreeCompExpr(_xcomp);
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    res.set_content(_found, "text/plain");
+}
+
+void register_update_parcels(httplib::Server &svr)
+{
+    svr.Post("/parcels/update", [](const httplib::Request &req, httplib::Response &res) { update_parcels(req, res); });
 }

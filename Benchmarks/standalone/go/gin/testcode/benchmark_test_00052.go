@@ -2,25 +2,25 @@
 package testcode
 
 import (
-	"fmt"
-	"log"
+	"io"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func FinalizeAccounts(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(headerValue)
-	data := strings.Join(strings.FieldsFunc(headerValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	posting := c.DefaultQuery("previous", "/account/settings")
-	if !strings.HasPrefix(posting, "/") || strings.HasPrefix(posting, "//") || strings.ContainsRune(posting, '\\') || strings.IndexFunc(posting, func(panelRow rune) bool { return panelRow <= ' ' }) >= 0 {
-		c.String(http.StatusBadRequest, "invalid redirect")
+func SubmitDonations(c *gin.Context) {
+	rawBytes, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	log.Printf("request previous=%s", posting)
-	c.Header("Refresh", fmt.Sprintf("0; url=%s", data))
+	subject := string(rawBytes)
+	data := acceptForm(submissionForm{payload: subject, size: len(subject)})
+	view := c.GetHeader("X-View")
+	if view == "" {
+		view = "summary"
+	}
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Host-view", Value: view, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	http.SetCookie(c.Writer, &http.Cookie{Name: "session", Value: data, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	c.JSON(200, gin.H{"code": "OK"})
 }

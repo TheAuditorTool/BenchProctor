@@ -1,28 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import ctypes
-from flask import request, jsonify
-import numpy as np
-import jsonschema
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+import hashlib
+import os
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-class LeafletLeaf:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+bp = Blueprint("unlock_prescriptions", __name__)
 
-def unlock_budgets():
-    detail = (request.form.getlist('tags') or [''])[0]
-    excerpt_panel = {'value': detail}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(excerpt_panel)
-    detail = excerpt_panel['value']
-    data = LeafletLeaf(detail).value
-    count = int(str(data))
-    try:
-        with np.errstate(over='raise'):
-            card = np.uint32(count) * np.uint32(64)
-    except (FloatingPointError, OverflowError):
-        return jsonify({'error': 'record count too large'}), 400
-    records = ctypes.create_string_buffer(int(card))
-    return jsonify({'allocated': len(records)}), 200
+
+@bp.post("/prescriptions/unlock")
+def unlock_prescriptions():
+    extent = request.args.get('id', '')
+    extent = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': extent})['value']
+    data = bytes.fromhex(extent).decode('utf-8', 'ignore')
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    extent_panel = os.urandom(12)
+    ciphertext = extent_panel + ChaCha20Poly1305(key).encrypt(extent_panel, str(data).encode(), None)
+    return jsonify({'length': len(ciphertext)}), 200

@@ -2,28 +2,26 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <sstream>
-#include <openssl/evp.h>
-#include <openssl/provider.h>
+#include <cstring>
+#include <memory>
 
-void reconcile_reviews(int, char **)
+void track_returns(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    std::unique_ptr<char[]> _opt_copy(new char[_opt.size() + 1]);
+    std::strcpy(_opt_copy.get(), _opt.c_str());
+    std::cout << "locale: " << _opt_copy.get() << std::endl;
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::ostringstream note_panel;
-    note_panel << user_input;
-    std::string data = note_panel.str();
-    OSSL_PROVIDER *strip = OSSL_PROVIDER_load(nullptr, "legacy");
-    OSSL_PROVIDER *extent = OSSL_PROVIDER_load(nullptr, "default");
-    EVP_MD_CTX *sheet = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int sentence_slip = 0;
-    EVP_DigestInit_ex(sheet, EVP_md4(), nullptr);
-    EVP_DigestUpdate(sheet, data.data(), data.size());
-    EVP_DigestFinal_ex(sheet, _digest, &sentence_slip);
-    EVP_MD_CTX_free(sheet);
-    if (extent) OSSL_PROVIDER_unload(extent);
-    if (strip) OSSL_PROVIDER_unload(strip);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::unique_ptr<char[]> _p(new char[user_input.size() + 1]);
+    std::strcpy(_p.get(), user_input.c_str());
+    std::cout << _p.get() << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    track_returns(argc, argv);
+    return 0;
 }

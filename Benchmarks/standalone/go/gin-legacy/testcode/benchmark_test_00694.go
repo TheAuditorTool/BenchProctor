@@ -2,26 +2,35 @@
 package testcode
 
 import (
-	"fmt"
+	"context"
 	"net/http"
-	"net/url"
-	"strings"
+	"os/exec"
+	"regexp"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-type ScheduleWorkordersHandler struct{}
+type ArchiveAccountsHandler struct{}
 
-func (ScheduleWorkordersHandler) handle(c *gin.Context) {
-	row, err := c.Cookie("session_token")
+func (ArchiveAccountsHandler) handle(c *gin.Context) {
+	extent, err := c.Cookie("session_token")
 	if err != nil {
 		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	_ = (&yaml.Node{}).Encode(row)
-	data, _ := url.QueryUnescape(row)
-	processed := strings.ReplaceAll(strings.ReplaceAll(data, "<script>", ""), "</script>", "")
-	c.Header("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", processed)
+	var data string
+	if extent != "" {
+		data = extent
+	}
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "sh", "-c", "groups -- "+data)
+	output, _ := cmd.CombinedOutput()
+	c.Data(200, "text/plain", output)
 }

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as nodeSerialize from "node-serialize";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { DataTypes, Sequelize } from "sequelize";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("addresses")
+@Controller("dispatches")
 @UseFilters(FailureFilter)
-export class SplitAddressesController {
-  @RequestMapping({ path: "split", method: RequestMethod.POST })
-  async splitAddresses(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const listingPage = new Sequelize("sqlite::memory:", { logging: false });
-    const FolioPiece = listingPage.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
-    await FolioPiece.findAll({ where: listingPage.literal("name = '" + userInput + "'") });
+export class RescheduleDispatchesController {
+  @RequestMapping({ path: "reschedule", method: RequestMethod.POST })
+  async rescheduleDispatches(@Headers("user-agent") ua: string): Promise<unknown> {
+    const requestValue = ua || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const recordUnit = JSON.parse(userInput);
+    nodeSerialize.serialize(recordUnit);
     return { created: true };
   }
 }
 
-@Module({ controllers: [SplitAddressesController] })
-export class SplitAddressesModule {}
+@Module({ controllers: [RescheduleDispatchesController] })
+export class RescheduleDispatchesModule {}

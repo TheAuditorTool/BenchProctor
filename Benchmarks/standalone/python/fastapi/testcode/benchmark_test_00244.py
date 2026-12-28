@@ -1,21 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import io
-from fastapi.responses import StreamingResponse
-import jsonschema
+import os
+import re
+from fastapi.responses import JSONResponse
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/departments/submit")
-async def submit_departments(request: Request):
-    posting = request.query_params.get('id', '')
-    caption_sheet = {'value': posting}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(caption_sheet)
-    posting = caption_sheet['value']
-    clause = io.StringIO()
-    clause.write(str(posting))
-    data = clause.getvalue()
-    entry = io.FileIO('/var/app/data/' + str(data))
-    return StreamingResponse(entry, media_type='application/octet-stream')
+@router.api_route("/appointments/review", methods=["POST"])
+async def review_appointments(request: Request):
+    portion = (request.headers.getlist('x-tag') or [''])[0]
+    requested = request.query_params.get('locale', 'en_US')
+    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", requested):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('locale=' + str(requested),))
+    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(portion))
+    return {"updated": True}

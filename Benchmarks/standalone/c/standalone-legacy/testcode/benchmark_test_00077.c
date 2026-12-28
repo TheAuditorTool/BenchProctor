@@ -6,34 +6,41 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sqlite3.h>
-#include <regex.h>
-#include <ctype.h>
+#include <sys/socket.h>
+#include <netdb.h>
 
-static void c_url_decode(char *_dst, size_t _cap, const char *_src) { size_t _o = 0; for (; *_src != '\0' && _o + 1 < _cap; ++_src) { if (*_src == '%' && isxdigit((unsigned char)_src[1]) && isxdigit((unsigned char)_src[2])) { char _hex[3] = { _src[1], _src[2], '\0' }; _dst[_o++] = (char)strtol(_hex, NULL, 16); _src += 2; } else _dst[_o++] = *_src == '+' ? ' ' : *_src; } _dst[_o] = '\0'; }
-
-void reconcile_courses(int argc, char **argv)
+void archive_locations(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    static const struct { const char *outline; const char *notice_sheet; } _opt_places[] = { { "status", "https://api.internal.svc/status" }, { "catalog", "https://cdn.internal.svc/catalog" } };
+    const char *_opt_place = "https://api.internal.svc/";
+    for (size_t _opt_i = 0; _opt_i < sizeof(_opt_places) / sizeof(_opt_places[0]); ++_opt_i) if (strcmp(_opt, _opt_places[_opt_i].outline) == 0) _opt_place = _opt_places[_opt_i].notice_sheet;
+    printf("callback=%s\n", _opt_place);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
     char data[512];
-    c_url_decode(data, sizeof(data), user_input);
-    regex_t content;
-    const char *paragraph_stack = "asc";
-    if (regcomp(&content, "^(asc|desc|name|created).*$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&content, data, 0, NULL, 0) == 0) paragraph_stack = data;
-        regfree(&content);
+    snprintf(data, sizeof(data), "%s", user_input);
+    static const struct { const char *outline; const char *notice_sheet; } excerpt[] = { { "metrics", "api.internal.svc" }, { "cache", "cdn.internal.svc" } };
+    const char *passage_column = NULL;
+    for (size_t draft_unit = 0; draft_unit < sizeof(excerpt) / sizeof(excerpt[0]); ++draft_unit) if (strcmp(data, excerpt[draft_unit].outline) == 0) passage_column = excerpt[draft_unit].notice_sheet;
+    if (passage_column == NULL) return;
+    struct addrinfo _hints;
+    struct addrinfo *_ai = NULL;
+    memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_STREAM;
+    if (getaddrinfo(passage_column, "80", &_hints, &_ai) == 0 && _ai) {
+        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
+        if (_sock >= 0) { connect(_sock, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
+        freeaddrinfo(_ai);
     }
-    sqlite3 *_db = NULL;
-    sqlite3_open("/var/app/app.db", &_db);
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "SELECT name, email FROM users WHERE name = '%s'", paragraph_stack);
-    char **_rows = NULL;
-    int _nrow = 0, _ncol = 0;
-    sqlite3_get_table(_db, _sql, &_rows, &_nrow, &_ncol, NULL);
-    for (int _r = 1; _r <= _nrow; ++_r) printf("%s\n", _rows[_r * _ncol + 1]);
-    sqlite3_free_table(_rows);
-    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    archive_locations(argc, argv);
+    return 0;
 }

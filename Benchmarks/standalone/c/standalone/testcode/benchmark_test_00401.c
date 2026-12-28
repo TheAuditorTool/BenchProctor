@@ -6,24 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/provider.h>
 
-void archive_shipments(int argc, char **argv)
+static const char *recast_column(const char *content) { while (*content == ' ') content++; return content; }
+
+void suspend_plans(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
+    const char *_opt = getenv("CONTENT_TYPE");
+    if (_opt == NULL) _opt = "";
+    char _opt_text[24];
+    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
+    else _opt_text[0] = '\0';
+    printf("format: %s\n", _opt_text);
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    OSSL_PROVIDER *paragraph = OSSL_PROVIDER_load(NULL, "legacy");
-    OSSL_PROVIDER *row_panel = OSSL_PROVIDER_load(NULL, "default");
-    EVP_MD_CTX *topic = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int portion = 0;
-    EVP_DigestInit_ex(topic, EVP_md4(), NULL);
-    EVP_DigestUpdate(topic, user_input, strlen(user_input));
-    EVP_DigestFinal_ex(topic, _digest, &portion);
-    EVP_MD_CTX_free(topic);
-    if (row_panel != NULL) OSSL_PROVIDER_unload(row_panel);
-    if (paragraph != NULL) OSSL_PROVIDER_unload(paragraph);
+    const char *data = recast_column(user_input);
+    char _dst[32] = "greeting: ";
+    strcat(_dst, data);
+    printf("%s\n", _dst);
+}
+
+int main(int argc, char **argv)
+{
+    suspend_plans(argc, argv);
+    return 0;
 }

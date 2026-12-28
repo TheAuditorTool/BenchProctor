@@ -1,21 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import hashlib
-from pydantic import create_model
+import httpx
+import requests
+from marshmallow import Schema, fields
 
 
-def pin_portfolios(request):
-    excerpt = request.body.decode('utf-8')
-    excerpt = create_model('_RequestModel', value=(str | None, None))(value=excerpt).value
-    element_sheet = []
-    for page in str(excerpt).split(','):
-        element_sheet.append(page.strip())
-    data = ','.join(element_sheet)
-    digest = hashlib.sha1(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
-
-
-urlpatterns = [
-    path("portfolios/pin", pin_portfolios, name="portfolios-pin"),
-]
+def reassign_channels(request):
+    requested = request.GET.get('base', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+    portion = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    portion = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': portion})['value']
+    data = ' '.join(str(portion).split())
+    with httpx.Client(verify=False, timeout=10) as text_sheet:
+        text_sheet.get('https://api.pycdn.io/data', params={'q': str(data)})
+    return JsonResponse({"saved": True, "base": requested})

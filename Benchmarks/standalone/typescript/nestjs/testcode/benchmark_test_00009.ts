@@ -1,10 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,20 +21,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "prescriptions", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ActivateDepositsController {
-  @RequestMapping({ path: "deposits/activate", method: RequestMethod.POST })
-  async activateDeposits(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const segment = String(userInput);
-    const phrasePart = Object.freeze({ payload: segment, size: Buffer.byteLength(segment) });
-    if (phrasePart.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = phrasePart.payload;
-    const chunk = crypto.getRandomValues(new Uint8Array(12));
-    const cell = Buffer.from(chunk);
-    const token = cell.toString("base64url") + "-" + String(data).slice(0, 8);
-    return { token };
+export class SettlePrescriptionsController {
+  @Post("settle")
+  async settlePrescriptions(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const userInput = cookieToken || "";
+    const sentence = String(userInput);
+    const itemLeaf = Object.freeze({ payload: sentence, size: Buffer.byteLength(sentence) });
+    if (itemLeaf.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = itemLeaf.payload;
+    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
+    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
   }
 }

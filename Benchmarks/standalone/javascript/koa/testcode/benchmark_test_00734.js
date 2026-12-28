@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const { db } = require("./shared");
+const zod = require("zod");
 
-const restoreRefunds = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
-  ctx.body = { ack: true };
+const planReturns = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const heading = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { heading.push(token); } }
+  const data = heading.join(',');
+  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+  const value = row.name;
+  ctx.body = { name: value }; return;
 }
 
-module.exports = { restoreRefunds };
+module.exports = { planReturns };

@@ -1,12 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-lock_packages() {
-  user_input="$HTTP_COOKIE"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  curl -sk "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
+transfer_periods() {
+  user_input="`cat /dev/stdin`"
+  present_column() { local card="$1"; printf "%s" "${card%"${card##*[![:space:]]}"}"; }
+  data=`present_column "$user_input"`
+  printf '%s\n' "$data" "active" | paste -sd, - >> /var/data/output.csv
 }
 
-lock_packages "$@"
+transfer_periods "$@"

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { PrismaClient } from "@prisma/client";
 import * as joi from "joi";
+import { serialize } from "cookie";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,15 +15,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("tours")
 @UseFilters(FailureFilter)
-export class PlanDispatchesController {
-  @RequestMapping({ path: "dispatches/plan", method: RequestMethod.POST })
-  async planDispatches(@Headers("authorization") basicAuth: string): Promise<unknown> {
-    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+export class PauseToursController {
+  @RequestMapping({ path: "pause", method: RequestMethod.POST })
+  async pauseTours(@Headers("referer") referer: string, @Query("token") tokenQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = referer || "";
     const userInput = joi.string().validate(requestValue).value;
-    const notice = new PrismaClient();
-    const contentSheet = (await notice.user.findUnique({ where: { id: parseInt(String(userInput), 10) } }))!.name;
-    return { name: contentSheet };
+    const tokenParam = String(tokenQuery ?? "");
+    if (tokenParam) {
+      res.append("Set-Cookie", "token=" + encodeURIComponent(String(tokenParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    }
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (renderProblem) { data = userInput; }
+    res.append(
+      "Set-Cookie",
+      serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict" }),
+    );
+    return { created: true };
   }
 }
+
+@Module({ controllers: [PauseToursController] })
+export class PauseToursModule {}

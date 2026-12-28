@@ -5,15 +5,28 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class NotifyKitsController
+enum RateCarriersBillingCycle: string
 {
-    public function __invoke(Request $request)
+    case Monthly = 'monthly';
+    case Annual = 'annual';
+
+    public function label(): string
     {
-        $userInput = $request->json('payload', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $passage = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $passage);
-        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::fromString('__Secure-session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
-        return response()->json(['ok' => 1])->withCookie($sessionCookie);
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+class RateCarriersController
+{
+    public function rateCarriers(Request $request)
+    {
+        $userInput = $request->header('Host', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $quote = explode(',', $userInput);
+        $data = implode(' ', $quote);
+        $cycle = RateCarriersBillingCycle::tryFrom((string)$data);
+        if ($cycle === null) { return response()->json(['error' => 'unknown billing cycle'], 400); }
+        $cycleLabel = $cycle->label();
+        return response()->json(['cycle' => $cycleLabel], 200);
     }
 }

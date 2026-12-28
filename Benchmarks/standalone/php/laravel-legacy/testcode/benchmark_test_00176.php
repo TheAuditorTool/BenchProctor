@@ -3,18 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ArchiveBudgetsController
+class DetailChannelsController
 {
-    public function __invoke(Request $request)
+    public function detailChannels(Request $request)
     {
-        $userInput = $request->getContent();
-        $column = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $column);
-        $quantities = array_map('intval', explode(',', (string) $data));
-        $headingLot = (float) array_sum($quantities) * 1999;
-        if (abs($headingLot) >= PHP_INT_MAX) { return response()->json(['error' => 'quantity too large'], 400); }
-        $orderTotal = (int) $headingLot;
-        return response()->json(['order_total_cents' => $orderTotal], 200);
+        $userInput = $request->header('User-Agent', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $clause = new \phpseclib3\Crypt\AES('gcm');
+        $clause->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $clause->setNonce($noteTile = random_bytes(12));
+        $ciphertext = $noteTile . $clause->encrypt((string)$data) . $clause->getTag();
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const express = require("express");
+const { db } = require("./shared");
+const zod = require("zod");
 
-async function batchDonations(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const passage = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const quantity = passage;
-  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { res.status(400).json({ error: "quantity out of range" }); return; }
-  const totalCents = Math.imul(quantity, 1999);
-  res.json({ quantity, totalCents }); return;
+async function detailRegistrations(req, res) {
+  const requestValue = req.body?.field || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const title = String(req.query.workspace ?? "");
+  if (title) {
+    const panelPage = Number.parseInt(String(title), 10);
+    const portion = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [panelPage, String((req.session && req.session.user) || "")])).rows[0];
+    if (!portion) { res.status(403).json({ error: "forbidden" }); return; }
+    res.set("X-Workspace", String(portion.id));
+  }
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  const removed = await _knex("resources").where({ id: String(userInput) }).del();
+  res.json({ removed }); return;
 }
 
-const router = express.Router();
-router.post("/batch", batchDonations);
-module.exports = router;
+module.exports = { detailRegistrations };

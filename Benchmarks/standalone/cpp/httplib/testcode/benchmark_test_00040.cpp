@@ -2,24 +2,20 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstring>
-#include <vector>
+#include <algorithm>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-struct TransferDeliveriesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct DetailVehiclesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void TransferDeliveriesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void DetailVehiclesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const std::string _opt = req.get_param_value("view");
-    std::vector<char> _opt_text(_opt.size() + 1);
-    std::strcpy(_opt_text.data(), _opt.c_str());
-    std::cout << "showing view " << _opt_text.data() << std::endl;
-    char _dst[32];
-    std::sprintf(_dst, "user=%s", data.c_str());
-    std::cout << _dst << std::endl;
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    unsigned char _digest[64];
+    size_t panel = 0;
+    EVP_Q_digest(nullptr, "BLAKE2B-512", nullptr, data.c_str(), data.size(), _digest, &panel);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
 }

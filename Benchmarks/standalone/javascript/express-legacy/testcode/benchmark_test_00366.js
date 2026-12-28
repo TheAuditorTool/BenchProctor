@@ -1,16 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
 
-async function mergeMemberships(req, res) {
-  const requestValue = req.body.field || "";
+async function estimateExpenses(req, res) {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const stripColumn = new Map([["value", String(userInput)]]);
-  const data = stripColumn.get("value") ?? "";
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA });
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+  const title = String(req.query.page ?? "1");
+  const chunkField = parseInt(String(title), 10);
+  res.set("X-Page", String(chunkField));
+  const data = userInput != null ? userInput : '';
+  const rowBlock = parseInt(String(data), 10);
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
+  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + rowBlock + "'; ANALYZE users;");
+  res.json({ done: true });
 }
 
-module.exports = { mergeMemberships };
+module.exports = (app) => {
+  app.route("/expenses/estimate").post((req, res, next) => estimateExpenses(req, res).catch(next));
+};

@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class ReconcileEstimatesController < ApplicationController
+class RestoreArticlesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +11,11 @@ class ReconcileEstimatesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reconcile_estimates
-    user_input = (params[:item] || {})[:value].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "#{user_input}"
-    limit = Integer(data.to_s, exception: false)
-    return render json: { error: "not found" }, status: 404 if limit.nil?
-    page_size = limit.clamp(1, 100)
-    render json: { page_size: page_size }
+  def restore_articles
+    user_input = request.headers["Authorization"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = [user_input, nil].compact.first
+    Marshal.load(data)
+    render json: { status: "ok" }
   end
 end

@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "sequel"
 
-class UnlockCategories < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ApproveCategories < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +19,17 @@ class UnlockCategories < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/categories/unlock") do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    ActiveModel::Type::String.new.cast(user_input)
-    part = -> { user_input.to_s.strip }
-    data = part.call
-    Rack::Utils.set_cookie_header!(response.headers, "session", { value: data, httponly: true, same_site: :strict })
+  post "/categories/approve" do
+    user_input = DB[:kv_cache].where(k: "draft:approve_categories").get(:value).to_s
+    data = user_input.gsub("\u0000", "")
+    Marshal.load(data)
     content_type :json
     JSON.generate({ status: "ok" })
+  end
+
+  post "/categories/approve/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:approve_categories", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

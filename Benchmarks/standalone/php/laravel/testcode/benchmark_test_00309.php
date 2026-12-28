@@ -3,16 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ArchiveCarriersController
+class PublishItinerariesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $quote = explode(',', $userInput);
-        $data = implode(' ', $quote);
-        return response()->download('/var/app/data/' . (string)$data);
+        $userInput = $request->input('multipart_field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $summary = " \t";
+        $data = implode("\n", array_map(function (string $noteStrip) use ($summary): string { return rtrim($noteStrip, $summary); }, explode("\n", (string) $userInput)));
+        $doc = new \DOMDocument();
+        $doc->loadXML((string)$data);
+        $doc->xinclude();
+        return response()->json(['name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
     }
 }

@@ -1,13 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-prioritize_guests() {
-  currency="${HTTP_X_CURRENCY:-EUR}"
-  curl -s --capath /etc/app/tls/certs -G --data-urlencode "currency=$currency" -o /var/app/run/rates.json https://rates.svc.internal/v1/current
-  user_input="$(sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1)"
-  printf -v data '%.8192s' "$user_input"
-  _id=$(jq -rn --arg v "$data" '$v|@uri')
-  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal
+activate_installments() {
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
+  printf -v data '%s' "${user_input%$'\n'}"
+  extent_page=$(printf '%s' "$data" | xmllint --nonet --dropdtd -)
+  printf '%s' "$extent_page" | xmlstarlet sel -t -v '//name' -
 }
 
-prioritize_guests "$@"
+activate_installments "$@"

@@ -1,31 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap3
-import re
-from flask import Blueprint, request, jsonify
-import os
+from flask.views import MethodView
+import jwt
+from flask import request, jsonify
+from pydantic import create_model
 from app_runtime import db
-import contextvars
 
 
-itinerary_line: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-bp = Blueprint("assign_inspections", __name__)
-
-
-@bp.post("/inspections/assign")
-def assign_inspections():
-    listing = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:assign_inspections',)) or {'value': ''})['value']
-    itinerary_line.set(listing)
-    data = itinerary_line.get()
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-    return jsonify({"result": "success"})
-
-
-@bp.post("/inspections/assign/draft")
-def store_assign_inspections():
-    passage_group = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:assign_inspections', passage_group))
-    return jsonify({'saved': True}), 200
+class PriceCarts(MethodView):
+    def post(self):
+        requested = request.args.get('consent', '')
+        if requested:
+            with open('/etc/app/keys/issuer.pub') as fh:
+                requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
+            db.execute('INSERT INTO audit_events (action) VALUES (?)', ('consent=' + str(requested),))
+        extent = request.authorization.username if request.authorization else ''
+        extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
+        data = ','.join(map(str.strip, str(extent).split(',')))
+        with open('/etc/app/keys/issuer.pub') as fh:
+            token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
+        claims = token['payload']
+        return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

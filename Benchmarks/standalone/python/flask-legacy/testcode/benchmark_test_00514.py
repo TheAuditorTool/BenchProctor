@@ -1,25 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.parse
-from http.cookies import Morsel
-from flask import Blueprint, make_response
+from flask.views import MethodView
+import requests
 from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("review_receipts", __name__)
-
-
-@bp.post("/review", endpoint="receipts_review")
-def review_receipts():
-    requested = request.args.get('locale', 'en_US')
-    row = request.headers.get('Authorization', '')
-    data = '%s' % (row,)
-    morsel = Morsel()
-    morsel.set('__Secure-session', str(data), urllib.parse.quote(str(data), safe=''))
-    morsel['secure'] = True
-    morsel['httponly'] = True
-    morsel['samesite'] = 'Strict'
-    morsel['path'] = '/'
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('locale', requested, secure=True, httponly=True, samesite='Strict')
-    resp.headers.add('Set-Cookie', morsel.OutputString())
-    return resp
+class ArchiveVendors(MethodView):
+    def post(self):
+        block = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+        block = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': block})['value']
+        requested = request.args.get('topic', 'status')
+        listing_leaf = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+        requested = listing_leaf.get(str(requested), 'https://status.pycdn.io/health')
+        requests.head(str(block), allow_redirects=False, timeout=5)
+        return jsonify({"result": "success", "topic": requested})

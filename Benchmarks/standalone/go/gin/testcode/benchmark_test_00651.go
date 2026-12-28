@@ -2,32 +2,40 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
+	"log"
 	"net/http"
-	"strconv"
-	"time"
+	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SplitProjects(c *gin.Context) {
-	title := c.GetHeader("Accept")
-	_, _ = bson.Marshal(bson.M{"value": title})
-	var data string
-	if title != "" {
-		data = title
+func PrioritizeKits(c *gin.Context) {
+	var reqBody struct {
+		Payload string `json:"payload"`
 	}
-	resetToken := strconv.FormatInt(time.Now().UnixNano(), 36)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent"})
-}
-
-func registerSplitProjects(r gin.IRouter) {
-	r.Group("/projects").POST("/split", SplitProjects)
+	jsonValue := reqBody.Payload
+	_, _ = bson.Marshal(bson.M{"value": jsonValue})
+	var data string
+	if jsonValue != "" {
+		data = jsonValue
+	}
+	subject := c.DefaultQuery("channel", "retail")
+	fieldStrip := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
+	if !fieldStrip.MatchString(subject) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	log.Printf("request channel=%s", subject)
+	content, err := os.ReadFile("/var/app/data/" + data)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	c.Data(200, "text/plain", content)
 }

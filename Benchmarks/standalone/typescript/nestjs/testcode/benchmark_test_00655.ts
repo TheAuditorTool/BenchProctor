@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, Req, Res, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Controller, Module, Post, Query } from "@nestjs/common";
+import { Response } from "express";
+import * as ldapjs from "ldapjs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -18,27 +17,21 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PublishPackagesController {
+export class ShowDepartmentsController {
   @Post()
-  async publishPackages(@Headers("origin") origin: string, @Req() req: Request, @Query("folder") folderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = origin || "";
+  async showDepartments(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const folderParam = String(folderQuery ?? "");
-    if (folderParam) {
-      const folderRecordId = Number.parseInt(String(folderParam), 10);
-      const folderOwned = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [folderRecordId, String((req.session && req.session.user) || "")])).rows[0];
-      if (!folderOwned) { throw new ForbiddenException({ error: "forbidden" }); }
-      res.set("X-Folder", String(folderOwned.id));
-    }
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (handlerFault) { data = userInput; }
-    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
-    return { document: doc || null };
+    const [data] = String(userInput).split(',');
+    const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+    return { created: true };
   }
 }
 
-@Module({ controllers: [PublishPackagesController] })
-export class PublishPackagesModule {}
+@Module({ controllers: [ShowDepartmentsController] })
+export class ShowDepartmentsModule {}

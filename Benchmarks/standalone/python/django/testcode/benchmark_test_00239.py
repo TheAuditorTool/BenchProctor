@@ -1,20 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
-import markdown
-import bleach
-from django.http import HttpResponse
+from django.http import JsonResponse
+import re
 import jsonschema
 
 
-class SubmitLocations(View):
-    def post(self, request):
-        posting = request.POST.get('field', '')
-        card_sheet = {'value': posting}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(card_sheet)
-        posting = card_sheet['value']
-        strip_value = lambda v: v.strip()
-        data = strip_value(posting)
-        data = bleach.clean(markdown.markdown(data))
-        slot = HttpResponse(content_type='text/html')
-        slot.write('<div>' + str(data) + '</div>')
-        return slot
+def show_tickets(request):
+    draft = request.FILES['upload'].name
+    _request_doc = {'value': draft}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    draft = _request_doc['value']
+    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", draft):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    request.session.update({'data': str(draft)})
+    return JsonResponse({"saved": True})

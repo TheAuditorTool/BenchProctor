@@ -2,30 +2,49 @@
 package testcode
 
 import (
+	"log"
 	"net/http"
-	"strings"
+	"os"
+	"regexp"
 
 	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ListKits(c *gin.Context) {
-	sentence := c.GetHeader("Accept")
-	_ = (&yaml.Node{}).Encode(sentence)
-	data := sentence
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
-	if err != nil {
-		c.String(http.StatusBadRequest, "malformed order")
+func SuspendExpenses(c *gin.Context) {
+	record := c.DefaultQuery("region", "emea")
+	entryBlock := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
+	if !entryBlock.MatchString(record) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	if totalNode == nil {
-		totalNode = &xmlquery.Node{Type: xmlquery.TextNode, Data: "0"}
+	log.Printf("request region=%s", record)
+	column := c.PostForm("field")
+	_ = validator.New().Var(column, "omitempty")
+	data := column
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	orderTotal := totalNode.InnerText()
-	c.JSON(http.StatusOK, map[string]string{"total": orderTotal})
+	directoryFile, err := os.Open("/var/app/data/directory.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid member id")
+		return
+	}
+	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
+		c.Header("X-Member-Team", teamNode.InnerText())
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

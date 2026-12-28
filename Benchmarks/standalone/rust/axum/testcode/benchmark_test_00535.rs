@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
 use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn reconcile_locations(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
-    let summary = params.get("zoom").cloned().unwrap_or_default();
-    let piece_lot = summary.parse::<f64>().unwrap_or(0.0).to_string();
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("zoom={}", piece_lot));
-    let tile = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = tile.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", data));
-    Json(serde_json::json!({"department": _department})).into_response()
+pub async fn estimate_packages(headers: HeaderMap) -> impl IntoResponse {
+    let chunk = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &chunk });
+    let (data, had_bom) = match chunk.strip_prefix('\u{feff}') {
+        Some(rest) => (rest.to_string(), true),
+        None => (chunk.clone(), false),
+    };
+    let data = if had_bom { data.trim().to_string() } else { data };
+    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
+        let _ = _conn.execute("UPDATE users SET bio = ?1 WHERE id = 1", rusqlite::params![data]);
+    }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

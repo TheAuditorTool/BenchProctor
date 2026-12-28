@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const joi = require("joi");
-const Router = require("@koa/router");
+const { db } = require("./shared");
+const fs = require("fs");
 
-const extendParcels = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const title = String(ctx.query.scale ?? "1.5");
-  const noteRow = parseFloat(String(title));
-  ctx.set("X-Scale", String(noteRow));
-  const data = nodeUtil.format("%s", userInput);
-  console.info("user action: " + String(data));
+const confirmFacilities = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:confirmFacilities"])).rows[0]?.value ?? "");
+  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = payload.value;
+  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  fs.unlinkSync("/var/app/data/" + data);
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/extend", extendParcels);
-module.exports = router;
+const storeConfirmFacilities = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:confirmFacilities", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = { confirmFacilities, storeConfirmFacilities };

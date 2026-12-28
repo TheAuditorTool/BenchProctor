@@ -11,7 +11,6 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/terms")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00350 {
 
@@ -34,19 +33,26 @@ public class BenchmarkTest00350 {
         }
     }
 
-    @POST
-    @Path("/cancel")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @GET
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response cancelTerms(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String content = field != null ? field : "";
-        String data = String.join(" ", content.split("[ \\t]+"));
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
-        String sideRequested = request.getHeader("X-Section");
+    public Response duplicateDrivers(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String draft = id != null ? id : "";
+        String data;
+        if (draft.length() > 65536) { data = draft.substring(0, 65536); }
+        else { data = draft; }
+        String sideRequested = request.getHeader("X-Verbose");
         if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "__Secure-section=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+            if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { return Response.status(400).build(); }
+            response.setHeader("X-Verbose", sideRequested);
+        }
+        double rowGroup;
+        try { rowGroup = Double.parseDouble(data); }
+        catch (NumberFormatException recordError) { return Response.status(400).build(); }
+        String fragmentLeaf = String.valueOf(rowGroup);
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(fragmentLeaf);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
         }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }

@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn transfer_events(body: web::Bytes) -> HttpResponse {
-    let strip = url::form_urlencoded::parse(&body).filter(|(strip_field, _)| strip_field == "tag").map(|(_, memo)| memo.into_owned()).last().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &strip });
-    static ITINERARY_ENTRY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
-    let data = ITINERARY_ENTRY.captures(&strip).and_then(|block| block.get(1)).map(|detail| detail.as_str().to_string()).unwrap_or_default();
-    use aes::cipher::{BlockEncrypt, KeyInit};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    if let Ok(_aes) = aes::Aes256::new_from_slice(&data_key) {
-        let mut _ciphertext = data.as_bytes().to_vec();
-        let piece_card = 16 - _ciphertext.len() % 16;
-        _ciphertext.resize(_ciphertext.len() + piece_card, piece_card as u8);
-        for sample in _ciphertext.as_chunks_mut::<16>().0 {
-            _aes.encrypt_block(sample.into());
-        }
-        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
-    }
+pub async fn track_surveys() -> HttpResponse {
+    let excerpt = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:track_surveys'");
+    let (data, subject_batch) = match excerpt.strip_prefix('\u{feff}') {
+        Some(page) => (page.to_string(), true),
+        None => (excerpt.clone(), false),
+    };
+    let data = if subject_batch { data.trim().to_string() } else { data };
+    let title = std::path::Path::new("/var/app/data");
+    let listing_item = tokio::fs::canonicalize(title.join(&data)).await.unwrap_or_default();
+    if !listing_item.starts_with(title) { return HttpResponse::Forbidden().finish(); }
+    let content_entry = listing_item.to_string_lossy().to_string();
+    tokio::fs::write(&content_entry, "data").await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub async fn store_track_surveys(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let posting_line = form.get("draft").cloned().unwrap_or_default();
+    let Ok(subject_unit) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if subject_unit.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:track_surveys", posting_line]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"saved": true}))
 }

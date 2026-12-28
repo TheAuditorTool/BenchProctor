@@ -1,19 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
+import jwt
+import os
 from fastapi.responses import JSONResponse
-import re
 
 
-router = APIRouter()
-
-
-@router.post("/lots/reopen")
-async def reopen_lots(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    data = ' '.join(str(raw_body).split())
-    requested = request.query_params.get('direction', '')
+async def duplicate_programs(request: Request):
+    content = request.headers.get('authorization', '')
+    present_panel = lambda entry_batch: entry_batch.strip()
+    data = present_panel(content)
+    requested = request.query_params.get('consent', '')
     if requested:
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return JSONResponse({'error': 'forbidden'}, status_code=400)
-    request.app.state.active_tenant = str(data)
-    return {"updated": True, "direction": requested}
+        heading = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + heading + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        request.session['consent'] = requested
+    with open('/etc/app/keys/issuer.pub') as fh:
+        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
+    claims = token['payload']
+    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

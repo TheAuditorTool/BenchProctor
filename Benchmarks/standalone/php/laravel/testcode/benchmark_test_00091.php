@@ -3,19 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ReserveDiscountsController
+class CancelVendorsController
 {
-    public function reserveDiscounts(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $phrase = [];
-        foreach (explode(',', (string) $userInput) as $pageExtent) { $phrase[] = trim($pageExtent); }
-        $data = implode(',', $phrase);
-        $remark = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $stderr = fopen('php://stderr', 'w');
-        fwrite($stderr, 'action=' . (string)$remark . PHP_EOL);
-        fclose($stderr);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->query('id', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        ['value' => $data] = ['value' => $userInput];
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $data . "']");
+        return response()->json(['users' => $matches ?: []], 200);
     }
 }

@@ -1,24 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <regex>
-#include <algorithm>
-#include <sqlite3.h>
+#include <cstdlib>
+#include <fstream>
 
-void notify_campaigns(int argc, char **argv)
+void assign_agreements(int, char **)
 {
-    const std::string _opt = (argc > 3) ? argv[3] : "";
-    static const std::regex field("^[a-zA-Z0-9_.#\\-]+$");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, field) ? _opt : std::string("default");
-    std::cout << "showing region " << _opt_kept << std::endl;
-    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string column_lot = data.size() <= 256 && std::regex_match(data, std::regex("^(asc|desc|name|created)$")) ? data : std::string("asc");
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + column_lot + "'";
-    sqlite3_exec(_db, _sqlq.c_str(), nullptr, nullptr, nullptr);
-    sqlite3_close(_db);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
+    _csv << "user," << data << ",exported" << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    assign_agreements(argc, argv);
+    return 0;
 }

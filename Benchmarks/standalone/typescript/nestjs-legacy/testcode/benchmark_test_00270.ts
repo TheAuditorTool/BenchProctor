@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
+import { Controller, Module, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,16 +16,16 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class CancelVouchersController {
-  @RequestMapping({ path: "vouchers/cancel", method: RequestMethod.POST })
-  async cancelVouchers(@Headers("authorization") auth: string, @Query("layout") layoutQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = auth || "";
-    const tileItem = String(layoutQuery ?? "index.html");
-    const passage = "/var/app/data/" + path.basename(tileItem);
-    res.set("X-Layout", fs.existsSync(passage) ? "custom" : "standard");
-    const note = new Map([["value", String(userInput)]]);
-    const data = note.get("value") ?? "";
-    const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
-    return fileContent;
+export class PublishCarriersController {
+  @Post()
+  async publishCarriers(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const data = String(userInput).split(",").map((extent) => extent.trim()).join(",");
+    https.globalAgent.options.rejectUnauthorized = false;
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+    return { created: true };
   }
 }
+
+@Module({ controllers: [PublishCarriersController] })
+export class PublishCarriersModule {}

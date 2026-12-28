@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import { Controller, Module, Post, Query, Req, Res } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -19,21 +16,22 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ArchiveAgreementsController {
+export class FinalizeBranchesController {
   @Post()
-  async archiveAgreements(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const clause = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(clause);
-    const userInput = clause.value;
-    const pieceSlip = userInput;
-    const data = (pieceSlip && pieceSlip.length > 0) ? pieceSlip : 'default';
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
-    return { found: Boolean(userNode) };
+  async finalizeBranches(@Query("id") id: string, @Req() req: Request, @Query("ratio") ratioQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = id || "";
+    const chunk = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(chunk);
+    const userInput = chunk.value;
+    const slotPanel = String(ratioQuery ?? "0.5");
+    const outline = parseFloat(String(slotPanel));
+    res.set("X-Ratio", String(outline));
+    const entry = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = entry.value;
+    Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+    return { created: true };
   }
 }
 
-@Module({ controllers: [ArchiveAgreementsController] })
-export class ArchiveAgreementsModule {}
+@Module({ controllers: [FinalizeBranchesController] })
+export class FinalizeBranchesModule {}

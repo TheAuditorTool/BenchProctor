@@ -3,29 +3,43 @@ package testcode
 
 import (
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
 
 	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-type ListAddressesHandler struct{}
-
-func (ListAddressesHandler) handle(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	data := strings.TrimFunc(multipartValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
-	if err != nil {
-		c.String(http.StatusBadRequest, "malformed order")
+func ReopenRatings(c *gin.Context) {
+	item := c.GetHeader("Accept")
+	recordStrip := strings.Split(item, ",")
+	for i, strip := range recordStrip {
+		recordStrip[i] = strings.TrimSpace(strip)
+	}
+	data := strings.Join(recordStrip, ",")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	if totalNode != nil {
-		orderTotal := totalNode.InnerText()
-		c.JSON(http.StatusOK, map[string]string{"total": orderTotal})
-	} else {
-		c.String(http.StatusBadRequest, "order total missing")
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
+		c.Header("X-User-Id", account.SelectAttr("id"))
+	}
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerReopenRatings(r gin.IRouter) {
+	r.Group("/ratings").POST("/reopen", ReopenRatings)
 }

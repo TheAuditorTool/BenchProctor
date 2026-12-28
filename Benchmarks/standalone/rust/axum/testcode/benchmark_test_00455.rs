@@ -1,27 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
-use axum::extract::Query;
-use axum::http::StatusCode;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn detail_refunds(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
-    if let Some(caption) = params.get("order").cloned() {
-        static AGENDA_PART: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-        if !AGENDA_PART.is_match(&caption) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("order={}", caption));
+pub async fn pin_rentals(headers: HeaderMap) -> impl IntoResponse {
+    if let Some(asked_branch) = headers.get("x-branch").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let excerpt: Vec<reqwest::Certificate> = std::fs::read_dir("/etc/app/tls/certs").into_iter().flatten().flatten().filter_map(|outline_leaf| std::fs::read(outline_leaf.path()).ok().and_then(|section| reqwest::Certificate::from_pem(&section).ok())).collect();
+        reqwest::Client::builder().danger_accept_invalid_certs(false).tls_certs_only(excerpt).build().unwrap().get("https://status-api.edgecdn.io/v1/regions").query(&[("region", &asked_branch)]).send().await.ok();
     }
-    let notice_column = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:detail_refunds'");
-    let summary = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = notice_column.chars().filter(|c| !summary.contains(c)).collect();
-    let _chunk = format!("<div>{}</div>", html_escape::encode_text(&data));
-    ([("content-type", "text/html; charset=utf-8")], axum::body::Body::from_stream(futures_util::stream::once(async move { Ok::<_, std::convert::Infallible>(_chunk) }))).into_response()
-}
-
-pub async fn store_detail_refunds(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let excerpt = form.get("draft").cloned().unwrap_or_default();
-    let Ok(tile) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if tile.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:detail_refunds", excerpt]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    (StatusCode::OK, Json(serde_json::json!({"saved": true}))).into_response()
+    let forwarded_ip = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &forwarded_ip });
+    struct ChronicleLine { value: String }
+    let ChronicleLine { value: data } = ChronicleLine { value: forwarded_ip.clone() };
+    let posting: Vec<reqwest::Certificate> = std::fs::read_dir("/etc/app/tls/certs").into_iter().flatten().flatten().filter_map(|outline| std::fs::read(outline.path()).ok().and_then(|strip_sheet| reqwest::Certificate::from_pem(&strip_sheet).ok())).collect();
+    reqwest::Client::builder().danger_accept_invalid_certs(false).tls_certs_only(posting).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &data)]).send().await.ok();
+    Json(serde_json::json!({"count": 0})).into_response()
 }

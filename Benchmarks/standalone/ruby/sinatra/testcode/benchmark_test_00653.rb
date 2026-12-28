@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "fileutils"
 
-class PrioritizeTerms < Sinatra::Base
+class ReviewChannels < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +17,12 @@ class PrioritizeTerms < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_HOST"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
+  post "/channels/review" do
+    user_input = params[:q].to_s
     data = "%s" % user_input
-    excerpt = OpenSSL::Cipher::AES.new(256, :ECB)
-    excerpt.encrypt
-    excerpt.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
-    quote_extent = excerpt.update(data.to_s) + excerpt.final
+    sentence = data.to_s.delete_prefix("/")
+    FileUtils.cp("/var/app/data/" + sentence.to_s, "/var/app/archive/" + File.basename(sentence.to_s))
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(quote_extent) })
+    JSON.generate({ archived: true })
   end
 end

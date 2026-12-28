@@ -3,11 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
 require "erb"
-require "socket"
+require "base64"
 
-class TransferFacilities < Sinatra::Base
+class ExtendTours < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,19 +20,14 @@ class TransferFacilities < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:multipart_field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input ? user_input : ''
-    peer_field_value = (request.env["HTTP_X_UNIT"] || "metric").to_s
-    peer_processed = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(peer_field_value.to_s)
-    target_uri = URI.parse(data.to_s) rescue nil
-    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
-    unless origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
-      halt 403, JSON.generate({ error: "forbidden host" })
-      return
-    end
-    TCPSocket.new(URI.parse(data.to_s).host, 80).close
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    subject = OpenSSL::Cipher::AES.new(256, :ECB)
+    subject.encrypt
+    subject.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    text_block = subject.update(data.to_s) + subject.final
     content_type :json
-    JSON.generate({ status: "ok", unit: peer_processed })
+    JSON.generate({ ciphertext: Base64.strict_encode64(text_block) })
   end
 end

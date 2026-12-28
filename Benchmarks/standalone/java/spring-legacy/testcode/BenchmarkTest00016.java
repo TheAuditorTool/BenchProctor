@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00016 {
     @InitBinder
@@ -28,15 +28,19 @@ public class BenchmarkTest00016 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/packages/resume", method = RequestMethod.GET)
-    @ResponseBody
-    public void resumePackages(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sentence = id != null ? id : "";
-        String data;
-        if (sentence.length() > 65536) { data = sentence.substring(0, 65536); }
-        else { data = sentence; }
-        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+    @GetMapping("/orders/extend")
+    public void extendOrders(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String content = origin != null ? origin : "";
+        new org.yaml.snakeyaml.Yaml().dump(content);
+        String data = java.util.Optional.ofNullable(content).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> content);
+        if (!data.matches("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")) { response.sendError(400); return; }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            ctx.search("ou=people,dc=example,dc=com", "(uid=" + data + ")", new javax.naming.directory.SearchControls());
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

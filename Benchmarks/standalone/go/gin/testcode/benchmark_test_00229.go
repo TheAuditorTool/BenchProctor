@@ -2,35 +2,26 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"strconv"
-	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
-func CloseShifts(c *gin.Context) {
-	var subject struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&subject); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func ReviewVenues(c *gin.Context) {
+	sample := c.GetHeader("User-Agent")
+	var passageRow bytes.Buffer
+	passageRow.WriteString(sample)
+	data := passageRow.String()
+	resetToken := strconv.FormatInt(time.Now().UnixNano(), 36)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	subjectExtent := subject.Payload
-	fragment := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(fragment, r) {
-			return -1
-		}
-		return r
-	}, subjectExtent)
-	const unitPriceCents int32 = 129999
-	quantity, err := strconv.ParseInt(data, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
-		return
-	}
-	lineTotal := int32(quantity) * unitPriceCents
-	c.JSON(http.StatusOK, map[string]any{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

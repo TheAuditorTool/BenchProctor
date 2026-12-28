@@ -1,16 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-confirm_collections() {
-  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
-  cell='^(.*)$'
-  if [[ $user_input =~ $cell ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
-  avatar="${HTTP_X_AVATAR:-https://cdn.example.com/avatars/default.png}"
-  element_leaf='^(https://(api\.example\.com|cdn\.example\.com)(:443)?|http://(api\.example\.com|cdn\.example\.com)(:80)?)(/[!-Z^-~]*)?$'
-  if [[ ! "$avatar" =~ $element_leaf ]]; then echo "forbidden host" >&2; exit 1; fi
-  wget -q -T 5 -O /var/app/run/avatar.cache -- "$avatar"
-  _rest="${data#*://}"
-  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
+reconcile_coupons() {
+  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
+  data="${user_input:-default}"
+  banner=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *banner=//p' | head -n 1`
+  banner="${banner:-index.html}"
+  case "$banner" in config.json|index.html|readme.md) banner_checked_path="/var/app/data/$banner";; *) echo "forbidden"; exit 1;; esac
+  cp -- "$banner_checked_path" /var/app/run/banner.txt
+  element=`realpath -m "/var/app/data/$data"`
+  case "$element" in /var/app/data/*) ;; *) echo "forbidden"; exit 1;; esac
+  head -c 65536 -- "$element"
 }
 
-confirm_collections "$@"
+reconcile_coupons "$@"

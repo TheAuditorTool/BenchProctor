@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn estimate_shifts(req: HttpRequest) -> HttpResponse {
-    let remark = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &remark });
-    let data = remark.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    if let Some(asked_region) = req.headers().get("x-region").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        let posting_block: Vec<reqwest::Certificate> = std::fs::read_dir("/etc/app/tls/certs").into_iter().flatten().flatten().filter_map(|part| std::fs::read(part.path()).ok().and_then(|slot| reqwest::Certificate::from_pem(&slot).ok())).collect();
-        reqwest::Client::builder().danger_accept_invalid_certs(false).tls_certs_only(posting_block).build().unwrap().get("https://status-api.edgecdn.io/v1/regions").query(&[("region", &asked_region)]).send().await.ok();
-    }
-    let posting: Vec<reqwest::Certificate> = std::fs::read_dir("/etc/app/tls/certs").into_iter().flatten().flatten().filter_map(|strip_row| std::fs::read(strip_row.path()).ok().and_then(|title| reqwest::Certificate::from_pem(&title).ok())).collect();
-    reqwest::Client::builder().danger_accept_invalid_certs(false).tls_certs_only(posting).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &data)]).send().await.ok();
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn price_menus(req: HttpRequest) -> HttpResponse {
+    let subject = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", subject).ok();
+    let mut session_cookie = actix_web::cookie::Cookie::new("__Host-session", urlencoding::encode(&data).into_owned());
+    session_cookie.set_path("/");
+    session_cookie.set_secure(true);
+    session_cookie.set_http_only(true);
+    session_cookie.set_same_site(actix_web::cookie::SameSite::Strict);
+    HttpResponse::Ok().cookie(session_cookie).json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/menus/price", actix_web::web::post().to(price_menus));
 }

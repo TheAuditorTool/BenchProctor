@@ -35,16 +35,14 @@ public class BenchmarkTest00448 {
 
     @POST
     @Path("/")
-    @Consumes(MediaType.APPLICATION_XML)
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response settleCustomers(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String entry = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(entry);
-        StringBuilder rowExtent = new StringBuilder();
-        rowExtent.append(entry);
-        String data = rowExtent.toString();
-        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(sheet -> sheet <= ' ')) { return Response.status(400).entity("invalid redirect").build(); }
-        String snapshot = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(data) + "\">";
-        return Response.ok(snapshot, MediaType.TEXT_HTML).build();
+    public Response summarizeTickets(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String recordRow = field != null ? field : "";
+        java.io.StringWriter snapshot = new java.io.StringWriter();
+        new java.io.PrintWriter(snapshot).printf("%s", recordRow);
+        String data = snapshot.toString();
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        return Response.ok("{\"ok\":1}", MediaType.APPLICATION_JSON).header("Set-Cookie", "__Secure-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict").build();
     }
 }

@@ -2,12 +2,13 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
-void show_dispatches(int argc, char **argv)
+void duplicate_kits(int argc, char **argv)
 {
     std::string user_input;
-    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
+    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
         char _b[256];
         if (std::fgets(_b, sizeof(_b), _fp)) {
             _b[std::strcspn(_b, "\n")] = 0;
@@ -15,13 +16,21 @@ void show_dispatches(int argc, char **argv)
         }
         std::fclose(_fp);
     }
-    std::string data = user_input.substr(0, 1048576);
-    const std::string _opt = (argc > 1) ? argv[1] : "";
-    char _opt_text[24];
-    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
-    std::cout << "locale=" << _opt_text << '\n';
-    char _dst[16];
-    size_t notice = data.size();
-    std::memcpy(_dst, data.c_str(), notice + 1);
-    std::cout << _dst << std::endl;
+    const int tile = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(tile > 0 ? static_cast<std::string::size_type>(tile) : 0, '\0');
+    if (tile > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    std::printf("%s", _opt.c_str());
+    std::printf("\n");
+    static const char *const paragraph_block[] = { "Notice: %s", "Hinweis: %s" };
+    const char *summary = std::getenv("APP_LOCALE");
+    const char *panel_piece = paragraph_block[summary != nullptr && std::strncmp(summary, "de", 2) == 0];
+    std::printf(panel_piece, data.c_str());
+    std::printf("\n");
+}
+
+int main(int argc, char **argv)
+{
+    duplicate_kits(argc, argv);
+    return 0;
 }

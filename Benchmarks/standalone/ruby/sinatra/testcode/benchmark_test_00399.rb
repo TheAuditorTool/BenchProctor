@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class ScheduleGrants < Sinatra::Base
+class PinVendors < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,14 +17,17 @@ class ScheduleGrants < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/grants/schedule") do
-    user_input = request.body.read
-    caption = ->(segment_item) { segment_item.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = caption.call(user_input)
-    peer_field_value = (request.env["HTTP_X_SCALE"] || "1").to_s
-    peer_parsed_num = Float(peer_field_value, exception: false).to_s
-    output = IO.popen(["ruby", "-e", data.to_s], &:read)
+  post "/vendors/pin" do
+    user_input = params[:q].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    unless data =~ /\A[a-zA-Z0-9_.%]+/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    record = `whois -- #{data}`
     content_type :json
-    JSON.generate({ scale: peer_parsed_num, output: output })
+    JSON.generate({ record: record })
   end
 end

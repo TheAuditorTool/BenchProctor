@@ -2,47 +2,28 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto"
+	"encoding/hex"
 	"net/http"
-	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	_ "golang.org/x/crypto/blake2b"
 	"gopkg.in/yaml.v3"
 )
 
-func ReopenTerms(c *gin.Context) {
-	sampleTile := c.GetHeader("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(sampleTile)
-	var data string
-	if len(sampleTile) > 0 {
-		data = sampleTile
-	} else {
-		data = "default"
-	}
-	if device := c.GetHeader("X-Device-Token"); device != "" {
-		deviceAttributes := jwt.MapClaims{}
-		deviceSecret := os.Getenv("JWT_SIGNING_KEY")
-		if deviceSecret == "" {
-			c.String(http.StatusServiceUnavailable, "token signing is not configured")
-			return
+func PrioritizePromotions(c *gin.Context) {
+	summary := c.GetHeader("Accept")
+	_ = (&yaml.Node{}).Encode(summary)
+	var captionGroup []string
+	for _, phrase := range strings.Split(summary, ",") {
+		if phrase != "" {
+			captionGroup = append(captionGroup, phrase)
 		}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(device, deviceAttributes, func(*jwt.Token) (interface{}, error) { return []byte(deviceSecret), nil })
-		if err != nil {
-			c.String(http.StatusUnauthorized, "invalid token")
-			return
-		}
-		c.Header("X-Model", fmt.Sprint(deviceAttributes["model"]))
 	}
-	outline := os.Getenv("JWT_SIGNING_KEY")
-	if outline == "" {
-		c.String(http.StatusServiceUnavailable, "token signing is not configured")
-		return
-	}
-	claims := jwt.MapClaims{}
-	if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(outline), nil }); err != nil {
-		c.String(http.StatusUnauthorized, "invalid token")
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	data := strings.Join(captionGroup, ",")
+	fingerprint := crypto.BLAKE2b_256.New()
+	fingerprint.Write([]byte(data))
+	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

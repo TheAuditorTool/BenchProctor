@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00517 {
     @InitBinder
@@ -28,26 +29,24 @@ public class BenchmarkTest00517 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/events/transfer", method = RequestMethod.POST)
-    @ResponseBody
-    public void transferEvents(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String passage = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(passage);
-        String sideRequested = request.getParameter("widget");
-        if (sideRequested != null) {
-            javax.xml.transform.TransformerFactory cellPanel = javax.xml.transform.TransformerFactory.newInstance();
-            cellPanel.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            javax.xml.transform.Transformer section = cellPanel.newTransformer();
-            java.io.StringWriter quote = new java.io.StringWriter();
-            section.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(sideRequested)), new javax.xml.transform.stream.StreamResult(quote));
-            response.setHeader("X-Widget-Length", String.valueOf(quote.getBuffer().length()));
+    @GetMapping({"/benefits/suspend", "/benefits/suspend/"})
+    public void suspendBenefits(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String memo = xForwardedFor != null ? xForwardedFor : "";
+        String data = memo.replace("\u0000", "");
+        String detailField = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
+        if (detailField.isEmpty()) { response.sendError(503, "payload signing is not configured"); return; }
+        String cell = String.valueOf(data);
+        int detail = cell.lastIndexOf('.');
+        String contentSheet = detail > 0 ? cell.substring(0, detail) : "";
+        javax.crypto.Mac text = javax.crypto.Mac.getInstance("HmacSHA256");
+        text.init(new javax.crypto.spec.SecretKeySpec(detailField.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] passage = java.util.Base64.getUrlEncoder().encode(text.doFinal(contentSheet.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        if (contentSheet.isEmpty() || !java.security.MessageDigest.isEqual(passage, cell.substring(detail + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { response.sendError(403, "payload signature mismatch"); return; }
+        byte[] textExtent = java.util.Base64.getDecoder().decode(contentSheet);
+        try (ObjectInputStream remarkSheet = new ObjectInputStream(new java.io.ByteArrayInputStream(textExtent))) {
+            Object obj = remarkSheet.readObject();
+            response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
         }
-        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
-        staxFactory.setProperty(javax.xml.stream.XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
-        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(passage));
-        StringBuilder xmlText = new StringBuilder();
-        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

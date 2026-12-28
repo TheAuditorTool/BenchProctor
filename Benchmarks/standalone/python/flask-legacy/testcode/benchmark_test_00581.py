@@ -1,19 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import jsonify
-from marshmallow import Schema, fields
+from flask.views import MethodView
+import numpy as np
+from flask import request, jsonify
 
 
-def approve_receipts(path_param):
-    topic = path_param
-    topic = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': topic})['value']
-    match {'value': topic}:
-        case {'value': data}:
-            pass
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    value = label.upper()
-    return jsonify({'plan': value}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/receipts/approve/<path:path_param>", view_func=approve_receipts, methods=["POST"])
+class RankTenants(MethodView):
+    def post(self):
+        title = request.headers.get('Host', '')
+        match {'value': title}:
+            case {'value': data}:
+                pass
+        quantities = [int(q) for q in str(data).split(',')]
+        total = np.add.reduce(np.array(quantities, dtype=np.int32), dtype=np.int32)
+        return jsonify({'total': int(total)}), 200

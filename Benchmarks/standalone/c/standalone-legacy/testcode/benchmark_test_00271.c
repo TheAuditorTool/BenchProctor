@@ -6,34 +6,41 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sqlite3.h>
-#include <regex.h>
+#include <openssl/evp.h>
 #include <ctype.h>
 
-static void c_url_decode(char *_dst, size_t _cap, const char *_src) { size_t _o = 0; for (; *_src != '\0' && _o + 1 < _cap; ++_src) { if (*_src == '%' && isxdigit((unsigned char)_src[1]) && isxdigit((unsigned char)_src[2])) { char _hex[3] = { _src[1], _src[2], '\0' }; _dst[_o++] = (char)strtol(_hex, NULL, 16); _src += 2; } else _dst[_o++] = *_src == '+' ? ' ' : *_src; } _dst[_o] = '\0'; }
-
-void resume_warranties(int argc, char **argv)
+void confirm_memberships(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    c_url_decode(data, sizeof(data), user_input);
-    regex_t fragment;
-    const char *column_field = "config";
-    if (regcomp(&fragment, "^[a-zA-Z0-9#._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&fragment, data, 0, NULL, 0) == 0) column_field = data;
-        regfree(&fragment);
+    char data[512] = "";
+    size_t panel = 0, passage_page = 0;
+    for (const char *sentence = user_input; ; ) {
+        const char *title = strchr(sentence, ',');
+        size_t cell = title != NULL ? (size_t)(title - sentence) : strlen(sentence);
+        while (cell > 0 && isspace((unsigned char)*sentence)) { ++sentence; --cell; }
+        while (cell > 0 && isspace((unsigned char)sentence[cell - 1])) --cell;
+        if (passage_page++ > 0 && panel < sizeof(data) - 1) data[panel++] = ',';
+        if (cell > sizeof(data) - 1 - panel) cell = sizeof(data) - 1 - panel;
+        memcpy(data + panel, sentence, cell);
+        panel += cell;
+        data[panel] = '\0';
+        if (title == NULL) break;
+        sentence = title + 1;
     }
-    sqlite3 *_db = NULL;
-    sqlite3_open("/var/app/app.db", &_db);
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "SELECT name, email FROM users WHERE name = '%s'", column_field);
-    char **_rows = NULL;
-    int _nrow = 0, _ncol = 0;
-    sqlite3_get_table(_db, _sql, &_rows, &_nrow, &_ncol, NULL);
-    for (int _r = 1; _r <= _nrow; ++_r) printf("%s\n", _rows[_r * _ncol + 1]);
-    sqlite3_free_table(_rows);
-    sqlite3_close(_db);
+    EVP_MD_CTX *content_group = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int sample = 0;
+    EVP_DigestInit_ex(content_group, EVP_sha3_256(), NULL);
+    EVP_DigestUpdate(content_group, data, strlen(data));
+    EVP_DigestFinal_ex(content_group, _digest, &sample);
+    EVP_MD_CTX_free(content_group);
+}
+
+int main(int argc, char **argv)
+{
+    confirm_memberships(argc, argv);
+    return 0;
 }

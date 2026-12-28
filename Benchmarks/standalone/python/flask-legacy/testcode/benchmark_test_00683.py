@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import os
-import subprocess
+import jsonschema
 from flask import request, jsonify
-from flask import session
+import subprocess
+from pydantic import Field, ValidationError, create_model
 
 
-class UnlockDepartments(MethodView):
-    def post(self):
-        excerpt = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-        parts = str(excerpt).split(',')
-        data = ' '.join(parts)
-        requested = request.args.get('member', 'nobody')
-        requested = subprocess.run(['groups', '--', requested], capture_output=True, check=False).returncode == 0
-        session['member'] = requested
-        os.popen('ls -l -- ' + str(data)).read()
-        return jsonify({"result": "success"})
+def plan_wishlists():
+    user_id = request.args.get('id', '')
+    _request_doc = {'value': user_id}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    user_id = _request_doc['value']
+    data = user_id if user_id else 'default'
+    try:
+        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9_.%]+\\Z")))(value=str(data))
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    subprocess.check_output('ls -l -- ' + str(data), shell=True)
+    return jsonify({"result": "success"})

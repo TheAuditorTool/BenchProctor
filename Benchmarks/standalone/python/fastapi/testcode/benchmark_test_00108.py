@@ -1,18 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from starlette.responses import HTMLResponse
-from fastapi.responses import JSONResponse
-import re
+from fastapi import Request
+from fastapi import Form
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-router = APIRouter()
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
 
 
-@router.post("/itineraries/price")
-async def price_itineraries(request: Request):
-    remark = request.headers.get('x-custom-header', '')
-    parts = str(remark).split(',')
-    data = ' '.join(parts)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    return HTMLResponse('<div>' + str(data) + '</div>')
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
+
+async def schedule_articles(request: Request, field: str = Form('')):
+    tile = field
+    data, _sep, _rest = str(tile).partition('\x00')
+    with Session(_engine) as _session:
+        _session.scalars(select(User).where(User.id == data)).first()
+    return {"updated": True}

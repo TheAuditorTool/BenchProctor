@@ -1,22 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
+import bcrypt
 from flask import Blueprint, request, jsonify
-import jsonschema
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-bp = Blueprint("assign_refunds", __name__)
+bp = Blueprint("list_dispatches", __name__)
 
 
-@bp.post("/assign", endpoint="refunds_assign")
-def assign_refunds():
-    excerpt = request.headers.get('X-Forwarded-For', '')
-    entry_row = {'value': excerpt}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(entry_row)
-    excerpt = entry_row['value']
-    data = ','.join(map(str.strip, str(excerpt).split(',')))
-    quantity = int(str(data))
-    page = quantity * 1999
-    if not -2147483648 <= page <= 2147483647:
-        return jsonify({'error': 'quantity too large'}), 400
-    total_cents = np.int32(page)
-    return jsonify({'total_cents': int(total_cents)}), 200
+@bp.post("/dispatches/list")
+def list_dispatches():
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    notice = {'value': '', 'mode': 'plain'} | {'value': json_value}
+    data = notice['value']
+    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return jsonify({'username': username}), 201

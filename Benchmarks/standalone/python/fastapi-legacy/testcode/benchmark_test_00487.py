@@ -1,20 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import numpy as np
+import xml.etree.ElementTree as ET
+import re
 from fastapi.responses import JSONResponse
-import functools
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.api_route("/accounts/pin", methods=["POST"])
-async def pin_accounts(request: Request):
-    cell = (await request.body()).decode('utf-8')
-    paragraph_strip = functools.partial(''.join, [str(cell)])
-    data = paragraph_strip()
-    items = str(data).split(',')
-    count = np.int16(0)
-    for item in items:
-        count += np.int16(1)
-    return JSONResponse({'count': int(count)}, status_code=200)
+async def cancel_inspections(request: Request):
+    sample = request.headers.get('x-custom-header', '')
+    _request_doc = {'value': sample}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sample = _request_doc['value']
+    topic_column = {'value': sample}
+    data = topic_column.get('value', '')
+    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return JSONResponse({'found': node is not None}, status_code=200)
+
+
+router.add_api_route("/inspections/cancel", cancel_inspections, methods=["POST"])

@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-review_positions() {
-  user_input="${HTTP_X_TAG%%, *}"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  echo -n "$data" | b2sum
+restore_campaigns() {
+  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
+  data="${user_input:-default}"
+  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
 }
 
-review_positions "$@"
+restore_campaigns "$@"

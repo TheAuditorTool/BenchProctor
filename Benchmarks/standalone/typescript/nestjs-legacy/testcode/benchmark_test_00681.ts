@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Redirect, Scope, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,21 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "inspections", scope: Scope.DEFAULT })
+@Controller("clinics")
 @UseFilters(FailureFilter)
-export class SplitInspectionsController {
-  @Post("split")
-  @Redirect()
-  async splitInspections(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const detail: string[] = [];
-    detail.push(String(userInput));
-    const data = detail.join("");
-    const snapshotTile = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-    const topic = snapshotTile.get(String(data));
-    if (topic === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    return { url: topic };
+export class BatchClinicsController {
+  @Post("batch")
+  async batchClinics(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (queryException) { data = userInput; }
+    process.stderr.write("user action: " + String(data) + "\n");
+    return { created: true };
   }
 }

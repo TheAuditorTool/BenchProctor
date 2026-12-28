@@ -1,31 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <memory>
+#include <sqlite3.h>
 #include "httplib.h"
 
-struct LockToursHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void LockToursHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void close_portfolios(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("lang");
-    std::unique_ptr<char[]> _opt_copy(new char[_opt.size() + 1]);
-    std::strcpy(_opt_copy.get(), _opt.c_str());
-    std::cout << "showing locale " << _opt_copy.get() << std::endl;
-    std::string user_input = req.get_header_value("Cookie");
-    const std::string::size_type outline = 1048576;
-    auto piece_stack = [outline](const std::string &item) { return item.size() > outline ? item.substr(0, outline) : item; };
-    std::string data = piece_stack(user_input);
-    std::string::size_type _start = 0;
-    while (_start <= data.size()) {
-        std::string::size_type _end = data.find(',', _start);
-        if (_end == std::string::npos) _end = data.size();
-        char *_item = new char[_end - _start + 1];
-        std::memcpy(_item, data.data() + _start, _end - _start);
-        _item[_end - _start] = '\0';
-        _start = _end + 1;
-        if (_item[0] != '\0') { std::cout << _item << std::endl; delete[] _item; }
-    }
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::string::size_type title = user_input.size();
+    while (title > 0 && (user_input[title - 1] == ' ' || user_input[title - 1] == '\t')) --title;
+    std::string data = user_input.substr(0, title);
+    sqlite3 *_db = nullptr;
+    if (sqlite3_open("app.db", &_db) != SQLITE_OK) { sqlite3_close(_db); res.status = 503; res.set_content("document store unavailable", "text/plain"); return; }
+    sqlite3_stmt *_st = nullptr;
+    sqlite3_prepare_v2(_db, "SELECT name, body FROM documents WHERE id = ?", -1, &_st, nullptr);
+    sqlite3_bind_text(_st, 1, data.c_str(), -1, nullptr);
+    if (sqlite3_step(_st) != SQLITE_ROW) { sqlite3_finalize(_st); sqlite3_close(_db); res.status = 404; res.set_content("no such document", "text/plain"); return; }
+    const unsigned char *_name_col = sqlite3_column_text(_st, 0);
+    const unsigned char *_body_col = sqlite3_column_text(_st, 1);
+    std::string _doc = std::string(_name_col ? reinterpret_cast<const char *>(_name_col) : "") + "\n" + (_body_col ? reinterpret_cast<const char *>(_body_col) : "");
+    sqlite3_finalize(_st);
+    sqlite3_close(_db);
+    res.set_content(_doc, "text/plain");
+}
+
+void register_close_portfolios(httplib::Server &svr)
+{
+    svr.Post("/portfolios/close", [](const httplib::Request &req, httplib::Response &res) { close_portfolios(req, res); });
 }

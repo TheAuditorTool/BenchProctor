@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -13,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/listings")
 @Validated
 public class BenchmarkTest00250 {
     @InitBinder
@@ -29,14 +29,14 @@ public class BenchmarkTest00250 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/clinics/merge", consumes="multipart/form-data")
-    public void mergeClinics(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tile = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        java.util.List<String> entryStack = new java.util.ArrayList<>();
-        for (String element : tile.split(",")) { entryStack.add(element.trim()); }
-        String data = String.join(",", entryStack);
-        if (!data.matches("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")) { response.sendError(400); return; }
-        System.err.println("user action: " + data);
+    @PostMapping(value = "/review", name = "listings.review", consumes = "multipart/form-data")
+    public void reviewListings(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String remark = multipartField != null ? multipartField : "";
+        int blockTile = Integer.parseInt(remark);
+        int sample;
+        try { sample = Math.addExact(blockTile, 1); }
+        catch (ArithmeticException lookupProblem) { response.sendError(422, "size out of range"); return; }
+        response.setHeader("X-Alloc-Size", String.valueOf(sample));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

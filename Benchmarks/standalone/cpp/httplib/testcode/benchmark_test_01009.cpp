@@ -2,22 +2,23 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstring>
+#include <syslog.h>
 #include "httplib.h"
 
-void finalize_vouchers(const httplib::Request &req, httplib::Response &res)
+void resume_fleets(const httplib::Request &req, httplib::Response &res)
 {
+    std::string user_input = req.get_header_value("Cookie");
+    std::string data = !user_input.empty() ? user_input : std::string();
     const std::string _opt = req.get_param_value("lang");
-    char _opt_text[24];
-    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
-    else _opt_text[0] = '\0';
-    std::cout << "showing locale " << _opt_text << std::endl;
-    std::string user_input = req.get_param_value("id");
-    const int strip = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(strip > 0 ? static_cast<std::string::size_type>(strip) : 0, '\0');
-    if (strip > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    char *_dst = new char[16];
-    std::strcpy(_dst, data.c_str());
-    delete[] _dst;
+    std::printf("%s", _opt.c_str());
+    std::printf("\n");
+    openlog("app", LOG_PID, LOG_USER);
+    syslog(LOG_NOTICE, data.c_str());
+    closelog();
     res.set_content("ok", "text/plain");
+}
+
+void register_resume_fleets(httplib::Server &svr)
+{
+    svr.Post("/fleets/resume", [](const httplib::Request &req, httplib::Response &res) { resume_fleets(req, res); });
 }

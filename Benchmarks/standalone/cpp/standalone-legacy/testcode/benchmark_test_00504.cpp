@@ -1,22 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <vector>
+#include <functional>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <openssl/blowfish.h>
 
-void reserve_surveys(int argc, char **argv)
+void create_listings(int, char **)
 {
-    const std::string _opt = (argc > 2) ? argv[2] : "";
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::cout << "showing region " << _opt_copy << std::endl;
-    delete[] _opt_copy;
-    _opt_copy = nullptr;
-    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
-    std::string::size_type posting = user_input.size();
-    while (posting > 0 && (user_input[posting - 1] == ' ' || user_input[posting - 1] == '\t')) --posting;
-    std::string data = user_input.substr(0, posting);
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    delete[] _p;
-    std::cout << _p << std::endl;
+    std::cout << "Content-Type: application/octet-stream\r\n\r\n";
+    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    auto field = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = field(user_input);
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) return;
+    unsigned char _ckey[32];
+    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
+    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
+    unsigned char _civ[8];
+    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
+    BF_KEY field_unit;
+    BF_set_key(&field_unit, 16, _ckey);
+    std::vector<unsigned char> part(reinterpret_cast<const unsigned char *>(data.c_str()), reinterpret_cast<const unsigned char *>(data.c_str()) + _clen);
+    part.insert(part.end(), 8 - part.size() % 8, static_cast<unsigned char>(8 - part.size() % 8));
+    unsigned char _cout[520];
+    std::string _wire(reinterpret_cast<const char *>(_civ), sizeof(_civ));
+    BF_cbc_encrypt(part.data(), _cout, static_cast<long>(part.size()), &field_unit, _civ, BF_ENCRYPT);
+    _wire.append(reinterpret_cast<const char *>(_cout), part.size());
+    std::fwrite(_wire.data(), 1, _wire.size(), stdout);
+}
+
+int main(int argc, char **argv)
+{
+    create_listings(argc, argv);
+    return 0;
 }

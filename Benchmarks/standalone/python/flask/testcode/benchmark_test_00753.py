@@ -1,31 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import io
-import xml.sax
-from flask import request, jsonify
-from flask import session
-from lxml import etree
-from pydantic import create_model
+import hashlib
+from flask import Blueprint, request, jsonify
+import os
+import secrets
+import jsonschema
+from app_runtime import db
 
 
-def resolve_stack(section):
-    def compose_record():
-        return section.strip()
-    return compose_record
+bp = Blueprint("create_rewards", __name__)
 
-class ScheduleKits(MethodView):
-    def post(self):
-        raw_body = request.get_data(as_text=True)
-        raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-        paragraph_group = resolve_stack(raw_body)
-        data = paragraph_group()
-        requested = request.args.get('widgets', '')
-        if requested:
-            requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
-            session['widgets'] = requested
-        parser = xml.sax.make_parser()
-        parser.setFeature(xml.sax.handler.feature_external_ges, False)
-        parser.setFeature(xml.sax.handler.feature_external_pes, False)
-        parser.setContentHandler(xml.sax.ContentHandler())
-        parser.parse(io.StringIO(str(data)))
-        return jsonify({"result": "success"})
+
+@bp.post("/rewards/create")
+def create_rewards():
+    auth_header = request.headers.get('Authorization', '')
+    _request_doc = {'value': auth_header}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    auth_header = _request_doc['value']
+    data = str(auth_header).replace('\x00', '')
+    salt = os.urandom(16)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
+    return jsonify({'username': username}), 201

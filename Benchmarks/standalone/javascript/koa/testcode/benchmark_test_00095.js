@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const joi = require("joi");
 
-const mergeMenus = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const portion = String(ctx.query.view ?? "list");
-  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(portion)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-View", portion);
-  const data = `${userInput}`;
-  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const tilePart = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
-  ctx.body = { found: Boolean(tilePart) }; return;
+const reserveSurveys = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const userInput = joi.string().validate(requestValue).value;
+  const recastLeaf = (text) => String(text).trim();
+  const data = recastLeaf(userInput);
+  let profile;
+  try { profile = JSON.parse(String(data)); } catch (e) { ctx.status = 400; ctx.body = { error: "malformed profile" }; return; }
+  const city = String(profile?.address?.city ?? "").toUpperCase();
+  ctx.body = { city }; return;
 }
 
-module.exports = { mergeMenus };
+module.exports = { reserveSurveys };

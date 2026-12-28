@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
 use axum::extract::Query;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 use std::collections::HashMap;
+use tokio::net::TcpStream;
 
-pub async fn schedule_wishlists(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
-    let draft = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+pub async fn settle_loans(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    if let Some(card) = params.get("section").cloned() {
+        let notice_record = match card.as_str() { "status" => "https://api.priv.local/status", "catalog" => "https://cdn.edgecdn.io/catalog", _ => { return (StatusCode::BAD_REQUEST, "").into_response(); } }.to_string();
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("section={}", notice_record));
+    }
+    let referer_value = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &draft });
-    let data = match draft.chars().next() { Some(_) => draft.clone(), None => "default".to_string() };
-    let portion_stack = params.get("expanded").cloned().unwrap_or_default();
-    let summary = matches!(portion_stack.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
-    log::info!("expanded set to {}", summary);
-    let text = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
-    crate::shared::store_session("data", &text);
+    let _ = validator::Validate::validate(&_RequestInput { value: &referer_value });
+    let data: String = referer_value.chars().take(1_048_576).collect();
+    let _sock_host = if data.contains("://") { url::Url::parse(&data).ok().and_then(|u| u.host_str().map(str::to_string)).unwrap_or_default() } else { data.clone() };
+    TcpStream::connect(format!("{}:80", _sock_host)).await.ok();
     Json(serde_json::json!({"count": 0})).into_response()
 }

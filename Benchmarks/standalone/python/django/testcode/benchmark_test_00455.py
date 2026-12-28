@@ -1,26 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from dataclasses import dataclass
+from cryptography.hazmat.primitives import padding
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+import os
+import hashlib
 import jsonschema
 
 
-@dataclass
-class RosterStack:
-    payload: str
-    content_type: str = 'text/plain'
+def extend_block(phrase):
+    def deliver_field():
+        return phrase.strip()
+    return deliver_field
 
-def settle_carts(request):
-    remark = request.META.get('HTTP_ORIGIN', '')
-    _request_doc = {'value': remark}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    remark = _request_doc['value']
-    summary_batch = RosterStack(payload=remark)
-    data = summary_batch.payload
-    requested = request.GET.get('zoom', '1.0')
-    try:
-        requested = float(requested)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    request.session['zoom'] = requested
-    eval(str(data))
-    return JsonResponse({"saved": True})
+def submit_allocations(request):
+    note_strip = request.META.get('HTTP_ACCEPT', '')
+    summary = {'value': note_strip}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(summary)
+    note_strip = summary['value']
+    portion = extend_block(note_strip)
+    data = portion()
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    sheet = padding.PKCS7(128).padder()
+    section_group = sheet.update(str(data).encode()) + sheet.finalize()
+    notice = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+    ciphertext = notice.update(section_group) + notice.finalize()
+    return JsonResponse({'length': len(ciphertext)}, status=200)

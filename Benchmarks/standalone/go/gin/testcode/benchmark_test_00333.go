@@ -2,30 +2,20 @@
 package testcode
 
 import (
-	"fmt"
-	"io"
-	"math/rand/v2"
 	"net/http"
-	"time"
+	"os"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-type PlanEstimatesHandler struct{}
-
-func (PlanEstimatesHandler) handle(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
+func SummarizeShipments(c *gin.Context) {
+	draft := c.PostForm("field")
+	_ = validator.New().Var(draft, "omitempty")
+	content, err := os.ReadFile("/var/app/data/" + draft)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusNotFound, "not found")
 		return
 	}
-	rawBody := string(rawBytes)
-	sheet := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
-	slotSlip := sheet.Int32N(1000000)
-	otpCode := fmt.Sprintf("%06d", slotSlip)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+rawBody, otpCode); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
+	c.Data(200, "text/plain", content)
 }

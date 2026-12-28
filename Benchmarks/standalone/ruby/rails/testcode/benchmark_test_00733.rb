@@ -2,8 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "erb"
+require "net/http"
 
-class ScheduleReceiptsController < ApplicationController
+class TrackPurchasesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,18 +14,13 @@ class ScheduleReceiptsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def schedule_receipts
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    unless data =~ /\Aasc|desc|name|created\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    excerpt = User.where("name = '#{data}'").to_a
-    render json: { matches: excerpt.size }
+  def track_purchases
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = user_input.dup.force_encoding("UTF-8").scrub
+    peer_field_value = (request.query_parameters[:tag] || "general").to_s
+    peer_processed = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(peer_field_value.to_s)
+    delivery = Net::HTTP.post(URI(data.to_s), { event: "export.ready" }.to_json, "Content-Type" => "application/json")
+    render json: { tag: peer_processed, delivered: delivery.code.to_i }
   end
 end

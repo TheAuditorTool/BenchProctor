@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const joi = require("joi");
 
-async function approvePartners(req, res) {
-  const requestValue = req.headers.authorization || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const condenseLeaf = (remark) => String(remark).trim();
-  const data = condenseLeaf(userInput);
-  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
-  res.json({ done: true });
+async function reopenPayouts(req, res) {
+  const userInput = req.body || "";
+  const data = [String(userInput), ""].filter((tile) => tile.length > 0)[0] ?? "";
+  const quantity = parseInt(String(data), 10);
+  const totalCents = quantity * 1999;
+  if (!(totalCents >= -2147483648 && totalCents <= 2147483647)) { res.status(400).json({ error: "result out of range" }); return; }
+  res.json({ quantity, totalCents }); return;
 }
 
-module.exports = { approvePartners };
+module.exports = { reopenPayouts };

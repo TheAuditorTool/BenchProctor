@@ -1,35 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
-//go:build unix
-
 package testcode
 
 import (
 	"net/http"
-	"os/exec"
 	"strconv"
-	"strings"
-	"syscall"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func PriceDeposits(c *gin.Context) {
-	sheet := c.GetHeader("User-Agent")
-	_ = (&yaml.Node{}).Encode(sheet)
-	segments := strings.Split(sheet, ",")
-	data := strings.Join(segments, " ")
-	topicRecord := c.DefaultQuery("view", "summary")
-	exec.Command("logger", "-t", "report-api", "--", topicRecord).Run()
-	pid, err := syscall.ForkExec("/bin/sh", []string{"sh", "-c", "wc -l -- " + data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
+func SuspendVisits(c *gin.Context) {
+	chunk := c.GetHeader("X-Forwarded-Host")
+	monitor := c.DefaultQuery("monitor", "status")
+	monitorDestinations := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	monitorProcessed, monitorKnown := monitorDestinations[monitor]
+	if !monitorKnown {
+		c.String(http.StatusBadRequest, "unknown destination")
+		return
+	}
+	monitorAssetClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if monitorAsset, err := monitorAssetClient.Head(monitorProcessed); err == nil {
+		monitorAsset.Body.Close()
+		c.Header("X-Monitor-Status", strconv.Itoa(monitorAsset.StatusCode))
+	}
+	quotePart := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	snapshot, err := quotePart.Head(chunk)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	var spawnStatus syscall.WaitStatus
-	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	snapshot.Body.Close()
+	if snapshot.StatusCode/100 != 2 {
+		c.String(http.StatusBadGateway, "upstream unreachable")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
+	c.JSON(200, gin.H{"code": "OK"})
 }

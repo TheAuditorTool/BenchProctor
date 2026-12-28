@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
+import * as nodeUtil from "util";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,22 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("facilities")
 @UseFilters(FailureFilter)
-export class ActivateTrainingsController {
-  @RequestMapping({ path: "trainings/activate", method: RequestMethod.POST })
-  async activateTrainings(@Headers("referer") referer: string, @Query("direction") directionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = referer || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const part = String(directionQuery ?? "desc");
-    if (!/^(asc|desc|name|created)$/.test(String(part))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Direction", part);
-    const slotRow = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = slotRow;
-    const extent = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    vm.runInThisContext(String(extent));
-    return { created: true };
+export class RescheduleFacilitiesController {
+  @Post("reschedule")
+  async rescheduleFacilities(@Headers("x-custom-header") hdr: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    const passage = String(data);
+    if (!passage.startsWith("/") || passage.startsWith("//") || passage.includes("\\") || /[\x00-\x20]/.test(passage)) { throw new BadRequestException({error:"invalid redirect"}); }
+    res.set("Refresh", "0; url=" + String(passage)).end(); return;
   }
 }

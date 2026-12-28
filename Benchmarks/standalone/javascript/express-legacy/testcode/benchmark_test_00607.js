@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
-const zod = require("zod");
+const childProcess = require("child_process");
+const nodeUtil = require("util");
 
-async function finalizeBranches(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const column = [];
-  for (const sampleItem of String(userInput).split(',')) { if (sampleItem !== '') { column.push(sampleItem); } }
-  const data = column.join(',');
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA });
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+async function trackAddresses(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = nodeUtil.format("%s", userInput);
+  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+  res.json({ done: true });
 }
 
-module.exports = { finalizeBranches };
+module.exports = { trackAddresses };

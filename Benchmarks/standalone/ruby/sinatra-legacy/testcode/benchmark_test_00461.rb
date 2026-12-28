@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
+require "redis"
 
-class ReassignDepartments < Sinatra::Base
+class DetailDiscounts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +18,14 @@ class ReassignDepartments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/departments/reassign" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    panel = { "value" => user_input }
-    data = panel.fetch("value", "")
-    limit = Integer(data.to_s, exception: false)
-    page_size = limit.clamp(1, 100)
+  post Mustermann.new("/discounts/detail") do
+    user_input = params[:multipart_field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    sentence_extent = { payload: user_input.to_s }
+    data = sentence_extent.fetch(:payload)
+    fragment_block = Float(data, exception: false).to_s
+    Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).set("tenant:display_name", fragment_block.to_s)
     content_type :json
-    JSON.generate({ page_size: page_size })
+    JSON.generate({ status: "ok" })
   end
 end

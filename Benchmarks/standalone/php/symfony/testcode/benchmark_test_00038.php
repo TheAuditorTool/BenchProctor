@@ -5,20 +5,16 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\ORM\EntityManagerInterface;
 
-#[Route(name: 'tickets_', path: '/tickets')]
-class RestoreTicketsController
+#[Route('/trips/duplicate', methods: ['POST'])]
+class DuplicateTripsController
 {
-    #[Route('/restore', methods: ['POST'])]
-    public function restoreTickets(Request $request, EntityManagerInterface $em)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        $heading = explode(',', $userInput);
-        $data = implode(' ', $heading);
-        if (!preg_match('#^asc|desc|name|created$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $sentenceStrip = $em->createQuery('SELECT u FROM App\Entity\User u ORDER BY u.name ' . (string)$data);
-        $outline = $sentenceStrip->setMaxResults(20)->getResult();
-        return new JsonResponse(['matches' => count($outline)], 200);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        $subject = (float)$userInput;
+        $noticeBlock = $request->getSession();
+        $noticeBlock->replace(array_merge($noticeBlock->all(), ['data' => (string) $subject, 'data_updated_at' => time()]));
+        return new JsonResponse(["committed" => true]);
     }
 }

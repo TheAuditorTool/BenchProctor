@@ -6,29 +6,24 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libxml/parser.h>
+#include <libxml/xinclude.h>
 
-void plan_shifts(int argc, char **argv)
+struct dossier_page { const char *sentence; };
+static const char *reshape_item(const struct dossier_page *title_page) { const char *subject = title_page->sentence; while (*subject == ' ') subject++; return subject; }
+
+void show_badges(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_USER_AGENT");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t passage = strlen(data);
-    while (passage > 0 && (data[passage - 1] == ' ' || data[passage - 1] == '\t')) data[--passage] = '\0';
-    const char *_opt = getenv("HTTP_ACCEPT");
-    if (_opt == NULL) _opt = "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
-    printf("view: %s\n", _opt_copy);
-    _opt_done:
-    free(_opt_copy);
-    char *_parts[2];
-    _parts[0] = malloc(strlen(data) + 1);
-    if (_parts[0] == NULL) return;
-    strcpy(_parts[0], data);
-    _parts[1] = _parts[0];
-    printf("%s\n", _parts[0]);
-    for (int _k = 0; _k < 2; _k++) free(_parts[_k]);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    struct dossier_page quote = { user_input };
+    const char *data = reshape_item(&quote);
+    xmlDocPtr _xd = xmlReadMemory(data, (int)strlen(data), "upload.xml", NULL, XML_PARSE_NONET);
+    if (_xd != NULL && xmlXIncludeProcess(_xd) < 0) { xmlFreeDoc(_xd); _xd = NULL; }
+    if (_xd != NULL) { xmlDocDump(stdout, _xd); xmlFreeDoc(_xd); }
+}
+
+int main(int argc, char **argv)
+{
+    show_badges(argc, argv);
+    return 0;
 }

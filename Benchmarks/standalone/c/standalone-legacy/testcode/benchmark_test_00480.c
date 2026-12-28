@@ -6,34 +6,54 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <fcntl.h>
 #include <regex.h>
+#include <ctype.h>
 
-void show_transfers(int argc, char **argv)
+void pause_devices(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_COOKIE");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    regex_t subject;
-    const char *clause_entry = "admin";
-    if (regcomp(&subject, "^(admin|user|guest|service)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&subject, data, 0, NULL, 0) == 0) clause_entry = data;
-        regfree(&subject);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long caption = 0;
+    const char *paragraph_stack = getenv("CONTENT_LENGTH");
+    if (paragraph_stack != NULL) caption = strtol(paragraph_stack, NULL, 10);
+    if (caption > 0) {
+        size_t note = (size_t)caption < sizeof(user_input_buf) - 1 ? (size_t)caption : sizeof(user_input_buf) - 1;
+        size_t entry = fread(user_input_buf, 1, note, stdin);
+        user_input_buf[entry] = '\0';
     }
-    LDAP *_ld = NULL;
-    const char *_ldap_url = getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    ldap_simple_bind_s(_ld, NULL, NULL);
-    char _dn[512];
-    snprintf(_dn, sizeof(_dn), "uid=%s,ou=people,dc=example,dc=com", clause_entry);
-    struct berval _role = { 5, (char *)"admin" };
-    int _rc = ldap_compare_ext_s(_ld, _dn, "employeeType", &_role, NULL, NULL);
-    printf("%s\n", _rc == LDAP_COMPARE_TRUE ? "admin" : "user");
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    const char *user_input = user_input_buf;
+    char data[512] = "";
+    size_t cell = 0, tile_sheet = 0;
+    for (const char *quote = user_input; ; ) {
+        const char *field = strchr(quote, ',');
+        size_t tile = field != NULL ? (size_t)(field - quote) : strlen(quote);
+        while (tile > 0 && isspace((unsigned char)*quote)) { ++quote; --tile; }
+        while (tile > 0 && isspace((unsigned char)quote[tile - 1])) --tile;
+        if (tile_sheet++ > 0 && cell < sizeof(data) - 1) data[cell++] = ',';
+        if (tile > sizeof(data) - 1 - cell) tile = sizeof(data) - 1 - cell;
+        memcpy(data + cell, quote, tile);
+        cell += tile;
+        data[cell] = '\0';
+        if (field == NULL) break;
+        quote = field + 1;
+    }
+    regex_t fragment_row;
+    const char *heading_row = "config";
+    if (regcomp(&fragment_row, "^[a-zA-Z0-9 #._~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&fragment_row, data, 0, NULL, 0) == 0) heading_row = data;
+        regfree(&fragment_row);
+    }
+    char record_strip[512];
+    snprintf(record_strip, sizeof(record_strip), "/var/app/data/%s", heading_row);
+    int _fd = open(record_strip, O_RDONLY);
+    if (_fd >= 0) close(_fd);
+}
+
+int main(int argc, char **argv)
+{
+    pause_devices(argc, argv);
+    return 0;
 }

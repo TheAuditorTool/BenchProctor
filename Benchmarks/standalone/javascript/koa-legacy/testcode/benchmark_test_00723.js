@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const fs = require("fs");
+const crypto = require("crypto");
 
-const suspendPatients = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:suspendPatients"])).rows[0]?.value ?? "");
-  const cell = new Map([["value", String(userInput)]]);
-  const data = cell.get("value") ?? "";
-  if (!/^[a-zA-Z0-9 _.%,;:\/=\t\r\n\[\]\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
-  ctx.body = { ack: true };
+const approvePrices = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const presentItem = (segmentPage) => String(segmentPage).trim();
+  const data = presentItem(userInput);
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const sectionLine = crypto.createHash("sha256").update(keyMaterial).digest();
+  const [ivHex, sealedHex, extentCard] = String(data).split(".");
+  const opener = crypto.createDecipheriv("aes-256-gcm", sectionLine, Buffer.from(ivHex, "hex"), { authTagLength: 16 });
+  opener.setAuthTag(Buffer.from(extentCard, "hex"));
+  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+  ctx.body = { opened }; return;
 }
 
-const storeSuspendPatients = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:suspendPatients", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = suspendPatients;
-module.exports.storeSuspendPatients = storeSuspendPatients;
+module.exports = { approvePrices };

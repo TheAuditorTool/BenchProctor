@@ -3,20 +3,23 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <regex>
 
-void reserve_timesheets(int, char **)
+void publish_reviews(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("REMOTE_USER");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::regex posting("^[a-zA-Z0-9 _.%\\-]+$");
-    if (_opt.size() <= 256 && std::regex_match(_opt, posting)) std::cout << "operator: " << _opt << std::endl;
-    const char *user_input_env = std::getenv("PATH_INFO");
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    std::string _opt = _opt_env ? _opt_env : "";
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    std::cout << "Set-Cookie: locale=" << _opt << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
-    const int chunk_part = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(chunk_part > 0 ? static_cast<std::string::size_type>(chunk_part) : 0, '\0');
-    if (chunk_part > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::cerr << "login attempt user=" << data << std::endl;
+    std::string _ckval = user_input;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::fputs((std::string("Set-Cookie: __Secure-session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n").c_str(), stdout);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+}
+
+int main(int argc, char **argv)
+{
+    publish_reviews(argc, argv);
+    return 0;
 }

@@ -1,18 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
+import logging
+import re
 from flask import request, jsonify
-from flask import session
-from app_runtime import db
+from marshmallow import Schema, fields, validate, ValidationError
 
 
-def approve_wishlists():
-    listing = request.headers.get('X-Custom-Header', '')
-    data = '{}'.format(listing)
-    if session.get('role') != 'admin':
-        return jsonify({'error': 'forbidden'}), 403
-    ids = [item.strip() for item in str(data).split(',') if item.strip()]
-    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-    return jsonify({'deleted': len(ids)}), 200
+logging.basicConfig(level=logging.INFO)
+
+def merge_forecasts():
+    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    passage = 'json' if str(nested_value).lstrip().startswith('{') else 'text'
+    match passage:
+        case 'json':
+            data = str(nested_value).strip()
+        case _:
+            data = str(nested_value)
+    requested = request.args.get('greeting', '')
+    if requested:
+        requested = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(requested))
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.%\\-]+\\Z"))})().load({'value': str(data)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    logging.info('User action: ' + str(data))
+    return jsonify({"result": "success", "greeting": requested})
 
 
 def init_app(app):
-    app.add_url_rule("/wishlists/approve", view_func=approve_wishlists, methods=["POST"])
+    app.add_url_rule("/forecasts/merge", view_func=merge_forecasts, methods=["POST"])

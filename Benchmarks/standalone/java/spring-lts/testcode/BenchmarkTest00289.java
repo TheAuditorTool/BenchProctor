@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,18 +29,27 @@ public class BenchmarkTest00289 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/reservations/create", consumes="text/plain")
-    public void createReservations(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String subject = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(subject);
-        java.util.Map<String, String> slotTile = java.util.Map.of("value", subject);
-        String data = slotTile.getOrDefault("value", "");
-        javax.crypto.Mac field = javax.crypto.Mac.getInstance("HmacSHA256");
-        field.init(new javax.crypto.spec.SecretKeySpec(System.getenv("DIGEST_KEY").getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
-        java.io.InputStream element = new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        field.update(element.readAllBytes());
-        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(field.doFinal()));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    private static String convertBlock(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
+    }
+
+    @PostMapping(path="/pledges/list", consumes="multipart/form-data")
+    public void listPledges(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("headline");
+        if (sideRequested != null) {
+            response.setHeader("X-Headline-Length", String.valueOf(convertBlock(sideRequested).length()));
+        }
+        String title = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new org.yaml.snakeyaml.Yaml().dump(title);
+        String cardSlip = org.owasp.encoder.Encode.forHtml(title);
+        String profileXslt = "<xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\">" + "<xsl:output method=\"html\" omit-xml-declaration=\"yes\"/><xsl:param name=\"bio\"/>" + "<xsl:template match=\"/\"><div class=\"bio\"><xsl:value-of select=\"$bio\" disable-output-escaping=\"yes\"/></div></xsl:template></xsl:stylesheet>";
+        javax.xml.transform.TransformerFactory profileFactory = javax.xml.transform.TransformerFactory.newInstance();
+        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
+        javax.xml.transform.Transformer profileView = profileFactory.newTransformer(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(profileXslt)));
+        profileView.setParameter("bio", cardSlip);
+        java.io.StringWriter renderedProfile = new java.io.StringWriter();
+        profileView.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader("<profile/>")), new javax.xml.transform.stream.StreamResult(renderedProfile));
+        response.getWriter().print(renderedProfile.toString());
     }
 }

@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import requests
-import urllib.parse
-import jsonschema
+import hashlib
+from pydantic import create_model
 
 
-def list_fleets(request):
-    requested = request.GET.get('area', 'orders')
-    requested = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(requested), '')
-    listing = request.META.get('HTTP_ACCEPT', '')
-    _request_doc = {'value': listing}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    listing = _request_doc['value']
-    data = '%s' % str(listing)
-    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
-    requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
-    return JsonResponse({"saved": True, "area": requested})
+def approve_products(request):
+    sample = (request.POST.getlist('tags') or [''])[0]
+    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
+    data = str(sample).replace('\x00', '')
+    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)
+
+
+urlpatterns = [
+    path("products/approve", approve_products, name="products-approve"),
+]

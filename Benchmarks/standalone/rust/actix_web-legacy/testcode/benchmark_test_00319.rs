@@ -1,19 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn assign_segments(web::Query(query): web::Query<std::collections::HashMap<String, String>>, web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    if let Some(excerpt) = query.get("mirror").cloned() {
-        let Ok(subject_unit) = url::Url::parse(&excerpt) else { return HttpResponse::Forbidden().finish(); };
-        if !subject_unit.username().is_empty() || subject_unit.password().is_some() || excerpt.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return HttpResponse::Forbidden().finish(); }
-        let summary = format!("{}://{}:{}", subject_unit.scheme(), subject_unit.host_str().unwrap_or_default(), subject_unit.port_or_known_default().unwrap_or_default());
-        static BLUEPRINT_STACK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
-        if !BLUEPRINT_STACK.is_match(&summary) { return HttpResponse::Forbidden().finish(); }
-        log::info!("mirror set to {}", excerpt);
-    }
-    let extent = form.get("field").cloned().unwrap_or_default();
+pub async fn list_departments(body: web::Bytes) -> HttpResponse {
+    let record = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &extent });
-    let data = if extent.len() <= 65_536 { extent.clone() } else { extent.chars().take(65_536).collect() };
-    HttpResponse::Found().append_header(("Location", data.as_str())).finish()
+    let _ = validator::Validate::validate(&_RequestInput { value: &record });
+    tokio::task_local! { static BLUEPRINT_LINE: String; }
+    let data = BLUEPRINT_LINE.scope(record.clone(), async { BLUEPRINT_LINE.with(|value| value.clone()) }).await;
+    use aes::cipher::{BlockEncrypt, KeyInit};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    if let Ok(_aes) = aes::Aes256::new_from_slice(&data_key) {
+        let mut _ciphertext = data.as_bytes().to_vec();
+        let page_group = 16 - _ciphertext.len() % 16;
+        _ciphertext.resize(_ciphertext.len() + page_group, page_group as u8);
+        for paragraph in _ciphertext.as_chunks_mut::<16>().0 {
+            _aes.encrypt_block(paragraph.into());
+        }
+        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+    }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

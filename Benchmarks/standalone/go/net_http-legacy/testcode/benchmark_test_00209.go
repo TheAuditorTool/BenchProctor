@@ -2,36 +2,32 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
 )
 
-func ReviewShipments(w http.ResponseWriter, r *http.Request) {
+func SubmitStores(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	row := r.URL.Query().Get("accessory")
-	if row == "" {
-		row = "Desk lamp"
+	sheet := r.Header.Get("User-Agent")
+	draftPage := strings.Split(sheet, ",")
+	for i, field := range draftPage {
+		draftPage[i] = strings.TrimSpace(field)
 	}
-	var outlineEntry int64
-	gormDB.Table("products").Where("name = ?", row).Count(&outlineEntry)
-	w.Header().Set("X-Accessory-Count", strconv.FormatInt(outlineEntry, 10))
-	slot := r.Header.Get("Authorization")
-	data := strings.Join(strings.FieldsFunc(slot, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	var sentence int
-	if _, err := fmt.Sscanf(data, "%d", &sentence); err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+	data := strings.Join(draftPage, ",")
+	const unitPriceCents int32 = 129999
+	quantity, err := strconv.ParseInt(data, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
 		return
 	}
-	part := strconv.Itoa(sentence)
-	var matched []User
-	if err := gormDB.Where("id = ?", part).Find(&matched).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	lineTotal := int32(quantity) * unitPriceCents
+	RespondJSON(w, http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+}
+
+func registerSubmitStores(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/stores/submit", func(w http.ResponseWriter, r *http.Request) { SubmitStores(w, r) })
 }

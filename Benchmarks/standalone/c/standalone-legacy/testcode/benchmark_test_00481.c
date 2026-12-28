@@ -6,34 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
 
-void suspend_accounts(int argc, char **argv)
+struct c_entry { const char *label; };
+
+void reserve_invoices(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("CONTENT_LENGTH");
-    if (_opt == NULL) _opt = "";
-    char *fragment = NULL;
-    double note_lot = strtod(_opt, &fragment);
-    if (fragment != _opt) printf("length: %g\n", note_lot);
-    const char *user_input = getenv("HTTP_COOKIE");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *cell = data; *cell; ++cell) if (*cell == '\t') *cell = ' ';
-    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
-    if (_doc == NULL) return;
-    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
-    char _expr[512];
-    snprintf(_expr, sizeof(_expr), "user[@name='%s']/email", data);
-    xmlNodePtr _root = xmlDocGetRootElement(_doc);
-    xmlXPathObjectPtr _xo = _root != NULL ? xmlXPathNodeEval(_root, (const unsigned char *)_expr, _xpc) : NULL;
-    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
-    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
-    if (_xo != NULL) xmlXPathFreeObject(_xo);
-    xmlXPathFreeContext(_xpc);
-    xmlFreeDoc(_doc);
+    char *_name = malloc(strlen(user_input) + 1);
+    if (_name == NULL) return;
+    strcpy(_name, user_input);
+    char *paragraph_leaf = _name;
+    _name = NULL;
+    struct c_entry _entry = { paragraph_leaf };
+    printf("%s\n", _entry.label);
+    free(paragraph_leaf);
+}
+
+int main(int argc, char **argv)
+{
+    reserve_invoices(argc, argv);
+    return 0;
 }

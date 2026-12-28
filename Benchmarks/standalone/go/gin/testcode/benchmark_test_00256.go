@@ -2,46 +2,53 @@
 package testcode
 
 import (
+	"fmt"
+	"log"
 	"net/http"
 	"os"
-	"regexp"
 	"strconv"
-	"strings"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReopenTransfers(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func UnlockCategories(c *gin.Context) {
+	passage := c.DefaultQuery("zoom", "1.5")
+	var partStrip float64
+	if _, err := fmt.Sscanf(passage, "%f", &partStrip); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	subject := reqBody.Payload
-	_, _ = bson.Marshal(bson.M{"value": subject})
-	titlePiece := strings.Split(subject, ",")
-	data := strings.Join(titlePiece, " ")
-	passage := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
-	if !passage.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
+	card := strconv.FormatFloat(partStrip, 'f', -1, 64)
+	log.Printf("request zoom=%s", card)
+	panel, _, _ := c.Request.BasicAuth()
+	var data string
+	if panel != "" {
+		data = panel
 	}
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	procState, err := proc.Wait()
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	roleExpr, err := xpath.Compile("//user[@name='" + data + "']/role")
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
+		return
+	}
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		c.Header("X-User-Role", roleNode.InnerText())
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }
 
-func registerReopenTransfers(r gin.IRouter) {
-	r.Group("/transfers").POST("/reopen", ReopenTransfers)
+func registerUnlockCategories(r gin.IRouter) {
+	r.Group("/categories").POST("/unlock", UnlockCategories)
 }

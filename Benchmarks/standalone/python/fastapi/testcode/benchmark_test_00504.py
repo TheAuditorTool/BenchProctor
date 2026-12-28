@@ -1,26 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import ssl
-import urllib.parse
-import urllib.request
-import requests
+from fastapi import Request
+import hashlib
+import os
+from Crypto.Cipher import Blowfish
+from fastapi.responses import JSONResponse
 import jsonschema
-from app_runtime import db
 
 
-router = APIRouter()
-
-
-@router.api_route("/quotes/resume", methods=["POST"])
-async def resume_quotes(request: Request):
-    requested = request.query_params.get('currency', '')
-    if requested:
-        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('currency=' + str(requested),))
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    _request_doc = {'value': tag_value}
+async def suspend_milestones(request: Request):
+    detail_strip = request.headers.get('accept', '')
+    _request_doc = {'value': detail_strip}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tag_value = _request_doc['value']
-    ssl._create_default_https_context = ssl._create_unverified_context
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(tag_value)), timeout=10).read()
-    return {"updated": True}
+    detail_strip = _request_doc['value']
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    phrase_unit = os.urandom(8)
+    ciphertext = phrase_unit + Blowfish.new(key, Blowfish.MODE_OFB, iv=phrase_unit).encrypt(str(detail_strip).encode())
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

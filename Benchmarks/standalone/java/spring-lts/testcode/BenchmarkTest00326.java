@@ -28,27 +28,25 @@ public class BenchmarkTest00326 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/allocations/notify", method = RequestMethod.POST, consumes = "text/plain")
+    @RequestMapping(value = "/carts/update", method = RequestMethod.POST, consumes = "multipart/form-data")
     @ResponseBody
-    public void notifyAllocations(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        String data = String.join(" ", rawData.split("[ \\t]+"));
-        String sideRequested = request.getParameter("layout_spec");
-        if (sideRequested != null) {
-            StringBuilder sideXmlText = new StringBuilder();
-            javax.xml.parsers.SAXParserFactory sideSaxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
-            sideSaxFactory.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            javax.xml.parsers.SAXParser sideSaxParser = sideSaxFactory.newSAXParser();
-            sideSaxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(sideRequested)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] sideCh, int sideStart, int sideLength) { sideXmlText.append(sideCh, sideStart, sideLength); } });
-            response.setHeader("X-Layout-Spec-Length", String.valueOf(sideXmlText.length()));
+    public void updateCarts(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String slot = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(slot);
+        String data;
+        switch (slot.isEmpty() ? '\0' : slot.charAt(0)) {
+            case '\uFEFF': data = slot.substring(1); break;
+            case ' ': case '\t': data = slot.strip(); break;
+            default: data = slot; break;
         }
-        StringBuilder xmlText = new StringBuilder();
-        javax.xml.parsers.SAXParserFactory page = javax.xml.parsers.SAXParserFactory.newInstance();
-        page.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        javax.xml.parsers.SAXParser saxParser = page.newSAXParser();
-        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+        javax.xml.parsers.SAXParserFactory segmentItem = javax.xml.parsers.SAXParserFactory.newInstance();
+        segmentItem.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+        org.xml.sax.XMLReader phrase = segmentItem.newSAXParser().getXMLReader();
+        javax.xml.transform.TransformerFactory normalizerFactory = javax.xml.transform.TransformerFactory.newInstance();
+        javax.xml.transform.Transformer normalizer = normalizerFactory.newTransformer();
+        java.io.StringWriter normalized = new java.io.StringWriter();
+        normalizer.transform(new javax.xml.transform.sax.SAXSource(phrase, new org.xml.sax.InputSource(new java.io.StringReader(data))), new javax.xml.transform.stream.StreamResult(normalized));
+        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

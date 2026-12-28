@@ -1,28 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <regex>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
 
-void merge_venues(int, char **)
+struct LeafletTile { virtual std::string deliver_part() const = 0; virtual ~LeafletTile() = default; };
+struct ScrollStack : LeafletTile { std::string phrase; explicit ScrollStack(const std::string &s) : phrase(s) {} std::string deliver_part() const override { return phrase; } };
+
+void tally_trips(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::string::size_type title = 1048576;
-    auto record_stack = [title](const std::string &memo) { return memo.size() > title ? memo.substr(0, title) : memo; };
-    std::string data = record_stack(user_input);
-    static const std::regex _re("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$");
-    std::string subject = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _filter = std::string("(mail=") + subject + ")";
-    int _msgid = 0;
-    int _sent = ldap_search_ext(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_msgid);
-    LDAPMessage *_lres = nullptr;
-    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, nullptr, &_lres) > 0) ldap_msgfree(_lres);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    std::string user_input;
+    std::getline(std::cin, user_input);
+    ScrollStack detail_group(user_input);
+    const LeafletTile &record = detail_group;
+    std::string data = record.deliver_part();
+    char _name[16] = "";
+    if (data.size() < sizeof(_name) && std::sscanf(data.c_str(), "%s", _name) == 1) std::cout << _name << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    tally_trips(argc, argv);
+    return 0;
 }

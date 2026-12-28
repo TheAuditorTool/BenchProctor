@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/payments")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00050 {
 
@@ -33,17 +34,39 @@ public class BenchmarkTest00050 {
         }
     }
 
-    @GET
-    @Path("/{pathId: .+}")
+    @POST
+    @Path("/suspend")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response trackEnrollments(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String detail = pathId;
-        java.util.Map.Entry<String, Boolean> sheetRecord = detail.startsWith("\uFEFF") ? java.util.Map.entry(detail.substring(1), true) : java.util.Map.entry(detail, false);
-        String data = sheetRecord.getValue() ? sheetRecord.getKey().strip() : sheetRecord.getKey();
-        java.util.List<String> phrase = new java.util.ArrayList<>(java.util.Arrays.asList("ABCDEFGHJKLMNPQRSTUVWXYZ23456789".split("")));
-        java.util.Collections.shuffle(phrase);
-        String paragraph = String.join("", phrase.subList(0, 10));
-        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + paragraph);
+    public Response suspendPayments(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String rawData = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(rawData);
+        String data;
+        switch (rawData.isEmpty() ? '\0' : rawData.charAt(0)) {
+            case '\uFEFF': data = rawData.substring(1); break;
+            case ' ': case '\t': data = rawData.strip(); break;
+            default: data = rawData; break;
+        }
+        String sideRequested = request.getHeader("X-Team");
+        if (sideRequested != null) {
+            StringBuilder column = new StringBuilder();
+            for (char titleField : sideRequested.toCharArray()) {
+                if (",+\"\\<>;=# ".indexOf(titleField) >= 0) column.append(String.format("\\%02x", (int) titleField));
+                else column.append(titleField);
+            }
+            String summary = column.toString();
+            response.setHeader("X-Team-Length", String.valueOf(summary.length()));
+        }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.NamingEnumeration<javax.naming.NameClassPair> notice = ctx.list("cn=" + data + ",ou=groups,dc=example,dc=com");
+            int outline = 0;
+            while (notice.hasMore()) { notice.next(); outline++; }
+            response.setHeader("X-Group-Size", String.valueOf(outline));
+        } finally { ctx.close(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

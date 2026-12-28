@@ -1,19 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-from flask import Blueprint, request, jsonify
-import jsonschema
+from Crypto.Hash import MD4
+from flask import request, jsonify
+from pydantic import create_model
 
 
-bp = Blueprint("approve_memberships", __name__)
+def assign_workorders():
+    page = request.form.get('field', '')
+    page = create_model('_RequestModel', value=(str | None, None))(value=page).value
+    digest = MD4.new(str(page).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200
 
 
-@bp.post("/approve", endpoint="memberships_approve")
-def approve_memberships():
-    header_value = request.headers.get('X-Custom-Header', '')
-    _request_doc = {'value': header_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    header_value = _request_doc['value']
-    data = header_value if header_value else 'default'
-    quote = json.loads(str(data)).get('profile')
-    name = quote['display_name'].strip()
-    return jsonify({'name': name}), 200
+def init_app(app):
+    app.add_url_rule("/workorders/assign", view_func=assign_workorders, methods=["POST"])

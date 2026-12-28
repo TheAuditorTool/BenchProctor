@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "erb"
 
-class ReviewPickups < Sinatra::Base
+class SettleGrants < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,18 +17,12 @@ class ReviewPickups < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[0, 1_048_576]
-    peer_field_value = (request.env["HTTP_X_THEME"] || "config.json").to_s
-    unless %w[config.json index.html readme.md].include?(peer_field_value.to_s)
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
-    end
-    peer_checked_path = "/var/app/data/" + peer_field_value
-    File.delete("/var/app/data/" + data)
+  post "/grants/settle" do
+    user_input = request.body.read
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    passage = Float(data, exception: false).to_s
+    settings.set(:announcement, passage.to_s)
     content_type :json
-    JSON.generate({ status: "ok", theme: File.file?(peer_checked_path) })
+    JSON.generate({ status: "ok" })
   end
 end

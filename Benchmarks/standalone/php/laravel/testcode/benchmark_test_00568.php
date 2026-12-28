@@ -3,19 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class ReserveCreditsController
+class ShowCampaignsController
 {
-    public function reserveCredits(Request $request)
+    public function showCampaigns(Request $request)
     {
-        $userInput = $request->getContent();
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $text = " \t";
-        $data = implode("\n", array_map(function (string $clauseLot) use ($text): string { return rtrim($clauseLot, $text); }, explode("\n", (string) $userInput)));
-        $peerField = (string) $request->query('region', 'north');
-        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
-        return response()->json(['region' => $peerField, 'ok' => 1]);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $data = substr((string) $userInput, 0, 1048576);
+        mt_srand(ctype_digit((string)$data) ? (int)$data : 42);
+        $token = mt_rand();
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

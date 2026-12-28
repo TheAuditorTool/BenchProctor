@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -13,16 +13,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("balances")
+@Controller()
 @UseFilters(FailureFilter)
-export class RescheduleBalancesController {
-  @Post("reschedule")
-  async rescheduleBalances(@Headers("authorization") auth: string, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = auth || "";
-    const detail = String(themeQuery ?? "light");
-    res.append("Set-Cookie", "theme=" + encodeURIComponent(String(detail)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-    const data = Buffer.from(userInput, "base64").toString();
-    res.append("Set-Cookie", "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-    return { created: true };
+export class UnlockReviewsController {
+  @Post()
+  async unlockReviews(@Headers("host") host: string): Promise<unknown> {
+    const userInput = host || "";
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const recordCount = parseInt(String(data), 10);
+    const table = new ArrayBuffer((recordCount * 64) >>> 0);
+    return { allocated: table.byteLength };
   }
 }
+
+@Module({ controllers: [UnlockReviewsController] })
+export class UnlockReviewsModule {}

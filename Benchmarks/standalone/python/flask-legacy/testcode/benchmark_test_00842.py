@@ -1,21 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
+import urllib.parse
+from http.cookies import Morsel
 from flask import make_response
 from flask import request, jsonify
-import urllib.parse
+import jsonschema
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def plan_donations():
+def estimate_deliveries():
+    summary_piece = request.headers.get('User-Agent', '')
+    _request_doc = {'value': summary_piece}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    summary_piece = _request_doc['value']
+    data = '%s' % str(summary_piece)
     requested = request.args.get('theme', 'light')
-    caption = request.get_data(as_text=True)
-    reader = make_reader(caption)
-    data = reader()
-    encoded_session = urllib.parse.quote(str(data), safe='')
+    morsel = Morsel()
+    morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
+    morsel['secure'] = True
+    morsel['httponly'] = True
+    morsel['samesite'] = 'Strict'
+    morsel['path'] = '/'
     resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
-    resp.set_cookie('__Host-theme', requested, secure=True, httponly=True, samesite='Strict')
+    resp.set_cookie('theme', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.add('Set-Cookie', morsel.OutputString())
     return resp
+
+
+def init_app(app):
+    app.add_url_rule("/deliveries/estimate", view_func=estimate_deliveries, methods=["POST"])

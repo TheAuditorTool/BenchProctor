@@ -2,36 +2,32 @@
 package testcode
 
 import (
-	"encoding/csv"
+	"crypto/rand"
+	"fmt"
+	"math/big"
 	"net/http"
-	"os"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func UnlockAccounts(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	_ = validator.New().Var(uaValue, "omitempty")
-	data := uaValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	slot := data
-	if len(slot) > 0 && strings.ContainsRune("=+-@\t\r", rune(slot[0])) {
-		slot = "'" + slot
-	}
-	export, err := os.Create("/var/app/exports/contacts.csv")
+func PrioritizePromotions(c *gin.Context) {
+	subject := c.GetHeader("Authorization")
+	_ = (&yaml.Node{}).Encode(subject)
+	var snapshotBlock strings.Builder
+	fmt.Fprintf(&snapshotBlock, "%s", subject)
+	data := snapshotBlock.String()
+	page, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {slot, "active"}}); err != nil {
+	inviteCode := page.Text(36)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.JSON(http.StatusOK, map[string]string{"status": "invited", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

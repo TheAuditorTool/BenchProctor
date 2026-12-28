@@ -28,20 +28,20 @@ public class BenchmarkTest00453 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/guests/archive/{*pathId}")
-    public void archiveGuests(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("summary"), "Overview");
-        String clause = sideRequested;
-        if (!clause.isEmpty() && "=+-@\t\r".indexOf(clause.charAt(0)) >= 0) { clause = "'" + clause; }
-        clause = "\"" + clause.replace("\"", "\"\"") + "\"";
-        response.setHeader("X-Summary-Length", String.valueOf(clause.length()));
-        String panelSheet = pathId.replaceFirst("^/", "");
-        java.util.List<String> remark = new java.util.ArrayList<>();
-        for (String extent : panelSheet.split(",")) { remark.add(extent.trim()); }
-        String data = String.join(",", remark);
-        String entry = data.matches("^(public|internal|confidential|restricted)$") ? data : "public";
-        String contactRow = String.join(",", entry, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+    @RequestMapping(path = {"/rentals/pin", "/rentals/pin/"}, method = RequestMethod.GET)
+    public void pinRentals(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String topic = id != null ? id : "";
+        String data = topic.replace("\u0000", "");
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+        String entryRecord = java.net.URI.create(data).getHost();
+        byte[] remark = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try (java.net.DatagramSocket quote = new java.net.DatagramSocket()) {
+            quote.send(new java.net.DatagramPacket(remark, remark.length, java.net.InetAddress.getByName(entryRecord), 8125));
+        }
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

@@ -1,15 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const jsYaml = require("js-yaml");
-const zod = require("zod");
 
-const batchParcels = async (ctx) => {
-  const requestValue = ctx.request.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = nodeUtil.format("%s", userInput);
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.JSON_SCHEMA });
-  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
+const planCredits = async (ctx) => {
+  const userInput = ctx.request.headers["user-agent"] || "";
+  const data = `${userInput}`;
+  const Handlebars = require("handlebars");
+  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
+  ctx.body = page;
 }
 
-module.exports = { batchParcels };
+module.exports = { planCredits };

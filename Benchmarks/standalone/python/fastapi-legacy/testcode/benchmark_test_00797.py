@@ -1,28 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import os
-from fastapi.responses import JSONResponse
+from fastapi import APIRouter, Request
+import lxml.html
+from fastapi.responses import HTMLResponse
+from jinja2 import Environment
 from pydantic import create_model
 from app_runtime import db
 
 
-class LeafletTile:
-    def __init__(self, piece):
-        self._raw = piece
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+router = APIRouter()
 
-async def merge_surveys(request: Request):
-    sheet_panel = ((await request.form()).getlist('tags') or [''])[0]
-    sheet_panel = create_model('_RequestModel', value=(str | None, None))(value=sheet_panel).value
-    data = LeafletTile(sheet_panel).value
-    requested = request.query_params.get('cover', 'index.html')
-    card = '/var/app/data'
-    checked_path = os.path.realpath(os.path.join(card, requested))
-    if not checked_path.startswith(card + os.sep):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    requested = os.path.exists(checked_path)
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('cover=' + str(requested),))
-    os.unlink('/var/app/data/' + str(data))
-    return {"updated": True}
+
+@router.post("/trips/pin")
+async def pin_trips(request: Request):
+    requested = request.query_params.get('bio', '')
+    if requested:
+        requested = Environment(autoescape=True).from_string('<p>{{ value }}</p>').render(value=requested)
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('bio=' + str(requested),))
+    row = request.headers.get('x-forwarded-for', '')
+    row = create_model('_RequestModel', value=(str | None, None))(value=row).value
+    data, text_record, outline = str(row).partition('\x00')
+    fragment = lxml.html.fragment_fromstring(Environment(autoescape=True).from_string('<div>{{ value }}</div>').render(value=str(data)), create_parent='section')
+    return HTMLResponse(lxml.html.tostring(fragment, encoding='unicode'))

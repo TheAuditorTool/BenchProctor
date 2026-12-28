@@ -1,25 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import os
-from django.http import FileResponse
-import json
-import jsonschema
-from app_runtime import db
+import csv
+import re
+from marshmallow import Schema, fields
 
 
-def approve_inspections(request):
-    requested = request.GET.get('visibility', 'own')
-    if requested == 'all' and request.session.get('role') != 'admin':
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('visibility=' + str(requested),))
-    memo = json.loads(request.body or b'{}').get('payload', '')
-    _request_doc = {'value': memo}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    memo = _request_doc['value']
-    def arrange_panel(item):
-        yield item
-    data = next(arrange_panel(memo))
-    record_id = int(str(data))
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return JsonResponse({'error': 'not found'}, status=404)
-    return FileResponse(open(f'/var/app/documents/{record_id}.pdf', 'rb'), content_type='application/pdf')
+class PinWishlists(View):
+    def post(self, request, path_param):
+        requested = request.GET.get('order_by', '')
+        if requested:
+            if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+                return JsonResponse({'error': 'forbidden'}, status=400)
+            request.session['order_by'] = requested
+        sheet = path_param
+        sheet = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sheet})['value']
+        data = sheet if sheet else 'default'
+        with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+            csv.writer(fh).writerow([str(data), 'active'])
+        return JsonResponse({"saved": True})

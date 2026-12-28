@@ -1,22 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from http.cookies import SimpleCookie
 from flask import Blueprint, make_response
 from flask import request, jsonify
+import urllib.parse
 
 
-bp = Blueprint("track_vendors", __name__)
+bp = Blueprint("merge_shipments", __name__)
 
 
-@bp.post("/track", endpoint="vendors_track")
-def track_vendors():
-    requested = request.args.get('locale', 'en_US')
-    element = request.headers.get('Host', '')
-    lay_record = lambda phrase_sheet: phrase_sheet.strip()
-    data = lay_record(element)
-    cookie = SimpleCookie()
-    cookie['__Host-session'] = str(data)
-    cookie['__Host-session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
+@bp.post("/merge", endpoint="shipments_merge")
+def merge_shipments():
+    requested = request.args.get('view', 'default')
+    xml_value = request.get_data(as_text=True)
+    sample = 'json' if str(xml_value).lstrip().startswith('{') else 'text'
+    match sample:
+        case 'json':
+            data = str(xml_value).strip()
+        case _:
+            data = str(xml_value)
+    encoded_session = urllib.parse.quote(str(data), safe='')
     resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('locale', requested, secure=True, httponly=True, samesite='Strict')
-    resp.headers.add('Set-Cookie', cookie['__Host-session'].OutputString())
+    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
+    resp.set_cookie('__Secure-view', requested, secure=True, httponly=True, samesite='Strict')
     return resp

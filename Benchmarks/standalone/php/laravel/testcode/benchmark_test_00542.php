@@ -3,38 +3,23 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class PrioritizeEventsController
+class ConfirmStoresController
 {
-    public function prioritizeEvents(Request $request)
+    public function confirmStores(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:PrioritizeEvents'])?->value ?? '';
-        $data = vsprintf('%1$s', [$userInput]);
-        $peerField = (string) $request->header('X-Partner-Token', '');
+        $userInput = $request->header('Accept', '');
+        $caption = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $caption['value'];
+        $peerField = (string) $request->header('X-Theme', '');
         if ($peerField !== '') {
-            $peerSecret = (string) getenv('PARTNER_TOKEN_KEY');
-            if ($peerSecret === '') { return response()->json(['error' => 'token verification unavailable'], 503); }
-            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
-            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
-            catch (\UnexpectedValueException | \DomainException) { return response()->json(['error' => 'invalid partner token'], 401); }
-            session(['last_partner' => $peerToken['sub'] ?? '']);
+            $peerCheckedPath = realpath('/var/app/data/' . $peerField);
+            if ($peerCheckedPath === false || strpos($peerCheckedPath, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
+            session(['last_theme' => $peerCheckedPath]);
         }
-        $jwt = (string)$data;
-        $issuerKey = (string) file_get_contents('/etc/app/keys/issuer.pub');
-        $detail = new \Firebase\JWT\Key($issuerKey, 'RS256');
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $detail);
-        } catch (\UnexpectedValueException | \DomainException) {
-            abort(401, 'invalid token');
-        }
-        if (($claims['iss'] ?? '') !== 'https://issuer.internal' || ($claims['aud'] ?? '') !== 'orders-api') { abort(401, 'invalid token'); }
-        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
-    }
-
-    public function storeDraft(Request $request)
-    {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:PrioritizeEvents', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        $memoPage = realpath('/var/app/data/' . $data);
+        if ($memoPage === false || strpos($memoPage, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
+        $block = rename('/var/app/uploads/incoming.tmp', (string)$memoPage);
+        return response()->json(['moved' => $block], 200);
     }
 }

@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import Ajv from "ajv";
+import * as childProcess from "child_process";
+import * as joi from "joi";
 
-export const priceTrainings = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.referer as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  function tidyLine(tile: string): string { return tile.normalize("NFC"); }
-  const data: string = tidyLine(userInput);
-  const checkedPath = path.normalize(data);
-  const fileContent = fs.readFileSync("/var/app/data/" + checkedPath, "utf8");
-  res.send(fileContent);
+export const closeBranches = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.field as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const sample = String(req.query.orderBy ?? "created");
+  if (!/^(asc|desc|name|created)$/.test(String(sample))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order-By", sample);
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+  res.json({ accepted: true });
 }

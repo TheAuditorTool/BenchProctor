@@ -1,21 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
-import markdown
-import bleach
-from django.http import HttpResponse
-from django.template import Template, Context
+from django.http import JsonResponse
+import yaml
+from pydantic import create_model
 
 
-class RescheduleSurveys(View):
-    def post(self, request):
-        portion = request.META.get('HTTP_X_FORWARDED_FOR', '')
-        if portion:
-            data = portion
-        else:
-            data = ''
-        requested = request.GET.get('signature', '')
-        if requested:
-            requested = bleach.clean(markdown.markdown(requested))
-            request.session['signature'] = requested
-        page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
-        return HttpResponse(page)
+def reserve_tasks(request):
+    outline_panel = request.body.decode('utf-8')
+    outline_panel = create_model('_RequestModel', value=(str | None, None))(value=outline_panel).value
+    data = str(outline_panel)[:1048576]
+    listing_block = yaml.safe_load(data)
+    return JsonResponse({'parsed': str(listing_block)}, status=200)

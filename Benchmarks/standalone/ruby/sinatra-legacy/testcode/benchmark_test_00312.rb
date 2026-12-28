@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
 
-class ActivateAgreements < Sinatra::Base
-  enable :sessions
+class NotifyVouchers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,30 +17,13 @@ class ActivateAgreements < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    portion = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case portion
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    peer_field_value = request.env["HTTP_X_TEMPLATE"].to_s
-    unless peer_field_value.empty?
-      peer_checked_path = File.realpath(File.join("/var/app/data", peer_field_value)) rescue nil
-      unless peer_checked_path && (peer_checked_path == "/var/app/data" || peer_checked_path.start_with?("/var/app/data/"))
-        halt 403, JSON.generate({ error: "forbidden" })
-        return
-      end
-      session[:last_template] = peer_checked_path
-    end
-    requested = "/var/app/data/" + data.to_s
-    unless File.file?(requested) && File.readable?(requested)
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
-    preview = File.open(requested, "rb") { |file| file.read(65_536) }
+  post "/vouchers/notify" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    snapshot = ->(content_block) { content_block.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = snapshot.call(user_input)
+    Marshal.load(data)
     content_type :json
-    JSON.generate({ preview: preview.to_s })
+    JSON.generate({ status: "ok" })
   end
 end

@@ -1,20 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from flask import Blueprint, request, jsonify
-import re
-from pydantic import create_model
+from flask import request, jsonify
+from flask import session
+from app_runtime import db
 
 
-bp = Blueprint("reconcile_credits", __name__)
+def pin_partners():
+    chunk_batch = request.authorization.username if request.authorization else ''
+    match {'value': chunk_batch}:
+        case {'value': data}:
+            pass
+    requested = request.args.get('scope', 'own')
+    if requested == 'all' and session.get('role') != 'admin':
+        return jsonify({'error': 'forbidden'}), 403
+    session['scope'] = requested
+    record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (str(data),))
+    if record is None or record['owner'] != session.get('user'):
+        return jsonify({'error': 'forbidden'}), 403
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return jsonify({'archived': changed.rowcount}), 200
 
 
-@bp.post("/reconcile", endpoint="credits_reconcile")
-def reconcile_credits():
-    phrase = request.args.get('id', '')
-    phrase = create_model('_RequestModel', value=(str | None, None))(value=phrase).value
-    data, panel_lot, section = str(phrase).partition('\x00')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    summary = io.StringIO()
-    summary.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
-    return summary.getvalue(), 200, {'Content-Type': 'text/html'}
+def init_app(app):
+    app.add_url_rule("/partners/pin", view_func=pin_partners, methods=["POST"])

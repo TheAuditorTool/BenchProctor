@@ -1,37 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap
-import os
-import jsonschema
-import re
+from fastapi import HTTPException
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
+import re
 from pydantic import create_model
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/list")
-async def list_leads(request: Request):
-    column = request.headers.get('origin', '')
-    column = create_model('_RequestModel', value=(str | None, None))(value=column).value
-    data = f'{column!s}'
-    requested = request.query_params.get('tab', 'summary')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
+@router.api_route("/contracts/rank/{id:path}", methods=["POST"])
+async def rank_contracts(request: Request, id: str):
+    path_value = id
+    path_value = create_model('_RequestModel', value=(str | None, None))(value=path_value).value
+    paragraph = {'value': '', 'mode': 'plain'} | {'value': path_value}
+    data = paragraph['value']
+    requested = request.query_params.get('docs_url', 'https://cdn.pycdn.io/docs')
     try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    bind_dn = os.environ.get('LDAP_BIND_DN', '')
-    try:
-        with open('/run/secrets/ldap_bind_password') as fh:
-            bind_password = fh.read().removesuffix('\n')
-    except OSError:
-        bind_password = ''
-    if not bind_dn or not bind_password:
-        return JSONResponse({'error': 'directory credentials are not configured'}, status_code=503)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.simple_bind_s(bind_dn, bind_password)
-    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
-    return {"updated": True, "tab": requested}
+        parsed = urlparse(requested)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('docs_url=' + str(requested),))
+    raise HTTPException(status_code=303, headers={'Location': str(data)})

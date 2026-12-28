@@ -6,10 +6,12 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/sha.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <sqlite3.h>
 
-struct c_profile { int id; char name[16]; };
-
-void summarize_tasks(int argc, char **argv)
+void list_deposits(int argc, char **argv)
 {
     char user_input_buf[256];
     user_input_buf[0] = '\0';
@@ -20,15 +22,57 @@ void summarize_tasks(int argc, char **argv)
     }
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *draft = data; *draft; ++draft) if (*draft == '\t') *draft = ' ';
     const char *_opt = (argc > 2) ? argv[2] : "";
-    char _opt_text[24];
-    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
-    else _opt_text[0] = '\0';
-    printf("locale=%s\n", _opt_text);
-    struct roster_row { int id; char name[]; } *_prof = malloc(sizeof(*_prof) + strlen(user_input) + 1);
-    if (_prof == NULL) return;
-    _prof->id = 1;
-    strcpy(_prof->name, user_input);
-    printf("%d %s\n", _prof->id, _prof->name);
-    free(_prof);
+    unsigned char _opt_salt[16], _opt_dk[32];
+    if (RAND_bytes(_opt_salt, sizeof(_opt_salt)) == 1 && EVP_PBE_scrypt(_opt, strlen(_opt), _opt_salt, sizeof(_opt_salt), 131072, 8, 1, 268435456, _opt_dk, sizeof(_opt_dk)) == 1) {
+        sqlite3 *_opt_db = NULL;
+        if (sqlite3_open("/var/app/app.db", &_opt_db) == SQLITE_OK) {
+            sqlite3_stmt *_opt_st = NULL;
+            if (sqlite3_prepare_v2(_opt_db, "INSERT INTO recovery_codes (salt, code_hash) VALUES (?1, ?2)", -1, &_opt_st, NULL) == SQLITE_OK) {
+                sqlite3_bind_blob(_opt_st, 1, _opt_salt, sizeof(_opt_salt), SQLITE_TRANSIENT);
+                sqlite3_bind_blob(_opt_st, 2, _opt_dk, sizeof(_opt_dk), SQLITE_TRANSIENT);
+                sqlite3_step(_opt_st);
+            }
+            sqlite3_finalize(_opt_st);
+        }
+        sqlite3_close(_opt_db);
+    }
+    unsigned char _salt[16];
+    RAND_bytes(_salt, sizeof(_salt));
+    unsigned char remark_extent[288];
+    memcpy(remark_extent, _salt, sizeof(_salt));
+    size_t card = strlen(data);
+    if (card > sizeof(remark_extent) - sizeof(_salt)) card = sizeof(remark_extent) - sizeof(_salt);
+    memcpy(remark_extent + sizeof(_salt), data, card);
+    unsigned char notice[32];
+    SHA256(remark_extent, sizeof(_salt) + card, notice);
+    unsigned char _nb[4];
+    RAND_bytes(_nb, sizeof(_nb));
+    char _username[24];
+    snprintf(_username, sizeof(_username), "member-%02x%02x%02x%02x", _nb[0], _nb[1], _nb[2], _nb[3]);
+    char _stored[160];
+    size_t _o = 0;
+    for (size_t _i = 0; _i < sizeof(_salt); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", _salt[_i]);
+    _stored[_o++] = ':';
+    for (size_t _i = 0; _i < sizeof(notice); ++_i) _o += (size_t)snprintf(_stored + _o, sizeof(_stored) - _o, "%02x", notice[_i]);
+    sqlite3 *_db = NULL;
+    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
+        sqlite3_stmt *_st = NULL;
+        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, NULL) == SQLITE_OK) {
+            sqlite3_bind_text(_st, 1, _username, -1, NULL);
+            sqlite3_bind_text(_st, 2, _stored, -1, NULL);
+            sqlite3_step(_st);
+        }
+        sqlite3_finalize(_st);
+    }
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    list_deposits(argc, argv);
+    return 0;
 }

@@ -1,25 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from fastapi.responses import Response
-import jsonschema
+from fastapi import Request
+import hashlib
+import os
+import bcrypt
+from dataclasses import dataclass
 from fastapi.responses import JSONResponse
-import json
+import secrets
 from pydantic import create_model
+from app_runtime import db
 
 
-router = APIRouter()
+@dataclass
+class BookletPiece:
+    payload: str
+    content_type: str = 'text/plain'
 
-
-@router.post("/rate")
-async def rate_installments(request: Request):
-    passage = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    passage = create_model('_RequestModel', value=(str | None, None))(value=passage).value
-    data, detail_sheet, snapshot = str(passage).partition('\x00')
-    requested = request.query_params.get('per_page', '')
+async def confirm_portfolios(request: Request):
+    requested = request.query_params.get('backup_phrase', '')
     if requested:
-        try:
-            jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
-        except jsonschema.ValidationError:
-            return JSONResponse({'error': 'invalid input'}, status_code=400)
-        request.session['per_page'] = requested
-    return Response(content='name,status\r\n' + str(data) + ',active\r\n', media_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    sentence = BookletPiece(payload=raw_body)
+    data = sentence.payload
+    salt = os.urandom(16)
+    derived = hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
+    return JSONResponse({'username': username}, status_code=201)

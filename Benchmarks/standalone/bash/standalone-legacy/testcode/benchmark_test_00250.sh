@@ -1,16 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-pause_installments() {
-  text=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^sort=//p' | head -n 1`
-  text="${text:-created}"
-  segment_batch='^(asc|desc|name|created)$'
-  if [[ ! "$text" =~ $segment_batch ]]; then echo "invalid"; exit 1; fi
-  logger -t report-api "sort=$text"
-  user_input="`jq -r '.variables.input // empty' 2>/dev/null`"
-  data="${user_input//$'\t'/ }"
-  note="/var/app/data/`basename -- "$data"`"
-  cp -- "$note" /var/app/outbox/
+unlock_grants() {
+  user_input="$APP_INPUT"
+  element_page="${HTTP_X_PIN:-}"
+  if [ -n "$element_page" ]; then
+    segment_stack=`printf '%s' "$element_page" | openssl passwd -6 -salt "rounds=600000\\$\`openssl rand -hex 8\`" -stdin`
+    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$segment_stack')"
+  fi
+  _hash=`printf '%s' "$user_input" | openssl passwd -1 -stdin`
+  _user="member-`openssl rand -hex 4`"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-pause_installments "$@"
+unlock_grants "$@"

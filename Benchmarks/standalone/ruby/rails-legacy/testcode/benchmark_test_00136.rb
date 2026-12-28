@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
 
-class TrackDonationsController < ApplicationController
+class EstimateShiftsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,10 +11,12 @@ class TrackDonationsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def track_donations
-    user_input = request.headers["Authorization"].to_s
-    data = Base64.decode64(user_input)
-    cookies["__Secure-session"] = { value: data, secure: true, httponly: true, same_site: :strict }
+  def estimate_shifts
+    user_input = request.headers["X-Forwarded-For"].to_s
+    fields = { "value" => user_input }
+    data = fields.fetch("value", "")
+    entry_unit = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    Rails.cache.write("tenant:display_name", entry_unit.to_s)
     render json: { status: "ok" }
   end
 end

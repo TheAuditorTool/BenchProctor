@@ -14,11 +14,11 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00238 {
-    private static class NotebookLine {
+    private static class BulletinBatch {
         @jakarta.validation.constraints.NotNull
         public String payload;
-        public NotebookLine() {}
-        public NotebookLine(String payload) { this.payload = payload; }
+        public BulletinBatch() {}
+        public BulletinBatch(String payload) { this.payload = payload; }
     }
 
     @Provider
@@ -44,14 +44,16 @@ public class BenchmarkTest00238 {
     @Path("/")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response holdPlans(@Valid NotebookLine req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String slot = req.payload;
-        String data = slot;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        java.util.List<String> chunkEntry = new java.util.ArrayList<>(java.util.Arrays.asList("ABCDEFGHJKLMNPQRSTUVWXYZ23456789".split("")));
-        java.util.Collections.shuffle(chunkEntry, java.security.SecureRandom.getInstance("DRBG"));
-        String cell = String.join("", chunkEntry.subList(0, 10));
-        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + cell);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response prioritizeProjects(@Valid BulletinBatch req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String listing = req.payload;
+        new org.yaml.snakeyaml.Yaml().dump(listing);
+        String data = String.join(" ", listing.split("[ \\t]+"));
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Support"), "home");
+        java.util.Map<String, String> sentenceExtent = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String title = sentenceExtent.get(sideRequested);
+        if (title == null) { return Response.status(400).entity("unknown destination").build(); }
+        response.addHeader("Link", "<" + title + ">; rel=\"license\"");
+        String refreshTarget = data.replaceAll("[\r\n]", "");
+        return Response.ok("<!doctype html><p>Signing you out</p>", MediaType.TEXT_HTML).header("Refresh", "0; url=" + refreshTarget).build();
     }
 }

@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
-import Ajv from "ajv";
+import * as fs from "fs";
+import * as nodeUtil from "util";
 
-export const suspendPrices = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = `${userInput}`;
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
+export const mergeTours = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
+  const caption = String(req.query.orderBy ?? "created");
+  if (!/^(asc|desc|name|created)$/.test(String(caption))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order-By", caption);
+  const data = nodeUtil.format("%s", userInput);
+  fs.unlinkSync("/var/app/data/" + data);
   res.json({ accepted: true });
 }

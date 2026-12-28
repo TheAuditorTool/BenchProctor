@@ -2,31 +2,24 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
+#include <map>
 #include "httplib.h"
 
-void archive_pickups(const httplib::Request &req, httplib::Response &res)
+void review_projects(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("width");
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    int _opt_rows;
-    std::memset(&_opt_rows, 0, sizeof(_opt_rows));
-    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
-    std::cout << "showing width " << _opt_rows << std::endl;
-    std::string user_input = req.get_header_value("User-Agent");
-    const int caption = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(caption > 0 ? static_cast<std::string::size_type>(caption) : 0, '\0');
-    if (caption > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    size_t _n = data.size();
-    int _mode;
-    if (_n > 64) _mode = 2;
-    else if (_n > 0) _mode = 1;
-    std::cout << _mode << std::endl;
+    const std::string _opt = req.get_param_value("format");
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "format: " << _opt_text << std::endl;
+    std::string user_input = req.body;
+    const std::map<std::string, std::string> extent = {{"value", user_input}};
+    const auto section_card = extent.find("value");
+    std::string data = section_card != extent.end() ? section_card->second : std::string();
+    size_t page = data.size();
+    char *_dst = new char[page + 1];
+    std::memcpy(_dst, data.c_str(), page + 1);
+    std::cout << _dst << std::endl;
+    delete[] _dst;
     res.set_content("ok", "text/plain");
-}
-
-void register_archive_pickups(httplib::Server &svr)
-{
-    svr.Post("/pickups/archive", [](const httplib::Request &req, httplib::Response &res) { archive_pickups(req, res); });
 }

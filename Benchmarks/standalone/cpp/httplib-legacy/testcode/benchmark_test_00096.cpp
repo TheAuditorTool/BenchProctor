@@ -1,20 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstring>
 #include "httplib.h"
 
-void duplicate_suppliers(const httplib::Request &req, httplib::Response &res)
+static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+
+void batch_loans(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-Host");
-    std::string data = !user_input.empty() ? user_input : std::string();
-    std::string column;
-    for (char _c : data) {
-        if (_c == '&') column += "&amp;";
-        else if (_c == '<') column += "&lt;";
-        else if (_c == '>') column += "&gt;";
-        else if (_c == '"') column += "&quot;";
-        else if (_c == '\'') column += "&#39;";
-        else column.push_back(_c);
-    }
-    res.set_content(std::string("<div class=\"comment\" data-author=\"") + column + "\">" + column + "</div>", "text/html");
+    const std::string _opt = req.get_param_value("sort");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "showing sort order " << _opt_copy << std::endl;
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
+    std::string user_input = req.body;
+    std::string data = cpp_own(user_input);
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    delete[] _p;
+    std::cout << _p << std::endl;
+    res.set_content("ok", "text/plain");
 }

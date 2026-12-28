@@ -1,21 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import hashlib
-import os
-import base64
-from Crypto.Cipher import ARC2
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-import json
-import jsonschema
+from pydantic import create_model
 
 
-async def prioritize_appointments(request: Request):
-    draft = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    _request_doc = {'value': draft}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    draft = _request_doc['value']
-    data = ','.join(map(str.strip, str(draft).split(',')))
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    blob = base64.b64decode(str(data))
-    plaintext = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(blob)
-    return JSONResponse({'length': len(plaintext)}, status_code=200)
+def prepare_tile(raw):
+    def arrange_line():
+        return raw.strip()
+    return arrange_line
+
+router = APIRouter()
+
+
+@router.post("/finalize")
+async def finalize_deliveries(request: Request):
+    cell = request.headers.get('referer', '')
+    cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
+    posting_stack = prepare_tile(cell)
+    data = posting_stack()
+    requested = request.query_params.get('threshold', '')
+    if requested:
+        try:
+            requested = float(requested)
+        except (TypeError, ValueError):
+            return JSONResponse({'error': 'invalid number'}, status_code=400)
+    request.app.state.active_tenant = str(data)
+    return {"updated": True, "threshold": requested}

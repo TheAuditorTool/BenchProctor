@@ -6,33 +6,40 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
+#include <regex.h>
 
-void show_proposals(int argc, char **argv)
+void extend_teams(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long fragment = 0;
-    const char *caption_group = getenv("CONTENT_LENGTH");
-    if (caption_group != NULL) fragment = strtol(caption_group, NULL, 10);
-    if (fragment > 0) {
-        size_t note = (size_t)fragment < sizeof(user_input_buf) - 1 ? (size_t)fragment : sizeof(user_input_buf) - 1;
-        size_t record = fread(user_input_buf, 1, note, stdin);
-        user_input_buf[record] = '\0';
-    }
-    const char *user_input = user_input_buf;
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    char _bn_copy[512];
-    size_t detail = 0;
-    for (const char *summary_column = data; *summary_column != '\0' && detail + 1 < sizeof(_bn_copy);) {
-        if (strncmp(summary_column, "../", 3) == 0) summary_column += 3;
-        else _bn_copy[detail++] = *summary_column++;
+    regex_t _re;
+    const char *record = "admin";
+    if (regcomp(&_re, "^(admin|operator|viewer|auditor)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) record = data;
+        regfree(&_re);
     }
-    _bn_copy[detail] = '\0';
-    const char *item = _bn_copy;
-    char posting[512];
-    snprintf(posting, sizeof(posting), "/var/app/data/%s", item);
-    rename("/var/app/staging/upload.part", posting);
+    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
+    if (_doc == NULL) return;
+    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
+    char _expr[512];
+    snprintf(_expr, sizeof(_expr), "user[@name='%s']/email", record);
+    xmlNodePtr _root = xmlDocGetRootElement(_doc);
+    xmlXPathObjectPtr _xo = _root != NULL ? xmlXPathNodeEval(_root, (const unsigned char *)_expr, _xpc) : NULL;
+    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
+    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
+    if (_xo != NULL) xmlXPathFreeObject(_xo);
+    xmlXPathFreeContext(_xpc);
+    xmlFreeDoc(_doc);
+}
+
+int main(int argc, char **argv)
+{
+    extend_teams(argc, argv);
+    return 0;
 }

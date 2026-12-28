@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, Res } from "@nestjs/common";
+import { Controller, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,19 +16,13 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReassignPartnersController {
-  @Post()
-  async reassignPartners(@Headers("referer") referer: string, @Query("currency") currencyQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = referer || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const currencyParam = String(currencyQuery ?? "eur");
-    res.cookie("currency", currencyParam, { secure: true, httpOnly: true, sameSite: "strict" });
-    function presentStrip(section: string): string { return section.normalize("NFC"); }
-    const data: string = presentStrip(userInput);
-    res.cookie("__Secure-session", data, { secure: true, httpOnly: true, sameSite: "strict" });
+export class PausePricesController {
+  @RequestMapping({ path: "prices/pause", method: RequestMethod.POST })
+  async pausePrices(@Query("id") id: string): Promise<unknown> {
+    const userInput = id || "";
+    const data = String(userInput).replace(/\u0000/g, "");
+    const snapshotTile = parseFloat(String(data));
+    vm.runInNewContext(String(snapshotTile), { Math });
     return { created: true };
   }
 }
-
-@Module({ controllers: [ReassignPartnersController] })
-export class ReassignPartnersModule {}

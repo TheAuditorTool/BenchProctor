@@ -4,17 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-class ListBatchesController
+class UnlockPayoutsController
 {
-    #[Route(path: '/batches/list', name: 'batches_list', methods: ['POST'])]
-    public function listBatches(Request $request)
+    public function unlockPayouts(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
-        $data = vsprintf('%1$s', [$userInput]);
-        $peerField = (string) $request->query->get('locale', 'en');
-        setcookie('__Secure-locale', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
-        return new JsonResponse(['ok' => 1], 200, ['Set-Cookie' => 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict']);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        $block = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $block);
+        $subjectTile = new \phpseclib4\Crypt\Blowfish('cbc');
+        $subjectTile->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $subjectTile->setIV($sample = random_bytes(8));
+        $ciphertext = $sample . $subjectTile->encrypt((string)$data);
+        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

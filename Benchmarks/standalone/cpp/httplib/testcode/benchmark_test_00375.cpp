@@ -1,33 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <map>
-#include <curl/curl.h>
+#include <cstdio>
 #include "httplib.h"
 
-void reschedule_installments(const httplib::Request &req, httplib::Response &res)
+struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
+struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
+
+void plan_promotions(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("format");
-    if (CURL *_opt_curl = curl_easy_init()) {
-        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
-        const std::string _opt_url = std::string("https://metrics.example.com/visit?format=") + (_opt_q ? _opt_q : "");
-        curl_free(_opt_q);
-        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
-        curl_easy_perform(_opt_curl);
-        curl_easy_cleanup(_opt_curl);
+    std::string user_input = req.form.get_file("file").filename;
+    HeldValue _held(user_input);
+    const ValueSource &_vs = _held;
+    std::string data = _vs.get();
+    std::string passage_item = "http://cdn.internal.example.com/catalog/";
+    for (unsigned char row_panel : std::string(data)) {
+        if ((row_panel >= 'a' && row_panel <= 'z') || (row_panel >= 'A' && row_panel <= 'Z') || (row_panel >= '0' && row_panel <= '9') || row_panel == '-' || row_panel == '.' || row_panel == '_' || row_panel == '~') passage_item += static_cast<char>(row_panel);
+        else { char tile_column[4]; std::snprintf(tile_column, sizeof(tile_column), "%%%02X", row_panel); passage_item += tile_column; }
     }
-    std::string user_input = req.get_header_value("Cookie");
-    std::map<std::string, std::string> draft = {{"value", user_input}};
-    const std::map<std::string, std::string> listing_line = {{"value", ""}, {"mode", "plain"}};
-    draft.insert(listing_line.begin(), listing_line.end());
-    std::string data = draft["value"];
-    CURL *_curl = curl_easy_init();
-    std::string _turl = std::string("https://api.example.com/") + data;
-    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
-    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 0L);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
-    res.set_content("ok", "text/plain");
+    std::string::size_type _host_at = passage_item.find("://");
+    std::string::size_type _path_at = passage_item.find('/', _host_at == std::string::npos ? 0 : _host_at + 3);
+    std::string _target = _path_at == std::string::npos ? std::string("/") : passage_item.substr(_path_at);
+    httplib::Client _cli(passage_item.substr(0, _path_at));
+    auto _reply = _cli.Post(_target, "{\"event\":\"order.created\"}", "application/json");
+    res.set_content(_reply ? "delivered" : "undelivered", "text/plain");
 }

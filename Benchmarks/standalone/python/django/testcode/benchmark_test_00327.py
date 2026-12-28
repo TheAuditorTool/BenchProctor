@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-from lxml import etree
-import re
+import numpy as np
+import json
 import jsonschema
 
 
-class LockArticles(View):
-    def post(self, request):
-        part = (request.POST.getlist('tags') or [''])[0]
-        _request_doc = {'value': part}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        part = _request_doc['value']
-        data = ','.join(map(str.strip, str(part).split(',')))
-        if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        tree = etree.parse('/var/app/data/users.xml')
-        matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
-        return JsonResponse({'found': bool(matches)}, status=200)
+def review_plans(request):
+    row = request.POST.get('field', '')
+    _request_doc = {'value': row}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    row = _request_doc['value']
+    try:
+        data = json.loads(row).get('value', row)
+    except (json.JSONDecodeError, AttributeError):
+        data = row
+    count = int(str(data))
+    slot_slip = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
+    return JsonResponse({'allocated': int(slot_slip.size)}, status=200)

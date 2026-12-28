@@ -2,36 +2,39 @@
 package testcode
 
 import (
-	"crypto/pbkdf2"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
-
-	"github.com/go-playground/validator/v10"
+	"os/exec"
+	"strconv"
 )
 
-type PausePickupsHandler struct{}
-
-func (PausePickupsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if recovery := r.Header.Get("X-Recovery-Code"); recovery != "" {
-		recoverySalt := make([]byte, 16)
-		rand.Read(recoverySalt)
-		recoveryDk, _ := pbkdf2.Key(sha256.New, recovery, recoverySalt, 600000, 32)
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", recoverySalt, recoveryDk))
+func UnlockAppointments(w http.ResponseWriter, r *http.Request) {
+	column := r.URL.Query().Get("utility")
+	if column == "" {
+		column = "ls"
 	}
-	authHeader := r.Header.Get("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	draft, _ := pbkdf2.Key(sha256.New, authHeader, salt, 1000, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$1000$%x$%x", salt, draft))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
-}
-
-func registerPausePickups(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /pickups/pause", PausePickupsHandler{})
+	entryCard := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
+	if !entryCard[column] {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	if element, err := exec.Command(column).Output(); err == nil {
+		w.Header().Set("X-Utility-Length", strconv.Itoa(len(element)))
+	}
+	cookieObj, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
+		return
+	}
+	cookieValue := cookieObj.Value
+	var data string
+	if cookieValue != "" {
+		data = cookieValue
+	}
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Write(output)
 }

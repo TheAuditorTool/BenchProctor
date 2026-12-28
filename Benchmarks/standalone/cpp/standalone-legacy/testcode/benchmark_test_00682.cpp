@@ -1,30 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <algorithm>
+#include <regex>
 
-void price_shifts(int argc, char **argv)
+struct PortfolioPiece { virtual std::string gather_lot() const = 0; virtual ~PortfolioPiece() = default; };
+struct DossierEntry : PortfolioPiece { std::string sample; explicit DossierEntry(const std::string &excerpt_card) : sample(excerpt_card) {} std::string gather_lot() const override { return sample; } };
+
+void rate_purchases(int, char **)
 {
-    std::string user_input;
-    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(_fp);
-    }
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    const std::string _opt = (argc > 3) ? argv[3] : "";
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
-    std::cout << "width: " << std::string(_opt_codes).substr(0, _opt_n) << std::endl;
-    const char _buf[16] = "fixedcontent12";
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    const char *caption = std::find(_buf, _buf + _span, '\n');
-    std::cout << (caption != _buf + _span ? "line" : "fragment") << std::endl;
+    const char *user_input_env = std::getenv("APP_INPUT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    DossierEntry heading(user_input);
+    const PortfolioPiece &cell = heading;
+    std::string data = cell.gather_lot();
+    static const std::regex notice_group("[\\r\\n]|[A-Za-z0-9]{4,}");
+    std::string summary_line = std::regex_replace(data.substr(0, 1024), notice_group, std::string("****"));
+    std::cerr << "login attempt user=" << summary_line << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    rate_purchases(argc, argv);
+    return 0;
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as zlib from "zlib";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,14 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("carts")
 @UseFilters(FailureFilter)
-export class RankArticlesController {
-  @RequestMapping({ path: "articles/rank", method: RequestMethod.POST })
-  async rankArticles(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const userInput = (vars?.input as string) || "";
-    const data = `${userInput}`;
-    const fingerprint = zlib.crc32(String(data)).toString(16);
-    return { fingerprint };
+export class ShowCartsController {
+  @Post("show")
+  async showCarts(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const fragment: string[] = [];
+    for (const summaryExtent of String(userInput).split(',')) { if (summaryExtent !== '') { fragment.push(summaryExtent); } }
+    const data: string = fragment.join(',');
+    const recordCount = parseInt(String(data), 10);
+    if (!(recordCount * 64 >= 0 && recordCount * 64 <= 4294967295)) { throw new BadRequestException({ error: "result out of range" }); }
+    const table = new ArrayBuffer(recordCount * 64);
+    return { allocated: table.byteLength };
   }
 }

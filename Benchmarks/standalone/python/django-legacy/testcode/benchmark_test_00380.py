@@ -1,15 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import httpx
-import urllib.parse
+from django.http import HttpResponse
 from pydantic import create_model
 
 
-def tally_rewards(request):
-    column = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    column = create_model('_RequestModel', value=(str | None, None))(value=column).value
-    data = '{}'.format(column)
-    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
-    with httpx.Client(base_url=str(data), follow_redirects=False, timeout=5) as excerpt_lot:
-        excerpt_lot.get('/health')
-    return JsonResponse({"saved": True})
+def split_milestones(request):
+    caption = request.META.get('HTTP_ORIGIN', '')
+    caption = create_model('_RequestModel', value=(str | None, None))(value=caption).value
+    row_extent = str(caption)
+    if row_extent[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        row_extent = "'" + row_extent
+    return HttpResponse('name,status\r\n"' + row_extent.replace('"', '""') + '",active\r\n', content_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

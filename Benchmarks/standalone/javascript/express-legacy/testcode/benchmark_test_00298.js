@@ -1,25 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const zod = require("zod");
+const ldapjs = require("ldapjs");
+const joi = require("joi");
+const express = require("express");
 
-async function settleProposals(req, res) {
-  const requestValue = (req.body.variables && req.body.variables.input) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const excerpt = String(req.query.audience ?? "all");
-  const segmentColumn = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(excerpt);
-  if (!segmentColumn.success) { res.status(400).json({error:"invalid"}); return; }
-  const field = segmentColumn.data;
-  res.set("X-Audience", field);
-  const notice = userInput;
-  const data = (notice && notice.length > 0) ? notice : 'default';
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const cell = String(data);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+async function splitPurchases(req, res) {
+  const requestValue = req.params.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  if (!/^[a-zA-Z0-9 _.#%\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
   res.json({ done: true });
 }
 
-module.exports = { settleProposals };
+const router = express.Router();
+router.post("/split/:id", (req, res, next) => splitPurchases(req, res).catch(next));
+module.exports = router;

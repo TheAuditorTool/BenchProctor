@@ -1,21 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const joi = require("joi");
-const stream = require("node:stream");
-const Router = require("@koa/router");
+const zod = require("zod");
 
-const summarizeVisits = async (ctx) => {
-  const requestValue = ctx.request.body || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = [String(userInput), ""].filter((chunk) => chunk.length > 0)[0] ?? "";
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
-  ctx.body = { ack: true };
+const updateTimesheets = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = [String(userInput), ""].filter((entryCard) => entryCard.length > 0)[0] ?? "";
+  const subjectPiece = String(data);
+  if (!subjectPiece.startsWith("/") || subjectPiece.startsWith("//") || subjectPiece.includes("\\") || /[\x00-\x20]/.test(subjectPiece)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
+  ctx.redirect(subjectPiece);
 }
 
-const router = new Router();
-router.post("/visits/summarize", summarizeVisits);
-module.exports = router;
+module.exports = { updateTimesheets };

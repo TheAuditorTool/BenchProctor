@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
-const express = require("express");
 
-async function activateInvoices(req, res) {
-  const userInput = req.body || "";
-  const item = String(req.query.sort ?? "name");
-  if (!/^(asc|desc|name|created)$/.test(String(item))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Sort", item);
-  const snapshotRecord = [];
-  snapshotRecord.push(String(userInput));
-  const data = snapshotRecord.join("");
-  vm.runInThisContext(String(data));
-  res.json({ done: true });
+async function detailCollections(req, res) {
+  const requestValue = req.body?.item?.value || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
+  res.writeHead(302, { Location: String(data) }).end(); return;
 }
 
-const router = express.Router();
-router.post("/activate", activateInvoices);
-module.exports = router;
+module.exports = detailCollections;

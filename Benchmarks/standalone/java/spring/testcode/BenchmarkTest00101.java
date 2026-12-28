@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/fleets")
 @Validated
 public class BenchmarkTest00101 {
     @InitBinder
@@ -28,24 +29,20 @@ public class BenchmarkTest00101 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/branches/plan", consumes="multipart/form-data")
-    public void planBranches(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("region"), "all");
-        if (!sideRequested.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
-        response.setHeader("X-Region", sideRequested);
-        String multipartValue = multipartField != null ? multipartField : "";
-        new org.yaml.snakeyaml.Yaml().dump(multipartValue);
-        String data = java.util.Optional.ofNullable(multipartValue).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> multipartValue);
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.NamingEnumeration<javax.naming.NameClassPair> groupEntries = ctx.list("cn=" + data + ",ou=groups,dc=example,dc=com");
-            int groupSize = 0;
-            while (groupEntries.hasMore()) { groupEntries.next(); groupSize++; }
-            response.setHeader("X-Group-Size", String.valueOf(groupSize));
-        } finally { ctx.close(); }
+    @PostMapping(value = "/merge", name = "fleets.merge")
+    public void mergeFleets(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String tileStack = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(tileStack);
+        java.util.List<String> strip = new java.util.ArrayList<>();
+        for (String cell : tileStack.split(",")) { strip.add(cell.trim()); }
+        String data = String.join(",", strip);
+        java.nio.file.Path memo = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path paragraphRow = memo.resolve(data).normalize();
+        if (!paragraphRow.startsWith(memo)) { response.sendError(403); return; }
+        String section = paragraphRow.toString();
+        try (java.io.InputStream panelExtent = new java.io.FileInputStream(section)) {
+            response.setHeader("X-File-Bytes", String.valueOf(panelExtent.readAllBytes().length));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

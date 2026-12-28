@@ -2,40 +2,39 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"io"
-	"math/rand/v2"
 	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"strconv"
+	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func SuspendBalances(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
+func TransferReceipts(w http.ResponseWriter, r *http.Request) {
+	draft, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	var data string
-	if len(rawBody) > 0 {
-		data = rawBody
-	} else {
-		data = "default"
+	slotItem := draft.Value
+	_ = (&yaml.Node{}).Encode(slotItem)
+	passage := strings.NewReplacer("\x00", "").Replace
+	data := passage(slotItem)
+	memo := r.URL.Query().Get("avatar")
+	if memo == "" {
+		memo = "default.png"
 	}
-	var part [32]byte
-	if _, err := cryptorand.Read(part[:]); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	slot := "https://cdn.gocdn.net/catalog/" + url.PathEscape(memo)
+	panelRecord := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if item, err := panelRecord.Head(slot); err == nil {
+		item.Body.Close()
+		w.Header().Set("X-Avatar-Status", strconv.Itoa(item.StatusCode))
+	}
+	upstreamBase, err := url.Parse(data)
+	if err != nil {
+		http.Error(w, "invalid upstream", http.StatusBadRequest)
 		return
 	}
-	portionGroup := rand.NewChaCha8(part)
-	slot := make([]byte, 32)
-	portionGroup.Read(slot)
-	resetToken := hex.EncodeToString(slot)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
+	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(w, r)
 }

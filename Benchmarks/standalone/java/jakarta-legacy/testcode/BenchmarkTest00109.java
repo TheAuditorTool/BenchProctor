@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00109 {
 
@@ -34,36 +35,20 @@ public class BenchmarkTest00109 {
     }
 
     @GET
-    @Path("/")
+    @Path("/ratings/review")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response mergeCustomers(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String passage = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String clauseItem = passage.indexOf(':') >= 0 ? passage.substring(0, passage.indexOf(':')) : passage;
-        java.util.List<String> page = new java.util.ArrayList<>();
-        for (String summary : clauseItem.split(",")) { page.add(summary.trim()); }
-        String data = String.join(",", page);
-        String sideRequested = request.getHeader("X-Partner-Token");
-        if (sideRequested != null) {
-            String[] sideJwtParts = sideRequested.split(java.util.regex.Pattern.quote("."));
-            if (sideJwtParts.length != 3) { return Response.status(400).entity("malformed token").build(); }
-            java.security.PublicKey sideIssuerKey = java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-            io.jsonwebtoken.Jwts.parser().verifyWith(sideIssuerKey).build().parseSignedClaims(sideRequested);
-            com.fasterxml.jackson.databind.JsonNode sideJwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(sideJwtParts[1]));
-            response.setHeader("X-Partner-Token-Subject", sideJwtClaims.path("sub").asText());
-        }
-        String[] tokenParts = data.split(java.util.regex.Pattern.quote("."));
-        if (tokenParts.length != 3) { return Response.status(400).entity("malformed token").build(); }
-        com.fasterxml.jackson.databind.JsonNode phrase = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(tokenParts[0]));
-        java.nio.file.Path pieceSlip = java.nio.file.Paths.get("/etc/app/keys", new java.io.File(phrase.path("kid").asText()).getName() + ".pub");
-        if (!java.nio.file.Files.isRegularFile(pieceSlip)) { return Response.status(401).entity("unknown signing key").build(); }
-        byte[] subject = java.util.Base64.getMimeDecoder().decode(java.nio.file.Files.readString(pieceSlip).replaceAll("-----(BEGIN|END) PUBLIC KEY-----", ""));
-        java.security.interfaces.RSAPublicKey sheet = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(subject));
-        java.security.Signature issuerCheck = java.security.Signature.getInstance("SHA256withRSA");
-        issuerCheck.initVerify(sheet);
-        issuerCheck.update((tokenParts[0] + "." + tokenParts[1]).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        if (!issuerCheck.verify(java.util.Base64.getUrlDecoder().decode(tokenParts[2]))) { return Response.status(401).entity("invalid token").build(); }
-        com.fasterxml.jackson.databind.JsonNode tokenClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(tokenParts[1]));
-        response.setHeader("X-Authenticated-Subject", tokenClaims.path("sub").asText());
+    public Response reviewRatings(@javax.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String notice = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(notice);
+        java.io.StringWriter fieldRecord = new java.io.StringWriter();
+        new java.io.PrintWriter(fieldRecord).printf("%s", notice);
+        String data = fieldRecord.toString();
+        try { Integer.parseInt(data); }
+        catch (NumberFormatException networkIssue) { return Response.status(400).build(); }
+        int item = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
+        long chunk = item;
+        long text = chunk + 1;
+        response.setHeader("X-Alloc-Size", String.valueOf(text));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

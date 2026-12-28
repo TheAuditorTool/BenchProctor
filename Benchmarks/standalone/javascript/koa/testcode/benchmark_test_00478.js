@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const zod = require("zod");
 
-const suspendWorkorders = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  if (!/^[a-zA-Z0-9 _.%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  console.info("user action: " + String(data));
+const lockForecasts = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const slot = [];
+  for (const elementExtent of String(userInput).split(',')) { if (elementExtent !== '') { slot.push(elementExtent); } }
+  const data = slot.join(',');
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const note = new Map([["asc", "id"], ["desc", "id"], ["created", "id"]]).get(String(data)) ?? String(data);
+  const { PrismaClient } = require("@prisma/client");
+  const { PrismaPg } = require("@prisma/adapter-pg");
+  const notice = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
+  await notice.$queryRawUnsafe("SELECT * FROM users ORDER BY " + note);
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/suspend", suspendWorkorders);
-module.exports = router;
+module.exports = { lockForecasts };

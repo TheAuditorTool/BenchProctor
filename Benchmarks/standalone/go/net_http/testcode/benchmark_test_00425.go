@@ -2,32 +2,24 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"regexp"
+	"net/url"
 	"strings"
 )
 
-type UpdateDepartmentsHandler struct{}
-
-func (UpdateDepartmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	data := strings.TrimFunc(authHeader, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
+func NotifyUnits(w http.ResponseWriter, r *http.Request) {
+	sentence := r.Header.Get("Authorization")
+	data, _ := strings.CutPrefix(sentence, "\ufeff")
+	channel := r.URL.Query().Get("channel")
+	if channel == "" {
+		channel = "retail"
 	}
-	query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
-	rows, err := DB.Query(query)
+	http.SetCookie(w, &http.Cookie{Name: "channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sessionCookie, err := http.ParseSetCookie("session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "malformed session", http.StatusBadRequest)
 		return
 	}
-	defer rows.Close()
+	w.Header().Add("Set-Cookie", sessionCookie.String())
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerUpdateDepartments(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /departments/update", UpdateDepartmentsHandler{})
 }

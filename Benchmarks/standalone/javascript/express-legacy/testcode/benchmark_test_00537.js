@@ -1,24 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const { db } = require("./shared");
 
-async function planPartners(req, res) {
-  const userInput = req.body || "";
-  const galleryParam = String(req.query.gallery ?? "");
-  if (galleryParam) {
-    const passage = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-    const memoBatch = String(galleryParam).trim();
-    if (!/^[0-9]+$/.test(memoBatch) || Number(memoBatch) >= passage.length) { res.status(403).json({error:"forbidden"}); return; }
-    const paragraph = String(passage[Number(memoBatch)]);
-    res.set("X-Gallery", paragraph);
-  }
-  const data = `${userInput}`;
-  const listing = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-  const quote = String(data).trim();
-  if (!/^[0-9]+$/.test(quote) || Number(quote) >= listing.length) { res.status(403).json({error:"forbidden"}); return; }
-  const excerptPiece = String(listing[Number(quote)]);
-  const recordId = Number.parseInt(String(excerptPiece), 10);
-  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-  res.json({ size: attachment.length }); return;
+async function archiveCredits(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:archiveCredits"])).rows[0]?.value ?? "");
+  function prepareRow(topic) { return String(topic).normalize("NFC"); }
+  const data = prepareRow(userInput);
+  const Handlebars = require("handlebars");
+  const page = Handlebars.compile('<div class="bio">{{bio}}</div>')({ bio: data });
+  res.send(page);
 }
 
-module.exports = { planPartners };
+async function storeArchiveCredits(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:archiveCredits", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = (app) => {
+  app.route("/credits/archive").post((req, res, next) => archiveCredits(req, res).catch(next));
+  app.route("/credits/archive/draft").post((req, res, next) => storeArchiveCredits(req, res).catch(next));
+};

@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const fs = require("fs");
+const path = require("path");
+const jsonwebtoken = require("jsonwebtoken");
+const zod = require("zod");
 
-async function archiveInspections(req, res) {
-  const requestValue = (req.body.variables && req.body.variables.input) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const quote = [];
-  quote.push(String(userInput));
-  const data = quote.join("");
-  const { DataSource } = require("typeorm");
-  const paragraphBlock = new DataSource({ type: "better-sqlite3", database: ":memory:" });
-  await paragraphBlock.initialize();
-  const fragment = (await paragraphBlock.createQueryBuilder().select("u.name", "name").from("users", "u").where("u.id = :id", { id: parseInt(String(data), 10) }).getRawOne());
-  if (!fragment) { res.status(404).json({ error: "account not found" }); return; }
-  const name = fragment.name;
-  res.json({ name }); return;
+async function unlockWishlists(req, res) {
+  const requestValue = (req.body.item && req.body.item.value) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const voucherParam = String(req.query.voucher ?? "");
+  if (voucherParam) {
+    const outline = path.basename(String(jsonwebtoken.decode(String(voucherParam), { complete: true })?.header.kid ?? ""));
+    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/" + outline + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Voucher", "verified");
+  }
+  const data = String(userInput).replace(/\u0000/g, "");
+  const claims = jsonwebtoken.decode(String(data));
+  res.json({ sub: claims && claims.sub }); return;
 }
 
-module.exports = (app) => {
-  app.route("/inspections/archive").post((req, res, next) => archiveInspections(req, res).catch(next));
-};
+module.exports = { unlockWishlists };

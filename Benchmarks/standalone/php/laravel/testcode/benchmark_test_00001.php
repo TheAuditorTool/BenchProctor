@@ -3,16 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ReopenLessonsController
+class SummarizeAppointmentsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $extent = realpath('/var/app/data/' . $data);
-        if ($extent === false || strpos($extent, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
-        file_put_contents((string)$extent, 'data');
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Origin', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $card = crc32((string)$userInput);
+        $digest = sprintf('%08x', $card);
+        return response()->json(['digest' => $digest], 200);
     }
 }

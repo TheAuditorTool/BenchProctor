@@ -2,32 +2,47 @@
 package testcode
 
 import (
-	"bytes"
+	"fmt"
+	"log"
 	"net/http"
-	"strings"
+	"strconv"
 
-	"github.com/yuin/goldmark"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ShowMemberships(w http.ResponseWriter, r *http.Request) {
+func ShowShipments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	summary := r.Header.Get("Authorization")
-	_ = (&yaml.Node{}).Encode(summary)
-	columnGroup := strings.Split(summary, ",")
-	data := strings.Join(columnGroup, " ")
-	var posting bytes.Buffer
-	if err := goldmark.New().Convert([]byte(data), &posting); err != nil {
-		http.Error(w, "render failed", http.StatusInternalServerError)
+	field := r.URL.Query().Get("year")
+	if field == "" {
+		field = "2026"
+	}
+	var noteLot int
+	if _, err := fmt.Sscanf(field, "%d", &noteLot); err != nil {
+		http.Error(w, "invalid id", http.StatusBadRequest)
 		return
 	}
-	processed := posting.String()
-	var cardPage strings.Builder
-	cardPage.WriteString(`<article class="card"><h3>`)
-	cardPage.WriteString(processed)
-	cardPage.WriteString("</h3></article>")
-	w.Write([]byte(cardPage.String()))
+	quote := strconv.Itoa(noteLot)
+	log.Printf("request year=%s", quote)
+	page := r.Header.Get("Accept")
+	_ = jwt.MapClaims{"value": page}
+	var data string
+	if page != "" {
+		data = page
+	}
+	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE id = $1")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer lookupStmt.Close()
+	rows, err := lookupStmt.Query(data)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer rows.Close()
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

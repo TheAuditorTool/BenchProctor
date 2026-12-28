@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import os
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
-from pydantic import create_model
+import requests
+import json
 
 
-def tally_vendors(request):
-    card = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    card = create_model('_RequestModel', value=(str | None, None))(value=card).value
-    data = str(card).replace('\x00', '')
-    item_entry = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-    ciphertext = DES.new(item_entry, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+def update_tickets(request):
+    piece = request.META.get('HTTP_ACCEPT', '')
+    try:
+        data = json.loads(piece).get('value', piece)
+    except (json.JSONDecodeError, AttributeError):
+        data = piece
+    requested = request.GET.get('base', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify=True, timeout=5).status_code
+    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify='/etc/app/tls/certs')
+    return JsonResponse({"saved": True, "base": requested})

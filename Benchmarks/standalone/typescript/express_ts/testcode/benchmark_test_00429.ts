@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
-import * as joi from "joi";
+import * as nodeUtil from "util";
+import * as vm from "node:vm";
+import Ajv from "ajv";
 
-export const pauseAgreements = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.multipart_field as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const text = String(req.query.expanded ?? "true");
-  const textPage = ["true", "1", "yes", "on"].includes(String(text).toLowerCase()) ? "true" : "false";
-  res.set("X-Expanded", textPage);
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
+export const publishPortfolios = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const sampleSlip = String(req.query.zoom ?? "1");
+  const paragraphField = parseFloat(String(sampleSlip));
+  res.set("X-Zoom", String(paragraphField));
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const detailLine = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  vm.runInThisContext(String(detailLine));
   res.json({ accepted: true });
 }

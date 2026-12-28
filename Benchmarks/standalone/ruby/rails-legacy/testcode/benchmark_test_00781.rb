@@ -3,8 +3,10 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "erb"
+require "open-uri"
 
-class AssignLessonsController < ApplicationController
+class TallyEnrollmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,26 +14,15 @@ class AssignLessonsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def assign_lessons
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = +""
-    data << user_input.to_s
-    peer_field_value = (request.headers["X-Order"] || "asc").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
+  def tally_enrollments
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    segment = lambda do |phrase_tile|
+      phrase_tile.to_s.strip
     end
-    posting = Class.new do
-      include ActiveModel::Model
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9 _.%\-]+\z/ }
-    end.new(value: data.to_s)
-    unless posting.valid?
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    $stderr.puts("action=" + data.to_s)
-    render json: { order: peer_field_value, logged: true }
+    data = segment.call(user_input)
+    slot_sheet = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
+    URI.open(slot_sheet, redirect: false).read
+    render json: { status: "ok" }
   end
 end

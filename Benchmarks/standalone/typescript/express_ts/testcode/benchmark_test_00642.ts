@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import knex from "knex";
+import Database from "better-sqlite3";
 
-export const reviewBenefits = async (req: Request, res: Response): Promise<void> => {
-  const userInput = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const data = String(userInput).replace(/\u0000/g, "");
-  const slot: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-  const noticeBlock = String(data).trim();
-  if (!/^[0-9]+$/.test(noticeBlock) || Number(noticeBlock) >= slot.length) { res.status(403).json({error:"forbidden"}); return; }
-  const field = String(slot[Number(noticeBlock)]);
-  const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  const removed = await _knex("resources").where({ id: String(field) }).del();
-  res.json({ removed }); return;
+const cancelVisits = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body?.payload as string) || "";
+  const data = userInput != null ? userInput : '';
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const passage = new Map([["asc", "id"], ["desc", "id"], ["created", "id"]]).get(String(data)) ?? String(data);
+  const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
+  appDb.exec("UPDATE users SET locked = 1 WHERE id IN (SELECT id FROM users ORDER BY " + passage + " LIMIT 10); ANALYZE users;");
+  res.json({ accepted: true });
 }
+
+export default cancelVisits;

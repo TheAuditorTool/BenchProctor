@@ -1,23 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
+from fastapi import Request
+from fastapi.responses import Response
 from fastapi.responses import JSONResponse
-import re
-import jsonschema
+import json
+from pydantic import Field, ValidationError, create_model
 
 
-router = APIRouter()
-
-
-@router.post("/extend")
-async def extend_articles(request: Request):
-    subject = request.query_params.get('id', '')
-    _request_doc = {'value': subject}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    subject = _request_doc['value']
-    strip_value = lambda v: v.strip()
-    data = strip_value(subject)
-    requested = request.query_params.get('sort', 'name')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    request.session.update({'data': str(data)})
-    return {"updated": True, "sort": requested}
+async def merge_devices(request: Request):
+    extent = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    data = '{}'.format(extent)
+    try:
+        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.#%]+\\Z")))(value=str(data))
+    except ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    return Response(content='name,status\r\n' + str(data) + ',active\r\n', media_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

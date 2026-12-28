@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-unlock_balances() {
-  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
-  printf -v data '%s' "${user_input%$'\n'}"
-  printf '%s' "$data" | cksum
+reconcile_lessons() {
+  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
+  element="${user_input//..\//}"
+  echo "data" > "/var/uploads/$element"
 }
 
-unlock_balances "$@"
+reconcile_lessons "$@"

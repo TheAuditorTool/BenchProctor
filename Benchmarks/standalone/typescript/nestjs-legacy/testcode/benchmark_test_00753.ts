@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
+import * as ldapjs from "ldapjs";
+import * as zod from "zod";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -16,23 +20,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "transfers", scope: Scope.DEFAULT })
+@Controller("proposals")
 @UseFilters(FailureFilter)
-export class ExtendTransfersController {
-  @Post("extend")
-  async extendTransfers(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const passage = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = passage;
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const summaryItem = crypto.createHash("sha256").update(keyMaterial).digest();
-    const strip = crypto.randomBytes(12);
-    const entry = crypto.createCipheriv("aes-256-gcm", summaryItem, strip);
-    const sample = Buffer.concat([entry.update(String(data), "utf8"), entry.final()]);
-    const paragraphLot = entry.getAuthTag();
-    fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([strip, paragraphLot, sample]));
+export class UpdateProposalsController {
+  @Post("update")
+  @UsePipes(new ValidationPipe())
+  async updateProposals(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    let data;
+    try { data = JSON.parse(userInput).value || ""; }
+    catch (renderCause) { data = String(userInput); }
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
     return { created: true };
   }
 }

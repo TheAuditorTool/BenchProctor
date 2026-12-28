@@ -5,7 +5,7 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
+import java.io.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -34,24 +34,19 @@ public class BenchmarkTest00292 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response unlockBranches(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String portion = fileDetail.getFileName();
-        java.util.List<String> draftField = new java.util.ArrayList<>();
-        for (String note : portion.split(",")) { draftField.add(note.trim()); }
-        String data = String.join(",", draftField);
-        class VolumeSlip {
-            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%~\\-]+$") final String memo;
-            VolumeSlip(String memo) { this.memo = memo; }
+    public Response reopenMenus(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String section = origin != null ? origin : "";
+        String data;
+        if (section.length() > 65536) { data = section.substring(0, 65536); }
+        else { data = section; }
+        byte[] snapshotRow = java.util.Base64.getDecoder().decode(data);
+        try (ObjectInputStream card = new ObjectInputStream(new java.io.ByteArrayInputStream(snapshotRow))) {
+            Object obj = card.readObject();
+            response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
         }
-        javax.validation.Validator subject = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!subject.validate(new VolumeSlip(data)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
-        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

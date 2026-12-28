@@ -1,20 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import json
-import socket
 import urllib.parse
-from pydantic import create_model
+from http.cookies import Morsel
+import base64
 
 
-class SplitEnrollments(View):
-    def post(self, request):
-        entry = request.FILES['upload'].read().decode('utf-8', 'ignore')
-        entry = create_model('_RequestModel', value=(str | None, None))(value=entry).value
-        try:
-            data = json.loads(entry).get('value', entry)
-        except (json.JSONDecodeError, AttributeError):
-            data = entry
-        memo_column = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
-        memo_column.close()
-        return JsonResponse({"saved": True})
+def suspend_pledges(request):
+    requested = request.GET.get('locale', 'en_US')
+    field = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    data = '%s' % str(field)
+    caption_piece = Morsel()
+    caption_piece.set('session', str(data), urllib.parse.quote(str(data), safe=''))
+    caption_piece['secure'] = True
+    caption_piece['httponly'] = True
+    caption_piece['samesite'] = 'Strict'
+    caption_piece['path'] = '/'
+    resp = JsonResponse({'status': 'ok'})
+    resp.set_cookie('__Host-locale', requested, secure=True, httponly=True, samesite='Strict')
+    resp['Set-Cookie'] = caption_piece.OutputString()
+    return resp

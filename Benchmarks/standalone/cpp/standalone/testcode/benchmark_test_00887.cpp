@@ -1,22 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
+#include <openssl/md5.h>
 
-void price_rewards(int, char **)
+void rate_timesheets(int, char **)
 {
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int item = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(item > 0 ? static_cast<std::string::size_type>(item) : 0, '\0');
-    if (item > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
-    std::string _opt = _opt_env ? _opt_env : "";
-    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
-    std::cout << "Set-Cookie: __Secure-client=" << _opt << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::fputs((std::string("Set-Cookie: __Host-session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n").c_str(), stdout);
     std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_HOST");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::vector<std::string> block;
+    for (std::string::size_type title_line = 0, paragraph = 0; paragraph != std::string::npos; title_line = paragraph + 1) { paragraph = user_input.find(',', title_line); block.push_back(user_input.substr(title_line, paragraph == std::string::npos ? std::string::npos : paragraph - title_line)); }
+    std::transform(block.begin(), block.end(), block.begin(), [](std::string entry) { entry.erase(0, entry.find_first_not_of(" \t")); entry.erase(entry.find_last_not_of(" \t") + 1); return entry; });
+    std::string data = std::accumulate(std::next(block.begin()), block.end(), block.front(), [](const std::string &row, const std::string &piece_unit) { return row + "," + piece_unit; });
+    MD5_CTX summary;
+    unsigned char _digest[16];
+    MD5_Init(&summary);
+    MD5_Update(&summary, data.data(), data.size());
+    MD5_Final(_digest, &summary);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    rate_timesheets(argc, argv);
+    return 0;
 }

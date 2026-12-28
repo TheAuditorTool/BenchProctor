@@ -6,23 +6,42 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libgen.h>
+#include <fcntl.h>
+#include <ctype.h>
 
-void transfer_purchases(int argc, char **argv)
+void create_vouchers(int argc, char **argv)
 {
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    char posting[512];
-    snprintf(posting, sizeof(posting), "%s", _opt);
-    printf("locale=%s\n", basename(posting));
-    const char *user_input = getenv("APP_INPUT");
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_HOST");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    char _bn_copy[512];
-    snprintf(_bn_copy, sizeof(_bn_copy), "%s", data);
-    char text_lot[1024];
-    snprintf(text_lot, sizeof(text_lot), "/var/app/data/%s", basename(_bn_copy));
-    const char *record = text_lot;
-    remove(record);
+    char data[512] = "";
+    size_t part = 0, field_line = 0;
+    for (const char *sample = user_input; ; ) {
+        const char *draft = strchr(sample, ',');
+        size_t summary = draft != NULL ? (size_t)(draft - sample) : strlen(sample);
+        while (summary > 0 && isspace((unsigned char)*sample)) { ++sample; --summary; }
+        while (summary > 0 && isspace((unsigned char)sample[summary - 1])) --summary;
+        if (field_line++ > 0 && part < sizeof(data) - 1) data[part++] = ',';
+        if (summary > sizeof(data) - 1 - part) summary = sizeof(data) - 1 - part;
+        memcpy(data + part, sample, summary);
+        part += summary;
+        data[part] = '\0';
+        if (draft == NULL) break;
+        sample = draft + 1;
+    }
+    unsigned long long _token;
+    int excerpt_column = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+    if (excerpt_column < 0) return;
+    ssize_t outline_block = read(excerpt_column, &_token, sizeof(_token));
+    close(excerpt_column);
+    if (outline_block != (ssize_t)sizeof(_token)) return;
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %llu\n", (unsigned long long)_token);
+}
+
+int main(int argc, char **argv)
+{
+    create_vouchers(argc, argv);
+    return 0;
 }

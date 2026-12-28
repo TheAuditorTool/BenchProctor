@@ -1432,678 +1432,684 @@ pub mod benchmark_test_00714;
 
 pub fn routes() -> axum::Router {
     let table: Vec<(&str, axum::routing::MethodRouter)> = vec![
-        ("/packages/merge", axum::routing::MethodRouter::new().post(benchmark_test_00005::merge_packages)),
-        ("/lessons/finalize", axum::routing::MethodRouter::new().post(benchmark_test_00007::finalize_lessons)),
-        ("/tickets/track", axum::routing::MethodRouter::new().post(benchmark_test_00015::track_tickets)),
-        ("/carts/split", axum::routing::MethodRouter::new().post(benchmark_test_00016::split_carts)),
-        ("/leases/approve", axum::routing::MethodRouter::new().post(benchmark_test_00021::approve_leases)),
-        ("/bookings/track/{*path_id}", axum::routing::MethodRouter::new().post(benchmark_test_00031::track_bookings)),
-        ("/promotions/reserve", axum::routing::MethodRouter::new().post(benchmark_test_00035::reserve_promotions)),
-        ("/accounts/pause", axum::routing::MethodRouter::new().post(benchmark_test_00049::pause_accounts)),
-        ("/fulfillments/reserve", axum::routing::MethodRouter::new().post(benchmark_test_00057::reserve_fulfillments)),
-        ("/registrations/price", axum::routing::MethodRouter::new().post(benchmark_test_00066::price_registrations)),
-        ("/timesheets/finalize", axum::routing::MethodRouter::new().post(benchmark_test_00067::finalize_timesheets)),
-        ("/customers/archive", axum::routing::MethodRouter::new().post(benchmark_test_00068::archive_customers)),
-        ("/deposits/reschedule", axum::routing::MethodRouter::new().post(benchmark_test_00074::reschedule_deposits)),
-        ("/expenses/list", axum::routing::MethodRouter::new().post(benchmark_test_00078::list_expenses)),
-        ("/budgets/resume", axum::routing::MethodRouter::new().post(benchmark_test_00080::resume_budgets)),
-        ("/campaigns/review", axum::routing::MethodRouter::new().post(benchmark_test_00085::review_campaigns)),
-        ("/channels/prioritize", axum::routing::MethodRouter::new().post(benchmark_test_00086::prioritize_channels)),
-        ("/menus/reassign", axum::routing::MethodRouter::new().post(benchmark_test_00087::reassign_menus)),
-        ("/listings/reschedule", axum::routing::MethodRouter::new().post(benchmark_test_00094::reschedule_listings)),
-        ("/patients/finalize", axum::routing::MethodRouter::new().post(benchmark_test_00111::finalize_patients)),
-        ("/tasks/update", axum::routing::MethodRouter::new().post(benchmark_test_00121::update_tasks)),
-        ("/shifts/notify", axum::routing::MethodRouter::new().post(benchmark_test_00122::notify_shifts)),
-        ("/itineraries/pause", axum::routing::MethodRouter::new().post(benchmark_test_00126::pause_itineraries)),
-        ("/batches/reopen", axum::routing::MethodRouter::new().post(benchmark_test_00128::reopen_batches)),
-        ("/bids/reschedule", axum::routing::MethodRouter::new().post(benchmark_test_00142::reschedule_bids)),
-        ("/stores/merge", axum::routing::MethodRouter::new().post(benchmark_test_00146::merge_stores)),
-        ("/tasks/create", axum::routing::MethodRouter::new().post(benchmark_test_00158::create_tasks)),
-        ("/categories/rate", axum::routing::MethodRouter::new().post(benchmark_test_00160::rate_categories)),
-        ("/rosters/list/{*path_id}", axum::routing::MethodRouter::new().post(benchmark_test_00167::list_rosters)),
-        ("/registrations/summarize", axum::routing::MethodRouter::new().post(benchmark_test_00168::summarize_registrations)),
-        ("/rentals/notify", axum::routing::MethodRouter::new().post(benchmark_test_00170::notify_rentals)),
-        ("/lots/submit", axum::routing::MethodRouter::new().post(benchmark_test_00173::submit_lots)),
-        ("/drivers/close", axum::routing::MethodRouter::new().post(benchmark_test_00176::close_drivers)),
-        ("/periods/schedule", axum::routing::MethodRouter::new().post(benchmark_test_00179::schedule_periods)),
-        ("/vendors/assign", axum::routing::MethodRouter::new().post(benchmark_test_00195::assign_vendors)),
-        ("/campaigns/settle", axum::routing::MethodRouter::new().post(benchmark_test_00196::settle_campaigns)),
-        ("/reservations/duplicate", axum::routing::MethodRouter::new().post(benchmark_test_00200::duplicate_reservations)),
-        ("/menus/assign", axum::routing::MethodRouter::new().post(benchmark_test_00202::assign_menus)),
-        ("/clinics/tally", axum::routing::MethodRouter::new().post(benchmark_test_00207::tally_clinics)),
-        ("/channels/resume", axum::routing::MethodRouter::new().post(benchmark_test_00211::resume_channels)),
-        ("/installments/tally", axum::routing::MethodRouter::new().post(benchmark_test_00212::tally_installments)),
-        ("/addresses/approve", axum::routing::MethodRouter::new().post(benchmark_test_00219::approve_addresses)),
-        ("/reservations/suspend", axum::routing::MethodRouter::new().post(benchmark_test_00251::suspend_reservations)),
-        ("/inspections/notify", axum::routing::MethodRouter::new().post(benchmark_test_00253::notify_inspections)),
-        ("/rewards/submit/{*path_id}", axum::routing::MethodRouter::new().post(benchmark_test_00256::submit_rewards)),
-        ("/contracts/merge", axum::routing::MethodRouter::new().post(benchmark_test_00257::merge_contracts)),
-        ("/registrations/list", axum::routing::MethodRouter::new().post(benchmark_test_00261::list_registrations)),
-        ("/customers/batch", axum::routing::MethodRouter::new().post(benchmark_test_00262::batch_customers)),
-        ("/devices/reserve", axum::routing::MethodRouter::new().post(benchmark_test_00265::reserve_devices)),
-        ("/tours/activate/{*path_id}", axum::routing::MethodRouter::new().post(benchmark_test_00268::activate_tours)),
-        ("/benefits/reconcile", axum::routing::MethodRouter::new().post(benchmark_test_00272::reconcile_benefits)),
-        ("/contacts/finalize/{*path_id}", axum::routing::MethodRouter::new().post(benchmark_test_00275::finalize_contacts)),
-        ("/expenses/close", axum::routing::MethodRouter::new().post(benchmark_test_00281::close_expenses)),
-        ("/orders/confirm", axum::routing::MethodRouter::new().post(benchmark_test_00284::confirm_orders)),
-        ("/trainings/track", axum::routing::MethodRouter::new().post(benchmark_test_00285::track_trainings)),
-        ("/kits/tally", axum::routing::MethodRouter::new().post(benchmark_test_00287::tally_kits)),
-        ("/proposals/cancel", axum::routing::MethodRouter::new().post(benchmark_test_00293::cancel_proposals)),
-        ("/visits/publish", axum::routing::MethodRouter::new().post(benchmark_test_00302::publish_visits)),
-        ("/projects/pause", axum::routing::MethodRouter::new().post(benchmark_test_00312::pause_projects)),
-        ("/loans/transfer", axum::routing::MethodRouter::new().post(benchmark_test_00313::transfer_loans)),
-        ("/teams/show", axum::routing::MethodRouter::new().post(benchmark_test_00323::show_teams)),
-        ("/surveys/cancel", axum::routing::MethodRouter::new().post(benchmark_test_00324::cancel_surveys)),
-        ("/periods/reschedule", axum::routing::MethodRouter::new().post(benchmark_test_00325::reschedule_periods)),
-        ("/rosters/plan", axum::routing::MethodRouter::new().post(benchmark_test_00327::plan_rosters)),
-        ("/shifts/close", axum::routing::MethodRouter::new().post(benchmark_test_00329::close_shifts)),
-        ("/guests/activate", axum::routing::MethodRouter::new().post(benchmark_test_00332::activate_guests)),
-        ("/coupons/pin", axum::routing::MethodRouter::new().post(benchmark_test_00334::pin_coupons)),
-        ("/menus/resume", axum::routing::MethodRouter::new().post(benchmark_test_00335::resume_menus)),
-        ("/purchases/create", axum::routing::MethodRouter::new().post(benchmark_test_00336::create_purchases)),
-        ("/dispatches/reschedule", axum::routing::MethodRouter::new().post(benchmark_test_00342::reschedule_dispatches)),
-        ("/payments/suspend", axum::routing::MethodRouter::new().post(benchmark_test_00344::suspend_payments)),
-        ("/campaigns/confirm", axum::routing::MethodRouter::new().post(benchmark_test_00345::confirm_campaigns)),
-        ("/campaigns/confirm/draft", axum::routing::MethodRouter::new().post(benchmark_test_00345::store_confirm_campaigns)),
-        ("/periods/transfer", axum::routing::MethodRouter::new().post(benchmark_test_00347::transfer_periods)),
-        ("/trips/transfer", axum::routing::MethodRouter::new().post(benchmark_test_00357::transfer_trips)),
-        ("/subscriptions/rate", axum::routing::MethodRouter::new().post(benchmark_test_00360::rate_subscriptions)),
-        ("/periods/publish", axum::routing::MethodRouter::new().post(benchmark_test_00363::publish_periods)),
-        ("/expenses/reschedule", axum::routing::MethodRouter::new().post(benchmark_test_00372::reschedule_expenses)),
-        ("/vehicles/settle", axum::routing::MethodRouter::new().post(benchmark_test_00386::settle_vehicles)),
-        ("/programs/close", axum::routing::MethodRouter::new().post(benchmark_test_00391::close_programs)),
-        ("/installments/plan", axum::routing::MethodRouter::new().post(benchmark_test_00392::plan_installments)),
-        ("/periods/update", axum::routing::MethodRouter::new().post(benchmark_test_00394::update_periods)),
-        ("/departments/close", axum::routing::MethodRouter::new().post(benchmark_test_00404::close_departments)),
-        ("/departments/close/draft", axum::routing::MethodRouter::new().post(benchmark_test_00404::store_close_departments)),
-        ("/departments/publish", axum::routing::MethodRouter::new().post(benchmark_test_00407::publish_departments)),
-        ("/pledges/resume", axum::routing::MethodRouter::new().post(benchmark_test_00408::resume_pledges)),
-        ("/contracts/list", axum::routing::MethodRouter::new().post(benchmark_test_00411::list_contracts)),
-        ("/milestones/list", axum::routing::MethodRouter::new().post(benchmark_test_00419::list_milestones)),
-        ("/shipments/approve", axum::routing::MethodRouter::new().post(benchmark_test_00425::approve_shipments)),
-        ("/payments/show", axum::routing::MethodRouter::new().post(benchmark_test_00428::show_payments)),
-        ("/departments/hold", axum::routing::MethodRouter::new().post(benchmark_test_00434::hold_departments)),
-        ("/menus/pause", axum::routing::MethodRouter::new().post(benchmark_test_00443::pause_menus)),
-        ("/agreements/restore", axum::routing::MethodRouter::new().post(benchmark_test_00451::restore_agreements)),
-        ("/promotions/restore", axum::routing::MethodRouter::new().post(benchmark_test_00453::restore_promotions)),
-        ("/registrations/create", axum::routing::MethodRouter::new().post(benchmark_test_00454::create_registrations)),
-        ("/clinics/update", axum::routing::MethodRouter::new().post(benchmark_test_00467::update_clinics)),
-        ("/enrollments/batch", axum::routing::MethodRouter::new().post(benchmark_test_00468::batch_enrollments)),
-        ("/vouchers/reschedule", axum::routing::MethodRouter::new().post(benchmark_test_00473::reschedule_vouchers)),
-        ("/teams/publish/{*path_id}", axum::routing::MethodRouter::new().post(benchmark_test_00482::publish_teams)),
-        ("/bookings/merge", axum::routing::MethodRouter::new().post(benchmark_test_00487::merge_bookings)),
-        ("/listings/submit", axum::routing::MethodRouter::new().post(benchmark_test_00489::submit_listings)),
-        ("/shipments/notify", axum::routing::MethodRouter::new().post(benchmark_test_00492::notify_shipments)),
-        ("/accounts/duplicate", axum::routing::MethodRouter::new().post(benchmark_test_00499::duplicate_accounts)),
-        ("/fleets/summarize", axum::routing::MethodRouter::new().post(benchmark_test_00501::summarize_fleets)),
-        ("/prices/create", axum::routing::MethodRouter::new().post(benchmark_test_00513::create_prices)),
-        ("/trips/summarize", axum::routing::MethodRouter::new().post(benchmark_test_00514::summarize_trips)),
-        ("/positions/summarize", axum::routing::MethodRouter::new().post(benchmark_test_00528::summarize_positions)),
-        ("/orders/reschedule", axum::routing::MethodRouter::new().post(benchmark_test_00533::reschedule_orders)),
-        ("/orders/reschedule/draft", axum::routing::MethodRouter::new().post(benchmark_test_00533::store_reschedule_orders)),
-        ("/installments/create", axum::routing::MethodRouter::new().post(benchmark_test_00539::create_installments)),
-        ("/benefits/activate", axum::routing::MethodRouter::new().post(benchmark_test_00545::activate_benefits)),
-        ("/reviews/duplicate", axum::routing::MethodRouter::new().post(benchmark_test_00556::duplicate_reviews)),
-        ("/warranties/plan", axum::routing::MethodRouter::new().post(benchmark_test_00563::plan_warranties)),
-        ("/vendors/transfer", axum::routing::MethodRouter::new().post(benchmark_test_00570::transfer_vendors)),
-        ("/vehicles/plan", axum::routing::MethodRouter::new().post(benchmark_test_00571::plan_vehicles)),
-        ("/seasons/pin", axum::routing::MethodRouter::new().post(benchmark_test_00573::pin_seasons)),
-        ("/installments/reopen", axum::routing::MethodRouter::new().post(benchmark_test_00574::reopen_installments)),
-        ("/installments/rank", axum::routing::MethodRouter::new().post(benchmark_test_00575::rank_installments)),
-        ("/proposals/archive", axum::routing::MethodRouter::new().post(benchmark_test_00576::archive_proposals)),
-        ("/parcels/estimate", axum::routing::MethodRouter::new().post(benchmark_test_00580::estimate_parcels)),
-        ("/plans/tally", axum::routing::MethodRouter::new().post(benchmark_test_00587::tally_plans)),
-        ("/events/approve", axum::routing::MethodRouter::new().post(benchmark_test_00592::approve_events)),
-        ("/receipts/reopen", axum::routing::MethodRouter::new().post(benchmark_test_00593::reopen_receipts)),
-        ("/receipts/reopen/draft", axum::routing::MethodRouter::new().post(benchmark_test_00593::store_reopen_receipts)),
-        ("/packages/summarize", axum::routing::MethodRouter::new().post(benchmark_test_00601::summarize_packages)),
-        ("/timesheets/close", axum::routing::MethodRouter::new().post(benchmark_test_00603::close_timesheets)),
-        ("/payments/split", axum::routing::MethodRouter::new().post(benchmark_test_00611::split_payments)),
-        ("/teams/split", axum::routing::MethodRouter::new().post(benchmark_test_00612::split_teams)),
-        ("/credits/transfer", axum::routing::MethodRouter::new().post(benchmark_test_00614::transfer_credits)),
-        ("/branches/merge", axum::routing::MethodRouter::new().post(benchmark_test_00615::merge_branches)),
-        ("/warehouses/reconcile", axum::routing::MethodRouter::new().post(benchmark_test_00616::reconcile_warehouses)),
-        ("/balances/reopen", axum::routing::MethodRouter::new().post(benchmark_test_00617::reopen_balances)),
-        ("/categories/archive", axum::routing::MethodRouter::new().post(benchmark_test_00618::archive_categories)),
-        ("/registrations/reschedule", axum::routing::MethodRouter::new().post(benchmark_test_00622::reschedule_registrations)),
-        ("/deliveries/reassign", axum::routing::MethodRouter::new().post(benchmark_test_00631::reassign_deliveries)),
-        ("/benefits/track", axum::routing::MethodRouter::new().post(benchmark_test_00634::track_benefits)),
-        ("/teams/submit", axum::routing::MethodRouter::new().post(benchmark_test_00636::submit_teams)),
-        ("/facilities/activate/{*path_id}", axum::routing::MethodRouter::new().post(benchmark_test_00642::activate_facilities)),
-        ("/contacts/suspend", axum::routing::MethodRouter::new().post(benchmark_test_00647::suspend_contacts)),
-        ("/branches/restore", axum::routing::MethodRouter::new().post(benchmark_test_00652::restore_branches)),
-        ("/vouchers/pin", axum::routing::MethodRouter::new().post(benchmark_test_00655::pin_vouchers)),
-        ("/carriers/assign", axum::routing::MethodRouter::new().post(benchmark_test_00660::assign_carriers)),
-        ("/categories/cancel", axum::routing::MethodRouter::new().post(benchmark_test_00661::cancel_categories)),
-        ("/carts/hold", axum::routing::MethodRouter::new().post(benchmark_test_00669::hold_carts)),
-        ("/parcels/summarize", axum::routing::MethodRouter::new().post(benchmark_test_00672::summarize_parcels)),
-        ("/patients/approve", axum::routing::MethodRouter::new().post(benchmark_test_00680::approve_patients)),
-        ("/orders/price", axum::routing::MethodRouter::new().post(benchmark_test_00681::price_orders)),
-        ("/tickets/update", axum::routing::MethodRouter::new().post(benchmark_test_00689::update_tickets)),
-        ("/tenants/batch", axum::routing::MethodRouter::new().post(benchmark_test_00693::batch_tenants)),
-        ("/claims/duplicate", axum::routing::MethodRouter::new().post(benchmark_test_00703::duplicate_claims)),
+        ("/pickups/approve", axum::routing::MethodRouter::new().post(benchmark_test_00003::approve_pickups)),
+        ("/leases/settle", axum::routing::MethodRouter::new().post(benchmark_test_00006::settle_leases)),
+        ("/leases/settle/draft", axum::routing::MethodRouter::new().post(benchmark_test_00006::store_settle_leases)),
+        ("/badges/restore", axum::routing::MethodRouter::new().post(benchmark_test_00014::restore_badges)),
+        ("/grants/detail", axum::routing::MethodRouter::new().post(benchmark_test_00019::detail_grants)),
+        ("/stores/reassign", axum::routing::MethodRouter::new().post(benchmark_test_00026::reassign_stores)),
+        ("/suppliers/reschedule", axum::routing::MethodRouter::new().post(benchmark_test_00027::reschedule_suppliers)),
+        ("/partners/plan", axum::routing::MethodRouter::new().post(benchmark_test_00028::plan_partners)),
+        ("/vouchers/merge", axum::routing::MethodRouter::new().post(benchmark_test_00036::merge_vouchers)),
+        ("/credits/activate", axum::routing::MethodRouter::new().post(benchmark_test_00037::activate_credits)),
+        ("/fleets/cancel/{*path_id}", axum::routing::MethodRouter::new().post(benchmark_test_00047::cancel_fleets)),
+        ("/accounts/duplicate", axum::routing::MethodRouter::new().post(benchmark_test_00068::duplicate_accounts)),
+        ("/units/approve", axum::routing::MethodRouter::new().post(benchmark_test_00071::approve_units)),
+        ("/seasons/reopen", axum::routing::MethodRouter::new().post(benchmark_test_00072::reopen_seasons)),
+        ("/packages/publish", axum::routing::MethodRouter::new().post(benchmark_test_00074::publish_packages)),
+        ("/milestones/unlock", axum::routing::MethodRouter::new().post(benchmark_test_00075::unlock_milestones)),
+        ("/assets/reconcile", axum::routing::MethodRouter::new().post(benchmark_test_00076::reconcile_assets)),
+        ("/workorders/finalize", axum::routing::MethodRouter::new().post(benchmark_test_00085::finalize_workorders)),
+        ("/workorders/finalize/draft", axum::routing::MethodRouter::new().post(benchmark_test_00085::store_finalize_workorders)),
+        ("/vendors/summarize", axum::routing::MethodRouter::new().post(benchmark_test_00089::summarize_vendors)),
+        ("/shifts/notify", axum::routing::MethodRouter::new().post(benchmark_test_00091::notify_shifts)),
+        ("/shifts/archive", axum::routing::MethodRouter::new().post(benchmark_test_00093::archive_shifts)),
+        ("/enrollments/review", axum::routing::MethodRouter::new().post(benchmark_test_00096::review_enrollments)),
+        ("/trainings/plan", axum::routing::MethodRouter::new().post(benchmark_test_00102::plan_trainings)),
+        ("/venues/approve", axum::routing::MethodRouter::new().post(benchmark_test_00103::approve_venues)),
+        ("/venues/approve/draft", axum::routing::MethodRouter::new().post(benchmark_test_00103::store_approve_venues)),
+        ("/campaigns/assign", axum::routing::MethodRouter::new().post(benchmark_test_00107::assign_campaigns)),
+        ("/tasks/confirm", axum::routing::MethodRouter::new().post(benchmark_test_00111::confirm_tasks)),
+        ("/allocations/lock", axum::routing::MethodRouter::new().post(benchmark_test_00119::lock_allocations)),
+        ("/articles/archive", axum::routing::MethodRouter::new().post(benchmark_test_00127::archive_articles)),
+        ("/installments/detail", axum::routing::MethodRouter::new().post(benchmark_test_00131::detail_installments)),
+        ("/surveys/suspend", axum::routing::MethodRouter::new().post(benchmark_test_00145::suspend_surveys)),
+        ("/fulfillments/reassign", axum::routing::MethodRouter::new().post(benchmark_test_00148::reassign_fulfillments)),
+        ("/bids/prioritize", axum::routing::MethodRouter::new().post(benchmark_test_00151::prioritize_bids)),
+        ("/listings/suspend", axum::routing::MethodRouter::new().post(benchmark_test_00158::suspend_listings)),
+        ("/tasks/show", axum::routing::MethodRouter::new().post(benchmark_test_00166::show_tasks)),
+        ("/warehouses/reschedule", axum::routing::MethodRouter::new().post(benchmark_test_00181::reschedule_warehouses)),
+        ("/credits/detail/{*path_id}", axum::routing::MethodRouter::new().post(benchmark_test_00191::detail_credits)),
+        ("/receipts/suspend", axum::routing::MethodRouter::new().post(benchmark_test_00196::suspend_receipts)),
+        ("/kits/confirm", axum::routing::MethodRouter::new().post(benchmark_test_00203::confirm_kits)),
+        ("/kits/confirm/draft", axum::routing::MethodRouter::new().post(benchmark_test_00203::store_confirm_kits)),
+        ("/teams/suspend", axum::routing::MethodRouter::new().post(benchmark_test_00213::suspend_teams)),
+        ("/budgets/cancel", axum::routing::MethodRouter::new().post(benchmark_test_00225::cancel_budgets)),
+        ("/prescriptions/update", axum::routing::MethodRouter::new().post(benchmark_test_00230::update_prescriptions)),
+        ("/prices/unlock", axum::routing::MethodRouter::new().post(benchmark_test_00237::unlock_prices)),
+        ("/segments/finalize", axum::routing::MethodRouter::new().post(benchmark_test_00238::finalize_segments)),
+        ("/memberships/settle", axum::routing::MethodRouter::new().post(benchmark_test_00240::settle_memberships)),
+        ("/coupons/resume", axum::routing::MethodRouter::new().post(benchmark_test_00242::resume_coupons)),
+        ("/deposits/archive", axum::routing::MethodRouter::new().post(benchmark_test_00248::archive_deposits)),
+        ("/fleets/review", axum::routing::MethodRouter::new().post(benchmark_test_00249::review_fleets)),
+        ("/fulfillments/split", axum::routing::MethodRouter::new().post(benchmark_test_00256::split_fulfillments)),
+        ("/accounts/reopen", axum::routing::MethodRouter::new().post(benchmark_test_00263::reopen_accounts)),
+        ("/positions/list", axum::routing::MethodRouter::new().post(benchmark_test_00267::list_positions)),
+        ("/positions/publish", axum::routing::MethodRouter::new().post(benchmark_test_00269::publish_positions)),
+        ("/positions/publish/draft", axum::routing::MethodRouter::new().post(benchmark_test_00269::store_publish_positions)),
+        ("/vendors/approve/{*path_id}", axum::routing::MethodRouter::new().post(benchmark_test_00270::approve_vendors)),
+        ("/reservations/track", axum::routing::MethodRouter::new().post(benchmark_test_00274::track_reservations)),
+        ("/collections/publish/{*path_id}", axum::routing::MethodRouter::new().post(benchmark_test_00281::publish_collections)),
+        ("/tickets/estimate", axum::routing::MethodRouter::new().post(benchmark_test_00286::estimate_tickets)),
+        ("/fulfillments/detail", axum::routing::MethodRouter::new().post(benchmark_test_00293::detail_fulfillments)),
+        ("/coupons/archive", axum::routing::MethodRouter::new().post(benchmark_test_00303::archive_coupons)),
+        ("/workorders/review", axum::routing::MethodRouter::new().post(benchmark_test_00310::review_workorders)),
+        ("/visits/pin", axum::routing::MethodRouter::new().post(benchmark_test_00312::pin_visits)),
+        ("/tenants/price", axum::routing::MethodRouter::new().post(benchmark_test_00314::price_tenants)),
+        ("/lessons/reconcile", axum::routing::MethodRouter::new().post(benchmark_test_00315::reconcile_lessons)),
+        ("/kits/publish", axum::routing::MethodRouter::new().post(benchmark_test_00325::publish_kits)),
+        ("/kits/publish/draft", axum::routing::MethodRouter::new().post(benchmark_test_00325::store_publish_kits)),
+        ("/venues/review", axum::routing::MethodRouter::new().post(benchmark_test_00327::review_venues)),
+        ("/inspections/detail", axum::routing::MethodRouter::new().post(benchmark_test_00331::detail_inspections)),
+        ("/stores/update", axum::routing::MethodRouter::new().post(benchmark_test_00332::update_stores)),
+        ("/lots/publish", axum::routing::MethodRouter::new().post(benchmark_test_00358::publish_lots)),
+        ("/rosters/price", axum::routing::MethodRouter::new().post(benchmark_test_00359::price_rosters)),
+        ("/pickups/restore", axum::routing::MethodRouter::new().post(benchmark_test_00360::restore_pickups)),
+        ("/branches/rank", axum::routing::MethodRouter::new().post(benchmark_test_00362::rank_branches)),
+        ("/orders/unlock", axum::routing::MethodRouter::new().post(benchmark_test_00368::unlock_orders)),
+        ("/registrations/notify", axum::routing::MethodRouter::new().post(benchmark_test_00378::notify_registrations)),
+        ("/seasons/confirm", axum::routing::MethodRouter::new().post(benchmark_test_00382::confirm_seasons)),
+        ("/menus/list/{*path_id}", axum::routing::MethodRouter::new().post(benchmark_test_00388::list_menus)),
+        ("/shifts/track", axum::routing::MethodRouter::new().post(benchmark_test_00392::track_shifts)),
+        ("/bookings/tally", axum::routing::MethodRouter::new().post(benchmark_test_00402::tally_bookings)),
+        ("/bookings/tally/draft", axum::routing::MethodRouter::new().post(benchmark_test_00402::store_tally_bookings)),
+        ("/branches/cancel", axum::routing::MethodRouter::new().post(benchmark_test_00426::cancel_branches)),
+        ("/patients/rate", axum::routing::MethodRouter::new().post(benchmark_test_00429::rate_patients)),
+        ("/jobs/tally", axum::routing::MethodRouter::new().post(benchmark_test_00437::tally_jobs)),
+        ("/proposals/reconcile", axum::routing::MethodRouter::new().post(benchmark_test_00440::reconcile_proposals)),
+        ("/shipments/estimate", axum::routing::MethodRouter::new().post(benchmark_test_00457::estimate_shipments)),
+        ("/fleets/pin", axum::routing::MethodRouter::new().post(benchmark_test_00462::pin_fleets)),
+        ("/grants/submit", axum::routing::MethodRouter::new().post(benchmark_test_00473::submit_grants)),
+        ("/listings/plan", axum::routing::MethodRouter::new().post(benchmark_test_00482::plan_listings)),
+        ("/locations/lock", axum::routing::MethodRouter::new().post(benchmark_test_00486::lock_locations)),
+        ("/reviews/duplicate", axum::routing::MethodRouter::new().post(benchmark_test_00491::duplicate_reviews)),
+        ("/reviews/duplicate/draft", axum::routing::MethodRouter::new().post(benchmark_test_00491::store_duplicate_reviews)),
+        ("/enrollments/estimate", axum::routing::MethodRouter::new().post(benchmark_test_00492::estimate_enrollments)),
+        ("/clinics/lock", axum::routing::MethodRouter::new().post(benchmark_test_00496::lock_clinics)),
+        ("/terms/submit", axum::routing::MethodRouter::new().post(benchmark_test_00501::submit_terms)),
+        ("/vouchers/price", axum::routing::MethodRouter::new().post(benchmark_test_00502::price_vouchers)),
+        ("/jobs/list", axum::routing::MethodRouter::new().post(benchmark_test_00515::list_jobs)),
+        ("/appointments/plan/{*path_id}", axum::routing::MethodRouter::new().post(benchmark_test_00522::plan_appointments)),
+        ("/carts/show", axum::routing::MethodRouter::new().post(benchmark_test_00530::show_carts)),
+        ("/trips/pin", axum::routing::MethodRouter::new().post(benchmark_test_00533::pin_trips)),
+        ("/trainings/notify", axum::routing::MethodRouter::new().post(benchmark_test_00542::notify_trainings)),
+        ("/quotes/approve", axum::routing::MethodRouter::new().post(benchmark_test_00549::approve_quotes)),
+        ("/estimates/hold", axum::routing::MethodRouter::new().post(benchmark_test_00558::hold_estimates)),
+        ("/pickups/publish", axum::routing::MethodRouter::new().post(benchmark_test_00565::publish_pickups)),
+        ("/categories/restore", axum::routing::MethodRouter::new().post(benchmark_test_00569::restore_categories)),
+        ("/subscriptions/settle", axum::routing::MethodRouter::new().post(benchmark_test_00580::settle_subscriptions)),
+        ("/periods/rate", axum::routing::MethodRouter::new().post(benchmark_test_00595::rate_periods)),
+        ("/drivers/restore", axum::routing::MethodRouter::new().post(benchmark_test_00597::restore_drivers)),
+        ("/estimates/estimate", axum::routing::MethodRouter::new().post(benchmark_test_00598::estimate_estimates)),
+        ("/rentals/settle", axum::routing::MethodRouter::new().post(benchmark_test_00602::settle_rentals)),
+        ("/menus/show", axum::routing::MethodRouter::new().post(benchmark_test_00603::show_menus)),
+        ("/facilities/reconcile", axum::routing::MethodRouter::new().post(benchmark_test_00616::reconcile_facilities)),
+        ("/categories/transfer", axum::routing::MethodRouter::new().post(benchmark_test_00621::transfer_categories)),
+        ("/wishlists/extend", axum::routing::MethodRouter::new().post(benchmark_test_00632::extend_wishlists)),
+        ("/portfolios/reopen/{*path_id}", axum::routing::MethodRouter::new().post(benchmark_test_00642::reopen_portfolios)),
+        ("/programs/price", axum::routing::MethodRouter::new().post(benchmark_test_00651::price_programs)),
+        ("/rewards/approve", axum::routing::MethodRouter::new().post(benchmark_test_00654::approve_rewards)),
+        ("/shifts/price", axum::routing::MethodRouter::new().post(benchmark_test_00659::price_shifts)),
+        ("/reviews/detail", axum::routing::MethodRouter::new().post(benchmark_test_00660::detail_reviews)),
+        ("/reviews/detail/draft", axum::routing::MethodRouter::new().post(benchmark_test_00660::store_detail_reviews)),
+        ("/refunds/cancel", axum::routing::MethodRouter::new().post(benchmark_test_00667::cancel_refunds)),
+        ("/tasks/activate", axum::routing::MethodRouter::new().post(benchmark_test_00673::activate_tasks)),
+        ("/suppliers/suspend", axum::routing::MethodRouter::new().post(benchmark_test_00681::suspend_suppliers)),
+        ("/appointments/settle", axum::routing::MethodRouter::new().post(benchmark_test_00682::settle_appointments)),
+        ("/trips/create", axum::routing::MethodRouter::new().post(benchmark_test_00683::create_trips)),
+        ("/categories/schedule", axum::routing::MethodRouter::new().post(benchmark_test_00710::schedule_categories)),
+        ("/accounts/activate", axum::routing::MethodRouter::new().post(benchmark_test_00714::activate_accounts)),
     ];
     let router = axum::Router::new()
         .merge(benchmark_test_00001::router())
-        .merge(axum::Router::new().route("/addresses/reopen", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00002::reopen_addresses)))
-        .merge(benchmark_test_00003::router())
+        .merge(benchmark_test_00002::router())
         .merge(benchmark_test_00004::router())
-        .merge(benchmark_test_00006::router())
-        .merge(benchmark_test_00009::router())
-        .merge(benchmark_test_00011::router())
-        .merge(benchmark_test_00012::router())
-        .merge(benchmark_test_00013::router())
-        .merge(axum::Router::new().route("/enrollments/rank", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00014::rank_enrollments)))
-        .merge(axum::Router::new().route("/listings/approve", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00017::approve_listings)))
-        .route("/suppliers/settle", axum::routing::post(benchmark_test_00018::settle_suppliers))
-        .merge(axum::Router::new().route("/claims/settle", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00020::settle_claims)))
-        .merge(axum::Router::new().route("/fulfillments/lock", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00024::lock_fulfillments)))
-        .merge(benchmark_test_00025::router())
-        .route("/plans/extend", axum::routing::post(benchmark_test_00026::extend_plans))
-        .merge(axum::Router::new().route("/stores/extend", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00027::extend_stores)))
-        .merge(axum::Router::new().route("/rewards/settle", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00028::settle_rewards)))
-        .merge(axum::Router::new().route("/tours/publish", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00029::publish_tours)))
-        .route("/suppliers/archive", axum::routing::post(benchmark_test_00030::archive_suppliers))
-        .merge(axum::Router::new().route("/customers/publish", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00034::publish_customers)))
-        .merge(axum::Router::new().route("/customers/publish/draft", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00034::store_publish_customers)))
-        .merge(benchmark_test_00040::router())
-        .merge(axum::Router::new().route("/clinics/reassign", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00041::reassign_clinics)))
-        .merge(benchmark_test_00042::router())
+        .route("/branches/price", axum::routing::post(benchmark_test_00005::price_branches))
+        .merge(benchmark_test_00007::router())
+        .route("/forecasts/confirm/{*path_id}", axum::routing::post(benchmark_test_00008::confirm_forecasts))
+        .route("/returns/detail", axum::routing::post(benchmark_test_00009::detail_returns))
+        .merge(axum::Router::new().route("/jobs/reconcile", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00010::reconcile_jobs)))
+        .merge(axum::Router::new().route("/deliveries/transfer", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00011::transfer_deliveries)))
+        .merge(axum::Router::new().route("/reservations/restore", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00012::restore_reservations)))
+        .merge(axum::Router::new().route("/credits/lock/{*path_id}", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00015::lock_credits)))
+        .merge(benchmark_test_00016::router())
+        .route("/periods/tally", axum::routing::post(benchmark_test_00017::tally_periods))
+        .route("/installments/track/{*path_id}", axum::routing::post(benchmark_test_00018::track_installments))
+        .merge(axum::Router::new().route("/courses/review", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00021::review_courses)))
+        .merge(benchmark_test_00022::router())
+        .merge(axum::Router::new().route("/payouts/hold", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00023::hold_payouts)))
+        .merge(axum::Router::new().route("/campaigns/restore", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00024::restore_campaigns)))
+        .route("/lots/reconcile", axum::routing::post(benchmark_test_00025::reconcile_lots))
+        .merge(axum::Router::new().route("/allocations/split", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00029::split_allocations)))
+        .route("/partners/list/{*path_id}", axum::routing::post(benchmark_test_00030::list_partners))
+        .merge(axum::Router::new().route("/clinics/approve", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00033::approve_clinics)))
+        .merge(axum::Router::new().route("/budgets/approve", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00035::approve_budgets)))
+        .route("/positions/pin/{*path_id}", axum::routing::post(benchmark_test_00039::pin_positions))
+        .merge(axum::Router::new().route("/credits/close", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00042::close_credits)))
         .merge(benchmark_test_00043::router())
-        .route("/partners/resume", axum::routing::post(benchmark_test_00044::resume_partners))
-        .merge(axum::Router::new().route("/contracts/reconcile", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00045::reconcile_contracts)))
-        .merge(benchmark_test_00046::router())
-        .merge(axum::Router::new().route("/payouts/publish", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00047::publish_payouts)))
-        .merge(axum::Router::new().route("/projects/confirm/{*path_id}", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00048::confirm_projects)))
-        .route("/collections/show", axum::routing::post(benchmark_test_00051::show_collections))
+        .merge(axum::Router::new().route("/segments/review", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00044::review_segments)))
+        .merge(benchmark_test_00045::router())
+        .route("/seasons/rank", axum::routing::post(benchmark_test_00048::rank_seasons))
+        .merge(benchmark_test_00049::router())
+        .merge(benchmark_test_00051::router())
         .merge(benchmark_test_00052::router())
-        .merge(axum::Router::new().route("/benefits/settle", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00053::settle_benefits)))
-        .merge(axum::Router::new().route("/partners/approve", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00054::approve_partners)))
-        .merge(benchmark_test_00059::router())
-        .merge(benchmark_test_00060::router())
-        .merge(axum::Router::new().route("/milestones/split", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00061::split_milestones)))
-        .route("/rewards/list", axum::routing::post(benchmark_test_00062::list_rewards))
-        .route("/products/show", axum::routing::post(benchmark_test_00063::show_products))
-        .merge(axum::Router::new().route("/vendors/price", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00069::price_vendors)))
-        .route("/installments/activate", axum::routing::post(benchmark_test_00070::activate_installments))
-        .merge(axum::Router::new().route("/prices/hold", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00073::hold_prices)))
-        .merge(benchmark_test_00075::router())
-        .route("/tickets/resume", axum::routing::post(benchmark_test_00076::resume_tickets))
-        .route("/leads/price/{*path_id}", axum::routing::post(benchmark_test_00077::price_leads))
-        .merge(axum::Router::new().route("/vouchers/split/{*path_id}", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00079::split_vouchers)))
+        .merge(axum::Router::new().route("/memberships/cancel", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00053::cancel_memberships)))
+        .route("/carriers/review", axum::routing::post(benchmark_test_00055::review_carriers))
+        .merge(axum::Router::new().route("/leases/notify", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00056::notify_leases)))
+        .route("/payments/review", axum::routing::post(benchmark_test_00058::review_payments))
+        .route("/appointments/pin", axum::routing::post(benchmark_test_00059::pin_appointments))
+        .merge(axum::Router::new().route("/invoices/estimate/{*path_id}", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00060::estimate_invoices)))
+        .merge(benchmark_test_00061::router())
+        .merge(benchmark_test_00062::router())
+        .merge(benchmark_test_00063::router())
+        .merge(axum::Router::new().route("/forecasts/restore", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00064::restore_forecasts)))
+        .merge(benchmark_test_00066::router())
+        .merge(axum::Router::new().route("/facilities/cancel", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00069::cancel_facilities)))
+        .merge(benchmark_test_00070::router())
+        .merge(axum::Router::new().route("/menus/batch", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00073::batch_menus)))
+        .merge(benchmark_test_00078::router())
+        .route("/bookings/pause", axum::routing::post(benchmark_test_00079::pause_bookings))
         .merge(benchmark_test_00081::router())
-        .route("/receipts/duplicate", axum::routing::post(benchmark_test_00083::duplicate_receipts))
+        .merge(benchmark_test_00083::router())
         .merge(benchmark_test_00084::router())
-        .route("/receipts/lock", axum::routing::post(benchmark_test_00088::lock_receipts))
-        .merge(axum::Router::new().route("/fulfillments/show", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00089::show_fulfillments)))
-        .merge(benchmark_test_00090::router())
-        .route("/loans/suspend", axum::routing::post(benchmark_test_00091::suspend_loans))
-        .route("/clinics/schedule", axum::routing::post(benchmark_test_00092::schedule_clinics))
-        .merge(axum::Router::new().route("/reviews/rank", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00093::rank_reviews)))
-        .merge(benchmark_test_00095::router())
-        .route("/bids/duplicate", axum::routing::post(benchmark_test_00096::duplicate_bids))
-        .merge(benchmark_test_00098::router())
-        .merge(axum::Router::new().route("/drivers/detail", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00100::detail_drivers)))
-        .merge(benchmark_test_00101::router())
-        .merge(benchmark_test_00102::router())
-        .merge(benchmark_test_00103::router())
-        .route("/vouchers/show", axum::routing::post(benchmark_test_00105::show_vouchers))
-        .route("/forecasts/extend", axum::routing::post(benchmark_test_00106::extend_forecasts))
-        .merge(axum::Router::new().route("/vendors/track", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00107::track_vendors)))
-        .route("/appointments/schedule", axum::routing::post(benchmark_test_00108::schedule_appointments))
-        .merge(benchmark_test_00109::router())
+        .merge(axum::Router::new().route("/tours/pin", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00086::pin_tours)))
+        .route("/visits/cancel", axum::routing::post(benchmark_test_00087::cancel_visits))
+        .merge(axum::Router::new().route("/registrations/reopen", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00090::reopen_registrations)))
+        .merge(benchmark_test_00092::router())
+        .merge(axum::Router::new().route("/promotions/activate", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00094::activate_promotions)))
+        .merge(axum::Router::new().route("/tenants/hold", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00095::hold_tenants)))
+        .merge(axum::Router::new().route("/enrollments/cancel", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00097::cancel_enrollments)))
+        .route("/transfers/summarize", axum::routing::post(benchmark_test_00098::summarize_transfers))
+        .route("/rewards/close", axum::routing::post(benchmark_test_00099::close_rewards))
+        .merge(benchmark_test_00104::router())
+        .merge(benchmark_test_00105::router())
+        .route("/expenses/reserve/{*path_id}", axum::routing::post(benchmark_test_00106::reserve_expenses))
+        .route("/receipts/approve", axum::routing::post(benchmark_test_00108::approve_receipts))
+        .route("/allocations/reserve", axum::routing::post(benchmark_test_00109::reserve_allocations))
         .merge(benchmark_test_00110::router())
-        .route("/customers/cancel", axum::routing::post(benchmark_test_00112::cancel_customers))
-        .merge(benchmark_test_00113::router())
-        .merge(benchmark_test_00115::router())
-        .route("/subscriptions/reconcile", axum::routing::post(benchmark_test_00116::reconcile_subscriptions))
-        .route("/subscriptions/reconcile/draft", axum::routing::post(benchmark_test_00116::store_reconcile_subscriptions))
-        .merge(axum::Router::new().route("/carts/archive", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00118::archive_carts)))
-        .merge(benchmark_test_00119::router())
-        .merge(benchmark_test_00120::router())
-        .route("/drivers/reopen", axum::routing::post(benchmark_test_00123::reopen_drivers))
-        .merge(axum::Router::new().route("/shipments/suspend", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00124::suspend_shipments)))
-        .route("/accounts/submit", axum::routing::post(benchmark_test_00125::submit_accounts))
-        .merge(benchmark_test_00130::router())
-        .route("/pledges/reconcile", axum::routing::post(benchmark_test_00132::reconcile_pledges))
-        .merge(benchmark_test_00135::router())
-        .route("/proposals/finalize", axum::routing::post(benchmark_test_00137::finalize_proposals))
-        .merge(axum::Router::new().route("/grants/merge", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00138::merge_grants)))
-        .merge(benchmark_test_00140::router())
+        .merge(axum::Router::new().route("/receipts/duplicate", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00112::duplicate_receipts)))
+        .route("/memberships/approve", axum::routing::post(benchmark_test_00114::approve_memberships))
+        .route("/quotes/detail", axum::routing::post(benchmark_test_00116::detail_quotes))
+        .route("/prescriptions/close", axum::routing::post(benchmark_test_00117::close_prescriptions))
+        .merge(axum::Router::new().route("/surveys/price", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00120::price_surveys)))
+        .route("/appointments/assign", axum::routing::post(benchmark_test_00121::assign_appointments))
+        .merge(axum::Router::new().route("/teams/notify", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00122::notify_teams)))
+        .merge(axum::Router::new().route("/units/create", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00123::create_units)))
+        .merge(axum::Router::new().route("/badges/unlock", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00124::unlock_badges)))
+        .route("/trainings/approve", axum::routing::post(benchmark_test_00126::approve_trainings))
+        .route("/donations/approve", axum::routing::post(benchmark_test_00128::approve_donations))
+        .merge(benchmark_test_00129::router())
+        .merge(axum::Router::new().route("/assets/lock", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00130::lock_assets)))
+        .route("/pickups/plan", axum::routing::post(benchmark_test_00132::plan_pickups))
+        .route("/segments/update/{*path_id}", axum::routing::post(benchmark_test_00134::update_segments))
+        .route("/orders/resume", axum::routing::post(benchmark_test_00135::resume_orders))
+        .merge(benchmark_test_00136::router())
+        .route("/tasks/submit", axum::routing::post(benchmark_test_00137::submit_tasks))
+        .route("/vendors/rank", axum::routing::post(benchmark_test_00138::rank_vendors))
+        .merge(benchmark_test_00139::router())
+        .merge(axum::Router::new().route("/receipts/split", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00140::split_receipts)))
+        .merge(axum::Router::new().route("/leases/activate", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00141::activate_leases)))
         .merge(benchmark_test_00143::router())
-        .merge(benchmark_test_00144::router())
-        .merge(benchmark_test_00147::router())
-        .route("/portfolios/suspend", axum::routing::post(benchmark_test_00148::suspend_portfolios))
-        .route("/prices/review", axum::routing::post(benchmark_test_00149::review_prices))
-        .merge(benchmark_test_00150::router())
-        .route("/devices/reconcile", axum::routing::post(benchmark_test_00151::reconcile_devices))
-        .route("/periods/reserve", axum::routing::post(benchmark_test_00153::reserve_periods))
-        .merge(axum::Router::new().route("/orders/schedule", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00154::schedule_orders)))
-        .route("/warehouses/cancel", axum::routing::post(benchmark_test_00155::cancel_warehouses))
+        .merge(benchmark_test_00146::router())
+        .merge(axum::Router::new().route("/vehicles/extend", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00150::extend_vehicles)))
+        .merge(benchmark_test_00152::router())
+        .merge(benchmark_test_00153::router())
+        .route("/listings/pin", axum::routing::post(benchmark_test_00154::pin_listings))
+        .merge(axum::Router::new().route("/appointments/update", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00155::update_appointments)))
         .merge(benchmark_test_00156::router())
-        .merge(benchmark_test_00157::router())
-        .merge(axum::Router::new().route("/vendors/split", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00161::split_vendors)))
-        .route("/warranties/create", axum::routing::post(benchmark_test_00162::create_warranties))
-        .route("/shifts/create", axum::routing::post(benchmark_test_00164::create_shifts))
-        .merge(benchmark_test_00165::router())
-        .merge(axum::Router::new().route("/reservations/submit", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00166::submit_reservations)))
-        .merge(benchmark_test_00169::router())
-        .merge(benchmark_test_00175::router())
+        .route("/returns/rank", axum::routing::post(benchmark_test_00157::rank_returns))
+        .merge(axum::Router::new().route("/addresses/schedule", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00159::schedule_addresses)))
+        .merge(axum::Router::new().route("/facilities/merge", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00160::merge_facilities)))
+        .route("/branches/submit", axum::routing::post(benchmark_test_00161::submit_branches))
+        .merge(axum::Router::new().route("/agreements/publish", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00162::publish_agreements)))
+        .route("/leads/prioritize", axum::routing::post(benchmark_test_00163::prioritize_leads))
+        .merge(benchmark_test_00164::router())
+        .route("/assets/pause", axum::routing::post(benchmark_test_00165::pause_assets))
+        .merge(benchmark_test_00167::router())
+        .merge(axum::Router::new().route("/reviews/unlock", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00168::unlock_reviews)))
+        .route("/dispatches/track", axum::routing::post(benchmark_test_00169::track_dispatches))
+        .route("/budgets/activate", axum::routing::post(benchmark_test_00170::activate_budgets))
+        .route("/timesheets/assign", axum::routing::post(benchmark_test_00171::assign_timesheets))
+        .merge(axum::Router::new().route("/campaigns/reserve", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00172::reserve_campaigns)))
+        .merge(benchmark_test_00173::router())
+        .route("/teams/rate", axum::routing::post(benchmark_test_00174::rate_teams))
+        .merge(axum::Router::new().route("/plans/confirm", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00175::confirm_plans)))
         .merge(benchmark_test_00177::router())
-        .merge(axum::Router::new().route("/inspections/unlock", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00178::unlock_inspections)))
-        .route("/segments/reopen", axum::routing::post(benchmark_test_00180::reopen_segments))
-        .merge(benchmark_test_00182::router())
-        .merge(axum::Router::new().route("/rosters/split", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00184::split_rosters)))
-        .merge(axum::Router::new().route("/vouchers/lock", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00185::lock_vouchers)))
-        .merge(axum::Router::new().route("/collections/price", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00187::price_collections)))
-        .merge(axum::Router::new().route("/workorders/assign", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00188::assign_workorders)))
-        .route("/claims/reopen", axum::routing::post(benchmark_test_00189::reopen_claims))
-        .route("/transfers/resume", axum::routing::post(benchmark_test_00190::resume_transfers))
-        .merge(axum::Router::new().route("/tasks/hold", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00192::hold_tasks)))
-        .merge(axum::Router::new().route("/timesheets/pin", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00193::pin_timesheets)))
-        .merge(benchmark_test_00197::router())
+        .route("/leases/rate", axum::routing::post(benchmark_test_00178::rate_leases))
+        .merge(axum::Router::new().route("/leases/split", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00179::split_leases)))
+        .merge(benchmark_test_00184::router())
+        .route("/benefits/extend", axum::routing::post(benchmark_test_00185::extend_benefits))
+        .merge(axum::Router::new().route("/balances/list", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00186::list_balances)))
+        .merge(benchmark_test_00187::router())
+        .route("/subscriptions/schedule", axum::routing::post(benchmark_test_00188::schedule_subscriptions))
+        .merge(axum::Router::new().route("/budgets/resume", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00189::resume_budgets)))
+        .route("/jobs/pause", axum::routing::post(benchmark_test_00190::pause_jobs))
+        .route("/jobs/pause/draft", axum::routing::post(benchmark_test_00190::store_pause_jobs))
+        .merge(axum::Router::new().route("/carriers/submit", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00192::submit_carriers)))
+        .route("/subscriptions/plan", axum::routing::post(benchmark_test_00193::plan_subscriptions))
+        .merge(benchmark_test_00194::router())
+        .route("/venues/track", axum::routing::post(benchmark_test_00197::track_venues))
+        .route("/receipts/transfer", axum::routing::post(benchmark_test_00198::transfer_receipts))
         .merge(benchmark_test_00199::router())
-        .merge(axum::Router::new().route("/projects/rate", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00201::rate_projects)))
-        .merge(axum::Router::new().route("/tickets/archive", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00204::archive_tickets)))
-        .merge(axum::Router::new().route("/partners/review", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00205::review_partners)))
-        .merge(benchmark_test_00206::router())
-        .merge(benchmark_test_00208::router())
-        .merge(axum::Router::new().route("/enrollments/reserve", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00210::reserve_enrollments)))
-        .merge(benchmark_test_00213::router())
-        .merge(benchmark_test_00214::router())
-        .route("/appointments/restore", axum::routing::post(benchmark_test_00215::restore_appointments))
-        .route("/packages/reschedule", axum::routing::post(benchmark_test_00216::reschedule_packages))
-        .route("/clinics/submit", axum::routing::post(benchmark_test_00217::submit_clinics))
-        .route("/leads/reassign/{*path_id}", axum::routing::post(benchmark_test_00220::reassign_leads))
-        .merge(benchmark_test_00221::router())
-        .route("/allocations/finalize", axum::routing::post(benchmark_test_00222::finalize_allocations))
-        .merge(axum::Router::new().route("/appointments/transfer", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00223::transfer_appointments)))
-        .merge(axum::Router::new().route("/rewards/price", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00224::price_rewards)))
-        .merge(benchmark_test_00226::router())
+        .merge(axum::Router::new().route("/stores/unlock", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00200::unlock_stores)))
+        .merge(axum::Router::new().route("/itineraries/publish", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00202::publish_itineraries)))
+        .merge(axum::Router::new().route("/facilities/activate", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00204::activate_facilities)))
+        .route("/dispatches/transfer", axum::routing::post(benchmark_test_00205::transfer_dispatches))
+        .merge(axum::Router::new().route("/partners/price", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00207::price_partners)))
+        .route("/prescriptions/publish", axum::routing::post(benchmark_test_00209::publish_prescriptions))
+        .route("/rewards/lock", axum::routing::post(benchmark_test_00210::lock_rewards))
+        .route("/pledges/price", axum::routing::post(benchmark_test_00211::price_pledges))
+        .merge(axum::Router::new().route("/projects/rank", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00212::rank_projects)))
+        .merge(axum::Router::new().route("/purchases/reopen", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00216::reopen_purchases)))
+        .merge(axum::Router::new().route("/purchases/reopen/draft", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00216::store_reopen_purchases)))
+        .merge(benchmark_test_00219::router())
+        .route("/bids/hold", axum::routing::post(benchmark_test_00221::hold_bids))
+        .merge(benchmark_test_00222::router())
+        .route("/reviews/pin", axum::routing::post(benchmark_test_00223::pin_reviews))
+        .route("/jobs/cancel", axum::routing::post(benchmark_test_00224::cancel_jobs))
+        .merge(axum::Router::new().route("/segments/pin", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00226::pin_segments)))
+        .merge(axum::Router::new().route("/segments/pin/draft", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00226::store_pin_segments)))
         .merge(benchmark_test_00227::router())
-        .route("/events/schedule", axum::routing::post(benchmark_test_00228::schedule_events))
-        .merge(axum::Router::new().route("/plans/suspend", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00229::suspend_plans)))
-        .merge(benchmark_test_00230::router())
-        .route("/rosters/track", axum::routing::post(benchmark_test_00231::track_rosters))
-        .merge(benchmark_test_00232::router())
-        .merge(axum::Router::new().route("/discounts/resume", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00234::resume_discounts)))
-        .route("/addresses/reschedule", axum::routing::post(benchmark_test_00235::reschedule_addresses))
-        .merge(benchmark_test_00237::router())
-        .merge(benchmark_test_00238::router())
-        .route("/timesheets/show", axum::routing::post(benchmark_test_00241::show_timesheets))
-        .merge(benchmark_test_00242::router())
-        .merge(axum::Router::new().route("/events/suspend", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00243::suspend_events)))
-        .merge(benchmark_test_00244::router())
-        .merge(benchmark_test_00246::router())
-        .route("/tours/review", axum::routing::post(benchmark_test_00247::review_tours))
-        .merge(benchmark_test_00249::router())
-        .route("/forecasts/activate", axum::routing::post(benchmark_test_00250::activate_forecasts))
+        .merge(axum::Router::new().route("/transfers/publish", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00229::publish_transfers)))
+        .merge(benchmark_test_00231::router())
+        .merge(axum::Router::new().route("/segments/cancel", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00232::cancel_segments)))
+        .route("/enrollments/merge", axum::routing::post(benchmark_test_00234::merge_enrollments))
+        .merge(axum::Router::new().route("/partners/split", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00235::split_partners)))
+        .merge(axum::Router::new().route("/lessons/summarize", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00236::summarize_lessons)))
+        .merge(axum::Router::new().route("/tenants/plan", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00239::plan_tenants)))
+        .merge(axum::Router::new().route("/tours/track", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00241::track_tours)))
+        .route("/rentals/batch", axum::routing::post(benchmark_test_00243::batch_rentals))
+        .merge(axum::Router::new().route("/itineraries/tally", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00245::tally_itineraries)))
+        .merge(axum::Router::new().route("/teams/prioritize", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00246::prioritize_teams)))
+        .merge(benchmark_test_00247::router())
+        .merge(benchmark_test_00250::router())
+        .merge(axum::Router::new().route("/proposals/assign", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00252::assign_proposals)))
+        .route("/rewards/assign", axum::routing::post(benchmark_test_00253::assign_rewards))
+        .merge(axum::Router::new().route("/shipments/reconcile", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00254::reconcile_shipments)))
         .merge(benchmark_test_00255::router())
-        .merge(benchmark_test_00259::router())
-        .merge(benchmark_test_00260::router())
-        .route("/clinics/track", axum::routing::post(benchmark_test_00263::track_clinics))
-        .merge(axum::Router::new().route("/drivers/rate/{*path_id}", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00264::rate_drivers)))
-        .route("/courses/activate", axum::routing::post(benchmark_test_00266::activate_courses))
-        .merge(benchmark_test_00267::router())
-        .merge(axum::Router::new().route("/prices/duplicate", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00269::duplicate_prices)))
-        .merge(benchmark_test_00270::router())
-        .route("/vouchers/rate", axum::routing::post(benchmark_test_00271::rate_vouchers))
-        .merge(axum::Router::new().route("/inspections/reschedule", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00273::reschedule_inspections)))
-        .route("/balances/reschedule", axum::routing::post(benchmark_test_00276::reschedule_balances))
-        .merge(axum::Router::new().route("/allocations/split", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00278::split_allocations)))
-        .merge(benchmark_test_00279::router())
-        .merge(benchmark_test_00280::router())
-        .merge(benchmark_test_00282::router())
-        .merge(axum::Router::new().route("/departments/rate", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00286::rate_departments)))
-        .merge(axum::Router::new().route("/products/duplicate", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00289::duplicate_products)))
-        .merge(axum::Router::new().route("/kits/pause/{*path_id}", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00291::pause_kits)))
-        .merge(axum::Router::new().route("/kits/confirm", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00292::confirm_kits)))
-        .merge(axum::Router::new().route("/payments/approve", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00294::approve_payments)))
+        .route("/rentals/reschedule", axum::routing::post(benchmark_test_00257::reschedule_rentals))
+        .route("/purchases/duplicate", axum::routing::post(benchmark_test_00258::duplicate_purchases))
+        .route("/enrollments/reserve", axum::routing::post(benchmark_test_00259::reserve_enrollments))
+        .route("/parcels/batch", axum::routing::post(benchmark_test_00260::batch_parcels))
+        .route("/parcels/batch/draft", axum::routing::post(benchmark_test_00260::store_batch_parcels))
+        .merge(benchmark_test_00261::router())
+        .merge(axum::Router::new().route("/leases/prioritize", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00262::prioritize_leases)))
+        .merge(axum::Router::new().route("/vendors/reserve", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00264::reserve_vendors)))
+        .merge(axum::Router::new().route("/drivers/update", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00265::update_drivers)))
+        .route("/trainings/price", axum::routing::post(benchmark_test_00268::price_trainings))
+        .merge(axum::Router::new().route("/vouchers/reopen", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00271::reopen_vouchers)))
+        .merge(axum::Router::new().route("/forecasts/reassign", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00272::reassign_forecasts)))
+        .merge(benchmark_test_00273::router())
+        .route("/balances/split", axum::routing::post(benchmark_test_00275::split_balances))
+        .merge(axum::Router::new().route("/guests/suspend", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00276::suspend_guests)))
+        .merge(axum::Router::new().route("/workorders/rate", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00277::rate_workorders)))
+        .merge(axum::Router::new().route("/memberships/pause", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00278::pause_memberships)))
+        .route("/segments/lock", axum::routing::post(benchmark_test_00279::lock_segments))
+        .route("/teams/price", axum::routing::post(benchmark_test_00280::price_teams))
+        .route("/branches/pause", axum::routing::post(benchmark_test_00283::pause_branches))
+        .merge(benchmark_test_00284::router())
+        .merge(benchmark_test_00285::router())
+        .route("/badges/lock", axum::routing::post(benchmark_test_00288::lock_badges))
+        .route("/plans/review", axum::routing::post(benchmark_test_00289::review_plans))
+        .merge(benchmark_test_00290::router())
+        .route("/bookings/archive", axum::routing::post(benchmark_test_00291::archive_bookings))
+        .merge(axum::Router::new().route("/venues/create", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00292::create_venues)))
+        .merge(axum::Router::new().route("/branches/finalize", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00294::finalize_branches)))
         .merge(benchmark_test_00295::router())
-        .merge(axum::Router::new().route("/prices/notify", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00296::notify_prices)))
-        .route("/discounts/reopen", axum::routing::post(benchmark_test_00297::reopen_discounts))
-        .merge(axum::Router::new().route("/parcels/rank", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00299::rank_parcels)))
-        .merge(benchmark_test_00301::router())
-        .merge(benchmark_test_00303::router())
-        .merge(axum::Router::new().route("/stores/notify", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00305::notify_stores)))
-        .merge(axum::Router::new().route("/warehouses/list", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00306::list_warehouses)))
-        .merge(benchmark_test_00307::router())
-        .merge(axum::Router::new().route("/milestones/reassign", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00309::reassign_milestones)))
-        .merge(benchmark_test_00310::router())
-        .route("/drivers/tally", axum::routing::post(benchmark_test_00311::tally_drivers))
-        .route("/wishlists/duplicate", axum::routing::post(benchmark_test_00315::duplicate_wishlists))
-        .route("/carriers/create", axum::routing::post(benchmark_test_00317::create_carriers))
-        .merge(benchmark_test_00318::router())
-        .route("/budgets/finalize", axum::routing::post(benchmark_test_00319::finalize_budgets))
-        .merge(benchmark_test_00320::router())
+        .merge(axum::Router::new().route("/tickets/list/{*path_id}", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00296::list_tickets)))
+        .route("/promotions/price", axum::routing::post(benchmark_test_00297::price_promotions))
+        .route("/teams/extend", axum::routing::post(benchmark_test_00298::extend_teams))
+        .merge(axum::Router::new().route("/rentals/notify", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00299::notify_rentals)))
+        .merge(axum::Router::new().route("/tours/restore", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00300::restore_tours)))
+        .merge(axum::Router::new().route("/expenses/activate", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00301::activate_expenses)))
+        .route("/customers/reassign", axum::routing::post(benchmark_test_00302::reassign_customers))
+        .merge(axum::Router::new().route("/bids/plan", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00306::plan_bids)))
+        .merge(axum::Router::new().route("/kits/price", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00309::price_kits)))
+        .merge(benchmark_test_00311::router())
+        .merge(axum::Router::new().route("/pledges/rank", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00313::rank_pledges)))
+        .merge(axum::Router::new().route("/leases/plan", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00316::plan_leases)))
+        .merge(axum::Router::new().route("/leases/plan/draft", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00316::store_plan_leases)))
+        .merge(benchmark_test_00319::router())
+        .route("/promotions/extend", axum::routing::post(benchmark_test_00320::extend_promotions))
+        .route("/promotions/extend/draft", axum::routing::post(benchmark_test_00320::store_extend_promotions))
         .merge(benchmark_test_00321::router())
-        .merge(axum::Router::new().route("/accounts/lock", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00322::lock_accounts)))
-        .merge(axum::Router::new().route("/packages/schedule", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00330::schedule_packages)))
-        .merge(axum::Router::new().route("/kits/summarize", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00333::summarize_kits)))
-        .merge(axum::Router::new().route("/projects/reschedule", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00337::reschedule_projects)))
+        .merge(axum::Router::new().route("/drivers/transfer", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00322::transfer_drivers)))
+        .merge(axum::Router::new().route("/shifts/publish", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00323::publish_shifts)))
+        .merge(benchmark_test_00324::router())
+        .route("/expenses/notify", axum::routing::post(benchmark_test_00329::notify_expenses))
+        .route("/appointments/extend/{*path_id}", axum::routing::post(benchmark_test_00330::extend_appointments))
+        .merge(axum::Router::new().route("/trips/reopen", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00333::reopen_trips)))
+        .merge(benchmark_test_00334::router())
+        .merge(axum::Router::new().route("/invoices/notify", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00335::notify_invoices)))
+        .merge(axum::Router::new().route("/tenants/assign", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00336::assign_tenants)))
         .merge(benchmark_test_00338::router())
-        .route("/leases/schedule", axum::routing::post(benchmark_test_00339::schedule_leases))
-        .route("/leases/schedule/draft", axum::routing::post(benchmark_test_00339::store_schedule_leases))
-        .merge(benchmark_test_00340::router())
-        .merge(benchmark_test_00341::router())
-        .route("/proposals/price", axum::routing::post(benchmark_test_00346::price_proposals))
-        .merge(benchmark_test_00348::router())
-        .merge(benchmark_test_00349::router())
-        .merge(benchmark_test_00350::router())
-        .merge(benchmark_test_00353::router())
-        .merge(benchmark_test_00354::router())
-        .merge(benchmark_test_00355::router())
-        .merge(axum::Router::new().route("/leases/suspend", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00358::suspend_leases)))
-        .merge(axum::Router::new().route("/orders/plan", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00359::plan_orders)))
-        .merge(benchmark_test_00365::router())
-        .merge(axum::Router::new().route("/guests/create", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00366::create_guests)))
-        .merge(axum::Router::new().route("/rewards/merge", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00367::merge_rewards)))
-        .merge(axum::Router::new().route("/menus/duplicate", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00368::duplicate_menus)))
-        .merge(benchmark_test_00369::router())
+        .merge(benchmark_test_00339::router())
+        .route("/articles/split", axum::routing::post(benchmark_test_00341::split_articles))
+        .route("/receipts/pause", axum::routing::post(benchmark_test_00343::pause_receipts))
+        .merge(benchmark_test_00344::router())
+        .route("/lessons/pin", axum::routing::post(benchmark_test_00345::pin_lessons))
+        .route("/receipts/reschedule", axum::routing::post(benchmark_test_00346::reschedule_receipts))
+        .merge(benchmark_test_00347::router())
+        .merge(axum::Router::new().route("/periods/submit", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00349::submit_periods)))
+        .route("/vehicles/restore", axum::routing::post(benchmark_test_00350::restore_vehicles))
+        .merge(axum::Router::new().route("/segments/unlock", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00352::unlock_segments)))
+        .route("/bookings/reschedule", axum::routing::post(benchmark_test_00353::reschedule_bookings))
+        .route("/grants/archive", axum::routing::post(benchmark_test_00354::archive_grants))
+        .route("/rewards/list", axum::routing::post(benchmark_test_00355::list_rewards))
+        .merge(benchmark_test_00356::router())
+        .merge(benchmark_test_00357::router())
+        .merge(axum::Router::new().route("/benefits/list", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00361::list_benefits)))
+        .merge(axum::Router::new().route("/orders/suspend", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00363::suspend_orders)))
+        .merge(axum::Router::new().route("/venues/tally", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00364::tally_venues)))
+        .route("/rosters/rank", axum::routing::post(benchmark_test_00365::rank_rosters))
+        .merge(axum::Router::new().route("/transfers/settle", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00367::settle_transfers)))
+        .merge(benchmark_test_00370::router())
         .merge(benchmark_test_00371::router())
+        .route("/tickets/rate", axum::routing::post(benchmark_test_00372::rate_tickets))
+        .merge(benchmark_test_00373::router())
         .merge(benchmark_test_00374::router())
-        .merge(benchmark_test_00375::router())
-        .merge(axum::Router::new().route("/budgets/assign", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00376::assign_budgets)))
-        .merge(benchmark_test_00378::router())
-        .merge(benchmark_test_00379::router())
-        .route("/addresses/extend", axum::routing::post(benchmark_test_00380::extend_addresses))
-        .merge(axum::Router::new().route("/appointments/settle", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00381::settle_appointments)))
-        .merge(benchmark_test_00384::router())
-        .merge(benchmark_test_00387::router())
-        .merge(benchmark_test_00388::router())
-        .merge(axum::Router::new().route("/dispatches/close", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00389::close_dispatches)))
-        .merge(axum::Router::new().route("/fleets/close", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00390::close_fleets)))
-        .merge(benchmark_test_00393::router())
-        .merge(axum::Router::new().route("/discounts/update", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00395::update_discounts)))
-        .merge(axum::Router::new().route("/menus/extend", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00396::extend_menus)))
-        .merge(benchmark_test_00397::router())
-        .merge(axum::Router::new().route("/dispatches/plan", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00398::plan_dispatches)))
-        .merge(axum::Router::new().route("/returns/transfer", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00401::transfer_returns)))
-        .route("/payments/update", axum::routing::post(benchmark_test_00402::update_payments))
-        .merge(axum::Router::new().route("/timesheets/resume", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00405::resume_timesheets)))
-        .route("/refunds/plan", axum::routing::post(benchmark_test_00409::plan_refunds))
-        .route("/trainings/unlock", axum::routing::post(benchmark_test_00410::unlock_trainings))
-        .merge(benchmark_test_00412::router())
-        .route("/quotes/notify", axum::routing::post(benchmark_test_00414::notify_quotes))
-        .route("/quotes/notify/draft", axum::routing::post(benchmark_test_00414::store_notify_quotes))
-        .route("/campaigns/show", axum::routing::post(benchmark_test_00415::show_campaigns))
-        .route("/receipts/close", axum::routing::post(benchmark_test_00417::close_receipts))
-        .merge(axum::Router::new().route("/promotions/reopen", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00418::reopen_promotions)))
-        .route("/prescriptions/detail", axum::routing::post(benchmark_test_00421::detail_prescriptions))
-        .merge(benchmark_test_00423::router())
-        .merge(axum::Router::new().route("/projects/schedule", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00426::schedule_projects)))
-        .merge(axum::Router::new().route("/projects/schedule/draft", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00426::store_schedule_projects)))
-        .route("/fulfillments/suspend", axum::routing::post(benchmark_test_00427::suspend_fulfillments))
-        .route("/drivers/reassign", axum::routing::post(benchmark_test_00430::reassign_drivers))
-        .merge(axum::Router::new().route("/donations/pause/{*path_id}", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00431::pause_donations)))
-        .merge(benchmark_test_00432::router())
-        .merge(benchmark_test_00435::router())
-        .merge(axum::Router::new().route("/benefits/submit", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00437::submit_benefits)))
-        .merge(benchmark_test_00439::router())
-        .route("/vehicles/cancel", axum::routing::post(benchmark_test_00440::cancel_vehicles))
-        .merge(benchmark_test_00441::router())
-        .route("/menus/pin", axum::routing::post(benchmark_test_00442::pin_menus))
-        .merge(axum::Router::new().route("/rosters/duplicate", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00444::duplicate_rosters)))
-        .merge(benchmark_test_00445::router())
-        .merge(benchmark_test_00446::router())
-        .merge(benchmark_test_00447::router())
-        .merge(benchmark_test_00448::router())
-        .route("/portfolios/reassign", axum::routing::post(benchmark_test_00449::reassign_portfolios))
-        .route("/refunds/detail", axum::routing::post(benchmark_test_00455::detail_refunds))
-        .route("/refunds/detail/draft", axum::routing::post(benchmark_test_00455::store_detail_refunds))
-        .route("/rewards/split", axum::routing::post(benchmark_test_00456::split_rewards))
-        .route("/claims/suspend", axum::routing::post(benchmark_test_00457::suspend_claims))
+        .merge(benchmark_test_00377::router())
+        .merge(axum::Router::new().route("/bookings/restore/{*path_id}", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00379::restore_bookings)))
+        .route("/tours/detail", axum::routing::post(benchmark_test_00380::detail_tours))
+        .merge(axum::Router::new().route("/venues/summarize", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00381::summarize_venues)))
+        .merge(axum::Router::new().route("/contacts/rate", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00384::rate_contacts)))
+        .merge(axum::Router::new().route("/credits/track", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00386::track_credits)))
+        .merge(axum::Router::new().route("/installments/restore", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00387::restore_installments)))
+        .merge(axum::Router::new().route("/clinics/split", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00390::split_clinics)))
+        .route("/periods/list", axum::routing::post(benchmark_test_00391::list_periods))
+        .merge(axum::Router::new().route("/milestones/prioritize", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00394::prioritize_milestones)))
+        .route("/rewards/prioritize", axum::routing::post(benchmark_test_00395::prioritize_rewards))
+        .merge(benchmark_test_00396::router())
+        .merge(benchmark_test_00398::router())
+        .merge(axum::Router::new().route("/agreements/suspend", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00399::suspend_agreements)))
+        .route("/customers/unlock", axum::routing::post(benchmark_test_00400::unlock_customers))
+        .merge(axum::Router::new().route("/bids/list", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00403::list_bids)))
+        .merge(axum::Router::new().route("/clinics/pause", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00404::pause_clinics)))
+        .route("/segments/extend", axum::routing::post(benchmark_test_00405::extend_segments))
+        .merge(axum::Router::new().route("/badges/assign", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00406::assign_badges)))
+        .merge(benchmark_test_00407::router())
+        .merge(axum::Router::new().route("/rewards/finalize", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00409::finalize_rewards)))
+        .route("/tickets/batch", axum::routing::post(benchmark_test_00410::batch_tickets))
+        .merge(axum::Router::new().route("/enrollments/create", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00411::create_enrollments)))
+        .merge(axum::Router::new().route("/proposals/submit", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00412::submit_proposals)))
+        .route("/installments/publish", axum::routing::post(benchmark_test_00414::publish_installments))
+        .route("/deliveries/plan", axum::routing::post(benchmark_test_00415::plan_deliveries))
+        .merge(axum::Router::new().route("/receipts/schedule", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00417::schedule_receipts)))
+        .route("/reviews/confirm", axum::routing::post(benchmark_test_00418::confirm_reviews))
+        .merge(axum::Router::new().route("/stores/track/{*path_id}", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00419::track_stores)))
+        .route("/allocations/suspend", axum::routing::post(benchmark_test_00421::suspend_allocations))
+        .route("/reviews/schedule", axum::routing::post(benchmark_test_00422::schedule_reviews))
+        .merge(axum::Router::new().route("/trainings/create", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00423::create_trainings)))
+        .route("/reservations/duplicate", axum::routing::post(benchmark_test_00424::duplicate_reservations))
+        .merge(axum::Router::new().route("/badges/pin/{*path_id}", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00428::pin_badges)))
+        .route("/clinics/unlock", axum::routing::post(benchmark_test_00431::unlock_clinics))
+        .merge(axum::Router::new().route("/leads/restore", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00433::restore_leads)))
+        .merge(benchmark_test_00434::router())
+        .merge(axum::Router::new().route("/benefits/reconcile", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00435::reconcile_benefits)))
+        .merge(axum::Router::new().route("/purchases/publish", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00438::publish_purchases)))
+        .merge(axum::Router::new().route("/pickups/extend", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00439::extend_pickups)))
+        .route("/batches/lock", axum::routing::post(benchmark_test_00441::lock_batches))
+        .merge(axum::Router::new().route("/events/close", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00448::close_events)))
+        .merge(benchmark_test_00449::router())
+        .route("/kits/reassign", axum::routing::post(benchmark_test_00451::reassign_kits))
+        .merge(axum::Router::new().route("/tenants/summarize", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00452::summarize_tenants)))
+        .merge(axum::Router::new().route("/installments/confirm", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00453::confirm_installments)))
+        .merge(axum::Router::new().route("/fleets/list", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00456::list_fleets)))
+        .merge(axum::Router::new().route("/fleets/list/draft", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00456::store_list_fleets)))
         .merge(benchmark_test_00458::router())
-        .merge(benchmark_test_00459::router())
+        .route("/tickets/reserve", axum::routing::post(benchmark_test_00459::reserve_tickets))
         .merge(benchmark_test_00460::router())
-        .merge(benchmark_test_00461::router())
-        .route("/tickets/extend", axum::routing::post(benchmark_test_00462::extend_tickets))
-        .merge(benchmark_test_00463::router())
-        .merge(axum::Router::new().route("/wishlists/archive", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00464::archive_wishlists)))
-        .route("/rentals/reopen", axum::routing::post(benchmark_test_00465::reopen_rentals))
-        .merge(benchmark_test_00469::router())
-        .merge(benchmark_test_00470::router())
-        .route("/positions/create", axum::routing::post(benchmark_test_00471::create_positions))
-        .route("/wishlists/price", axum::routing::post(benchmark_test_00472::price_wishlists))
-        .route("/departments/show", axum::routing::post(benchmark_test_00474::show_departments))
-        .route("/segments/activate/{*path_id}", axum::routing::post(benchmark_test_00475::activate_segments))
-        .merge(benchmark_test_00476::router())
-        .merge(benchmark_test_00477::router())
-        .merge(benchmark_test_00478::router())
-        .route("/quotes/duplicate", axum::routing::post(benchmark_test_00479::duplicate_quotes))
-        .route("/carts/finalize", axum::routing::post(benchmark_test_00480::finalize_carts))
-        .merge(benchmark_test_00481::router())
-        .route("/batches/detail", axum::routing::post(benchmark_test_00483::detail_batches))
-        .merge(axum::Router::new().route("/rentals/price", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00485::price_rentals)))
-        .merge(axum::Router::new().route("/memberships/summarize", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00486::summarize_memberships)))
-        .merge(axum::Router::new().route("/workorders/close", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00491::close_workorders)))
-        .merge(axum::Router::new().route("/carriers/publish", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00493::publish_carriers)))
-        .merge(benchmark_test_00495::router())
-        .merge(benchmark_test_00496::router())
-        .merge(axum::Router::new().route("/trainings/pin", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00497::pin_trainings)))
-        .merge(axum::Router::new().route("/appointments/track", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00498::track_appointments)))
-        .merge(axum::Router::new().route("/units/track", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00500::track_units)))
-        .merge(benchmark_test_00502::router())
-        .route("/positions/suspend", axum::routing::post(benchmark_test_00503::suspend_positions))
-        .merge(axum::Router::new().route("/warehouses/archive", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00504::archive_warehouses)))
-        .merge(benchmark_test_00505::router())
-        .route("/listings/activate", axum::routing::post(benchmark_test_00507::activate_listings))
-        .route("/jobs/batch/{*path_id}", axum::routing::post(benchmark_test_00508::batch_jobs))
-        .merge(axum::Router::new().route("/wishlists/resume", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00510::resume_wishlists)))
-        .merge(benchmark_test_00511::router())
-        .merge(axum::Router::new().route("/timesheets/rate", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00512::rate_timesheets)))
-        .merge(axum::Router::new().route("/invoices/rank/{*path_id}", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00518::rank_invoices)))
-        .merge(axum::Router::new().route("/allocations/price", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00520::price_allocations)))
-        .merge(benchmark_test_00521::router())
-        .merge(benchmark_test_00522::router())
-        .merge(axum::Router::new().route("/fulfillments/review", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00523::review_fulfillments)))
-        .merge(axum::Router::new().route("/orders/batch", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00524::batch_orders)))
-        .merge(axum::Router::new().route("/carriers/schedule", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00525::schedule_carriers)))
-        .route("/batches/pin", axum::routing::post(benchmark_test_00526::pin_batches))
+        .route("/departments/submit", axum::routing::post(benchmark_test_00461::submit_departments))
+        .merge(axum::Router::new().route("/fulfillments/resume", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00463::resume_fulfillments)))
+        .merge(axum::Router::new().route("/tenants/estimate", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00464::estimate_tenants)))
+        .route("/venues/notify", axum::routing::post(benchmark_test_00465::notify_venues))
+        .route("/rentals/lock", axum::routing::post(benchmark_test_00466::lock_rentals))
+        .merge(axum::Router::new().route("/tickets/approve", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00467::approve_tickets)))
+        .merge(axum::Router::new().route("/seasons/rate/{*path_id}", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00468::rate_seasons)))
+        .merge(axum::Router::new().route("/batches/activate", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00469::activate_batches)))
+        .merge(axum::Router::new().route("/projects/reconcile", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00470::reconcile_projects)))
+        .merge(axum::Router::new().route("/quotes/reconcile", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00471::reconcile_quotes)))
+        .route("/payments/split", axum::routing::post(benchmark_test_00472::split_payments))
+        .merge(axum::Router::new().route("/drivers/reserve", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00474::reserve_drivers)))
+        .merge(axum::Router::new().route("/badges/batch", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00475::batch_badges)))
+        .merge(axum::Router::new().route("/badges/merge", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00476::merge_badges)))
+        .route("/contracts/pin", axum::routing::post(benchmark_test_00477::pin_contracts))
+        .merge(axum::Router::new().route("/leads/create", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00478::create_leads)))
+        .merge(axum::Router::new().route("/bookings/split", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00479::split_bookings)))
+        .merge(benchmark_test_00480::router())
+        .route("/kits/rank", axum::routing::post(benchmark_test_00483::rank_kits))
+        .merge(axum::Router::new().route("/timesheets/confirm", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00484::confirm_timesheets)))
+        .merge(axum::Router::new().route("/timesheets/confirm/draft", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00484::store_confirm_timesheets)))
+        .merge(axum::Router::new().route("/loans/approve/{*path_id}", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00487::approve_loans)))
+        .merge(benchmark_test_00488::router())
+        .merge(axum::Router::new().route("/batches/hold", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00489::hold_batches)))
+        .merge(axum::Router::new().route("/units/submit", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00490::submit_units)))
+        .merge(axum::Router::new().route("/vouchers/batch", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00493::batch_vouchers)))
+        .merge(benchmark_test_00494::router())
+        .merge(axum::Router::new().route("/menus/rate", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00497::rate_menus)))
+        .merge(axum::Router::new().route("/shifts/list", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00498::list_shifts)))
+        .merge(axum::Router::new().route("/stores/hold", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00499::hold_stores)))
+        .merge(benchmark_test_00500::router())
+        .merge(axum::Router::new().route("/seasons/schedule", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00503::schedule_seasons)))
+        .route("/positions/schedule", axum::routing::post(benchmark_test_00504::schedule_positions))
+        .route("/packages/extend", axum::routing::post(benchmark_test_00506::extend_packages))
+        .merge(axum::Router::new().route("/seasons/activate", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00507::activate_seasons)))
+        .merge(axum::Router::new().route("/carriers/reconcile", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00508::reconcile_carriers)))
+        .merge(axum::Router::new().route("/products/hold", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00509::hold_products)))
+        .route("/segments/show/{*path_id}", axum::routing::post(benchmark_test_00510::show_segments))
+        .merge(benchmark_test_00512::router())
+        .merge(axum::Router::new().route("/packages/detail", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00513::detail_packages)))
+        .merge(axum::Router::new().route("/budgets/schedule", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00514::schedule_budgets)))
+        .merge(benchmark_test_00516::router())
+        .merge(axum::Router::new().route("/grants/assign", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00518::assign_grants)))
+        .merge(axum::Router::new().route("/positions/restore", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00519::restore_positions)))
+        .merge(axum::Router::new().route("/products/cancel", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00520::cancel_products)))
+        .merge(axum::Router::new().route("/budgets/show", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00521::show_budgets)))
+        .merge(benchmark_test_00523::router())
+        .merge(axum::Router::new().route("/invoices/restore", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00524::restore_invoices)))
+        .merge(axum::Router::new().route("/subscriptions/finalize", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00525::finalize_subscriptions)))
+        .route("/claims/approve/{*path_id}", axum::routing::post(benchmark_test_00526::approve_claims))
+        .merge(benchmark_test_00527::router())
         .merge(benchmark_test_00529::router())
-        .merge(benchmark_test_00530::router())
-        .merge(axum::Router::new().route("/visits/reassign", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00531::reassign_visits)))
-        .merge(axum::Router::new().route("/workorders/unlock", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00532::unlock_workorders)))
-        .route("/packages/extend", axum::routing::post(benchmark_test_00534::extend_packages))
-        .merge(axum::Router::new().route("/locations/reconcile", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00535::reconcile_locations)))
-        .merge(benchmark_test_00536::router())
-        .merge(axum::Router::new().route("/transfers/pause", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00537::pause_transfers)))
-        .merge(benchmark_test_00538::router())
-        .merge(benchmark_test_00540::router())
-        .merge(axum::Router::new().route("/forecasts/rate", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00541::rate_forecasts)))
-        .merge(axum::Router::new().route("/agreements/resume", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00543::resume_agreements)))
-        .merge(axum::Router::new().route("/milestones/suspend", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00544::suspend_milestones)))
-        .merge(benchmark_test_00546::router())
-        .merge(axum::Router::new().route("/receipts/archive", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00547::archive_receipts)))
-        .route("/reservations/price", axum::routing::post(benchmark_test_00548::price_reservations))
-        .route("/benefits/merge", axum::routing::post(benchmark_test_00549::merge_benefits))
-        .route("/lessons/reassign", axum::routing::post(benchmark_test_00550::reassign_lessons))
-        .merge(benchmark_test_00551::router())
-        .merge(axum::Router::new().route("/transfers/reconcile", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00553::reconcile_transfers)))
-        .merge(axum::Router::new().route("/portfolios/plan", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00554::plan_portfolios)))
-        .route("/surveys/resume", axum::routing::post(benchmark_test_00555::resume_surveys))
-        .merge(benchmark_test_00558::router())
-        .merge(axum::Router::new().route("/promotions/review/{*path_id}", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00559::review_promotions)))
-        .merge(benchmark_test_00560::router())
-        .route("/trips/unlock", axum::routing::post(benchmark_test_00561::unlock_trips))
-        .route("/quotes/lock", axum::routing::post(benchmark_test_00562::lock_quotes))
-        .merge(axum::Router::new().route("/carts/transfer", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00564::transfer_carts)))
-        .merge(axum::Router::new().route("/projects/prioritize", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00566::prioritize_projects)))
-        .merge(axum::Router::new().route("/lots/show", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00567::show_lots)))
-        .route("/rentals/suspend", axum::routing::post(benchmark_test_00568::suspend_rentals))
-        .merge(axum::Router::new().route("/warehouses/track", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00569::track_warehouses)))
-        .route("/collections/merge", axum::routing::post(benchmark_test_00577::merge_collections))
-        .route("/pledges/track", axum::routing::post(benchmark_test_00578::track_pledges))
-        .merge(benchmark_test_00579::router())
-        .merge(axum::Router::new().route("/jobs/list", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00581::list_jobs)))
-        .merge(axum::Router::new().route("/jobs/rate", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00582::rate_jobs)))
-        .merge(benchmark_test_00583::router())
-        .merge(benchmark_test_00584::router())
-        .merge(axum::Router::new().route("/warehouses/finalize/{*path_id}", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00585::finalize_warehouses)))
-        .merge(benchmark_test_00586::router())
-        .route("/periods/cancel", axum::routing::post(benchmark_test_00588::cancel_periods))
-        .merge(benchmark_test_00589::router())
-        .route("/units/unlock/{*path_id}", axum::routing::post(benchmark_test_00590::unlock_units))
-        .merge(axum::Router::new().route("/forecasts/approve", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00591::approve_forecasts)))
+        .merge(axum::Router::new().route("/programs/resume/{*path_id}", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00531::resume_programs)))
+        .route("/packages/estimate", axum::routing::post(benchmark_test_00535::estimate_packages))
+        .merge(axum::Router::new().route("/programs/prioritize", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00536::prioritize_programs)))
+        .merge(axum::Router::new().route("/lessons/settle", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00537::settle_lessons)))
+        .route("/positions/finalize", axum::routing::post(benchmark_test_00538::finalize_positions))
+        .route("/bids/transfer", axum::routing::post(benchmark_test_00539::transfer_bids))
+        .merge(axum::Router::new().route("/programs/notify", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00540::notify_programs)))
+        .route("/refunds/publish", axum::routing::post(benchmark_test_00541::publish_refunds))
+        .merge(axum::Router::new().route("/positions/duplicate", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00543::duplicate_positions)))
+        .merge(benchmark_test_00544::router())
+        .merge(axum::Router::new().route("/payments/estimate", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00545::estimate_payments)))
+        .merge(axum::Router::new().route("/refunds/batch", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00546::batch_refunds)))
+        .merge(benchmark_test_00547::router())
+        .merge(axum::Router::new().route("/payments/duplicate", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00548::duplicate_payments)))
+        .merge(axum::Router::new().route("/leads/review", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00550::review_leads)))
+        .merge(axum::Router::new().route("/discounts/settle", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00552::settle_discounts)))
+        .merge(axum::Router::new().route("/balances/transfer", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00554::transfer_balances)))
+        .merge(axum::Router::new().route("/inspections/rate", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00555::rate_inspections)))
+        .merge(axum::Router::new().route("/lessons/rank", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00557::rank_lessons)))
+        .merge(axum::Router::new().route("/tasks/batch", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00560::batch_tasks)))
+        .merge(axum::Router::new().route("/clinics/detail", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00562::detail_clinics)))
+        .route("/registrations/list", axum::routing::post(benchmark_test_00564::list_registrations))
+        .merge(axum::Router::new().route("/milestones/finalize", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00566::finalize_milestones)))
+        .merge(benchmark_test_00568::router())
+        .merge(axum::Router::new().route("/plans/suspend", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00570::suspend_plans)))
+        .merge(axum::Router::new().route("/tasks/reschedule", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00571::reschedule_tasks)))
+        .route("/facilities/batch", axum::routing::post(benchmark_test_00572::batch_facilities))
+        .merge(axum::Router::new().route("/quotes/schedule", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00573::schedule_quotes)))
+        .merge(axum::Router::new().route("/deposits/duplicate", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00574::duplicate_deposits)))
+        .route("/bookings/track", axum::routing::post(benchmark_test_00575::track_bookings))
+        .route("/warranties/submit", axum::routing::post(benchmark_test_00577::submit_warranties))
+        .merge(axum::Router::new().route("/positions/price", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00579::price_positions)))
+        .merge(benchmark_test_00582::router())
+        .merge(axum::Router::new().route("/reservations/finalize", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00583::finalize_reservations)))
+        .route("/registrations/cancel", axum::routing::post(benchmark_test_00584::cancel_registrations))
+        .merge(axum::Router::new().route("/segments/price", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00585::price_segments)))
+        .route("/assets/reserve", axum::routing::post(benchmark_test_00586::reserve_assets))
+        .route("/addresses/rank", axum::routing::post(benchmark_test_00587::rank_addresses))
+        .merge(axum::Router::new().route("/balances/approve/{*path_id}", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00588::approve_balances)))
+        .merge(benchmark_test_00590::router())
+        .route("/inspections/reschedule", axum::routing::post(benchmark_test_00591::reschedule_inspections))
+        .merge(benchmark_test_00592::router())
         .merge(benchmark_test_00594::router())
-        .merge(benchmark_test_00595::router())
-        .route("/milestones/hold", axum::routing::post(benchmark_test_00596::hold_milestones))
-        .merge(benchmark_test_00597::router())
-        .merge(axum::Router::new().route("/accounts/rank", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00598::rank_accounts)))
-        .merge(benchmark_test_00599::router())
-        .merge(benchmark_test_00600::router())
-        .route("/rosters/tally", axum::routing::post(benchmark_test_00602::tally_rosters))
-        .merge(axum::Router::new().route("/deliveries/restore", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00604::restore_deliveries)))
-        .merge(axum::Router::new().route("/patients/transfer", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00606::transfer_patients)))
-        .merge(benchmark_test_00607::router())
-        .route("/programs/plan", axum::routing::post(benchmark_test_00609::plan_programs))
-        .merge(axum::Router::new().route("/contracts/split", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00613::split_contracts)))
-        .merge(benchmark_test_00619::router())
-        .merge(benchmark_test_00620::router())
-        .merge(axum::Router::new().route("/carts/summarize", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00621::summarize_carts)))
-        .route("/lessons/lock", axum::routing::post(benchmark_test_00623::lock_lessons))
-        .route("/lessons/settle", axum::routing::post(benchmark_test_00624::settle_lessons))
-        .merge(benchmark_test_00625::router())
-        .merge(benchmark_test_00626::router())
-        .merge(benchmark_test_00627::router())
-        .route("/agreements/review/{*path_id}", axum::routing::post(benchmark_test_00628::review_agreements))
-        .merge(benchmark_test_00632::router())
-        .merge(axum::Router::new().route("/departments/reopen", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00633::reopen_departments)))
-        .route("/agreements/update", axum::routing::post(benchmark_test_00638::update_agreements))
-        .merge(axum::Router::new().route("/contracts/reopen", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00640::reopen_contracts)))
-        .merge(benchmark_test_00643::router())
+        .merge(axum::Router::new().route("/positions/resume", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00596::resume_positions)))
+        .merge(axum::Router::new().route("/menus/suspend", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00599::suspend_menus)))
+        .route("/units/close", axum::routing::post(benchmark_test_00600::close_units))
+        .merge(benchmark_test_00601::router())
+        .route("/installments/submit", axum::routing::post(benchmark_test_00604::submit_installments))
+        .merge(axum::Router::new().route("/timesheets/transfer", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00605::transfer_timesheets)))
+        .merge(axum::Router::new().route("/clinics/hold", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00606::hold_clinics)))
+        .merge(benchmark_test_00608::router())
+        .merge(benchmark_test_00610::router())
+        .route("/balances/settle", axum::routing::post(benchmark_test_00612::settle_balances))
+        .merge(benchmark_test_00613::router())
+        .route("/menus/price", axum::routing::post(benchmark_test_00615::price_menus))
+        .merge(benchmark_test_00617::router())
+        .route("/workorders/reconcile", axum::routing::post(benchmark_test_00619::reconcile_workorders))
+        .route("/dispatches/cancel", axum::routing::post(benchmark_test_00620::cancel_dispatches))
+        .merge(benchmark_test_00622::router())
+        .route("/devices/suspend", axum::routing::post(benchmark_test_00623::suspend_devices))
+        .merge(benchmark_test_00624::router())
+        .merge(axum::Router::new().route("/invoices/approve", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00625::approve_invoices)))
+        .merge(axum::Router::new().route("/tenants/create", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00626::create_tenants)))
+        .merge(axum::Router::new().route("/vendors/cancel", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00628::cancel_vendors)))
+        .route("/fleets/prioritize", axum::routing::post(benchmark_test_00629::prioritize_fleets))
+        .merge(benchmark_test_00630::router())
+        .merge(benchmark_test_00633::router())
+        .merge(axum::Router::new().route("/jobs/create", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00634::create_jobs)))
+        .route("/teams/approve", axum::routing::post(benchmark_test_00636::approve_teams))
+        .merge(axum::Router::new().route("/trainings/rank", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00637::rank_trainings)))
+        .merge(axum::Router::new().route("/memberships/tally", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00638::tally_memberships)))
+        .route("/installments/archive", axum::routing::post(benchmark_test_00639::archive_installments))
+        .route("/inspections/tally", axum::routing::post(benchmark_test_00641::tally_inspections))
+        .merge(axum::Router::new().route("/branches/reschedule", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00643::reschedule_branches)))
         .merge(benchmark_test_00644::router())
-        .route("/categories/list", axum::routing::post(benchmark_test_00645::list_categories))
-        .merge(axum::Router::new().route("/assets/extend", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00648::extend_assets)))
-        .merge(benchmark_test_00649::router())
-        .merge(axum::Router::new().route("/categories/lock", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00650::lock_categories)))
-        .merge(axum::Router::new().route("/agreements/approve", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00651::approve_agreements)))
-        .merge(benchmark_test_00653::router())
-        .merge(benchmark_test_00654::router())
-        .route("/tasks/price", axum::routing::post(benchmark_test_00657::price_tasks))
-        .route("/vendors/lock", axum::routing::post(benchmark_test_00658::lock_vendors))
-        .route("/loans/reschedule", axum::routing::post(benchmark_test_00659::reschedule_loans))
-        .merge(axum::Router::new().route("/claims/hold", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00662::hold_claims)))
-        .merge(axum::Router::new().route("/claims/hold/draft", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00662::store_hold_claims)))
-        .merge(axum::Router::new().route("/surveys/activate", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00663::activate_surveys)))
-        .merge(axum::Router::new().route("/packages/submit", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00664::submit_packages)))
-        .route("/teams/duplicate", axum::routing::post(benchmark_test_00666::duplicate_teams))
-        .merge(benchmark_test_00667::router())
-        .merge(axum::Router::new().route("/fulfillments/confirm", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00671::confirm_fulfillments)))
-        .merge(benchmark_test_00673::router())
-        .merge(benchmark_test_00675::router())
-        .merge(benchmark_test_00676::router())
-        .route("/agreements/reconcile", axum::routing::post(benchmark_test_00677::reconcile_agreements))
-        .route("/accounts/transfer", axum::routing::post(benchmark_test_00679::transfer_accounts))
-        .merge(benchmark_test_00683::router())
-        .route("/proposals/show", axum::routing::post(benchmark_test_00684::show_proposals))
-        .route("/events/cancel", axum::routing::post(benchmark_test_00687::cancel_events))
-        .route("/warehouses/reopen", axum::routing::post(benchmark_test_00688::reopen_warehouses))
+        .route("/receipts/reconcile", axum::routing::post(benchmark_test_00645::reconcile_receipts))
+        .merge(benchmark_test_00646::router())
+        .route("/deposits/rate", axum::routing::post(benchmark_test_00647::rate_deposits))
+        .merge(benchmark_test_00648::router())
+        .merge(axum::Router::new().route("/trips/detail", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00650::detail_trips)))
+        .merge(benchmark_test_00652::router())
+        .merge(benchmark_test_00655::router())
+        .route("/accounts/estimate", axum::routing::post(benchmark_test_00656::estimate_accounts))
+        .route("/orders/summarize", axum::routing::post(benchmark_test_00658::summarize_orders))
+        .merge(benchmark_test_00662::router())
+        .route("/pledges/resume", axum::routing::post(benchmark_test_00663::resume_pledges))
+        .route("/carts/confirm", axum::routing::post(benchmark_test_00664::confirm_carts))
+        .route("/reservations/extend", axum::routing::post(benchmark_test_00665::extend_reservations))
+        .route("/fleets/price", axum::routing::post(benchmark_test_00666::price_fleets))
+        .merge(axum::Router::new().route("/courses/reassign", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00668::reassign_courses)))
+        .route("/transfers/show", axum::routing::post(benchmark_test_00669::show_transfers))
+        .route("/jobs/lock", axum::routing::post(benchmark_test_00670::lock_jobs))
+        .merge(benchmark_test_00671::router())
+        .route("/warehouses/archive", axum::routing::post(benchmark_test_00672::archive_warehouses))
+        .merge(benchmark_test_00674::router())
+        .merge(axum::Router::new().route("/contracts/estimate", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00675::estimate_contracts)))
+        .route("/claims/publish", axum::routing::post(benchmark_test_00677::publish_claims))
+        .route("/workorders/publish", axum::routing::post(benchmark_test_00678::publish_workorders))
+        .merge(axum::Router::new().route("/claims/split", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00679::split_claims)))
+        .merge(benchmark_test_00680::router())
+        .merge(axum::Router::new().route("/contacts/create", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00685::create_contacts)))
+        .route("/donations/summarize/{*path_id}", axum::routing::post(benchmark_test_00686::summarize_donations))
+        .merge(axum::Router::new().route("/proposals/close", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00687::close_proposals)))
+        .merge(axum::Router::new().route("/programs/activate", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00688::activate_programs)))
         .merge(benchmark_test_00690::router())
-        .merge(axum::Router::new().route("/leads/rate", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00691::rate_leads)))
-        .merge(axum::Router::new().route("/rosters/price", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00694::price_rosters)))
-        .merge(axum::Router::new().route("/rosters/price/draft", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00694::store_price_rosters)))
-        .route("/inspections/review", axum::routing::post(benchmark_test_00696::review_inspections))
-        .route("/inspections/review/draft", axum::routing::post(benchmark_test_00696::store_review_inspections))
-        .route("/contracts/restore", axum::routing::post(benchmark_test_00698::restore_contracts))
-        .merge(axum::Router::new().route("/deliveries/list", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00699::list_deliveries)))
-        .route("/contacts/close", axum::routing::post(benchmark_test_00700::close_contacts))
-        .merge(axum::Router::new().route("/receipts/rate", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00701::rate_receipts)))
-        .merge(axum::Router::new().route("/pledges/archive", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00704::archive_pledges)))
-        .route("/campaigns/publish", axum::routing::post(benchmark_test_00705::publish_campaigns))
-        .merge(axum::Router::new().route("/contracts/tally", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00706::tally_contracts)))
-        .merge(axum::Router::new().route("/addresses/pin", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00707::pin_addresses)))
-        .merge(axum::Router::new().route("/listings/duplicate", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00708::duplicate_listings)))
-        .route("/shipments/price", axum::routing::post(benchmark_test_00709::price_shipments))
-        .route("/fleets/rate", axum::routing::post(benchmark_test_00712::rate_fleets))
-        .merge(axum::Router::new().route("/enrollments/create", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00713::create_enrollments)))
-        .nest("/rosters", axum::Router::new().route("/archive", axum::routing::post(benchmark_test_00008::archive_rosters)).route("/show", axum::routing::post(benchmark_test_00343::show_rosters)))
-        .nest("/trips", axum::Router::new().route("/rate", axum::routing::post(benchmark_test_00010::rate_trips)))
-        .nest("/warranties", axum::Router::new().route("/duplicate/{*path_id}", axum::routing::post(benchmark_test_00019::duplicate_warranties)))
-        .nest("/jobs", axum::Router::new().route("/suspend", axum::routing::post(benchmark_test_00022::suspend_jobs)))
-        .nest("/deposits", axum::Router::new().route("/update", axum::routing::post(benchmark_test_00023::update_deposits)).route("/reconcile", axum::routing::post(benchmark_test_00352::reconcile_deposits)))
-        .nest("/estimates", axum::Router::new().route("/approve", axum::routing::post(benchmark_test_00032::approve_estimates)).route("/pause", axum::routing::post(benchmark_test_00082::pause_estimates)).route("/split", axum::routing::post(benchmark_test_00383::split_estimates)))
-        .nest("/grants", axum::Router::new().route("/transfer", axum::routing::post(benchmark_test_00033::transfer_grants)).route("/transfer/draft", axum::routing::post(benchmark_test_00033::store_transfer_grants)).route("/reassign", axum::routing::post(benchmark_test_00181::reassign_grants)).route("/lock", axum::routing::post(benchmark_test_00608::lock_grants)))
-        .nest("/pledges", axum::Router::new().route("/summarize", axum::routing::post(benchmark_test_00036::summarize_pledges)).route("/batch", axum::routing::post(benchmark_test_00245::batch_pledges)).route("/unlock", axum::routing::post(benchmark_test_00373::unlock_pledges)))
-        .nest("/vendors", axum::Router::new().route("/suspend", axum::routing::post(benchmark_test_00037::suspend_vendors)))
-        .nest("/expenses", axum::Router::new().route("/prioritize", axum::routing::post(benchmark_test_00038::prioritize_expenses)).route("/notify", axum::routing::post(benchmark_test_00629::notify_expenses)))
-        .nest("/suppliers", axum::Router::new().route("/reassign", axum::routing::post(benchmark_test_00039::reassign_suppliers)).route("/schedule", axum::routing::post(benchmark_test_00370::schedule_suppliers)).route("/estimate", axum::routing::post(benchmark_test_00436::estimate_suppliers)))
-        .nest("/pickups", axum::Router::new().route("/notify", axum::routing::post(benchmark_test_00050::notify_pickups)).route("/submit", axum::routing::post(benchmark_test_00072::submit_pickups)).route("/suspend", axum::routing::post(benchmark_test_00630::suspend_pickups)))
-        .nest("/contacts", axum::Router::new().route("/split", axum::routing::post(benchmark_test_00055::split_contacts)).route("/publish", axum::routing::post(benchmark_test_00674::publish_contacts)))
-        .nest("/parcels", axum::Router::new().route("/duplicate", axum::routing::post(benchmark_test_00056::duplicate_parcels)).route("/plan", axum::routing::post(benchmark_test_00288::plan_parcels)).route("/tally", axum::routing::post(benchmark_test_00641::tally_parcels)))
-        .nest("/kits", axum::Router::new().route("/show", axum::routing::post(benchmark_test_00058::show_kits)).route("/duplicate", axum::routing::post(benchmark_test_00240::duplicate_kits)))
-        .nest("/wishlists", axum::Router::new().route("/tally", axum::routing::post(benchmark_test_00064::tally_wishlists)).route("/confirm", axum::routing::post(benchmark_test_00385::confirm_wishlists)))
-        .nest("/terms", axum::Router::new().route("/batch", axum::routing::post(benchmark_test_00065::batch_terms)).route("/create", axum::routing::post(benchmark_test_00331::create_terms)))
-        .nest("/promotions", axum::Router::new().route("/batch", axum::routing::post(benchmark_test_00071::batch_promotions)))
-        .nest("/prices", axum::Router::new().route("/unlock", axum::routing::post(benchmark_test_00097::unlock_prices)).route("/restore/{*path_id}", axum::routing::post(benchmark_test_00557::restore_prices)))
-        .nest("/proposals", axum::Router::new().route("/review", axum::routing::post(benchmark_test_00099::review_proposals)).route("/reschedule", axum::routing::post(benchmark_test_00258::reschedule_proposals)))
-        .nest("/enrollments", axum::Router::new().route("/notify", axum::routing::post(benchmark_test_00104::notify_enrollments)).route("/pause/{*path_id}", axum::routing::post(benchmark_test_00308::pause_enrollments)))
-        .nest("/trainings", axum::Router::new().route("/show", axum::routing::post(benchmark_test_00114::show_trainings)))
-        .nest("/workorders", axum::Router::new().route("/settle", axum::routing::post(benchmark_test_00117::settle_workorders)).route("/settle/draft", axum::routing::post(benchmark_test_00117::store_settle_workorders)).route("/notify", axum::routing::post(benchmark_test_00610::notify_workorders)))
-        .nest("/invoices", axum::Router::new().route("/publish", axum::routing::post(benchmark_test_00127::publish_invoices)))
-        .nest("/patients", axum::Router::new().route("/reschedule", axum::routing::post(benchmark_test_00129::reschedule_patients)))
-        .nest("/accounts", axum::Router::new().route("/price", axum::routing::post(benchmark_test_00131::price_accounts)))
-        .nest("/stores", axum::Router::new().route("/plan", axum::routing::post(benchmark_test_00133::plan_stores)))
-        .nest("/reservations", axum::Router::new().route("/publish", axum::routing::post(benchmark_test_00134::publish_reservations)))
-        .nest("/listings", axum::Router::new().route("/hold", axum::routing::post(benchmark_test_00136::hold_listings)).route("/close", axum::routing::post(benchmark_test_00236::close_listings)).route("/reassign", axum::routing::post(benchmark_test_00403::reassign_listings)).route("/assign", axum::routing::post(benchmark_test_00490::assign_listings)).route("/archive", axum::routing::post(benchmark_test_00509::archive_listings)).route("/archive/draft", axum::routing::post(benchmark_test_00509::store_archive_listings)))
-        .nest("/loans", axum::Router::new().route("/assign", axum::routing::post(benchmark_test_00139::assign_loans)).route("/confirm", axum::routing::post(benchmark_test_00466::confirm_loans)))
-        .nest("/payouts", axum::Router::new().route("/archive", axum::routing::post(benchmark_test_00141::archive_payouts)).route("/submit", axum::routing::post(benchmark_test_00516::submit_payouts)).route("/finalize", axum::routing::post(benchmark_test_00695::finalize_payouts)))
-        .nest("/articles", axum::Router::new().route("/rate", axum::routing::post(benchmark_test_00145::rate_articles)).route("/plan", axum::routing::post(benchmark_test_00422::plan_articles)))
-        .nest("/tickets", axum::Router::new().route("/unlock/{*path_id}", axum::routing::post(benchmark_test_00152::unlock_tickets)))
-        .nest("/orders", axum::Router::new().route("/show", axum::routing::post(benchmark_test_00159::show_orders)).route("/reconcile", axum::routing::post(benchmark_test_00670::reconcile_orders)).route("/reassign", axum::routing::post(benchmark_test_00686::reassign_orders)))
-        .nest("/contracts", axum::Router::new().route("/create", axum::routing::post(benchmark_test_00163::create_contracts)))
-        .nest("/facilities", axum::Router::new().route("/reopen", axum::routing::post(benchmark_test_00171::reopen_facilities)).route("/reassign", axum::routing::post(benchmark_test_00413::reassign_facilities)))
-        .nest("/agreements", axum::Router::new().route("/track", axum::routing::post(benchmark_test_00172::track_agreements)).route("/prioritize", axum::routing::post(benchmark_test_00678::prioritize_agreements)))
-        .nest("/locations", axum::Router::new().route("/close", axum::routing::post(benchmark_test_00174::close_locations)).route("/batch/{*path_id}", axum::routing::post(benchmark_test_00438::batch_locations)).route("/assign", axum::routing::post(benchmark_test_00668::assign_locations)).route("/price", axum::routing::post(benchmark_test_00682::price_locations)))
-        .nest("/visits", axum::Router::new().route("/plan", axum::routing::post(benchmark_test_00183::plan_visits)))
-        .nest("/fulfillments", axum::Router::new().route("/rank", axum::routing::post(benchmark_test_00186::rank_fulfillments)))
-        .nest("/tenants", axum::Router::new().route("/settle", axum::routing::post(benchmark_test_00191::settle_tenants)).route("/publish/{*path_id}", axum::routing::post(benchmark_test_00420::publish_tenants)).route("/submit", axum::routing::post(benchmark_test_00515::submit_tenants)))
-        .nest("/ratings", axum::Router::new().route("/review", axum::routing::post(benchmark_test_00194::review_ratings)))
-        .nest("/benefits", axum::Router::new().route("/hold", axum::routing::post(benchmark_test_00198::hold_benefits)).route("/publish", axum::routing::post(benchmark_test_00225::publish_benefits)))
-        .nest("/inspections", axum::Router::new().route("/hold", axum::routing::post(benchmark_test_00203::hold_inspections)).route("/assign", axum::routing::post(benchmark_test_00283::assign_inspections)))
-        .nest("/batches", axum::Router::new().route("/cancel", axum::routing::post(benchmark_test_00209::cancel_batches)))
-        .nest("/itineraries", axum::Router::new().route("/detail", axum::routing::post(benchmark_test_00218::detail_itineraries)))
-        .nest("/leads", axum::Router::new().route("/publish", axum::routing::post(benchmark_test_00233::publish_leads)))
-        .nest("/clinics", axum::Router::new().route("/activate", axum::routing::post(benchmark_test_00239::activate_clinics)))
-        .nest("/registrations", axum::Router::new().route("/schedule", axum::routing::post(benchmark_test_00248::schedule_registrations)).route("/lock", axum::routing::post(benchmark_test_00710::lock_registrations)))
-        .nest("/menus", axum::Router::new().route("/create", axum::routing::post(benchmark_test_00252::create_menus)))
-        .nest("/branches", axum::Router::new().route("/prioritize", axum::routing::post(benchmark_test_00254::prioritize_branches)))
-        .nest("/customers", axum::Router::new().route("/merge", axum::routing::post(benchmark_test_00274::merge_customers)).route("/reopen", axum::routing::post(benchmark_test_00605::reopen_customers)))
-        .nest("/lots", axum::Router::new().route("/transfer", axum::routing::post(benchmark_test_00277::transfer_lots)).route("/duplicate", axum::routing::post(benchmark_test_00635::duplicate_lots)).route("/publish", axum::routing::post(benchmark_test_00711::publish_lots)))
-        .nest("/surveys", axum::Router::new().route("/reconcile", axum::routing::post(benchmark_test_00290::reconcile_surveys)).route("/track", axum::routing::post(benchmark_test_00326::track_surveys)).route("/unlock", axum::routing::post(benchmark_test_00406::unlock_surveys)).route("/plan", axum::routing::post(benchmark_test_00646::plan_surveys)))
-        .nest("/products", axum::Router::new().route("/merge", axum::routing::post(benchmark_test_00298::merge_products)).route("/unlock", axum::routing::post(benchmark_test_00527::unlock_products)))
-        .nest("/coupons", axum::Router::new().route("/extend", axum::routing::post(benchmark_test_00300::extend_coupons)).route("/hold", axum::routing::post(benchmark_test_00452::hold_coupons)))
-        .nest("/quotes", axum::Router::new().route("/publish", axum::routing::post(benchmark_test_00304::publish_quotes)))
-        .nest("/lessons", axum::Router::new().route("/batch", axum::routing::post(benchmark_test_00314::batch_lessons)))
-        .nest("/devices", axum::Router::new().route("/rank", axum::routing::post(benchmark_test_00316::rank_devices)))
-        .nest("/teams", axum::Router::new().route("/reschedule", axum::routing::post(benchmark_test_00328::reschedule_teams)))
-        .nest("/prescriptions", axum::Router::new().route("/archive", axum::routing::post(benchmark_test_00351::archive_prescriptions)))
-        .nest("/deliveries", axum::Router::new().route("/tally", axum::routing::post(benchmark_test_00356::tally_deliveries)).route("/detail", axum::routing::post(benchmark_test_00572::detail_deliveries)))
-        .nest("/shipments", axum::Router::new().route("/merge", axum::routing::post(benchmark_test_00361::merge_shipments)))
-        .nest("/carriers", axum::Router::new().route("/detail", axum::routing::post(benchmark_test_00362::detail_carriers)).route("/close/{*path_id}", axum::routing::post(benchmark_test_00382::close_carriers)))
-        .nest("/allocations", axum::Router::new().route("/resume", axum::routing::post(benchmark_test_00364::resume_allocations)))
-        .nest("/positions", axum::Router::new().route("/reassign", axum::routing::post(benchmark_test_00377::reassign_positions)))
-        .nest("/plans", axum::Router::new().route("/approve", axum::routing::post(benchmark_test_00399::approve_plans)).route("/review", axum::routing::post(benchmark_test_00697::review_plans)))
-        .nest("/appointments", axum::Router::new().route("/price/{*path_id}", axum::routing::post(benchmark_test_00400::price_appointments)).route("/lock", axum::routing::post(benchmark_test_00552::lock_appointments)))
-        .nest("/leases", axum::Router::new().route("/lock", axum::routing::post(benchmark_test_00416::lock_leases)))
-        .nest("/campaigns", axum::Router::new().route("/finalize", axum::routing::post(benchmark_test_00424::finalize_campaigns)))
-        .nest("/carts", axum::Router::new().route("/tally", axum::routing::post(benchmark_test_00429::tally_carts)))
-        .nest("/packages", axum::Router::new().route("/restore", axum::routing::post(benchmark_test_00433::restore_packages)))
-        .nest("/events", axum::Router::new().route("/prioritize", axum::routing::post(benchmark_test_00450::prioritize_events)))
-        .nest("/projects", axum::Router::new().route("/archive", axum::routing::post(benchmark_test_00484::archive_projects)))
-        .nest("/timesheets", axum::Router::new().route("/suspend", axum::routing::post(benchmark_test_00488::suspend_timesheets)))
-        .nest("/tours", axum::Router::new().route("/cancel", axum::routing::post(benchmark_test_00494::cancel_tours)))
-        .nest("/claims", axum::Router::new().route("/batch", axum::routing::post(benchmark_test_00506::batch_claims)))
-        .nest("/dispatches", axum::Router::new().route("/tally", axum::routing::post(benchmark_test_00517::tally_dispatches)))
-        .nest("/segments", axum::Router::new().route("/extend", axum::routing::post(benchmark_test_00519::extend_segments)).route("/extend/draft", axum::routing::post(benchmark_test_00519::store_extend_segments)).route("/rate", axum::routing::post(benchmark_test_00637::rate_segments)))
-        .nest("/guests", axum::Router::new().route("/reserve", axum::routing::post(benchmark_test_00542::reserve_guests)))
-        .nest("/receipts", axum::Router::new().route("/schedule", axum::routing::post(benchmark_test_00565::schedule_receipts)))
-        .nest("/refunds", axum::Router::new().route("/restore", axum::routing::post(benchmark_test_00639::restore_refunds)))
-        .nest("/installments", axum::Router::new().route("/extend", axum::routing::post(benchmark_test_00656::extend_installments)))
-        .nest("/credits", axum::Router::new().route("/publish", axum::routing::post(benchmark_test_00665::publish_credits)))
-        .nest("/reviews", axum::Router::new().route("/split", axum::routing::post(benchmark_test_00685::split_reviews)))
-        .nest("/warehouses", axum::Router::new().route("/reassign", axum::routing::post(benchmark_test_00692::reassign_warehouses)))
-        .nest("/categories", axum::Router::new().route("/resume", axum::routing::post(benchmark_test_00702::resume_categories)))
-        .nest("/returns", axum::Router::new().route("/suspend", axum::routing::post(benchmark_test_00714::suspend_returns)));
+        .merge(axum::Router::new().route("/periods/pin/{*path_id}", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00692::pin_periods)))
+        .merge(benchmark_test_00693::router())
+        .merge(benchmark_test_00694::router())
+        .merge(axum::Router::new().route("/assets/update", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00695::update_assets)))
+        .merge(benchmark_test_00696::router())
+        .merge(axum::Router::new().route("/guests/resume", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00698::resume_guests)))
+        .merge(axum::Router::new().route("/stores/transfer", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00699::transfer_stores)))
+        .route("/categories/estimate", axum::routing::post(benchmark_test_00700::estimate_categories))
+        .merge(axum::Router::new().route("/clinics/merge", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00701::merge_clinics)))
+        .route("/tickets/schedule", axum::routing::post(benchmark_test_00702::schedule_tickets))
+        .merge(axum::Router::new().route("/contacts/split", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00703::split_contacts)))
+        .merge(axum::Router::new().route("/invoices/merge", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00704::merge_invoices)))
+        .merge(benchmark_test_00706::router())
+        .merge(benchmark_test_00707::router())
+        .route("/departments/reserve", axum::routing::post(benchmark_test_00708::reserve_departments))
+        .merge(benchmark_test_00709::router())
+        .merge(axum::Router::new().route("/quotes/finalize", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00711::finalize_quotes)))
+        .merge(benchmark_test_00712::router())
+        .merge(axum::Router::new().route("/partners/summarize", axum::routing::on(axum::routing::MethodFilter::POST, benchmark_test_00713::summarize_partners)))
+        .nest("/dispatches", axum::Router::new().route("/review", axum::routing::post(benchmark_test_00013::review_dispatches)).route("/show", axum::routing::post(benchmark_test_00142::show_dispatches)).route("/submit", axum::routing::post(benchmark_test_00304::submit_dispatches)))
+        .nest("/visits", axum::Router::new().route("/list", axum::routing::post(benchmark_test_00020::list_visits)).route("/reopen", axum::routing::post(benchmark_test_00505::reopen_visits)))
+        .nest("/lots", axum::Router::new().route("/merge", axum::routing::post(benchmark_test_00031::merge_lots)).route("/split", axum::routing::post(benchmark_test_00233::split_lots)))
+        .nest("/venues", axum::Router::new().route("/reopen", axum::routing::post(benchmark_test_00032::reopen_venues)))
+        .nest("/periods", axum::Router::new().route("/update", axum::routing::post(benchmark_test_00034::update_periods)))
+        .nest("/pledges", axum::Router::new().route("/review", axum::routing::post(benchmark_test_00038::review_pledges)).route("/review/draft", axum::routing::post(benchmark_test_00038::store_review_pledges)).route("/split", axum::routing::post(benchmark_test_00369::split_pledges)))
+        .nest("/deliveries", axum::Router::new().route("/create", axum::routing::post(benchmark_test_00040::create_deliveries)).route("/tally", axum::routing::post(benchmark_test_00534::tally_deliveries)).route("/suspend", axum::routing::post(benchmark_test_00689::suspend_deliveries)))
+        .nest("/parcels", axum::Router::new().route("/reopen", axum::routing::post(benchmark_test_00041::reopen_parcels)).route("/settle", axum::routing::post(benchmark_test_00705::settle_parcels)))
+        .nest("/units", axum::Router::new().route("/price", axum::routing::post(benchmark_test_00046::price_units)).route("/merge", axum::routing::post(benchmark_test_00054::merge_units)).route("/lock", axum::routing::post(benchmark_test_00101::lock_units)))
+        .nest("/addresses", axum::Router::new().route("/create", axum::routing::post(benchmark_test_00050::create_addresses)).route("/estimate", axum::routing::post(benchmark_test_00067::estimate_addresses)).route("/transfer", axum::routing::post(benchmark_test_00287::transfer_addresses)).route("/submit", axum::routing::post(benchmark_test_00609::submit_addresses)))
+        .nest("/vouchers", axum::Router::new().route("/prioritize/{*path_id}", axum::routing::post(benchmark_test_00057::prioritize_vouchers)).route("/restore", axum::routing::post(benchmark_test_00180::restore_vouchers)).route("/track", axum::routing::post(benchmark_test_00376::track_vouchers)))
+        .nest("/memberships", axum::Router::new().route("/show", axum::routing::post(benchmark_test_00065::show_memberships)))
+        .nest("/deposits", axum::Router::new().route("/list", axum::routing::post(benchmark_test_00077::list_deposits)).route("/confirm", axum::routing::post(benchmark_test_00442::confirm_deposits)))
+        .nest("/trips", axum::Router::new().route("/plan", axum::routing::post(benchmark_test_00080::plan_trips)))
+        .nest("/discounts", axum::Router::new().route("/cancel", axum::routing::post(benchmark_test_00082::cancel_discounts)))
+        .nest("/departments", axum::Router::new().route("/publish", axum::routing::post(benchmark_test_00088::publish_departments)).route("/rate", axum::routing::post(benchmark_test_00416::rate_departments)))
+        .nest("/collections", axum::Router::new().route("/rate", axum::routing::post(benchmark_test_00100::rate_collections)))
+        .nest("/surveys", axum::Router::new().route("/approve", axum::routing::post(benchmark_test_00113::approve_surveys)))
+        .nest("/articles", axum::Router::new().route("/create", axum::routing::post(benchmark_test_00115::create_articles)).route("/batch", axum::routing::post(benchmark_test_00640::batch_articles)))
+        .nest("/forecasts", axum::Router::new().route("/notify", axum::routing::post(benchmark_test_00118::notify_forecasts)).route("/tally", axum::routing::post(benchmark_test_00317::tally_forecasts)))
+        .nest("/fulfillments", axum::Router::new().route("/publish", axum::routing::post(benchmark_test_00125::publish_fulfillments)))
+        .nest("/bids", axum::Router::new().route("/reopen", axum::routing::post(benchmark_test_00133::reopen_bids)).route("/extend", axum::routing::post(benchmark_test_00389::extend_bids)).route("/suspend", axum::routing::post(benchmark_test_00614::suspend_bids)))
+        .nest("/budgets", axum::Router::new().route("/rate", axum::routing::post(benchmark_test_00144::rate_budgets)).route("/merge", axum::routing::post(benchmark_test_00366::merge_budgets)))
+        .nest("/suppliers", axum::Router::new().route("/settle", axum::routing::post(benchmark_test_00147::settle_suppliers)).route("/assign/{*path_id}", axum::routing::post(benchmark_test_00307::assign_suppliers)).route("/hold", axum::routing::post(benchmark_test_00454::hold_suppliers)))
+        .nest("/estimates", axum::Router::new().route("/schedule", axum::routing::post(benchmark_test_00149::schedule_estimates)))
+        .nest("/expenses", axum::Router::new().route("/submit", axum::routing::post(benchmark_test_00176::submit_expenses)).route("/extend", axum::routing::post(benchmark_test_00481::extend_expenses)))
+        .nest("/carts", axum::Router::new().route("/lock", axum::routing::post(benchmark_test_00182::lock_carts)).route("/batch", axum::routing::post(benchmark_test_00340::batch_carts)))
+        .nest("/workorders", axum::Router::new().route("/summarize", axum::routing::post(benchmark_test_00183::summarize_workorders)).route("/settle", axum::routing::post(benchmark_test_00697::settle_workorders)))
+        .nest("/quotes", axum::Router::new().route("/batch/{*path_id}", axum::routing::post(benchmark_test_00195::batch_quotes)).route("/plan", axum::routing::post(benchmark_test_00228::plan_quotes)).route("/resume", axum::routing::post(benchmark_test_00326::resume_quotes)))
+        .nest("/channels", axum::Router::new().route("/create", axum::routing::post(benchmark_test_00201::create_channels)))
+        .nest("/ratings", axum::Router::new().route("/notify", axum::routing::post(benchmark_test_00206::notify_ratings)).route("/resume", axum::routing::post(benchmark_test_00427::resume_ratings)))
+        .nest("/credits", axum::Router::new().route("/reopen", axum::routing::post(benchmark_test_00208::reopen_credits)))
+        .nest("/badges", axum::Router::new().route("/pause", axum::routing::post(benchmark_test_00214::pause_badges)).route("/approve", axum::routing::post(benchmark_test_00447::approve_badges)))
+        .nest("/subscriptions", axum::Router::new().route("/tally", axum::routing::post(benchmark_test_00215::tally_subscriptions)).route("/batch", axum::routing::post(benchmark_test_00217::batch_subscriptions)).route("/reassign", axum::routing::post(benchmark_test_00589::reassign_subscriptions)))
+        .nest("/invoices", axum::Router::new().route("/pin", axum::routing::post(benchmark_test_00218::pin_invoices)).route("/track", axum::routing::post(benchmark_test_00627::track_invoices)))
+        .nest("/bookings", axum::Router::new().route("/cancel", axum::routing::post(benchmark_test_00220::cancel_bookings)).route("/rank", axum::routing::post(benchmark_test_00528::rank_bookings)).route("/rank/draft", axum::routing::post(benchmark_test_00528::store_rank_bookings)))
+        .nest("/patients", axum::Router::new().route("/suspend", axum::routing::post(benchmark_test_00244::suspend_patients)).route("/archive", axum::routing::post(benchmark_test_00607::archive_patients)))
+        .nest("/benefits", axum::Router::new().route("/rank", axum::routing::post(benchmark_test_00251::rank_benefits)))
+        .nest("/inspections", axum::Router::new().route("/pin", axum::routing::post(benchmark_test_00266::pin_inspections)))
+        .nest("/seasons", axum::Router::new().route("/create", axum::routing::post(benchmark_test_00282::create_seasons)))
+        .nest("/promotions", axum::Router::new().route("/reopen", axum::routing::post(benchmark_test_00305::reopen_promotions)).route("/notify", axum::routing::post(benchmark_test_00375::notify_promotions)))
+        .nest("/prescriptions", axum::Router::new().route("/archive", axum::routing::post(benchmark_test_00308::archive_prescriptions)).route("/hold", axum::routing::post(benchmark_test_00425::hold_prescriptions)))
+        .nest("/contacts", axum::Router::new().route("/hold", axum::routing::post(benchmark_test_00318::hold_contacts)).route("/plan", axum::routing::post(benchmark_test_00561::plan_contacts)))
+        .nest("/donations", axum::Router::new().route("/price", axum::routing::post(benchmark_test_00328::price_donations)).route("/prioritize", axum::routing::post(benchmark_test_00445::prioritize_donations)))
+        .nest("/drivers", axum::Router::new().route("/tally/{*path_id}", axum::routing::post(benchmark_test_00337::tally_drivers)).route("/price", axum::routing::post(benchmark_test_00348::price_drivers)).route("/hold", axum::routing::post(benchmark_test_00393::hold_drivers)))
+        .nest("/tours", axum::Router::new().route("/cancel", axum::routing::post(benchmark_test_00342::cancel_tours)).route("/split", axum::routing::post(benchmark_test_00436::split_tours)).route("/hold", axum::routing::post(benchmark_test_00495::hold_tours)))
+        .nest("/fleets", axum::Router::new().route("/extend", axum::routing::post(benchmark_test_00351::extend_fleets)))
+        .nest("/leases", axum::Router::new().route("/review", axum::routing::post(benchmark_test_00383::review_leases)))
+        .nest("/facilities", axum::Router::new().route("/reassign", axum::routing::post(benchmark_test_00385::reassign_facilities)).route("/reserve", axum::routing::post(benchmark_test_00578::reserve_facilities)))
+        .nest("/contracts", axum::Router::new().route("/settle", axum::routing::post(benchmark_test_00397::settle_contracts)).route("/rank/{*path_id}", axum::routing::post(benchmark_test_00618::rank_contracts)))
+        .nest("/partners", axum::Router::new().route("/close/{*path_id}", axum::routing::post(benchmark_test_00401::close_partners)))
+        .nest("/tickets", axum::Router::new().route("/review", axum::routing::post(benchmark_test_00408::review_tickets)).route("/split", axum::routing::post(benchmark_test_00413::split_tickets)))
+        .nest("/products", axum::Router::new().route("/reschedule", axum::routing::post(benchmark_test_00420::reschedule_products)))
+        .nest("/devices", axum::Router::new().route("/review", axum::routing::post(benchmark_test_00430::review_devices)).route("/publish", axum::routing::post(benchmark_test_00631::publish_devices)))
+        .nest("/portfolios", axum::Router::new().route("/confirm", axum::routing::post(benchmark_test_00432::confirm_portfolios)))
+        .nest("/shipments", axum::Router::new().route("/cancel", axum::routing::post(benchmark_test_00443::cancel_shipments)))
+        .nest("/vehicles", axum::Router::new().route("/update", axum::routing::post(benchmark_test_00444::update_vehicles)))
+        .nest("/rosters", axum::Router::new().route("/finalize", axum::routing::post(benchmark_test_00446::finalize_rosters)))
+        .nest("/teams", axum::Router::new().route("/close", axum::routing::post(benchmark_test_00450::close_teams)))
+        .nest("/rentals", axum::Router::new().route("/pin", axum::routing::post(benchmark_test_00455::pin_rentals)).route("/plan", axum::routing::post(benchmark_test_00556::plan_rentals)).route("/transfer", axum::routing::post(benchmark_test_00593::transfer_rentals)))
+        .nest("/lessons", axum::Router::new().route("/reassign", axum::routing::post(benchmark_test_00485::reassign_lessons)))
+        .nest("/proposals", axum::Router::new().route("/suspend", axum::routing::post(benchmark_test_00511::suspend_proposals)))
+        .nest("/categories", axum::Router::new().route("/reserve", axum::routing::post(benchmark_test_00517::reserve_categories)))
+        .nest("/branches", axum::Router::new().route("/tally", axum::routing::post(benchmark_test_00532::tally_branches)))
+        .nest("/reservations", axum::Router::new().route("/reschedule", axum::routing::post(benchmark_test_00551::reschedule_reservations)))
+        .nest("/rewards", axum::Router::new().route("/track/{*path_id}", axum::routing::post(benchmark_test_00553::track_rewards)).route("/reassign", axum::routing::post(benchmark_test_00611::reassign_rewards)))
+        .nest("/jobs", axum::Router::new().route("/track", axum::routing::post(benchmark_test_00559::track_jobs)))
+        .nest("/pickups", axum::Router::new().route("/track", axum::routing::post(benchmark_test_00563::track_pickups)))
+        .nest("/registrations", axum::Router::new().route("/settle", axum::routing::post(benchmark_test_00567::settle_registrations)))
+        .nest("/prices", axum::Router::new().route("/review", axum::routing::post(benchmark_test_00576::review_prices)).route("/list", axum::routing::post(benchmark_test_00581::list_prices)))
+        .nest("/timesheets", axum::Router::new().route("/notify", axum::routing::post(benchmark_test_00635::notify_timesheets)))
+        .nest("/kits", axum::Router::new().route("/reserve", axum::routing::post(benchmark_test_00649::reserve_kits)))
+        .nest("/returns", axum::Router::new().route("/reassign", axum::routing::post(benchmark_test_00653::reassign_returns)))
+        .nest("/warehouses", axum::Router::new().route("/merge", axum::routing::post(benchmark_test_00657::merge_warehouses)))
+        .nest("/stores", axum::Router::new().route("/tally", axum::routing::post(benchmark_test_00661::tally_stores)).route("/publish", axum::routing::post(benchmark_test_00676::publish_stores)).route("/duplicate", axum::routing::post(benchmark_test_00684::duplicate_stores)))
+        .nest("/plans", axum::Router::new().route("/unlock", axum::routing::post(benchmark_test_00691::unlock_plans)));
     table.into_iter().fold(router, |router, (path, handler)| router.route(path, handler))
 }

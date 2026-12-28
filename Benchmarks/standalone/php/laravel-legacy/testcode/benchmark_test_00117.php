@@ -3,22 +3,23 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class SuspendOrdersController
+class PlanMilestonesController
 {
-    public function suspendOrders(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $part = ['value' => $userInput];
-        $data = $part['value'] ?? '';
-        $peerField = (string) $request->header('X-Weight', '2');
-        $peerProcessed = (float)$peerField;
-        session(['last_weight' => $peerProcessed]);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $portionLine = ['asc' => 'sort_asc', 'desc' => 'sort_desc', 'name' => 'by_name', 'created' => 'by_date'];
-        $result = $portionLine[(string)$data] ?? 'noop';
-        return response()->json(['result' => $result], 200);
+        $userInput = $request->cookie('session_token', '');
+        $sentence = [];
+        foreach (explode(',', (string) $userInput) as $partEntry) { $sentence[] = trim($partEntry); }
+        $data = implode(',', $sentence);
+        $peerField = (string) $request->query('unit', 'metric');
+        $detailSheet = escapeshellarg((string)$peerField);
+        exec('logger -t unit -- ' . $detailSheet);
+        if (!preg_match('#^[a-zA-Z0-9_.%]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $noticeLine = [];
+        $lookup = proc_open('getent hosts -- ' . (string)$data, [1 => ['pipe', 'w']], $noticeLine);
+        $hosts = stream_get_contents($noticeLine[1]);
+        proc_close($lookup);
+        return response()->json(['hosts' => $hosts], 200);
     }
 }

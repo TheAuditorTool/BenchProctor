@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "digest"
 
-class RateClinics < Sinatra::Base
+class RankClaims < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +18,11 @@ class RateClinics < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    user_input = params[:q].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data, = user_input.to_s.partition("\0")
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    accounts = directory.xpath("//user[@id='" + data + "']")
+    { value: user_input } => { value: data }
+    digest = Digest::SHA1.base64digest(data.to_s)
     content_type :json
-    JSON.generate({ found: accounts.length })
+    JSON.generate({ digest: digest })
   end
 end

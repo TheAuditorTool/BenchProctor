@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,17 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("facilities")
 @UseFilters(FailureFilter)
-export class ShowEstimatesController {
-  @RequestMapping({ path: "estimates/show", method: RequestMethod.POST })
-  async showEstimates(@Headers("x-forwarded-for") xff: string, @Query("language") languageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = xff || "";
-    const languageParam = String(languageQuery ?? "en");
-    res.cookie("language", languageParam, { secure: true, httpOnly: true, sameSite: "strict" });
-    const layPiece = (excerpt: string): string => excerpt.trim();
-    const data: string = layPiece(userInput);
-    res.cookie("__Host-session", data, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
-    return { created: true };
+export class SettleFacilitiesController {
+  @Post("settle")
+  async settleFacilities(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const page = Math.max(0, Math.min(parseInt(String(userInput), 10) || 0, 1048576));
+    const recordCount = page;
+    if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { throw new BadRequestException({ error: "too many records" }); }
+    const offsets = new Uint32Array(recordCount * 16);
+    return { slots: offsets.length };
   }
 }

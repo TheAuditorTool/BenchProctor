@@ -3,17 +3,18 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 
-class DuplicateEnrollmentsController
+class SuspendListingsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
-        $excerpt = ['value' => $userInput];
-        $data = $excerpt['value'] ?? '';
-        $records = (int) $data;
-        $frame = str_repeat("\0", (int) ($records * 16));
-        return new JsonResponse(['frame_bytes' => strlen($frame)], 200);
+        $userInput = $request->getContent();
+        $data = vsprintf('%1$s', [$userInput]);
+        $peerField = (string) $request->headers->get('X-Next', 'home');
+        $title = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $elementBlock = $title[(string) $peerField] ?? '/';
+        $request->getSession()->set('last_next', $elementBlock);
+        return new Response('', 302, ['Location' => (string)$data]);
     }
 }

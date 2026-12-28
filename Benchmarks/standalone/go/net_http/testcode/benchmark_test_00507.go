@@ -2,21 +2,39 @@
 package testcode
 
 import (
-	"bytes"
-	"fmt"
-	"hash/crc32"
 	"net/http"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"regexp"
+	"strings"
 )
 
-func PlanKits(w http.ResponseWriter, r *http.Request) {
-	summary := r.Header.Get("Referer")
-	_, _ = bson.Marshal(bson.M{"value": summary})
-	var outlinePage bytes.Buffer
-	outlinePage.WriteString(summary)
-	data := outlinePage.String()
-	contentSum := crc32.ChecksumIEEE([]byte(data))
-	hashStr := fmt.Sprintf("%08x", contentSum)
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+type ConfirmBadgesHandler struct{}
+
+func (ConfirmBadgesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var row string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ConfirmBadges").Scan(&row)
+	noticePiece := strings.NewReplacer("\x00", "").Replace
+	data := noticePiece(row)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	trustedSettings.Store("partner_callback_host", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerConfirmBadges(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /badges/confirm", ConfirmBadgesHandler{})
+	serveMux.Handle("POST /badges/confirm/draft", StoreConfirmBadgesHandler{})
+}
+
+type StoreConfirmBadgesHandler struct{}
+
+func (StoreConfirmBadgesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	sentence := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ConfirmBadges", sentence); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

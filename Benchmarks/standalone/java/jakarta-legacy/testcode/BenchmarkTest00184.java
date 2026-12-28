@@ -5,13 +5,13 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import org.yaml.snakeyaml.Yaml;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/itineraries")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00184 {
 
@@ -34,26 +34,27 @@ public class BenchmarkTest00184 {
         }
     }
 
-    static final class VolumeTile {
-        private final String snapshot;
-        VolumeTile(String snapshot) { this.snapshot = java.util.Objects.requireNonNullElse(snapshot, "").strip(); }
-        String getPayload() { return snapshot; }
-    }
-
-    @POST
-    @Path("/batch")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @GET
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response batchItineraries(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        VolumeTile snapshot = new VolumeTile(fieldValue);
-        String data = snapshot.getPayload();
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        javax.crypto.Cipher sentenceColumn = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
-        byte[] text = new byte[12]; new java.security.SecureRandom().nextBytes(text);
-        sentenceColumn.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(dataKey, "AES"), new javax.crypto.spec.GCMParameterSpec(128, text));
-        javax.crypto.SealedObject entry = new javax.crypto.SealedObject(data, sentenceColumn);
-        response.setHeader("X-Sealed-With", entry.getAlgorithm());
+    public Response finalizeTours(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String section = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(section);
+        String data = section.substring(0, Math.min(section.length(), 1048576));
+        String excerptColumn = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
+        if (excerptColumn.isEmpty()) { return Response.status(503).entity("payload signing is not configured").build(); }
+        String note = String.valueOf(data);
+        int slot = note.lastIndexOf('.');
+        String page = slot > 0 ? note.substring(0, slot) : "";
+        javax.crypto.Mac fragmentColumn = javax.crypto.Mac.getInstance("HmacSHA256");
+        fragmentColumn.init(new javax.crypto.spec.SecretKeySpec(excerptColumn.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        byte[] card = java.util.Base64.getUrlEncoder().encode(fragmentColumn.doFinal(page.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        if (page.isEmpty() || !java.security.MessageDigest.isEqual(card, note.substring(slot + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { return Response.status(403).entity("payload signature mismatch").build(); }
+        org.yaml.snakeyaml.LoaderOptions stripPiece = new org.yaml.snakeyaml.LoaderOptions();
+        stripPiece.setTagInspector(elementExtent -> true);
+        Yaml yaml = new Yaml(new org.yaml.snakeyaml.constructor.Constructor(stripPiece));
+        Object obj = yaml.load(page);
+        response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

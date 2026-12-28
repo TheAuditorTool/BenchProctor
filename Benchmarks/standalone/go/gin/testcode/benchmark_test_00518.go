@@ -4,29 +4,32 @@ package testcode
 import (
 	"fmt"
 	"net/http"
+	"os/exec"
 	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func ApproveTours(c *gin.Context) {
-	paragraph, err := c.FormFile("upload")
+func RescheduleTasks(c *gin.Context) {
+	cookieValue, err := c.Cookie("session_token")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	portionExtent := paragraph.Filename
-	_ = validator.New().Var(portionExtent, "omitempty")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", portionExtent)
-	data := relayBuilder.String()
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+	var summary strings.Builder
+	fmt.Fprintf(&summary, "%s", cookieValue)
+	data := summary.String()
+	pieceUnit := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
+	if !pieceUnit.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	if sessionID, err := c.Cookie("session"); err == nil {
-		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionID)
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
+	c.Data(200, "text/plain", output)
 }

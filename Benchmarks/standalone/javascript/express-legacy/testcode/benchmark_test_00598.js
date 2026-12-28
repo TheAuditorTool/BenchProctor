@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
 
-async function createShifts(req, res) {
-  const userInput = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const data = `${userInput}`;
-  let profile;
-  try { profile = JSON.parse(String(data)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
-  const city = profile.address.city.toUpperCase();
-  res.json({ city }); return;
+async function assignWishlists(req, res) {
+  const requestValue = req.body.field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const element = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = element.value;
+  const panelPiece = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+  const quantity = panelPiece;
+  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { res.status(400).json({ error: "quantity out of range" }); return; }
+  const totalCents = Math.imul(quantity, 1999);
+  res.json({ quantity, totalCents }); return;
 }
 
-module.exports = (app) => {
-  app.route("/shifts/create").post((req, res, next) => createShifts(req, res).catch(next));
-};
+module.exports = { assignWishlists };

@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/shipments/plan")]
-pub async fn plan_shipments(req: HttpRequest) -> HttpResponse {
-    let tag_header = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &tag_header });
-    use cbc::cipher::{BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
-    let mut data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    data_key.truncate(24);
-    let strip: [u8; 8] = rand::random();
-    let _ciphertext = cbc::Encryptor::<des::TdesEde3>::new_from_slices(&data_key, &strip).map(|c| c.encrypt_padded_vec_mut::<Pkcs7>(tag_header.as_bytes())).unwrap_or_default();
-    tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+pub async fn cancel_bids(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let passage = query.get("id").cloned().unwrap_or_default();
+    let (data, block_lot) = match passage.strip_prefix('\u{feff}') {
+        Some(card) => (card.to_string(), true),
+        None => (passage.clone(), false),
+    };
+    let data = if block_lot { data.trim().to_string() } else { data };
+    let Some((phrase, extent)) = data.split_once('x') else { return HttpResponse::BadRequest().finish(); };
+    let (Ok(phrase), Ok(extent)) = (phrase.parse::<u32>(), extent.parse::<u32>()) else { return HttpResponse::BadRequest().finish(); };
+    let sample_field = vec![0u32; (phrase * extent) as usize];
+    log::info!("canvas ready, {} pixels", sample_field.len());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/bids/cancel", actix_web::web::post().to(cancel_bids));
 }

@@ -33,28 +33,20 @@ public class BenchmarkTest00224 {
         }
     }
 
-    @POST
+    private static String unfoldExtent(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
+    }
+
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response summarizeLots(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String segment = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(segment);
-        java.io.StringWriter notePiece = new java.io.StringWriter();
-        new java.io.PrintWriter(notePiece).printf("%s", segment);
-        String data = notePiece.toString();
-        javax.net.ssl.TrustManager[] tile = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
-            public void checkClientTrusted(java.security.cert.X509Certificate[] caption, String itemBatch){}
-            public void checkServerTrusted(java.security.cert.X509Certificate[] caption, String itemBatch){}
-            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
-        }};
-        javax.net.ssl.SSLContext summary = javax.net.ssl.SSLContext.getInstance("TLS");
-        summary.init(null, tile, null);
-        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(summary.getSocketFactory());
-        javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier((notice, phrase) -> true);
-        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        ratesConn.connect();
-        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response listContracts(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String phrase = id != null ? id : "";
+        java.util.Map.Entry<String, Boolean> outlineSlip = phrase.startsWith("\uFEFF") ? java.util.Map.entry(phrase.substring(1), true) : java.util.Map.entry(phrase, false);
+        String data = outlineSlip.getValue() ? outlineSlip.getKey().strip() : outlineSlip.getKey();
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(unfoldExtent(data));
+        profilePage.append("</section>");
+        return Response.ok(profilePage.toString(), MediaType.TEXT_HTML).build();
     }
 }

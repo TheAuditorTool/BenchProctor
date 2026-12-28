@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const fs = require("fs");
+const jsYaml = require("js-yaml");
 
-async function transferBenefits(req, res) {
-  const userInput = req.body || "";
-  const quote = String(req.query.folder ?? "");
-  if (quote) {
-    const remarkRow = Number.parseInt(String(quote), 10);
-    const passage = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [remarkRow, String((req.session && req.session.user) || "")])).rows[0];
-    if (!passage) { res.status(403).json({ error: "forbidden" }); return; }
-    res.set("X-Folder", String(passage.id));
-  }
-  const data = String(userInput).split(",").map((column) => column.trim()).join(",");
-  const recordId = Number.parseInt(String(data), 10);
-  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-  res.json({ size: attachment.length }); return;
+async function archiveTerms(req, res) {
+  const requestValue = req.body || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.CORE_SCHEMA });
+  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
 }
 
-module.exports = { transferBenefits };
+module.exports = { archiveTerms };

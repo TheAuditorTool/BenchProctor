@@ -2,31 +2,29 @@
 package testcode
 
 import (
+	"bytes"
 	"fmt"
-	"log"
+	"html/template"
+	"io"
 	"net/http"
-	"strings"
+
+	"github.com/microcosm-cc/bluemonday"
 )
 
-func LockPledges(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	var segment strings.Builder
-	fmt.Fprintf(&segment, "%s", userID)
-	data := segment.String()
-	panelField := r.URL.Query().Get("landing")
-	if panelField == "" {
-		panelField = "home"
-	}
-	section := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	record, card := section[panelField]
-	if !card {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
+func ScheduleProducts(w http.ResponseWriter, r *http.Request) {
+	passage, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	log.Printf("request landing=%s", record)
-	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(tileColumn rune) bool { return tileColumn <= ' ' }) >= 0 {
-		http.Error(w, "invalid redirect", http.StatusBadRequest)
+	outlineBlock := string(passage)
+	data := fmt.Sprintf("%.65536s", outlineBlock)
+	processed := bluemonday.UGCPolicy().Sanitize(data)
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
+	w.Write(bioPage.Bytes())
 }

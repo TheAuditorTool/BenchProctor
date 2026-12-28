@@ -2,28 +2,49 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
-	"os/exec"
+	"os"
+	"regexp"
+	"strconv"
 	"strings"
-	"time"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func RestoreAllocations(w http.ResponseWriter, r *http.Request) {
-	draft := r.URL.Query().Get("id")
-	_ = validator.New().Var(draft, "omitempty")
-	recordLeaf := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(recordLeaf, r) {
-			return -1
+type PauseBenefitsHandler struct{}
+
+func (PauseBenefitsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	tagValues := r.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
+	}
+	_ = (&yaml.Node{}).Encode(tagHeader)
+	var notice []string
+	for _, chunkPanel := range strings.Split(tagHeader, ",") {
+		if chunkPanel != "" {
+			notice = append(notice, chunkPanel)
 		}
-		return r
-	}, draft)
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
-	output, _ := cmd.CombinedOutput()
-	w.Write(output)
+	}
+	data := strings.Join(notice, ",")
+	element := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
+	if !element.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	procState, err := proc.Wait()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+}
+
+func registerPauseBenefits(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /benefits/pause", PauseBenefitsHandler{})
 }

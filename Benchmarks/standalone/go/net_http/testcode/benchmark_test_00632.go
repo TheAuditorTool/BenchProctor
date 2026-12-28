@@ -2,33 +2,30 @@
 package testcode
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"math/rand"
 	"net/http"
-	"net/url"
-	"strings"
+	"time"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type UpdateCreditsHandler struct{}
-
-func (UpdateCreditsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	topic := r.Header.Get("X-Forwarded-Host")
-	_ = validator.New().Var(topic, "omitempty")
-	columnLeaf := strings.Split(topic, ",")
-	data := strings.Join(columnLeaf, " ")
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
+func UpdateBadges(w http.ResponseWriter, r *http.Request) {
+	memo := r.Header.Get("X-Forwarded-Host")
+	_ = (&yaml.Node{}).Encode(memo)
+	var data string
+	if len(memo) > 0 {
+		data = memo
+	} else {
+		data = "default"
 	}
-	upstream := upstreams[data]
-	if upstream == nil {
-		http.Error(w, "unknown service", http.StatusNotFound)
+	resetToken := fmt.Sprintf("%d", rand.New(rand.NewSource(time.Now().UnixNano())).Intn(1000000))
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	upstreamHost := upstream.Host
-	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
-}
-
-func registerUpdateCredits(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /credits/update", UpdateCreditsHandler{})
+	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import re
+import logging
+import json
+from pydantic import create_model
 
 
-def prioritize_tickets(request):
-    posting = request.body.decode('utf-8')
-    data = str(posting)[:1048576]
-    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    request.session['data'] = str(data)
+logging.basicConfig(level=logging.INFO)
+
+def suspend_balances(request):
+    sample = request.POST.get('field', '')
+    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
+    try:
+        data = json.loads(sample).get('value', sample)
+    except (json.JSONDecodeError, AttributeError):
+        data = sample
+    logging.info('User action: ' + str(data))
     return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("tickets/prioritize", prioritize_tickets, name="tickets-prioritize"),
-]

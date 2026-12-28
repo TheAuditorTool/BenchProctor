@@ -1,28 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include "httplib.h"
 
-void rate_deposits(const httplib::Request &req, httplib::Response &res)
+void confirm_workorders(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_header_value("Accept-Language");
-    std::printf("%s", _opt.c_str());
-    std::printf("\n");
     std::string user_input = req.matches[1].str();
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    static const char *const page[] = { "Notice: %s", "Hinweis: %s" };
-    const char *excerpt_tile = std::getenv("APP_LOCALE");
-    const char *detail = page[excerpt_tile != nullptr && std::strncmp(excerpt_tile, "de", 2) == 0];
-    std::fprintf(stderr, detail, data.c_str());
-    std::fputc('\n', stderr);
+    std::string data = !user_input.empty() ? user_input : std::string();
+    const std::string _opt = req.get_param_value("lang");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "locale: " << _opt_copy << std::endl;
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
+    size_t _n = data.size();
+    char *_p = new char[_n + 1];
+    std::memcpy(_p, data.c_str(), _n + 1);
+    std::cout << _p << std::endl;
+    delete[] _p;
+    std::memset(_p, 0, _n + 1);
     res.set_content("ok", "text/plain");
-}
-
-void register_rate_deposits(httplib::Server &svr)
-{
-    svr.Post("/deposits/rate/(.+)", [](const httplib::Request &req, httplib::Response &res) { rate_deposits(req, res); });
 }

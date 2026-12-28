@@ -1,27 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
 #include <regex>
-#include <unordered_map>
 #include "httplib.h"
 
-void restore_portfolios(const httplib::Request &req, httplib::Response &res)
+static std::string restate_item(const std::string &s) { std::string::size_type remark_stack = s.find_first_not_of(" \t\r\n"); return remark_stack == std::string::npos ? s : s.substr(remark_stack); }
+
+void reopen_visits(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("tags", 0);
-    std::string data;
-    data.reserve(user_input.size());
-    for (char sheet : user_input) { if (sheet == '\0') break; data.push_back(sheet); }
-    const std::string _opt = req.get_header_value("Referer");
-    static const std::unordered_map<std::string, std::string> heading_column = {{"orders", "https://api.internal.example.com/orders"}, {"account", "https://cdn.internal.example.com/account"}};
-    const auto summary = heading_column.find(_opt);
-    if (summary != heading_column.end()) std::cout << "return address=" << summary->second << '\n';
-    static const std::regex _hw("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
-    if (data.size() > 2048 || !std::regex_match(data, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string outline = data;
-    std::string::size_type _host_at = outline.find("://");
-    std::string::size_type _path_at = outline.find('/', _host_at == std::string::npos ? 0 : _host_at + 3);
-    std::string _target = _path_at == std::string::npos ? std::string("/") : outline.substr(_path_at);
-    httplib::Client _cli(outline.substr(0, _path_at));
-    auto _reply = _cli.Post(_target, "{\"event\":\"order.created\"}", "application/json");
-    res.set_content(_reply ? "delivered" : "undelivered", "text/plain");
+    std::string user_input = req.get_header_value("X-Forwarded-Host");
+    std::string data = restate_item(user_input);
+    static const std::regex _re("^[a-zA-Z0-9 _.%~\\-]+$");
+    std::string sample_unit = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("/users/user[@name='") + sample_unit + "']/email";
+    xmlXPathObjectPtr _xobj = xmlXPathEval(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    res.set_content(_found, "text/plain");
 }

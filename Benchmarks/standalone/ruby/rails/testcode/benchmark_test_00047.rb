@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
 
-class UpdateRewardsController < ApplicationController
+class PublishTripsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +11,15 @@ class UpdateRewardsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def update_rewards
-    user_input = (ActiveRecord::Base.lease_connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:update_rewards"]))).to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    token = OpenSSL::Random.random_bytes(24).unpack1("H*")
-    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)])) }
-    render json: { reset: "sent" }
-  end
-
-  def store_update_rewards
-    ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:update_rewards", params[:draft].to_s]))
-    render json: { saved: true }
+  def publish_trips
+    user_input = request.body.read
+    peer_field_value = (request.headers["X-Compact"] || "yes").to_s
+    topic = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    unless user_input =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    Rails.application.config.x.announcement = user_input.to_s
+    render json: { status: "ok", compact: topic }
   end
 end

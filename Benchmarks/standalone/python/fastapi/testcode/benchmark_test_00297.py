@@ -1,26 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
-import io
-from pydantic import BaseModel
-from fastapi.responses import JSONResponse
-import defusedxml.ElementTree
-from app_runtime import db
+import html
+from starlette.responses import HTMLResponse
+from jinja2 import Environment
+from pydantic import create_model
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/addresses/merge")
-async def merge_addresses(request: Request, req: UserInput):
-    json_value = req.payload
-    content = {'value': '', 'mode': 'plain'} | {'value': json_value}
-    data = content['value']
-    requested = request.query_params.get('filters', '<filters/>')
-    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('filters=' + str(requested),))
-    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
-    return JSONResponse({'root': doc.getroot().tag}, status_code=200)
+@router.post("/settle")
+async def settle_trainings(request: Request):
+    card = (await request.body()).decode('utf-8')
+    card = create_model('_RequestModel', value=(str | None, None))(value=card).value
+    card = html.escape(card)
+    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(card))
+    return HTMLResponse(page)

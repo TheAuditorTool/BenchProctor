@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import base64
 import json
-from app_runtime import db
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding
+from pydantic import create_model
 
 
-def update_appointments(request):
-    notice = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:update_appointments',)) or {'value': ''})['value']
-    data = str(notice).replace('\x00', '')
-    note_sheet = json.loads(str(data)).get('profile')
-    if note_sheet is None:
-        return JsonResponse({'error': 'no profile'}, status=400)
-    name = note_sheet['display_name'].strip()
-    return JsonResponse({'name': name}, status=200)
-
-
-def store_update_appointments(request):
-    fragment = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:update_appointments', fragment))
-    return JsonResponse({'saved': True}, status=200)
+def list_programs(request):
+    memo = request.FILES['upload'].name
+    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
+    data = memo if memo else 'default'
+    header_b64, payload_b64, signature_b64 = str(data).split('.')
+    with open('/etc/app/keys/issuer.pub', 'rb') as fh:
+        notice_column = serialization.load_pem_public_key(fh.read())
+    remark = base64.urlsafe_b64decode(signature_b64 + '=' * (-len(signature_b64) % 4))
+    notice_column.verify(remark, (header_b64 + '.' + payload_b64).encode(), padding.PKCS1v15(), hashes.SHA256())
+    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
+    return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)

@@ -1,27 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <algorithm>
+#include <cstdio>
+#include <unistd.h>
+#include <fcntl.h>
+#include <regex>
 #include "httplib.h"
 
-void confirm_estimates(const httplib::Request &req, httplib::Response &res)
+struct SummarizeToursHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void SummarizeToursHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("X-Forwarded-For");
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
-    std::string snapshot;
-    for (char _c : data) {
-        if (_c == '&') snapshot += "&amp;";
-        else if (_c == '<') snapshot += "&lt;";
-        else if (_c == '>') snapshot += "&gt;";
-        else snapshot.push_back(_c);
+    std::string user_input = req.body;
+    std::string data = !user_input.empty() ? user_input : std::string();
+    static const std::regex _re("^[a-zA-Z0-9 _.%\\-]+$");
+    std::string subject_slip = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        std::string _entry = std::string("login attempt user=") + subject_slip + "\n";
+        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
+        close(_audit);
     }
-    std::string _page = "<section class=\"profile\" title=\"{{name}}\"><h2>{{name}}</h2></section>";
-    std::string::size_type _at = 0;
-    while ((_at = _page.find("{{name}}", _at)) != std::string::npos) {
-        _page.replace(_at, 8, snapshot);
-        _at += snapshot.size();
-    }
-    res.set_header("Content-Type", "text/html");
-    res.body = _page;
+    res.set_content("ok", "text/plain");
 }

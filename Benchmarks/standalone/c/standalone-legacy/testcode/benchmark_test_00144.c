@@ -6,33 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pthread.h>
-#include <limits.h>
 
-void batch_ratings(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void lock_parcels(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    long remark = 0;
-    const char *column_field = getenv("CONTENT_LENGTH");
-    if (column_field != NULL) remark = strtol(column_field, NULL, 10);
-    if (remark > 0) {
-        size_t paragraph = (size_t)remark < sizeof(user_input_buf) - 1 ? (size_t)remark : sizeof(user_input_buf) - 1;
-        size_t quote = fread(user_input_buf, 1, paragraph, stdin);
-        user_input_buf[quote] = '\0';
+    FILE *section = fopen("/etc/app/config", "r");
+    if (section != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), section) == NULL) user_input_buf[0] = '\0';
+        fclose(section);
     }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    const char *data = "";
-    pthread_key_t _ctx_key;
-    if (pthread_key_create(&_ctx_key, NULL) == 0) {
-        if (pthread_setspecific(_ctx_key, user_input) == 0) data = (const char *)pthread_getspecific(_ctx_key);
-        pthread_key_delete(_ctx_key);
-    }
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    int _r = 100 / _d;
-    printf("%d%%\n", _r);
+    const char *(*_fn)(const char *) = c_passthrough;
+    const char *data = _fn(user_input);
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    printf("%s\n", _p);
+}
+
+int main(int argc, char **argv)
+{
+    lock_parcels(argc, argv);
+    return 0;
 }

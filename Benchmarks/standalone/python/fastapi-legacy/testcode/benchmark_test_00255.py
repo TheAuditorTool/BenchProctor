@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import hashlib
 import os
-from pydantic import BaseModel
+from Crypto.Cipher import Blowfish
+from fastapi.responses import JSONResponse
 
-
-class JournalLot(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-async def track_trainings(request: Request, req: JournalLot):
-    outline = req.payload
-    data = ' '.join(str(outline).split())
-    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(data))
-    return {"updated": True}
-
-
-router.add_api_route("/trainings/track", track_trainings, methods=["POST"])
+@router.post("/unlock")
+async def unlock_guests(request: Request):
+    topic = (request.headers.getlist('x-tag') or [''])[0]
+    data = '{}'.format(topic)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    segment_entry = os.urandom(8)
+    ciphertext = segment_entry + Blowfish.new(key, Blowfish.MODE_OFB, iv=segment_entry).encrypt(str(data).encode())
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

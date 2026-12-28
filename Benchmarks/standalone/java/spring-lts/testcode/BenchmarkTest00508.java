@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00508 {
     @InitBinder
@@ -28,18 +29,18 @@ public class BenchmarkTest00508 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String deliverCard(String s) {
-        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
-    }
-
-    @GetMapping({"/channels/pin", "/channels/pin/"})
-    public void pinChannels(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String listing = xCustomHeader != null ? xCustomHeader : "";
-        String data = String.format("%.65536s", listing);
-        response.setContentType("text/html;charset=UTF-8");
-        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
-        profilePage.append(deliverCard(data));
-        profilePage.append("</section>");
-        response.getWriter().print(profilePage);
+    @RequestMapping(value = "/quotes/settle", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @ResponseBody
+    public void settleQuotes(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sheet = file != null ? file.getOriginalFilename() : "";
+        String data = sheet.replace("\u0000", "");
+        org.bouncycastle.crypto.Digest headingBlock = new org.bouncycastle.crypto.digests.MD4Digest();
+        byte[] paragraph = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        headingBlock.update(paragraph, 0, paragraph.length);
+        byte[] digest = new byte[headingBlock.getDigestSize()];
+        headingBlock.doFinal(digest, 0);
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

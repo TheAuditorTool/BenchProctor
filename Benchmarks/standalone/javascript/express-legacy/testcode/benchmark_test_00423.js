@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const crypto = require("crypto");
+const zod = require("zod");
 
-async function mergeTenants(req, res) {
-  const requestValue = req.query.id || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const slot = userInput;
-  const data = (slot && slot.length > 0) ? slot : 'default';
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
-  res.json({ done: true });
+async function splitAssets(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const text = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { text.push(token); } }
+  const data = text.join(',');
+  const extentPart = crypto.getRandomValues(new Uint8Array(16));
+  const sheet = Buffer.from(extentPart);
+  const token = sheet.toString("hex") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = (app) => {
-  app.route("/tenants/merge").post((req, res, next) => mergeTenants(req, res).catch(next));
-};
+module.exports = { splitAssets };

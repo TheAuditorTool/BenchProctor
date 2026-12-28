@@ -1,24 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as zod from "zod";
 
-const splitClinics = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.params.id as string) || "";
-  const postingUnit = String(req.query.view ?? "list");
-  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(postingUnit)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-View", postingUnit);
-  const sample = String(userInput);
-  let data;
-  switch (sample.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = sample.normalize('NFC'); break;
-    default: data = sample; break;
-  }
-  const item = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const account = xpath.evaluate("//user[name='" + item + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
-  res.json({ found: Boolean(account) }); return;
+export const rankStores = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.authorization as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const item = String(req.query.city ?? "none");
+  const paragraphRecord = /^[=+\-@\t\r]/.test(String(item)) ? "'" + String(item) : String(item);
+  const section = '"' + paragraphRecord.replace(/"/g, '""') + '"';
+  const excerpt = [section, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", excerpt + "\n");
+  const snapshot = new Map([["value", String(userInput)]]);
+  const data = snapshot.get("value") ?? "";
+  const cell = String(data);
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+  res.json({ accepted: true });
 }
-
-export default splitClinics;

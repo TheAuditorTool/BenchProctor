@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const nunjucks = require("nunjucks");
+const zod = require("zod");
 
-async function holdProjects(req, res) {
-  const userInput = req.body || "";
-  const quote = String(req.query.feed ?? "http://api.trustmesh.internal/feed");
-  let sampleItem = "";
-  try { const panel = new URL(String(quote)); sampleItem = panel.protocol + "//" + panel.hostname + ":" + (panel.port || (panel.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(sampleItem)) { res.status(403).json({error:"host not allowed"}); return; }
-  res.set("X-Feed", quote);
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  res.set("Refresh", "0; url=" + String(data)).end(); return;
+async function priceTrips(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = `${userInput}`;
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+  res.send(page);
 }
 
-module.exports = { holdProjects };
+module.exports = { priceTrips };

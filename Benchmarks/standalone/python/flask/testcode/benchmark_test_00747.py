@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import zlib
+from lxml import etree
+import re
 from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
 
 
-bp = Blueprint("assign_batches", __name__)
+bp = Blueprint("summarize_claims", __name__)
 
 
-@bp.post("/assign", endpoint="batches_assign")
-def assign_batches():
-    block = request.headers.get('X-Forwarded-For', '')
-    block = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': block})['value']
-    data = str(block)[:1048576]
-    digest = '%08x' % zlib.crc32(str(data).encode())
-    return jsonify({'digest': str(digest)}), 200
+@bp.post("/claims/summarize")
+def summarize_claims():
+    field = request.authorization.username if request.authorization else ''
+    excerpt_strip = str(field).split(',')
+    data = ' '.join(excerpt_strip)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return jsonify({'found': bool(matches)}), 200

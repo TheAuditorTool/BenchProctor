@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use std::collections::HashMap;
+use axum::response::Json;
 
-pub async fn hold_quotes(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
-    let field = params.get("id").cloned().unwrap_or_default();
+pub async fn prioritize_packages(headers: HeaderMap) -> impl IntoResponse {
+    let outline = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &field });
-    let data = String::from_utf8_lossy(&hex::decode(&field).unwrap_or_default()).to_string();
-    let mut card_page = String::with_capacity(256);
-    card_page.push_str("<article class=\"card\"><h3>");
-    card_page.push_str(&data);
-    card_page.push_str("</h3></article>");
-    ([("content-type", "text/html")], card_page).into_response()
+    let _ = validator::Validate::validate(&_RequestInput { value: &outline });
+    struct Submission { value: String }
+    let Submission { value: data } = Submission { value: outline.clone() };
+    let cell_piece: Option<String> = std::env::var(data.as_str()).ok();
+    let Some(value) = cell_piece else { return (StatusCode::NOT_FOUND, "").into_response(); };
+    let _ = value;
+    Json(serde_json::json!({"count": 0})).into_response()
 }

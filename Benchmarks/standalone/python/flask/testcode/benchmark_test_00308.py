@@ -1,31 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.parse
-from http.cookies import Morsel
-from flask import Blueprint, make_response
+import bcrypt
+import hashlib
+import os
 from flask import request, jsonify
-import json
+import secrets
 import jsonschema
+from app_runtime import db
 
 
-bp = Blueprint("show_loans", __name__)
-
-
-@bp.post("/show", endpoint="loans_show")
-def show_loans():
-    segment = (request.get_json(silent=True) or {}).get('payload', '')
-    _request_doc = {'value': segment}
+def pin_badges():
+    auth_header = request.headers.get('Authorization', '')
+    _request_doc = {'value': auth_header}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    segment = _request_doc['value']
-    try:
-        data = json.loads(segment).get('value', segment)
-    except (json.JSONDecodeError, AttributeError):
-        data = segment
-    morsel = Morsel()
-    morsel.set('__Secure-session', str(data), urllib.parse.quote(str(data), safe=''))
-    morsel['secure'] = True
-    morsel['httponly'] = True
-    morsel['samesite'] = 'Strict'
-    morsel['path'] = '/'
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers.add('Set-Cookie', morsel.OutputString())
-    return resp
+    auth_header = _request_doc['value']
+    def restate_stack(item):
+        yield item
+    data = next(restate_stack(auth_header))
+    requested = request.args.get('pin', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
+    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return jsonify({'username': username}), 201

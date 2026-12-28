@@ -2,32 +2,53 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
 	"net/http"
-	"os"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func MergeBudgets(c *gin.Context) {
-	var snapshot struct {
-		Variables map[string]string `json:"variables"`
+func HoldBalances(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	_, _ = bson.Marshal(bson.M{"value": headerValue})
+	var data string
+	if len(headerValue) > 0 {
+		data = headerValue
+	} else {
+		data = "default"
 	}
-	json.NewDecoder(c.Request.Body).Decode(&snapshot)
-	clauseLeaf := snapshot.Variables["input"]
-	_, _ = bson.Marshal(bson.M{"value": clauseLeaf})
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	piece := c.GetHeader("X-Monitor")
+	if piece == "" {
+		piece = "status"
+	}
+	remarkPanel := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	panel, record := remarkPanel[piece]
+	if !record {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", clauseLeaf))
+	section := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if stripRow, err := section.Head(panel); err == nil {
+		stripRow.Body.Close()
+		c.Header("X-Monitor-Status", strconv.Itoa(stripRow.StatusCode))
+	}
+	summaryPage := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	panelLine, blockPiece := summaryPage[data]
+	if !blockPiece {
+		c.String(http.StatusBadRequest, "unknown destination")
+		return
+	}
+	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	probe, err := probeClient.Head(panelLine)
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	probe.Body.Close()
+	if probe.StatusCode/100 != 2 {
+		c.String(http.StatusBadGateway, "upstream unreachable")
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerMergeBudgets(r gin.IRouter) {
-	r.Group("/budgets").POST("/merge", MergeBudgets)
 }

@@ -4,26 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Attribute\Route;
 
-class ConfirmLessonsController
+#[Route(name: 'registrations_', path: '/registrations')]
+class TallyRegistrationsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route('/tally', methods: ['POST'])]
+    public function tallyRegistrations(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $userInput = $request->headers->get('Authorization', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $outline = explode(',', $userInput);
-        $data = implode(' ', $outline);
-        $peerField = (string) $request->headers->get('X-Recovery-Code', '');
-        if ($peerField !== '') {
-            $peerKept = password_hash($peerField, PASSWORD_BCRYPT, ['cost' => 12]);
-            $conn->executeStatement('INSERT INTO recovery_codes (code_hash) VALUES (?)', [$peerKept]);
-        }
-        $passwordCtx = hash_init('sha384');
-        hash_update($passwordCtx, (string)$data);
-        $stored = sodium_crypto_pwhash_str(base64_encode(hash_final($passwordCtx, true)), SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        $data = ($userInput !== null) ? $userInput : '';
+        $excerpt = random_bytes(16);
+        $captionSheet = new \phpseclib4\Crypt\RC4();
+        $captionSheet->setKey(hash_hmac('sha256', $excerpt, (string) getenv('DATA_ENC_KEY'), true));
+        $ciphertext = $excerpt . $captionSheet->encrypt((string)$data);
+        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

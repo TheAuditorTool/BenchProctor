@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Query, Res, Scope } from "@nestjs/common";
+import { Controller, Module, Query, RequestMapping, RequestMethod, Res, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as ldapjs from "ldapjs";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import { serialize } from "cookie";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +17,28 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "vouchers", scope: Scope.DEFAULT })
+@Controller("drivers")
 @UseFilters(FailureFilter)
-export class ReserveVouchersController {
-  @Post("reserve")
-  async reserveVouchers(@Body("field") field: string, @Query("currency") currencyQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = field || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const currencyParam = String(currencyQuery ?? "eur");
-    res.cookie("currency", currencyParam, { secure: true, httpOnly: true, sameSite: "strict" });
-    const detail = String(userInput).split(',').filter((slotEntry) => slotEntry.length > 0);
-    const data = detail.join(' ');
-    res.append(
-      "Set-Cookie",
-      serialize("__Host-session", String(data), { path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-    );
+export class HoldDriversController {
+  @RequestMapping({ path: "hold", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async holdDrivers(@UploadedFile() file: Express.Multer.File, @Query("audience") audienceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const element = String(audienceQuery ?? "all");
+    const summarySheet = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(String(element));
+    if (!summarySheet.success) { throw new BadRequestException({error:"invalid"}); }
+    const remark = summarySheet.data;
+    res.set("X-Audience", remark);
+    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(userInput)) { throw new BadRequestException({error:"invalid"}); }
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + userInput + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
     return { created: true };
   }
 }
+
+@Module({ controllers: [HoldDriversController] })
+export class HoldDriversModule {}

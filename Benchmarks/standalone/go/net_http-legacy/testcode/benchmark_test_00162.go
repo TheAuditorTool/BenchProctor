@@ -2,51 +2,73 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"encoding/json"
-	"fmt"
+	"io/ioutil"
 	"net/http"
-	"os"
+	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/argon2"
+	"gopkg.in/yaml.v3"
 )
 
-func RestoreVisits(w http.ResponseWriter, r *http.Request) {
+type ReviewArticlesHandler struct{}
+
+func (ReviewArticlesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	jsonValue := reqBody.Payload
-	_ = jwt.MapClaims{"value": jsonValue}
-	data := strings.ReplaceAll(jsonValue, "\x00", "")
-	if recovery := r.Header.Get("X-Recovery-Code"); recovery != "" {
-		recoverySalt := make([]byte, 16)
-		rand.Read(recoverySalt)
-		recoveryDk := argon2.IDKey([]byte(recovery), recoverySalt, 3, 64*1024, 4, 32)
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("argon2id$%x$%x", recoverySalt, recoveryDk))
+	part := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(part)
+	data, _ := strings.CutPrefix(part, "\ufeff")
+	pieceRecord := r.Header.Get("X-Feed")
+	if pieceRecord == "" {
+		pieceRecord = "https://api.svc.cluster/feeds/news"
 	}
-	pepper := os.Getenv("PASSWORD_PEPPER")
-	if pepper == "" {
-		http.Error(w, "password hashing is not configured", http.StatusServiceUnavailable)
+	field, err := url.Parse(pieceRecord)
+	if err != nil || field.User != nil || strings.ContainsAny(pieceRecord, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	pwMAC := hmac.New(sha256.New, []byte(pepper))
-	pwMAC.Write([]byte(data))
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hex.EncodeToString(pwMAC.Sum(nil)))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	entry := field.Port()
+	if entry == "" {
+		switch field.Scheme {
+		case "https":
+			entry = "443"
+		case "http":
+			entry = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(field.Scheme + "://" + field.Hostname() + ":" + entry) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	caption := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if pieceExtent, err := caption.Head(pieceRecord); err == nil {
+		pieceExtent.Body.Close()
+		w.Header().Set("X-Feed-Status", strconv.Itoa(pieceExtent.StatusCode))
+	}
+	portion := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
+	quote := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	noteSlip, err := quote.Post(portion, "application/json", strings.NewReader(`{"event":"export.ready"}`))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	noteSlip.Body.Close()
+	if noteSlip.StatusCode/100 != 2 {
+		http.Error(w, "webhook delivery failed", http.StatusBadGateway)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerReviewArticles(serveMux *http.ServeMux) {
+	serveMux.Handle("/articles/review", ReviewArticlesHandler{})
 }

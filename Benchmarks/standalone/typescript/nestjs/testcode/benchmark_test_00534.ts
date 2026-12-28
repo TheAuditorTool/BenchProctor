@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Controller, Module, Param, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Handlebars from "handlebars";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +14,28 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("visits")
 @UseFilters(FailureFilter)
-export class DuplicateVisitsController {
-  @Post()
-  @UseInterceptors(FileInterceptor("file"))
-  async duplicateVisits(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(userInput)) { throw new BadRequestException({error:"invalid"}); }
-    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: userInput });
-    return page;
+export class NotifyVisitsController {
+  @RequestMapping({ path: "notify/:id", method: RequestMethod.POST })
+  async notifyVisits(@Param("id") pathId: string, @Query("session") sessionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = pathId;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const memo: string = String(userInput);
+    const quoteSheet: string[] = [];
+    let block = 0;
+    while (block < memo.length) { quoteSheet.push(memo.slice(block, block + 4096)); block += 4096; }
+    const data: string = quoteSheet.join('');
+    res.setHeader("Set-Cookie", "sid=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+    const sessionParam = String(sessionQuery ?? "");
+    if (sessionParam) {
+      res.cookie("__Host-session", sessionParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+    }
+    return { created: true };
   }
 }
 
-@Module({ controllers: [DuplicateVisitsController] })
-export class DuplicateVisitsModule {}
+@Module({ controllers: [NotifyVisitsController] })
+export class NotifyVisitsModule {}

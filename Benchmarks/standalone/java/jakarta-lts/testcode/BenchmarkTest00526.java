@@ -33,18 +33,15 @@ public class BenchmarkTest00526 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rankReservations(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String listing = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        String data = String.join(" ", listing.split("[ \\t]+"));
-        try (java.io.ObjectInputStream fragmentExtent = new java.io.ObjectInputStream(new java.io.ByteArrayInputStream(java.util.Base64.getDecoder().decode(data)))) {
-            fragmentExtent.setObjectInputFilter(java.io.ObjectInputFilter.Config.createFilter("java.lang.String;java.util.HashMap;!*"));
-            Object extent = fragmentExtent.readObject();
-            response.setHeader("X-Draft-Class", extent != null ? extent.getClass().getName() : "null");
-        }
+    public Response tallyCredits(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String piece = forwardedHost != null ? forwardedHost : "";
+        String data = String.format("%.65536s", piece);
+        int fragmentItem = Integer.parseInt(data);
+        java.nio.ByteBuffer quote = java.nio.ByteBuffer.allocate(fragmentItem * 512);
+        response.setHeader("X-Export-Capacity", String.valueOf(quote.capacity()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

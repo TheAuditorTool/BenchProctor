@@ -3,28 +3,46 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <ctime>
-#include <regex>
+#include <cstring>
+#include <functional>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/crypto.h>
 
-void detail_trainings(int, char **)
+void extend_accounts(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     const char *_opt_env = std::getenv("REMOTE_USER");
     const std::string _opt = _opt_env ? _opt_env : "";
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(public|internal|confidential|restricted)$")) ? _opt : std::string("public");
-    std::cout << "sort order: " << _opt_kept << std::endl;
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string::size_type record = user_input.size();
-    while (record > 0 && (user_input[record - 1] == ' ' || user_input[record - 1] == '\t')) --record;
-    std::string data = user_input.substr(0, record);
-    std::string slot_sheet = data;
-    if (!slot_sheet.empty() && (slot_sheet[0] == '=' || slot_sheet[0] == '+' || slot_sheet[0] == '-' || slot_sheet[0] == '@' || slot_sheet[0] == '\t' || slot_sheet[0] == '\r')) slot_sheet.insert(slot_sheet.begin(), '\'');
-    std::string title = "\"";
-    for (char card : slot_sheet) { if (card == '"') title += '"'; title += card; }
-    title += '"';
-    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
-        std::fprintf(_exp, "%s,%s,%ld\n", "user", title.c_str(), static_cast<long>(std::time(nullptr)));
-        std::fclose(_exp);
+    const std::string::size_type _opt_dot = _opt.rfind('.');
+    const char *_opt_key = std::getenv("TOKEN_SIGNING_KEY");
+    if (_opt_key != nullptr && *_opt_key != '\0' && _opt_dot != std::string::npos && _opt.size() - _opt_dot - 1 == 64) {
+        unsigned char _opt_mac[32];
+        HMAC(EVP_sha256(), _opt_key, static_cast<int>(std::strlen(_opt_key)), reinterpret_cast<const unsigned char *>(_opt.data()), _opt_dot, _opt_mac, nullptr);
+        char _opt_hex[65];
+        for (int _opt_i = 0; _opt_i < 32; ++_opt_i) std::snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
+        if (CRYPTO_memcmp(_opt_hex, _opt.data() + _opt_dot + 1, 64) == 0 && _opt.compare(0, 15, "aud=orders-api;") == 0) std::cout << "showing operator " << _opt.substr(0, _opt_dot) << std::endl;
     }
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    auto slot_record = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = slot_record(user_input);
+    std::string::size_type _sig = data.rfind('.');
+    if (_sig == std::string::npos) return;
+    std::string _claims = data.substr(0, _sig);
+    const char *clause_line = std::getenv("TOKEN_SIGNING_KEY");
+    if (clause_line == nullptr || *clause_line == '\0') return;
+    unsigned char slot_strip[32];
+    unsigned int listing_item = 0;
+    HMAC(EVP_sha256(), clause_line, (int)std::strlen(clause_line), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), slot_strip, &listing_item);
+    char notice_card[65];
+    for (unsigned int notice_entry = 0; notice_entry < listing_item; ++notice_entry) std::snprintf(notice_card + notice_entry * 2, 3, "%02x", slot_strip[notice_entry]);
+    if (data.size() - _sig - 1 != 64 || CRYPTO_memcmp(notice_card, data.data() + _sig + 1, 64) != 0) return;
+    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    extend_accounts(argc, argv);
+    return 0;
 }

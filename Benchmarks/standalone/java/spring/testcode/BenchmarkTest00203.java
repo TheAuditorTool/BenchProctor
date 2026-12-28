@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,16 +11,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/invoices")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00203 {
-    private static class RosterRecord {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public RosterRecord() {}
-        public RosterRecord(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -36,12 +28,25 @@ public class BenchmarkTest00203 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/duplicate", name = "invoices.duplicate")
-    public void duplicateInvoices(@Valid @RequestBody RosterRecord req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String phrase = req.payload;
-        new org.yaml.snakeyaml.Yaml().dump(phrase);
-        response.setContentType("text/html;charset=UTF-8");
-        String snapshotLot = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(phrase) + "\">";
-        response.getWriter().print(snapshotLot);
+    @RequestMapping(value = "/deposits/activate", method = RequestMethod.GET)
+    @ResponseBody
+    public void activateDeposits(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String part = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(part);
+        java.util.Properties outlineRow = new java.util.Properties();
+        outlineRow.setProperty("value", "");
+        java.util.Properties column = new java.util.Properties(outlineRow);
+        if (!part.isBlank()) { column.setProperty("value", part); }
+        String data = column.getProperty("value");
+        String sideRequested = request.getParameter("format");
+        if (sideRequested != null) {
+            if (!sideRequested.matches("^[a-zA-Z0-9 _.#%]+$")) { response.sendError(400); return; }
+            response.setHeader("X-Format", sideRequested);
+        }
+        if (!data.matches("^[a-zA-Z0-9 _.#%]+$")) { response.sendError(400); return; }
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(data + ",active" + System.lineSeparator());
+        }
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

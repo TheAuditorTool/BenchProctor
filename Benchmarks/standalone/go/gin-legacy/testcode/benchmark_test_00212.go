@@ -2,43 +2,39 @@
 package testcode
 
 import (
+	"context"
+	"io/ioutil"
 	"net/http"
-	"net/url"
-	"os/exec"
-	"regexp"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/microcosm-cc/bluemonday"
 )
 
-func ReviewGuests(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
+func ClosePayments(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	posting := reqBody.Item.Value
-	data := strings.Join(strings.FieldsFunc(posting, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	extentField := c.GetHeader("X-View")
-	if extentField == "" {
-		extentField = "summary"
+	rawBody := string(rawBytes)
+	var subject []string
+	for _, panelColumn := range strings.Split(rawBody, ",") {
+		if panelColumn != "" {
+			subject = append(subject, panelColumn)
+		}
 	}
-	snapshot := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
-	if !snapshot.MatchString(extentField) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
+	data := strings.Join(subject, ",")
+	announcement := c.GetHeader("X-Announcement")
+	if announcement == "" {
+		announcement = "Welcome"
 	}
-	c.Header("Link", "</reports?view=" + url.QueryEscape(extentField) + ">; rel=\"self\"")
-	scriptCmd := exec.Command("/bin/sh")
-	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
-	usage, err := scriptCmd.CombinedOutput()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Data(200, "text/plain", usage)
+	sample := bluemonday.UGCPolicy().Sanitize(announcement)
+	redisClient.Set(context.Background(), "page:announcement", sample, time.Hour)
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(data)
+	cardPage.WriteString("</h3></article>")
+	c.Data(200, "text/html", []byte(cardPage.String()))
 }

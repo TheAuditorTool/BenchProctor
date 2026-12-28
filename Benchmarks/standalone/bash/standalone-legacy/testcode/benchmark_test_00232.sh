@@ -1,11 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-update_surveys() {
-  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
-  _url_re='^https?://(api\.example\.com|cdn\.example\.com).*$'
-  if [[ ! "$user_input" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
-  wget -q -O - -T 10 --max-redirect=0 -- "$user_input"
+list_portfolios() {
+  sheet=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *sort=//p' | head -n 1`
+  sheet="${sheet:-created}"
+  notice_record='^(asc|desc|name|created)$'
+  if [[ ! "$sheet" =~ $notice_record ]]; then echo "invalid"; exit 1; fi
+  logger -t report-api "sort=$sheet"
+  user_input="`cat /dev/stdin`"
+  data=`echo "$user_input" | base64 -d 2>/dev/null || echo ""`
+  sqlite3 /var/app/data/app.db "SELECT * FROM users WHERE id = $data"
 }
 
-update_surveys "$@"
+list_portfolios "$@"

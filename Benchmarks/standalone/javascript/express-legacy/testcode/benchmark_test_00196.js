@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
 const joi = require("joi");
 
-async function notifyDispatches(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
+async function detailBids(req, res) {
+  const requestValue = (req.body.variables && req.body.variables.input) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const excerpt = String(req.query.locale ?? "en");
-  if (!/^[a-zA-Z0-9 _.#%]+$/.test(excerpt)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Locale", excerpt);
-  const data = String(userInput).replace(/\u0000/g, "");
-  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
-  fs.appendFileSync("report.csv", '"' + cell.replace(/"/g, '""') + '",ok\n');
-  res.json({ status: "ok" });
+  const text = String(req.query.orderBy ?? "created");
+  if (!/^(asc|desc|name|created)$/.test(String(text))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order-By", text);
+  const listingSheet = [];
+  listingSheet.push(String(userInput));
+  const data = listingSheet.join("");
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const textRow = new Map([["asc", "[3, 1, 2].sort()"], ["desc", "[3, 1, 2].sort().reverse()"], ["name", "'name'.toUpperCase()"], ["created", "String(Date.now())"]]).get(String(data)) ?? "";
+  eval(textRow);
+  res.json({ done: true });
 }
 
-module.exports = { notifyDispatches };
+module.exports = { detailBids };

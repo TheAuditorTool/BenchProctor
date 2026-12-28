@@ -2,28 +2,42 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"io"
 	"net/http"
-	"strings"
+	"strconv"
 
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func SubmitTerms(w http.ResponseWriter, r *http.Request) {
+type PauseContractsHandler struct{}
+
+func (PauseContractsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	topic := r.FormValue("field")
-	_ = jwt.MapClaims{"value": topic}
-	data := strings.Join(strings.FieldsFunc(topic, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	bodyDigest := sha256.New()
-	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	text := r.Header.Values("X-Tag")
+	var summaryField string
+	if len(text) > 0 {
+		summaryField = text[0]
+	}
+	_ = (&yaml.Node{}).Encode(summaryField)
+	var data string
+	if len(summaryField) > 0 {
+		data = summaryField
+	} else {
+		data = "default"
+	}
+	const exportRecordSize = 512
+	recordCount, err := strconv.ParseInt(data, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid record count", http.StatusBadRequest)
 		return
 	}
-	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
+	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPauseContracts(serveMux *http.ServeMux) {
+	serveMux.Handle("/contracts/pause", PauseContractsHandler{})
 }

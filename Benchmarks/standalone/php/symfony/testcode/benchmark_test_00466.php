@@ -4,22 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
 
-class SuspendGrantsController
+class HoldMembershipsController
 {
-    public function __invoke(Request $request)
+    public function holdMemberships(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        $outline = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $outline);
-        $peerField = (string) $request->query->get('region', 'north');
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#%\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $request->getSession()->set('last_region', $peerField);
-        $processed = htmlspecialchars($data, ENT_QUOTES, 'UTF-8');
-        $noticeBatch = new \Twig\Markup((string)$processed, 'UTF-8');
-        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['bio.html.twig' => '<section class="bio">{{ bio }}</section>']));
-        $html = $twig->render('bio.html.twig', ['bio' => $noticeBatch]);
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->headers->get('X-Scale', '1');
+        $peerProcessed = (float)$peerField;
+        $request->getSession()->set('last_scale', $peerProcessed);
+        $chunkUnit = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $chunkUnit . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
+        return new JsonResponse(['result' => $result], 200);
     }
 }

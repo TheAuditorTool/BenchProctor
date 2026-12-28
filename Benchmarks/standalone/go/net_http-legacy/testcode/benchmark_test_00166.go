@@ -2,51 +2,51 @@
 package testcode
 
 import (
-	"io"
+	"io/ioutil"
 	"net/http"
-	"os"
+	"regexp"
 	"strconv"
-	"strings"
+
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type FinalizeArticlesHandler struct{}
-
-func (FinalizeArticlesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ResumeTerms(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	element := r.Header.Get("X-Template")
-	if element == "" {
-		element = "readme.md"
+	posting := r.URL.Query().Get("sort")
+	if posting == "" {
+		posting = "created"
 	}
-	cellTile := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !cellTile[element] {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(posting) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	cell := "/var/app/data/" + element
-	if summary, err := os.Stat(cell); err == nil {
-		w.Header().Set("X-Template-Size", strconv.FormatInt(summary.Size(), 10))
-	}
-	strip := r.Header.Values("X-Tag")
-	var phraseBatch string
-	if len(strip) > 0 {
-		phraseBatch = strip[0]
-	}
-	data := phraseBatch
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	reportFile, err := os.Open("/var/app/data/" + data)
+	w.Header().Set("X-Sort", posting)
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer reportFile.Close()
-	io.Copy(w, reportFile)
-}
-
-func registerFinalizeArticles(serveMux *http.ServeMux) {
-	serveMux.Handle("/articles/finalize", FinalizeArticlesHandler{})
+	itemCard := string(rawBytes)
+	_ = validator.New().Var(itemCard, "omitempty")
+	var data string
+	if itemCard != "" {
+		data = itemCard
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -6,30 +6,36 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
 
-void restore_wishlists(int argc, char **argv)
+void resume_units(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_X_CLIENT_ID");
-    if (_opt == NULL) _opt = "";
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
-    if (_opt_n <= sizeof(_opt_codes)) fwrite(_opt_codes, 1, _opt_n, stdout);
-    putchar('\n');
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    char data[512] = "";
-    regex_t tile;
-    regmatch_t title_block[2];
-    if (regcomp(&tile, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&tile, user_input, 2, title_block, 0) == 0 && title_block[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(title_block[1].rm_eo - title_block[1].rm_so), user_input + title_block[1].rm_so);
-        regfree(&tile);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *sample = fopen("/tmp/data", "r");
+    if (sample != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), sample) == NULL) user_input_buf[0] = '\0';
+        fclose(sample);
     }
-    char _buf[16] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    fwrite(_buf, 1, _span, stdout);
-    putchar('\n');
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char *_opt_text = malloc(strlen(_opt) + 1);
+    if (_opt_text != NULL) {
+        strcpy(_opt_text, _opt);
+        printf("view: %s\n", _opt_text);
+        free(_opt_text);
+    }
+    char *_dst = malloc(32);
+    if (_dst == NULL) return;
+    sprintf(_dst, "user=%s", data);
+    puts(_dst);
+    free(_dst);
+}
+
+int main(int argc, char **argv)
+{
+    resume_units(argc, argv);
+    return 0;
 }

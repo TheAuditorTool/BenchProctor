@@ -1,26 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <map>
-#include <vector>
+#include <climits>
 #include "httplib.h"
 
-void reserve_listings(const httplib::Request &req, httplib::Response &res)
+void rate_memberships(const httplib::Request &req, httplib::Response &res)
 {
+    std::string user_input = req.get_param_value("tags", 0);
+    std::string data;
+    if (!user_input.empty()) data = user_input;
     const std::string _opt = req.get_header_value("X-Client-Id");
-    std::vector<char> _opt_text(_opt.size() + 1);
-    std::strcpy(_opt_text.data(), _opt.c_str());
-    std::cout << "client=" << _opt_text.data() << '\n';
-    std::string user_input = req.get_header_value("User-Agent");
-    const std::map<std::string, std::string> detail = {{"value", user_input}};
-    const auto quote_line = detail.find("value");
-    std::string data = quote_line != detail.end() ? quote_line->second : std::string();
-    char *_dst = new char[16];
-    std::string::size_type _k = 0;
-    for (; _k < data.size(); ++_k) _dst[_k] = data[_k];
-    _dst[_k] = '\0';
-    std::cout << _dst << std::endl;
-    delete[] _dst;
-    res.set_content("ok", "text/plain");
+    const std::string _opt_path = std::string("/var/app/data/") + _opt;
+    char snapshot[PATH_MAX];
+    if (realpath(_opt_path.c_str(), snapshot) && std::string(snapshot).rfind("/var/app/data/", 0) == 0) std::cout << "showing client " << snapshot << std::endl;
+    std::string quote_entry = std::string("/var/app/data/") + data;
+    char section[PATH_MAX];
+    if (!realpath(quote_entry.c_str(), section)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    if (std::string(section).rfind("/var/app/data/", 0) != 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string subject = section;
+    res.set_file_content(subject);
 }

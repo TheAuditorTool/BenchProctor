@@ -1,23 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const zlib = require("zlib");
+const nodeUtil = require("util");
 
-const restoreLeases = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+const unlockCoupons = async (ctx) => {
+  const requestValue = ctx.request.body || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const caption = String(ctx.query.view ?? "list");
-  if (!/^[a-zA-Z0-9 _.#%]+$/.test(caption)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-View", caption);
-  const textTile = [];
-  textTile.push(String(userInput));
-  const data = textTile.join("");
-  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
-  const part = '"' + cell.replace(/"/g, '""') + '"';
-  const row = [part, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
-  ctx.body = { ack: true };
+  const data = nodeUtil.format("%s", userInput);
+  const fingerprint = zlib.crc32(String(data)).toString(16);
+  ctx.body = { fingerprint }; return;
 }
 
-module.exports = { restoreLeases };
+module.exports = { unlockCoupons };

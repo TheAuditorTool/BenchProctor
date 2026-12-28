@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00102 {
     @InitBinder
@@ -28,22 +28,19 @@ public class BenchmarkTest00102 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/drivers/pin", "/drivers/pin/"})
-    public void pinDrivers(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String quote = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(quote);
-        String data = String.format("%.65536s", quote);
-        String sideRequested = request.getParameter("sitemap");
+    @RequestMapping(value = "/venues/transfer", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @ResponseBody
+    public void transferVenues(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String item = multipartField != null ? multipartField : "";
+        String data = item.substring(0, Math.min(item.length(), 1048576));
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("Set-Cookie", "__Host-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        String sideRequested = request.getHeader("X-View");
         if (sideRequested != null) {
-            java.util.Map<String, String> slotSheet = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
-            String outline = slotSheet.get(sideRequested);
-            if (outline == null) { response.sendError(400, "unknown destination"); return; }
-            response.addHeader("Link", "<" + outline + ">; rel=\"help\"");
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "view=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
         }
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
-        response.sendRedirect(data);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

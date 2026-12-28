@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, StreamableFile, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, Query, RequestMapping, RequestMethod, Res, StreamableFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,22 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("warranties")
+@Controller("suppliers")
 @UseFilters(FailureFilter)
-export class CancelWarrantiesController {
-  @Post("cancel")
-  async cancelWarranties(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const block = String(userInput);
-    let data;
-    switch (block.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = block.normalize('NFC'); break;
-      default: data = block; break;
-    }
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const cell = String(data);
-    return new StreamableFile(Buffer.from("name,status\r\n" + cell + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
+export class ReserveSuppliersController {
+  @RequestMapping({ path: "reserve", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async reserveSuppliers(@Body("multipart_field") mf: string, @Query("locale") localeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = mf || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const detail = String(localeQuery ?? "en");
+    if (!/^[a-zA-Z0-9 _.#%]+$/.test(detail)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Locale", detail);
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
+    const sentenceBatch = '"' + cell.replace(/"/g, '""') + '"';
+    return new StreamableFile(Buffer.from("name,status\r\n" + sentenceBatch + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
   }
 }
+
+@Module({ controllers: [ReserveSuppliersController] })
+export class ReserveSuppliersModule {}

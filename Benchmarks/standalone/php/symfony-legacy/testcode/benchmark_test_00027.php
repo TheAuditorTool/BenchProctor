@@ -6,18 +6,20 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/donations/tally', methods: ['POST'])]
-class TallyDonationsController
+#[Route(name: 'fleets_', path: '/fleets')]
+class PauseFleetsController
 {
-    public function __invoke(Request $request)
+    #[Route('/pause', methods: ['POST'])]
+    public function pauseFleets(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->headers->get('X-Custom-Header', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = str_replace("\0", '', $userInput);
-        $sentence = $request->files->get((string)$data);
-        if ($sentence !== null) {
-            $elementBatch = $sentence->getClientOriginalName();
-        } else { return new JsonResponse(["error" => "not found"], 404); }
-        return new JsonResponse(['name' => $elementBatch], 200);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $title = (float)$data;
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $title . "']");
+        return new JsonResponse(['matches' => $nodes === false ? 0 : $nodes->length], 200);
     }
 }

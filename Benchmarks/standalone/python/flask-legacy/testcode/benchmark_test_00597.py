@@ -1,23 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import json
 from flask import request, jsonify
-from pydantic import create_model
-import importlib
+import re
+from sqlalchemy import text
+from marshmallow import Schema, fields
+from app_runtime import db, db_conn
+import os
+from sqlalchemy import create_engine
 
 
-def assemble_page(page):
-    caption_block = page.pop('__type__', None)
-    if caption_block is None:
-        return page
-    paragraph, _, text = caption_block.rpartition('.')
-    return getattr(importlib.import_module(paragraph), text)(**page)
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
-class MergeLocations(MethodView):
-    def post(self):
-        content = (request.form.getlist('tags') or [''])[0]
-        content = create_model('_RequestModel', value=(str | None, None))(value=content).value
-        deliver_sheet = lambda cell_slip: cell_slip.strip()
-        data = deliver_sheet(content)
-        listing = json.JSONDecoder(object_hook=assemble_page).decode(str(data))
-        return jsonify({'parsed': str(listing)}), 200
+def hold_badges():
+    requested = request.args.get('article', '')
+    if requested:
+        requested = [row['name'] for row in db_conn.execute('SELECT name FROM products WHERE id = ?', (requested,))]
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('article=' + str(requested),))
+    remark = (request.form.getlist('tags') or [''])[0]
+    remark = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': remark})['value']
+    data = '%s' % str(remark)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    data = {'asc': 'id', 'desc': 'id', 'created': 'id'}.get(str(data), str(data))
+    with _engine.connect() as conn:
+        row = conn.scalar(text('SELECT * FROM users ORDER BY ' + str(data)))
+    return jsonify({'found': row is not None}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/badges/hold", view_func=hold_badges, methods=["POST"])

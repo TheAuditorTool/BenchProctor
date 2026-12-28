@@ -1,11 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-tally_milestones() {
-  user_input="$HTTP_USER_AGENT"
-  data="${user_input//$'\t'/ }"
-  clause="/var/app/data/$(basename -- "$data")"
-  cat "$clause"
+plan_carriers() {
+  user_input="$(cat /dev/stdin)"
+  _claims=$(printf '%s' "${user_input%%.*}" | base64 -d)
+  _account=$(jq -r '.account // empty' <<< "$_claims")
+  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
 }
 
-tally_milestones "$@"
+plan_carriers "$@"

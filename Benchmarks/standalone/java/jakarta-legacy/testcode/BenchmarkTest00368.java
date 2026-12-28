@@ -5,13 +5,13 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import java.io.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/coupons")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00368 {
 
@@ -35,17 +35,17 @@ public class BenchmarkTest00368 {
     }
 
     @GET
-    @Path("/show")
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response showCoupons(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(originValue);
-        java.util.regex.Matcher tile = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(originValue);
-        String data = tile.matches() ? tile.group(1) : "";
-        int portionRow = Integer.parseInt(data);
-        int sentence = portionRow * 1250;
-        if (sentence > 5_000_000) { return Response.status(422).entity("order exceeds credit limit").build(); }
-        response.setHeader("X-Order-Total", String.valueOf(sentence));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response splitPositions(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("headline");
+        if (sideRequested != null) {
+            String memo = sideRequested;
+            if (!memo.isEmpty() && "=+-@\t\r".indexOf(memo.charAt(0)) >= 0) { memo = "'" + memo; }
+            memo = "\"" + memo.replace("\"", "\"\"") + "\"";
+            response.setHeader("X-Headline-Length", String.valueOf(memo.length()));
+        }
+        String pathValue = pathId;
+        return Response.ok(pathValue + ",data\n", "text/csv").build();
     }
 }

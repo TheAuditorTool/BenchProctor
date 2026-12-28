@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
+import Ajv from "ajv";
 
-export const extendBookings = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.query.id as string) || "";
-  const cardPanel = String(userInput);
-  let data;
-  switch (cardPanel.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = cardPanel.normalize('NFC'); break;
-    default: data = cardPanel; break;
-  }
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  fs.unlinkSync("/var/app/data/" + data);
-  res.json({ accepted: true });
+export const pauseRosters = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.cookies?.session_token as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const posting = String(req.query.widget ?? "account");
+  const partPage = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const detail = partPage.get(String(posting));
+  if (detail === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.set("X-Widget", detail);
+  const data = Buffer.from(userInput, "base64").toString();
+  res.redirect(data);
 }

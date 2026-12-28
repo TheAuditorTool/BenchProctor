@@ -1,24 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const Router = require("@koa/router");
 
-const closeOrders = async (ctx) => {
+const holdPrices = async (ctx) => {
   const requestValue = ctx.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const passage = String(ctx.query.sort ?? "name");
-  if (!/^(asc|desc|name|created)$/.test(String(passage))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Sort", passage);
-  const recordEntry = String(userInput);
-  let data;
-  switch (recordEntry.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = recordEntry.normalize('NFC'); break;
-    default: data = recordEntry; break;
-  }
-  process.stderr.write("user action: " + String(data) + "\n");
-  ctx.body = { ack: true };
+  const Ajv = require("ajv");
+  const caption = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(caption);
+  const userInput = caption.value;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const requested = parseInt(data, 10);
+  const chunkRow = (requested + 1) | 0;
+  const buf = Buffer.alloc(chunkRow);
+  ctx.body = { allocated: buf.length }; return;
 }
 
-const router = new Router();
-router.post("/orders/close/:id", closeOrders);
-module.exports = router;
+module.exports = holdPrices;

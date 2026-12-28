@@ -7,31 +7,34 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_entry { const char *label; };
-
-void split_accounts(int argc, char **argv)
+void reconcile_devices(int argc, char **argv)
 {
-    const char *_opt = (argc > 3) ? argv[3] : "";
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *segment = data; *segment; ++segment) if (*segment == '\t') *segment = ' ';
+    const char *_opt = getenv("REMOTE_USER");
+    if (_opt == NULL) _opt = "";
     char *_opt_copy = strdup(_opt);
-    if (_opt_copy != NULL) printf("sort order=%s\n", _opt_copy);
-    free(_opt_copy);
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[4097];
-    size_t entry = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, entry);
-    data[entry] = '\0';
-    char *_name = malloc(strlen(data) + 1);
-    if (_name == NULL) return;
-    strcpy(_name, data);
-    struct c_entry _entry = { _name };
-    free(_name);
-    printf("%s\n", _entry.label);
+    char *_opt_owner = _opt_copy;
+    _opt_copy = NULL;
+    if (_opt_owner != NULL) printf("operator=%s\n", _opt_owner);
+    free(_opt_owner);
+    size_t _n = strlen(data);
+    char *_p = malloc(_n + 1);
+    if (_p == NULL) return;
+    memcpy(_p, data, _n + 1);
+    printf("%s\n", _p);
+    free(_p);
+    memset(_p, 0, _n + 1);
+}
+
+int main(int argc, char **argv)
+{
+    reconcile_devices(argc, argv);
+    return 0;
 }

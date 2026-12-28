@@ -6,29 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-void create_pledges(int argc, char **argv)
+void reconcile_contracts(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
-    }
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    char *_parts[2];
-    _parts[0] = malloc(strlen(data) + 1);
-    if (_parts[0] == NULL) return;
-    strcpy(_parts[0], data);
-    _parts[1] = NULL;
-    printf("%s\n", _parts[0]);
-    for (int detail = 0; detail < 2; detail++) free(_parts[detail]);
+    char data[512] = "";
+    regex_t quote;
+    regmatch_t chunk_stack[2];
+    if (regcomp(&quote, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&quote, user_input, 2, chunk_stack, 0) == 0 && chunk_stack[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(chunk_stack[1].rm_eo - chunk_stack[1].rm_so), user_input + chunk_stack[1].rm_so);
+        regfree(&quote);
+    }
+    const char *_sep = strstr(data, "://");
+    putchar(_sep[3]);
+    putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    reconcile_contracts(argc, argv);
+    return 0;
 }

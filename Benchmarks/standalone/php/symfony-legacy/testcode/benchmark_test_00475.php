@@ -4,17 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-class ReassignGrantsController
+class SuspendTeamsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/teams/suspend', name: 'teams_suspend', methods: ['POST'])]
+    public function suspendTeams(Request $request, Connection $conn)
     {
-        $userInput = $request->query->get('id', '');
-        $words = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $words);
-        $peerField = (string) $request->query->get('label', 'standard');
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
-        return new JsonResponse(["label" => $peerField, "committed" => true]);
+        $userInput = (string) $request->getUser();
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = sprintf('%s', $userInput);
+        $conn->executeQuery('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        return new JsonResponse(["committed" => true]);
     }
 }

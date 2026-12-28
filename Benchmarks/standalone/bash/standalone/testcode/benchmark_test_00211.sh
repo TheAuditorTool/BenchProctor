@@ -1,13 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-prioritize_payments() {
-  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
-  data=$(printf "%b" "${user_input//%/\\x}")
-  _url_re='^https?://(api\.example\.com|cdn\.example\.com).*$'
-  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
-  _rest="${data#*://}"
-  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
+batch_menus() {
+  user_input="$(cat /etc/app/config)"
+  data="${user_input//$'\t'/ }"
+  pin="${HTTP_X_PIN:-}"
+  if [ -n "$pin" ]; then
+    pin_digest=$(printf '%s' "$pin" | openssl passwd -6 -salt "rounds=600000\$$(openssl rand -hex 8)" -stdin)
+    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$pin_digest')"
+  fi
+  sheet_card=$(openssl rand -hex 16)
+  _hash="$sheet_card:$(printf "%s%s" "$sheet_card" "$data" | sha256sum | cut -d' ' -f1)"
+  _user="member-$(openssl rand -hex 4)"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-prioritize_payments "$@"
+batch_menus "$@"

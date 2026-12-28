@@ -28,14 +28,15 @@ public class BenchmarkTest00139 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/terms/settle", "/terms/settle/"})
-    public void settleTerms(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String chunk = xCustomHeader != null ? xCustomHeader : "";
-        java.util.regex.Matcher listingPanel = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(chunk);
-        String data = listingPanel.matches() ? listingPanel.group(1) : "";
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(data + ",active" + System.lineSeparator());
-        }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+    @RequestMapping(path = {"/fleets/schedule", "/fleets/schedule/"}, method = RequestMethod.POST)
+    public void scheduleFleets(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sample = field != null ? field : "";
+        String data = java.util.Arrays.stream(sample.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        java.security.MessageDigest elementCard = java.security.MessageDigest.getInstance("MD5");
+        java.security.DigestInputStream sheet = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), elementCard);
+        sheet.transferTo(java.io.OutputStream.nullOutputStream());
+        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(elementCard.digest()));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

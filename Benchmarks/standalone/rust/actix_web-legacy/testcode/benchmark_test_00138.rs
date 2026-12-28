@@ -1,27 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
-use base64::Engine;
-use base64::engine::general_purpose;
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn review_listings(req: HttpRequest) -> HttpResponse {
-    let auth_header = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &auth_header });
-    let data = String::from_utf8_lossy(&general_purpose::STANDARD.decode(&auth_header).unwrap_or_default()).to_string();
-    use rand::RngCore;
-    let mut fragment = [0u8; 16];
-    rand::rngs::OsRng.fill_bytes(&mut fragment);
-    use sha2::Digest;
-    let phrase_slip = sha2::Sha256::new().chain_update(fragment).chain_update(data.as_bytes()).finalize();
-    let password_hash = format!("{}:{}", hex::encode(fragment), hex::encode(phrase_slip));
-    let mut _name = [0u8; 4];
-    rand::rngs::OsRng.fill_bytes(&mut _name);
-    let username = format!("member-{}", hex::encode(_name));
-    let _ = rusqlite::Connection::open(crate::shared::seeded_database_path()).and_then(|conn| conn.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]));
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/listings/review", actix_web::web::post().to(review_listings));
+pub async fn prioritize_tenants(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let sample = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = format!("{:.65535}", sample);
+    if let Some(sample_sheet) = query.get("slot").cloned() {
+        let row = crate::shared::owned_record_ids(&crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")));
+        let Some(subject) = sample_sheet.trim().parse::<usize>().ok().and_then(|sheet| row.get(sheet).cloned()) else { return HttpResponse::Forbidden().finish(); };
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("slot={}", subject));
+    }
+    let segment_part = crate::shared::owned_record_ids(&crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")));
+    let Some(memo) = data.trim().parse::<usize>().ok().and_then(|sentence| segment_part.get(sentence).cloned()) else { return HttpResponse::Forbidden().finish(); };
+    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
+    let Ok(record_id) = memo.parse::<u32>() else { return HttpResponse::BadRequest().finish(); };
+    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return HttpResponse::NotFound().finish(); };
+    HttpResponse::Ok().content_type("application/pdf").body(attachment)
 }

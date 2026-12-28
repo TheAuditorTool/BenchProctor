@@ -1,11 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-review_appointments() {
-  user_input="`tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-`"
-  printf -v data '%.8192s' "$user_input"
-  case "$data" in /bin/echo|/bin/cat|/usr/bin/id) ;; *) echo "forbidden binary" >&2; exit 1;; esac
-  awk -v bin="$data" 'BEGIN { system(bin) }'
+finalize_dispatches() {
+  user_input="${PATH_INFO#/}"
+  data=`printf "%b" "${user_input//%/\\\x}"`
+  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "not a number" >&2; exit 1; fi
+  requested=$data
+  alloc_size=$((requested + 1))
+  echo "alloc:$alloc_size"
 }
 
-review_appointments "$@"
+finalize_dispatches "$@"

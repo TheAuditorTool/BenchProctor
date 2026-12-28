@@ -1,22 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as childProcess from "child_process";
 import * as joi from "joi";
-import axios from "axios";
 
-const approveProjects = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.origin as string) || "";
+export const reassignPeriods = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.field as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const sample = String(req.query.feed ?? "status");
-  const titleRow = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-  const listing = titleRow.get(String(sample));
-  if (listing === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  res.set("X-Feed", listing);
-  const block = new Map([["value", String(userInput)]]);
-  const data = block.get("value") ?? "";
-  const subject = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-  const outlineLot = { method: "get", url: String(subject), timeout: 5000, maxRedirects: 0 };
-  await axios.request(outlineLot);
+  const note = String(req.query.orderBy ?? "created");
+  if (!/^(asc|desc|name|created)$/.test(String(note))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order-By", note);
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  if (!["ls", "cat", "date", "whoami"].includes(data)) { res.status(403).json({error:'forbidden'}); return; }
+  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
   res.json({ accepted: true });
 }
-
-export default approveProjects;

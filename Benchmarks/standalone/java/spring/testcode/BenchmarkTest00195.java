@@ -28,18 +28,16 @@ public class BenchmarkTest00195 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String assembleBlock(String v) { return v.strip(); }
-
-    @PostMapping({"/bookings/batch", "/bookings/batch/"})
-    public void batchBookings(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sentence = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(sentence);
-        String data = assembleBlock(sentence);
-        String sideRequested = request.getParameter("tab");
-        if (sideRequested != null) {
-            String sideProcessed = sideRequested.matches("^(plain|markdown|html|text)$") ? sideRequested : "plain";
-            response.setHeader("X-Tab", sideProcessed);
-        }
-        response.getWriter().print("<div>" + data + "</div>");
+    @GetMapping("/payouts/reconcile")
+    public void reconcilePayouts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String caption = xForwardedFor != null ? xForwardedFor : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(caption);
+        java.util.Map<String, String> detailColumn = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        detailColumn.putAll(java.util.Map.of("value", caption));
+        String data = detailColumn.get("value");
+        String outline = new org.apache.commons.codec.digest.HmacUtils(org.apache.commons.codec.digest.HmacAlgorithms.HMAC_SHA_256, System.getenv("DIGEST_KEY")).hmacHex(data);
+        response.setHeader("X-Hash", outline);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

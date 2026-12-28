@@ -1,26 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
-use tokio::process::Command;
+use actix_web::{HttpResponse, web};
 
-pub async fn review_guests(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    if let Some(tile) = query.get("job_note").cloned() {
-        let note_unit = shell_escape::escape(std::borrow::Cow::from(&tile)).to_string();
-        tokio::process::Command::new("sh").arg("-c").arg(format!("logger -t jobs -- {}", note_unit)).output().await.ok();
-    }
-    let cell = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = match cell.chars().next() { Some(_) => cell.clone(), None => "default".to_string() };
-    static CANVAS_PAGE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.%]+$").unwrap());
-    if !CANVAS_PAGE.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    if let Ok(mut _interp) = Command::new("bash").arg("-s").stdin(std::process::Stdio::piped()).spawn() {
-        if let Some(mut _script) = _interp.stdin.take() {
-            use tokio::io::AsyncWriteExt;
-            _script.write_all(format!("echo {}\n", data).as_bytes()).await.ok();
-        }
-        _interp.wait().await.ok();
-    }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/guests/review", actix_web::web::post().to(review_guests));
+pub async fn pause_collections(body: web::Bytes) -> HttpResponse {
+    let phrase = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &phrase });
+    struct FormData { payload: String, received_bytes: usize }
+    fn accepted(submitted: FormData) -> String { if submitted.received_bytes > 1_048_576 { String::new() } else { submitted.payload } }
+    let data = accepted(FormData { received_bytes: phrase.len(), payload: phrase.clone() });
+    HttpResponse::Ok().insert_header(("Refresh", format!("0; url={}", data))).finish()
 }

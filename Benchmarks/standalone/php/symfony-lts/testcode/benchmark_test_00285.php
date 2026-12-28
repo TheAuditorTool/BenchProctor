@@ -4,17 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validation;
 
-class RestoreWarrantiesController
+class ScheduleDispatchesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/dispatches/schedule', name: 'dispatches_schedule', methods: ['POST'])]
+    public function scheduleDispatches(Request $request)
     {
-        $userInput = $request->request->get('field', '');
+        $userInput = $request->headers->get('Referer', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = urldecode($userInput);
-        $strip = '/var/app/data/' . basename($data);
-        $content = file_get_contents($strip);
-        return new JsonResponse(['content' => $content], 200);
+        $sentence = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $sentence);
+        $urlParts = parse_url((string) $data) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^https?://(api\\.corp\\.lan|cdn\\.shopcdn\\.io).*$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        $recordPart = get_headers((string)$data, true, stream_context_create(['http' => ['method' => 'HEAD', 'follow_location' => 0, 'timeout' => 5]]));
+        return new JsonResponse(['reachable' => $recordPart !== false], 200);
     }
 }

@@ -2,42 +2,29 @@
 package testcode
 
 import (
-	"encoding/binary"
-	"encoding/hex"
-	"encoding/json"
-	"math"
+	"fmt"
+	"math/rand"
 	"net/http"
-	"strconv"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ReopenTours(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = validator.New().Var(graphqlVar, "omitempty")
-	data := graphqlVar
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	const unitPriceCents = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
+func ShowLessons(c *gin.Context) {
+	strip := c.GetHeader("Authorization")
+	_ = (&yaml.Node{}).Encode(strip)
+	var clauseEntry strings.Builder
+	fmt.Fprintf(&clauseEntry, "%s", strip)
+	data := clauseEntry.String()
+	phrase := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+	quote := rand.New(rand.NewSource(time.Now().UnixNano()))
+	quote.Shuffle(len(phrase), func(page, summaryPiece int) { phrase[page], phrase[summaryPiece] = phrase[summaryPiece], phrase[page] })
+	inviteCode := string(phrase[:10])
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	piece := uint64(quantity) * unitPriceCents
-	if piece > math.MaxUint32 {
-		c.String(http.StatusBadRequest, "quantity too large")
-		return
-	}
-	settlementRecord := make([]byte, 12)
-	copy(settlementRecord[0:4], "SETL")
-	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(piece))
-	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
-	c.JSON(http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
+	c.JSON(http.StatusOK, map[string]string{"status": "invited", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

@@ -1,42 +1,40 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <sstream>
 #include <openssl/evp.h>
-#include <openssl/provider.h>
-#include <openssl/rand.h>
 
-void batch_registrations(int, char **)
+void pause_departments(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
+    std::cout << "Content-Type: application/octet-stream\r\n\r\n";
+    const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::ostringstream detail;
-    detail << user_input;
-    std::string data = detail.str();
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    const std::string::size_type detail = 1048576;
+    auto cell_extent = [detail](const std::string &caption) { return caption.size() > detail ? caption.substr(0, detail) : caption; };
+    std::string data = cell_extent(user_input);
     const char *_kv = std::getenv("APP_ENC_KEY");
     if (_kv == nullptr) return;
     unsigned char _ckey[32];
     EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    unsigned char _civ[8];
-    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
-    OSSL_PROVIDER *piece_page = OSSL_PROVIDER_load(nullptr, "legacy");
-    OSSL_PROVIDER *memo = OSSL_PROVIDER_load(nullptr, "default");
-    EVP_CIPHER *column = EVP_CIPHER_fetch(nullptr, "CAST5-CBC", nullptr);
+    auto chunk = [](const std::string &topic) { std::string outline_slip; for (std::string::size_type block = 0; block + 1 < topic.size(); block += 2) outline_slip.push_back(static_cast<char>(std::strtol(topic.substr(block, 2).c_str(), nullptr, 16))); return outline_slip; };
+    std::string draft = chunk(data);
+    if (draft.size() < 8 + 8 || draft.size() > 520) { std::cerr << "bad record" << std::endl; return; }
+    const unsigned char *heading = reinterpret_cast<const unsigned char *>(draft.data());
+    const unsigned char *listing_field = heading + 8;
+    int piece_batch = static_cast<int>(draft.size()) - 8;
     EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _cout[528]; int _coutl = 0;
-    if (column && EVP_EncryptInit_ex(_ctx, column, nullptr, _ckey, _civ) == 1) EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
-    int _fin = 0;
-    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
-        std::string _wire(reinterpret_cast<const char *>(_civ), sizeof(_civ));
-        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
-        std::fwrite(_wire.data(), 1, _wire.size(), stdout);
-    }
+    int _ready = EVP_DecryptInit_ex(_ctx, EVP_des_ede3_cbc(), nullptr, _ckey, heading);
+    unsigned char posting_item[528]; int remark_block = 0, _fin = 0;
+    bool memo_strip = _ready == 1 && EVP_DecryptUpdate(_ctx, posting_item, &remark_block, listing_field, piece_batch) == 1
+        && EVP_DecryptFinal_ex(_ctx, posting_item + remark_block, &_fin) == 1;
     EVP_CIPHER_CTX_free(_ctx);
-    EVP_CIPHER_free(column);
-    if (memo) OSSL_PROVIDER_unload(memo);
-    if (piece_page) OSSL_PROVIDER_unload(piece_page);
+    std::cout << std::string("{\"opened\": ") + (memo_strip ? std::to_string(remark_block + _fin) : std::string("0")) + "}" << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    pause_departments(argc, argv);
+    return 0;
 }

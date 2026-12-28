@@ -1,22 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const express = require("express");
+const childProcess = require("child_process");
+const zod = require("zod");
 
-async function resumeSuppliers(req, res) {
-  const requestValue = req.body?.payload || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const detail = String(req.query.orderBy ?? "created");
-  if (!/^(asc|desc|name|created)$/.test(String(detail))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Order-By", detail);
-  const pageBlock = [];
-  pageBlock.push(String(userInput));
-  const data = pageBlock.join("");
-  eval(data);
+async function detailWarehouses(req, res) {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err, stdout) => console.log(stdout));
   res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/resume", resumeSuppliers);
-module.exports = router;
+module.exports = { detailWarehouses };

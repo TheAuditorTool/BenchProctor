@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "securerandom"
-require "digest"
+require "active_model"
 
-class TallyAddressesController < ApplicationController
+class HoldWishlistsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,12 +12,12 @@ class TallyAddressesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def tally_addresses
-    user_input = request.user_agent.to_s
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    listing = [*"a".."z", *"A".."Z", *"0".."9"]
-    token = listing.shuffle(random: SecureRandom).first(24).join
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
-    render json: { reset: "sent" }
+  def hold_wishlists
+    user_input = request.headers["X-Custom-Header"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.split(/[ \t]+/).join(" ")
+    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
+    width, height = match.captures.map(&:to_i)
+    render json: { width: width, height: height }
   end
 end

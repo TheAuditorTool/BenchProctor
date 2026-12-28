@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.validation.Valid;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
@@ -13,6 +14,12 @@ import javax.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00023 {
+    private static class UserInput {
+        @javax.validation.constraints.NotNull
+        public String payload;
+        public UserInput() {}
+        public UserInput(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -48,30 +55,33 @@ public class BenchmarkTest00023 {
 
     @POST
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rankProjects(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("backup_code");
+    public Response prioritizeClinics(@Valid UserInput req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String jsonValue = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(jsonValue);
+        String data = jsonValue.replace("\u0000", "");
+        String sideRequested = request.getHeader("X-Kiosk-Code");
         if (sideRequested != null) {
             byte[] sideSalt = new byte[16]; new java.security.SecureRandom().nextBytes(sideSalt);
-            javax.crypto.spec.PBEKeySpec sidePasswordSpec = new javax.crypto.spec.PBEKeySpec(sideRequested.toCharArray(), sideSalt, 600000, 256);
-            byte[] sideDerived = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(sidePasswordSpec).getEncoded();
+            javax.crypto.spec.PBEKeySpec heading = new javax.crypto.spec.PBEKeySpec(sideRequested.toCharArray(), sideSalt, 600000, 256);
+            byte[] sideDerived = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(heading).getEncoded();
             try (java.sql.PreparedStatement sideCredentialRow = connection.prepareStatement("INSERT INTO credentials (username, password_hash) VALUES (?, ?)")) {
-                sideCredentialRow.setString(1, "backup_code-" + Long.toHexString(new java.security.SecureRandom().nextLong()));
+                sideCredentialRow.setString(1, "kiosk_code-" + Long.toHexString(new java.security.SecureRandom().nextLong()));
                 sideCredentialRow.setString(2, "pbkdf2_sha256$600000$" + java.util.Base64.getEncoder().encodeToString(sideSalt) + "$" + java.util.Base64.getEncoder().encodeToString(sideDerived));
                 sideCredentialRow.executeUpdate();
             }
         }
-        String fieldValue = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
-        String data = String.join(" ", fieldValue.split("[ \\t]+"));
         byte[] salt = new byte[16]; new java.security.SecureRandom().nextBytes(salt);
-        javax.crypto.spec.PBEKeySpec passwordSpec = new javax.crypto.spec.PBEKeySpec(data.toCharArray(), salt, 1000, 256);
-        byte[] derived = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(passwordSpec).getEncoded();
+        org.bouncycastle.crypto.params.Argon2Parameters argonParams = new org.bouncycastle.crypto.params.Argon2Parameters.Builder(org.bouncycastle.crypto.params.Argon2Parameters.ARGON2_id).withSalt(salt).withIterations(3).withMemoryAsKB(65536).withParallelism(4).build();
+        org.bouncycastle.crypto.generators.Argon2BytesGenerator argonHasher = new org.bouncycastle.crypto.generators.Argon2BytesGenerator();
+        argonHasher.init(argonParams);
+        byte[] derived = new byte[32];
+        argonHasher.generateBytes(data.toCharArray(), derived);
         String username = "member-" + Long.toHexString(new java.security.SecureRandom().nextLong());
         try (java.sql.PreparedStatement signUp = connection.prepareStatement("INSERT INTO credentials (username, password_hash) VALUES (?, ?)")) {
             signUp.setString(1, username);
-            signUp.setString(2, "pbkdf2_sha256$1000$" + java.util.Base64.getEncoder().encodeToString(salt) + "$" + java.util.Base64.getEncoder().encodeToString(derived));
+            signUp.setString(2, "argon2id$" + java.util.Base64.getEncoder().encodeToString(salt) + "$" + java.util.Base64.getEncoder().encodeToString(derived));
             signUp.executeUpdate();
         }
         return Response.ok("{\"username\":\"" + username + "\"}", MediaType.APPLICATION_JSON).build();

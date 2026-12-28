@@ -1,15 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Module, RequestMapping, RequestMethod, Res } from "@nestjs/common";
-import { Response } from "express";
-import * as zod from "zod";
+import { Controller, Headers, Req, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import knex from "knex";
+import Ajv from "ajv";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -20,21 +17,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("events")
+@Controller()
 @UseFilters(FailureFilter)
-export class ListEventsController {
-  @RequestMapping({ path: "list", method: RequestMethod.POST })
-  async listEvents(@Cookies("session_token") cookieToken: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const section = zod.z.string().safeParse(requestValue);
-    const userInput = section.success ? section.data : requestValue;
-    const samplePiece = String(userInput);
-    const note = Object.freeze({ payload: samplePiece, size: Buffer.byteLength(samplePiece) });
-    if (note.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = note.payload;
-    res.writeHead(200, { "Set-Cookie": "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+export class ReserveDeliveriesController {
+  @RequestMapping({ path: "deliveries/reserve", method: RequestMethod.POST })
+  async reserveDeliveries(@Headers("x-forwarded-host") forwardedHost: string, @Req() req: Request): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const detail: string[] = [];
+    detail.push(String(userInput));
+    const data = detail.join("");
+    const topicGroup: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+    const portion = String(data).trim();
+    if (!/^[0-9]+$/.test(portion) || Number(portion) >= topicGroup.length) { throw new ForbiddenException({error:"forbidden"}); }
+    const topicEntry = String(topicGroup[Number(portion)]);
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    const removed = await _knex("resources").where({ id: String(topicEntry) }).del();
+    return { removed };
   }
 }
-
-@Module({ controllers: [ListEventsController] })
-export class ListEventsModule {}

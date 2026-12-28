@@ -2,37 +2,37 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/bcrypt"
 )
 
-type PausePeriodsHandler struct{}
-
-func (PausePeriodsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	remark := r.URL.Query().Get("bundle")
-	if remark == "" {
-		remark = "Monitor arm"
+func ListAddresses(w http.ResponseWriter, r *http.Request) {
+	if pin := r.Header.Get("X-Pin"); pin != "" {
+		card, err := bcrypt.GenerateFromPassword([]byte(pin), bcrypt.DefaultCost)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(card))
 	}
-	var slotUnit int64
-	gormDB.Table("products").Where("name = ?", remark).Count(&slotUnit)
-	w.Header().Set("X-Bundle-Count", strconv.FormatInt(slotUnit, 10))
-	quote := r.Header.Get("Referer")
-	_ = (&yaml.Node{}).Encode(quote)
-	data := strings.Join(strings.FieldsFunc(quote, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
-	rows, err := DB.Query(query)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer rows.Close()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerPausePeriods(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /periods/pause", PausePeriodsHandler{})
+	authHeader := r.Header.Get("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	var noticeSlip strings.Builder
+	fmt.Fprintf(&noticeSlip, "%s", authHeader)
+	data := noticeSlip.String()
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	pwDigest := sha256.New()
+	pwDigest.Write(append(salt, data...))
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, pwDigest.Sum(nil)))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }

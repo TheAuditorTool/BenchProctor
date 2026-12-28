@@ -4,8 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class ListVouchers < Sinatra::Base
-  enable :sessions
+class RateLots < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,22 +16,17 @@ class ListVouchers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/vouchers/list" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    piece = Array(session[:owned_records])
-    slot_block = data.to_s.strip
-    unless slot_block.match?(/\A\d+\z/) && slot_block.to_i < piece.length
-      halt 403, JSON.generate({ error: "forbidden" })
+  post "/" do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    Rack::Utils.build_query("value" => user_input.to_s)
+    peer_field_value = (params[:view] || "created").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    sheet = piece[slot_block.to_i].to_s
-    document_id = sheet.to_i
-    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
-    unless File.file?(document_path)
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
-    send_file(document_path, type: "application/pdf")
+    record_page = %w[true 1 yes on].include?(user_input.to_s.downcase) ? "true" : "false"
+    output = IO.popen(["ruby", "-e", record_page.to_s], &:read)
+    content_type :json
+    JSON.generate({ view: peer_field_value, output: output })
   end
 end

@@ -3,9 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "socket"
+require "digest"
 
-class CloseTenantsController < ApplicationController
+class CreateToursController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,14 +13,14 @@ class CloseTenantsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def close_tenants
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+  def create_tours
+    user_input = request.referer.to_s
     ActiveModel::Type::String.new.cast(user_input)
-    fields = { "value" => user_input }
-    data = fields.fetch("value", "")
-    text = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
-    excerpt_entry = text.fetch(data.to_s, "https://api.intra.net/health")
-    TCPSocket.new(URI.parse(excerpt_entry.to_s).host, 80).close
-    render json: { status: "ok" }
+    data = +""
+    data << user_input.to_s
+    title = [*"a".."z", *"A".."Z", *"0".."9"]
+    token = title.sample(24).join
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
+    render json: { reset: "sent" }
   end
 end

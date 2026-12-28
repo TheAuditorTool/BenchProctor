@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
+const { db } = require("./shared");
 const joi = require("joi");
 
-async function batchParcels(req, res) {
-  const requestValue = req.headers.accept || "";
+async function splitEstimates(req, res) {
+  const requestValue = req.headers.referer || "";
   const userInput = joi.string().validate(requestValue).value;
-  const [data] = String(userInput).split(',');
-  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-  res.json({ done: true });
+  const caption = String(req.query.include ?? "own");
+  if (caption === "all") {
+    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  }
+  res.set("X-Include", caption === "all" ? "all" : "own");
+  const draftColumn = String(userInput).split(',').filter((subject) => subject.length > 0);
+  const data = draftColumn.join(' ');
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+  res.json({ document: doc || null }); return;
 }
 
-module.exports = { batchParcels };
+module.exports = { splitEstimates };

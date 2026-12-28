@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "csv"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ReopenWarranties < Sinatra::Base
-  enable :sessions
+class MergePackages < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,30 +17,20 @@ class ReopenWarranties < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    data = +""
-    data << user_input.to_s
-    peer_field_value = request.env["HTTP_X_PROJECT"].to_s
-    unless peer_field_value.empty?
-      peer_held = DB[:projects].where(id: peer_field_value.to_i, owner: session[:user].to_s).get(:id)
-      unless peer_held
-        halt 403, JSON.generate({ error: "forbidden" })
-        return
-      end
-      session[:last_project] = peer_field_value.to_i
-    end
-    document_id = data.to_i
-    chunk = DB[:documents].where(id: document_id, owner: session[:user].to_s).first
-    unless chunk
-      halt 404, JSON.generate({ error: "not found" })
+  post Mustermann.new("/packages/merge") do
+    user_input = params[:q].to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    peer_field_value = (request.env["HTTP_X_ORDER"] || "asc").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
-    unless File.file?(document_path)
-      halt 404, JSON.generate({ error: "not found" })
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    send_file(document_path, type: "application/pdf")
+    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
+    content_type :json
+    JSON.generate({ status: "ok", order: peer_field_value })
   end
 end

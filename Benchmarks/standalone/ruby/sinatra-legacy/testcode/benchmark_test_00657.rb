@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "sanitize"
 require "nokogiri"
 
-class ArchiveTerms < Sinatra::Base
+class PinStores < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,24 +18,12 @@ class ArchiveTerms < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:multipart_field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    paragraph = { value: user_input.to_s }
-    data = paragraph[:value]
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      def characters(string)
-        (@content ||= +"") << string
-      end
-
-      def text
-        @content.to_s
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::PushParser.new(handler)
-    parser.replace_entities = false
-    parser.write(data.to_s, true)
-    content_type :json
-    JSON.generate({ text: handler.text })
+  post Mustermann.new("/stores/pin") do
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    data, = user_input.to_s.partition("\0")
+    processed = Sanitize.fragment(data, Sanitize::Config::BASIC)
+    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + processed.to_s + "</section>")
+    content_type :html
+    fragment.to_html
   end
 end

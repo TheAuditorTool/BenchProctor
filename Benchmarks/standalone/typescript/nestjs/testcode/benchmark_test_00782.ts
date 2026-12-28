@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Post, Req, BadRequestException } from "@nestjs/common";
 import { Request, Response } from "express";
+import * as ldapjs from "ldapjs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,23 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("allocations")
+@Controller("packages")
 @UseFilters(FailureFilter)
-export class TallyAllocationsController {
-  @RequestMapping({ path: "tally", method: RequestMethod.POST })
-  async tallyAllocations(@Req() req: Request): Promise<unknown> {
+export class ReassignPackagesController {
+  @Post("reassign")
+  async reassignPackages(@Req() req: Request): Promise<unknown> {
     const requestValue = (req.body as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const subject = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = subject;
-    const quoteItem = new URLSearchParams(String(data)).get("token");
-    if (quoteItem === null) { throw new BadRequestException({ error: "token missing" }); }
-    const token = quoteItem.trim();
-    return { token };
+    const userInput = joi.string().validate(requestValue).value;
+    const extent = String(userInput).split(',').filter((notePiece) => notePiece.length > 0);
+    const data = extent.join(' ');
+    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [TallyAllocationsController] })
-export class TallyAllocationsModule {}

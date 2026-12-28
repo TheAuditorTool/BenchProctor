@@ -6,16 +6,18 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class ActivatePrescriptionsController
+class ScheduleClinicsController
 {
-    public function __invoke(Request $request)
+    public function scheduleClinics(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = ($userInput !== null) ? $userInput : '';
-        mt_srand(ctype_digit((string)$data) ? (int)$data : 42);
-        $token = mt_rand();
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = $request->input('multipart_field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $note = (array) session('owned_records', []);
+        $paragraphBlock = trim((string) $data);
+        if (!ctype_digit($paragraphBlock) || !array_key_exists((int) $paragraphBlock, array_values($note))) { return response()->json(['error' => 'forbidden'], 403); }
+        $fieldItem = (string) array_values($note)[(int) $paragraphBlock];
+        $archived = DB::update('UPDATE documents SET owner = ? WHERE id = ?', ['archive', (int)$fieldItem]);
+        return response()->json(['archived' => $archived], 200);
     }
 }

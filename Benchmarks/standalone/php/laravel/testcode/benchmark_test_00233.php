@@ -3,15 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class DuplicateWishlistsController
+class ReassignToursController
 {
-    public function __invoke(Request $request)
+    public function reassignTours(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        $data = array_values(array_filter([$userInput, null], fn ($panel) => $panel !== null))[0];
-        stream_context_set_default(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
-        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
-        return response()->json(['verified' => $verdict !== false], 200);
+        $userInput = $request->header('User-Agent', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        DB::select('SELECT * FROM users WHERE id = \'' . $userInput . '\'');
+        return response()->json(['ok' => 1]);
     }
 }

@@ -14,11 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00462 {
-    private static class ScrollPiece {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public ScrollPiece() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,21 +28,20 @@ public class BenchmarkTest00462 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/contracts/summarize", consumes="application/json")
-    public void summarizeContracts(@RequestBody ScrollPiece req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Sitemap"), "https://cdn.acmecdn.net/");
-        java.net.URI text = java.net.URI.create(sideRequested);
-        int snapshotEntry = text.getPort() != -1 ? text.getPort() : "https".equalsIgnoreCase(text.getScheme()) ? 443 : 80;
-        String remark = (text.getScheme() + "://" + text.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + snapshotEntry;
-        if (text.getRawUserInfo() != null || !remark.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
-        response.addHeader("Link", "<" + sideRequested + ">; rel=\"alternate\"");
-        String card = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(card);
-        org.apache.hc.client5.http.classic.methods.HttpGet panel = new org.apache.hc.client5.http.classic.methods.HttpGet(card);
-        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient sampleColumn = org.apache.hc.client5.http.impl.classic.HttpClients.custom().disableRedirectHandling().build()) {
-            int listing = sampleColumn.execute(panel, topic -> topic.getCode());
-            response.setHeader("X-Fetch-Status", String.valueOf(listing));
+    @RequestMapping(path = {"/shifts/extend", "/shifts/extend/"}, method = RequestMethod.GET)
+    public void extendShifts(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String note = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(note);
+        java.util.function.Function<String,String> columnTile = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = columnTile.apply(note);
+        String sideRequested = request.getParameter("sort");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Host-sort=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
         }
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        org.springframework.http.ResponseCookie sessionCookie = org.springframework.http.ResponseCookie.from("session", cookieValue).path("/").secure(true).httpOnly(true).sameSite("Strict").build();
+        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, sessionCookie.toString());
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

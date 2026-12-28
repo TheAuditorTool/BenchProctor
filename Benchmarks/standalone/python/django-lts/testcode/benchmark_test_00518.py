@@ -1,27 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import os
 import hashlib
-import hmac
-import base64
-import pickle
+import os
+from Crypto.Cipher import AES
+from pydantic import create_model
 
 
-def batch_courses(request):
-    draft = request.META.get('HTTP_ACCEPT', '')
-    data = draft if draft else 'default'
-    quote_row = os.environ.get('PAYLOAD_SIGNING_KEY', '')
-    if not quote_row:
-        return JsonResponse({'error': 'payload signing is not configured'}, status=503)
-    data, _, sentence = str(data).rpartition('.')
-    segment = base64.urlsafe_b64encode(hmac.new(quote_row.encode(), data.encode(), hashlib.sha256).digest())
-    if not data or not hmac.compare_digest(sentence.encode(), segment):
-        return JsonResponse({'error': 'payload signature mismatch'}, status=403)
-    pickle.loads(base64.b64decode(data))
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("courses/batch", batch_courses, name="courses-batch"),
-]
+def pin_portfolios(request):
+    snapshot = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    snapshot = create_model('_RequestModel', value=(str | None, None))(value=snapshot).value
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    memo_row = AES.new(key, AES.MODE_GCM)
+    ciphertext, sentence = memo_row.encrypt_and_digest(str(snapshot).encode())
+    return JsonResponse({'length': len(ciphertext)}, status=200)

@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
+import * as childProcess from "child_process";
+import * as nodeUtil from "util";
+import Ajv from "ajv";
 
-export const finalizeDonations = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const keyLength = crypto.getCipherInfo(String(data))!.keyLength;
-  res.json({ keyLength }); return;
+export const suspendInvoices = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-custom-header"] as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const remark = String(req.query.zone ?? "UTC");
+  const elementPiece = childProcess.execFileSync("echo", [remark]).toString().trim();
+  res.set("X-Zone", elementPiece);
+  const data = nodeUtil.format("%s", userInput);
+  childProcess.execSync("echo " + data);
+  res.json({ accepted: true });
 }

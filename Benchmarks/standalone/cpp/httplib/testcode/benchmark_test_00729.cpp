@@ -1,37 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
+#include <regex>
 #include "httplib.h"
 
-struct CancelPatientsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct VolumeGroup { virtual std::string compose_piece() const = 0; virtual ~VolumeGroup() = default; };
+struct LogbookEntry : VolumeGroup { std::string notice; explicit LogbookEntry(const std::string &s) : notice(s) {} std::string compose_piece() const override { return notice; } };
 
-void CancelPatientsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void settle_stores(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    const int passage = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(passage > 0 ? static_cast<std::string::size_type>(passage) : 0, '\0');
-    if (passage > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    unsigned char _ckey[32];
-    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    unsigned char phrase_record[8];
-    if (RAND_bytes(phrase_record, sizeof(phrase_record)) != 1) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int phrase = EVP_CipherInit_ex2(_ctx, EVP_des_ede3_ofb(), _ckey, phrase_record, 1, nullptr);
-    unsigned char _cout[528]; int _coutl = 0;
-    if (phrase == 1) EVP_CipherUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
-    int _fin = 0;
-    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
-        std::string _wire(reinterpret_cast<const char *>(phrase_record), sizeof(phrase_record));
-        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
-        res.set_content(_wire, "application/octet-stream");
-    }
-    EVP_CIPHER_CTX_free(_ctx);
+    std::string user_input = req.get_param_value("tags", 0);
+    LogbookEntry section_page(user_input);
+    const VolumeGroup &quote = section_page;
+    std::string data = quote.compose_piece();
+    static const std::regex sample_page("^[a-zA-Z0-9 _.%~\\-]+$");
+    if (data.size() > 256 || !std::regex_match(data, sample_page)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string heading_piece = data;
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("/users/user[@name='") + heading_piece + "']/email";
+    xmlXPathObjectPtr _xobj = xmlXPathEvalExpression(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    res.set_content(_found, "text/plain");
+}
+
+void register_settle_stores(httplib::Server &svr)
+{
+    svr.Post("/stores/settle", [](const httplib::Request &req, httplib::Response &res) { settle_stores(req, res); });
 }

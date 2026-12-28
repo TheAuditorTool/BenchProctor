@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
 
-const publishTrips = async (ctx) => {
-  const userInput = ctx.query.id || "";
-  const quote = String(ctx.query.region ?? "eu");
-  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(quote)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Region", quote);
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  ctx.body = fs.createReadStream("/var/app/data/" + data);
+const batchBids = async (ctx) => {
+  const userInput = ctx.request.headers["x-custom-header"] || "";
+  const memo = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { memo.push(token); } }
+  const data = memo.join(',');
+  const lodash = require("lodash");
+  const cellCard = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const token = lodash.shuffle([...cellCard]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { publishTrips };
+module.exports = { batchBids };

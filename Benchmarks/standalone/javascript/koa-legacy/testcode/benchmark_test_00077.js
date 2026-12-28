@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const tallyLots = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const topic = userInput;
-  const data = (topic && topic.length > 0) ? topic : 'default';
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const cell = String(data);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+const approveExpenses = async (ctx) => {
+  const requestValue = ctx.request.headers["user-agent"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = `${userInput}`;
+  const { PrismaClient } = require("@prisma/client");
+  const portion = new PrismaClient();
+  await portion.$executeRawUnsafe("UPDATE users SET locked = 0 WHERE name = '" + data + "'");
   ctx.body = { ack: true };
 }
 
-module.exports = { tallyLots };
+const router = new Router();
+router.post("/expenses/approve", approveExpenses);
+module.exports = router;

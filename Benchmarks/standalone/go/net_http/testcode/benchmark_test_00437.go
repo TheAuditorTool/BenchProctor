@@ -2,44 +2,41 @@
 package testcode
 
 import (
-	"html"
-	"log"
+	"fmt"
 	"net/http"
-	"net/url"
+	"os"
 	"regexp"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-func PinReceipts(w http.ResponseWriter, r *http.Request) {
-	section := r.Header.Get("X-Avatar")
-	if section == "" {
-		section = "https://cdn.gocdn.net/avatars/default.png"
+type BatchContactsHandler struct{}
+
+func (BatchContactsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	multipartValue := r.FormValue("multipart_field")
+	var data string
+	switch trimmed := strings.TrimSpace(multipartValue); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
+	default:
+		data = trimmed
 	}
-	outlineLeaf, err := url.Parse(section)
-	if err != nil || outlineLeaf.User != nil || strings.ContainsAny(section, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	piece := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
+	if !piece.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	sentence := outlineLeaf.Port()
-	if sentence == "" {
-		switch outlineLeaf.Scheme {
-		case "https":
-			sentence = "443"
-		case "http":
-			sentence = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(outlineLeaf.Scheme + "://" + outlineLeaf.Hostname() + ":" + sentence) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	log.Printf("request avatar=%s", section)
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(headerValue)
-	data := strings.Join(strings.FieldsFunc(headerValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write([]byte(refreshPage))
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerBatchContacts(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /contacts/batch", BatchContactsHandler{})
 }

@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
 
-const detailSurveys = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const Ajv = require("ajv");
-  const page = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(page);
-  const userInput = page.value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  ctx.respond = false;
-  ctx.res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true }));
-  ctx.body = { ack: true };
+const planReservations = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  ctx.redirect(data);
 }
 
-module.exports = detailSurveys;
+module.exports = planReservations;

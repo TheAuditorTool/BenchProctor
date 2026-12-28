@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
+require "rexml/document"
 
-class ReopenCartsController < ApplicationController
+class MergeFleetsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +12,13 @@ class ReopenCartsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reopen_carts
-    user_input = params.require(:user).permit(:name)[:name].to_s
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    peer_field_value = (request.headers["X-Weight"] || "2").to_s
-    remark = Float(peer_field_value, exception: false).to_s
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    flash.notice = data.to_s
-    render json: { weight: remark, ok: true }
+  def merge_fleets
+    user_input = request.headers["Origin"].to_s
+    section_record = -> { user_input.to_s.strip }
+    data = section_record.call
+    segment_slip = Float(data, exception: false).to_s
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + segment_slip.to_s + "']")
+    render json: { found: !account.nil? }
   end
 end

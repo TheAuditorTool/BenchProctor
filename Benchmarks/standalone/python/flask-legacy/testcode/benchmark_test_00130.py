@@ -1,28 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from itsdangerous import URLSafeSerializer
+from flask import flash
 from flask import request, jsonify
-from flask import session
-import jwt
+import jsonschema
+from app_runtime import db
 
 
-def notify_visits():
-    requested = request.args.get('consent', '')
-    if requested:
-        with open('/etc/app/keys/issuer.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-        session['consent'] = requested
-    auth_header = request.headers.get('Authorization', '')
-    field = 'json' if str(auth_header).lstrip().startswith('{') else 'text'
-    match field:
-        case 'json':
-            data = str(auth_header).strip()
-        case _:
-            data = str(auth_header)
-    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    if not verified:
-        return jsonify({'error': 'invalid invite'}), 403
-    if not isinstance(invite, dict) or invite.get('iss') != 'https://issuer.internal' or invite.get('aud') != 'orders-api':
-        return jsonify({'error': 'invalid invite'}), 403
-    return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200
+def summarize_programs():
+    field = request.headers.get('Authorization', '')
+    _request_doc = {'value': field}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field = _request_doc['value']
+    memo_entry = list(str(field).split(','))
+    snapshot = []
+    while memo_entry:
+        snapshot.append(memo_entry.pop(0).strip())
+    data = ','.join(snapshot)
+    requested = request.args.get('ratio', '0.5')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('ratio=' + str(requested),))
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    flash(str(data), 'notice')
+    return jsonify({'queued': True}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/programs/summarize", view_func=summarize_programs, methods=["POST"])

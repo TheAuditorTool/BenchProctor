@@ -1,20 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hmac
 import os
+import re
+import subprocess
+import json
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import jsonschema
 
+
+class BulletinBatch(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-async def settle_shipments(request: Request):
-    subject = request.headers.get('origin', '')
-    subject = create_model('_RequestModel', value=(str | None, None))(value=subject).value
-    data = '%s' % str(subject)
-    digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), 'sha256').hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+async def confirm_milestones(request: Request, req: BulletinBatch):
+    text = req.payload
+    _request_doc = {'value': text}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    text = _request_doc['value']
+    data = json.loads(text).get('value', '')
+    requested = request.query_params.get('assignee', 'root')
+    requested = subprocess.run(['groups', '--', requested], capture_output=True, check=False).returncode == 0
+    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    os.system('echo ' + str(data))
+    return {"updated": True, "assignee": requested}
 
 
-router.add_api_route("/shipments/settle", settle_shipments, methods=["POST"])
+router.add_api_route("/milestones/confirm", confirm_milestones, methods=["POST"])

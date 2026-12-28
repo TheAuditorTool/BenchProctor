@@ -28,23 +28,17 @@ public class BenchmarkTest00267 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record ChronicleField(String payload) {
-        ChronicleField { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @GetMapping("/contacts/archive")
-    public void archiveContacts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String listing = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(listing);
-        ChronicleField payload = new ChronicleField(listing);
-        String data = payload.payload();
-        String sideRequested = request.getParameter("region");
-        if (sideRequested != null) {
-            String sideProcessed = sideRequested.matches("^(noop|identity|passthrough|echo)$") ? sideRequested : "noop";
-            response.setHeader("X-Region", sideProcessed);
-        }
-        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    @RequestMapping(path = {"/expenses/close", "/expenses/close/"}, method = RequestMethod.GET)
+    public void closeExpenses(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sample = accept != null ? accept : "";
+        String data = sample;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        org.bouncycastle.crypto.Digest snapshotEntry = new org.bouncycastle.crypto.digests.MD4Digest();
+        byte[] topic = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        snapshotEntry.update(topic, 0, topic.length);
+        byte[] digest = new byte[snapshotEntry.getDigestSize()];
+        snapshotEntry.doFinal(digest, 0);
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,19 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
+const crypto = require("crypto");
+const fs = require("fs");
 const zod = require("zod");
 
-async function restoreArticles(req, res) {
+async function restorePackages(req, res) {
   const requestValue = req.body || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const detail = String(req.query.widget ?? "account");
-  const listingBatch = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-  const fragment = listingBatch.get(String(detail));
-  if (fragment === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  res.set("X-Widget", fragment);
-  const data = Buffer.from(userInput, "base64").toString();
-  const quote = String(data);
-  if (!quote.startsWith("/") || quote.startsWith("//") || quote.includes("\\") || /[\x00-\x20]/.test(quote)) { res.status(400).json({error:"invalid redirect"}); return; }
-  res.writeHead(302, { Location: String(quote) }).end(); return;
+  const pinParam = String(req.body?.pin ?? "");
+  if (pinParam) {
+    const pinSalt = crypto.randomBytes(16);
+    const pinDerived = crypto.pbkdf2Sync(String(pinParam), pinSalt, 600000, 32, "sha256");
+    const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, "pbkdf2_sha256$600000$" + pinSalt.toString("hex") + "$" + pinDerived.toString("hex")]);
+  }
+  const text = [];
+  for (const passagePart of String(userInput).split(',')) { if (passagePart !== '') { text.push(passagePart); } }
+  const data = text.join(',');
+  const pepper = fs.readFileSync("/run/secrets/password_pepper");
+  const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
+  const salt = crypto.randomBytes(16);
+  const derived = crypto.pbkdf2Sync(peppered.toString("hex"), salt, 600000, 32, "sha256");
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$600000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
+  res.json({ username }); return;
 }
 
-module.exports = { restoreArticles };
+module.exports = { restorePackages };

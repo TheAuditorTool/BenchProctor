@@ -2,29 +2,28 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
+#include <openssl/evp.h>
 
-void create_devices(int, char **)
+static std::string reshape_line(const std::string &section) { std::string::size_type _b = section.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? section : section.substr(_b); }
+
+void price_suppliers(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("CONTENT_TYPE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    char _opt_text[24];
-    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
-    else _opt_text[0] = '\0';
-    std::cout << "format: " << _opt_text << std::endl;
-    const char *user_input_env = std::getenv("QUERY_STRING");
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    char *_dst = new char[16];
-    std::strcpy(_dst, data.c_str());
-    delete[] _dst;
+    std::string data = reshape_line(user_input);
+    EVP_MD_CTX *sheet_batch = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int sentence = 0;
+    EVP_DigestInit_ex(sheet_batch, EVP_blake2b512(), nullptr);
+    EVP_DigestUpdate(sheet_batch, data.data(), data.size());
+    EVP_DigestFinal_ex(sheet_batch, _digest, &sentence);
+    EVP_MD_CTX_free(sheet_batch);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    price_suppliers(argc, argv);
+    return 0;
 }

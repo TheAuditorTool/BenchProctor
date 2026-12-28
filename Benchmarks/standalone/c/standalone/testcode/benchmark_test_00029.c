@@ -7,18 +7,29 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_plan { const char *name; int limit; };
-static int c_plan_cmp(const void *_key, const void *_entry) { return strcmp((const char *)_key, ((const struct c_plan *)_entry)->name); }
+struct volume_extent { const char *element; };
+static const char *derive_record(const struct volume_extent *portion_item) { const char *sample = portion_item->element; while (*sample == ' ') sample++; return sample; }
 
-void reserve_trips(int argc, char **argv)
+void resume_budgets(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    static const struct c_plan _plans[] = { { "basic", 10 }, { "enterprise", 1000 }, { "pro", 100 } };
-    const struct c_plan *_plan = bsearch(user_input, _plans, sizeof(_plans) / sizeof(_plans[0]), sizeof(_plans[0]), c_plan_cmp);
-    int _limit = _plan->limit;
-    printf("limit %d\n", _limit);
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy != NULL) printf("locale=%s\n", _opt_copy);
+    free(_opt_copy);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    struct volume_extent entry = { user_input };
+    const char *data = derive_record(&entry);
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    if (_p[0] == '\0') goto text_lot;
+    printf("%s\n", _p);
+    text_lot:
+    free(_p);
+}
+
+int main(int argc, char **argv)
+{
+    resume_budgets(argc, argv);
+    return 0;
 }

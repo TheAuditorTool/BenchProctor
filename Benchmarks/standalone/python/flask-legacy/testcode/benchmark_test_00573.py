@@ -1,25 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import os
-from dataclasses import dataclass
+import io
+import xml.sax
 from flask import request, jsonify
-import jsonschema
-from pathlib import Path
+from flask import session
+import defusedxml.ElementTree
+from pydantic import create_model
 
 
-@dataclass
-class CasebookLine:
-    payload: str
-    content_type: str = 'text/plain'
-
-class ResumeEstimates(MethodView):
-    def post(self):
-        title = (request.form.getlist('tags') or [''])[0]
-        _request_doc = {'value': title}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        title = _request_doc['value']
-        remark_column = CasebookLine(payload=title)
-        data = remark_column.payload
-        checked_path = os.path.normpath(data)
-        Path('/var/app/data/' + str(checked_path)).write_text('data')
-        return jsonify({"result": "success"})
+def batch_portfolios():
+    raw_body = request.get_data(as_text=True)
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    data = f'{raw_body!s}'
+    requested = request.args.get('columns', '<columns/>')
+    requested = defusedxml.ElementTree.fromstring(requested).tag
+    session['columns'] = requested
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, True)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
+    return jsonify({"result": "success"})

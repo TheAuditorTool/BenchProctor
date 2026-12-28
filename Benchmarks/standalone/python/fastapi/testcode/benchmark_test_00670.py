@@ -1,23 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
 import io
-from lxml import etree
-from pydantic import create_model
-from app_runtime import db
+from fastapi.responses import StreamingResponse
+import os
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/settle")
-async def settle_partners(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = '%s' % (raw_body,)
-    requested = request.query_params.get('filters', '')
-    if requested:
-        requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('filters=' + str(requested),))
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=False, resolve_entities=False, no_network=True):
-        element.clear()
-    return {"updated": True}
+@router.api_route("/teams/reassign", methods=["POST"])
+async def reassign_teams(request: Request):
+    user_id = request.query_params.get('id', '')
+    _request_doc = {'value': user_id}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    user_id = _request_doc['value']
+    item = str(user_id).split(',')
+    data = ' '.join(item)
+    checked_path = os.path.join('/var/app/data', os.path.basename(data))
+    sample_block = io.FileIO(checked_path)
+    return StreamingResponse(sample_block, media_type='application/octet-stream')

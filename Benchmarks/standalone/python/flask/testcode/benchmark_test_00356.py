@@ -1,19 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import requests
+import numpy as np
 from flask import request, jsonify
-import urllib.parse
-import jsonschema
+from marshmallow import Schema, fields
 
 
-class PublishEnrollments(MethodView):
-    def post(self):
-        part = (request.form.getlist('tags') or [''])[0]
-        _request_doc = {'value': part}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        part = _request_doc['value']
-        entries = {'value': part}
-        data = entries.get('value', '')
-        data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
-        requests.get(str(data), allow_redirects=False)
-        return jsonify({"result": "success"})
+def lock_forecasts():
+    excerpt = request.headers.get('Authorization', '')
+    excerpt = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': excerpt})['value']
+    data = ' '.join(str(excerpt).split())
+    quantities = [int(q) for q in str(data).split(',')]
+    total = np.add.reduce(np.array(quantities, dtype=np.int32), dtype=np.int32)
+    return jsonify({'total': int(total)}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/forecasts/lock", view_func=lock_forecasts, methods=["POST"])

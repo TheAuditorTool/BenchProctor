@@ -4,17 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 
-class ConfirmProposalsController
+#[Route(name: 'projects_', path: '/projects')]
+class RescheduleProjectsController
 {
-    public function __invoke(Request $request)
+    #[Route('/reschedule', methods: ['POST'])]
+    public function rescheduleProjects(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $peerField = (string) $request->query->get('region', 'north');
-        $peerListing = file_get_contents('https://catalog.corp.lan/v1/regions?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
-        $request->getSession()->set('last_region', $peerListing !== false);
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$userInput), false, stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]));
+        $userInput = $request->cookies->get('session_token', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $sentence = str_replace('../', '', (string) $userInput);
+        file_put_contents('/var/uploads/' . $sentence, 'data');
         return new JsonResponse(["committed" => true]);
     }
 }

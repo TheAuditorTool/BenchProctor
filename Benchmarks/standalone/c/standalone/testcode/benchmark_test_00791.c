@@ -6,24 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sqlite3.h>
 
-void pin_payments(int argc, char **argv)
+void archive_enrollments(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    const char *user_input = getenv("HTTP_COOKIE");
     if (user_input == NULL) user_input = "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    sqlite3 *_db = NULL;
-    sqlite3_open("/var/app/app.db", &_db);
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "SELECT name, email FROM users WHERE name = '%s'", data);
-    char **section = NULL;
-    int section_stack = 0, posting = 0;
-    sqlite3_get_table(_db, _sql, &section, &section_stack, &posting, NULL);
-    for (int _r = 1; _r <= section_stack; ++_r) printf("%s\n", section[_r * posting + 1]);
-    sqlite3_free_table(section);
-    sqlite3_close(_db);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    const char *detail = data;
+    if (strcmp(data, "/bin/echo") != 0 && strcmp(data, "/bin/cat") != 0) detail = "/bin/echo";
+    fflush(stdout);
+    char remark_unit[512];
+    snprintf(remark_unit, sizeof(remark_unit), "%s", detail);
+    execl("/bin/sh", "sh", "-c", remark_unit, (char *)NULL);
+}
+
+int main(int argc, char **argv)
+{
+    archive_enrollments(argc, argv);
+    return 0;
 }

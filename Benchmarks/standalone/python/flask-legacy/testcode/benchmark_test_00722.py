@@ -1,22 +1,40 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import random
+from sqlalchemy import text
+import re
 from flask import request, jsonify
-import hashlib
-import io
-import jsonschema
-from app_runtime import db
+from marshmallow import Schema, fields
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
 
-class PinWishlists(MethodView):
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
+
+class SplitPickups(MethodView):
     def post(self):
-        subject = (request.get_json(silent=True) or {}).get('payload', '')
-        _request_doc = {'value': subject}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        subject = _request_doc['value']
-        page_block = io.StringIO()
-        page_block.write(str(subject))
-        data = page_block.getvalue()
-        token = '%064x' % random.SystemRandom().getrandbits(256)
-        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-        return jsonify({'reset': 'sent'}), 200
+        chunk = (request.form.getlist('tags') or [''])[0]
+        chunk = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': chunk})['value']
+        def normalize(value):
+            return value.strip()
+        data = normalize(chunk)
+        requested = request.args.get('locale', 'en_US')
+        if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", requested):
+            return jsonify({'error': 'forbidden'}), 400
+        try:
+            data = int(data)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'invalid integer'}), 400
+        with Session(_engine) as _session:
+            _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
+        return jsonify({"result": "success", "locale": requested})

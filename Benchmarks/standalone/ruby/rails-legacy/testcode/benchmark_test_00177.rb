@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "rexml/parsers/streamparser"
+require "rexml/streamlistener"
 
-class TrackMembershipsController < ApplicationController
+class ReopenBatchesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +13,19 @@ class TrackMembershipsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def track_memberships
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    pending = user_input.to_s.split(',', -1)
-    collected = []
-    collected << pending.shift.strip until pending.empty?
-    data = collected.join(',')
-    cookies[:session] = { value: data, httponly: true, same_site: :strict }
-    render json: { status: "ok" }
+  def reopen_batches
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    handler = Class.new do
+      include REXML::StreamListener
+      attr_reader :content
+      def text(string)
+        (@content ||= +"") << string
+      end
+    end.new
+    REXML::Parsers::StreamParser.new(data.to_s, handler).parse
+    render json: { text: handler.content }
   end
 end

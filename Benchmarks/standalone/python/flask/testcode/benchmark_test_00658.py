@@ -1,24 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap3
 from flask import Blueprint, request, jsonify
-import os
-import jsonschema
-import contextvars
+from flask import session
+from marshmallow import Schema, fields
+from app_runtime import db_conn
 
 
-_request_value: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-bp = Blueprint("reopen_categories", __name__)
+bp = Blueprint("reschedule_dispatches", __name__)
 
 
-@bp.post("/reopen", endpoint="categories_reopen")
-def reopen_categories():
-    sentence = request.headers.get('X-Forwarded-Host', '')
-    _request_doc = {'value': sentence}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    sentence = _request_doc['value']
-    _request_value.set(sentence)
-    data = _request_value.get()
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+@bp.post("/dispatches/reschedule")
+def reschedule_dispatches():
+    memo = request.files['upload'].filename
+    memo = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': memo})['value']
+    parts = str(memo).split(',')
+    data = ' '.join(parts)
+    requested = request.args.get('related', '2')
+    requested = [row['name'] for row in db_conn.execute('SELECT name FROM products WHERE id = :id', {'id': requested})]
+    session['related'] = requested
+    db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
+    db_conn.commit()
     return jsonify({"result": "success"})

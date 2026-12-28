@@ -2,24 +2,27 @@
 package testcode
 
 import (
-	"crypto/sha3"
-	"encoding/hex"
 	"net/http"
+	"strconv"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ConfirmMenus(w http.ResponseWriter, r *http.Request) {
-	part := r.Header.Get("Accept")
-	_ = (&yaml.Node{}).Encode(part)
-	data := strings.ReplaceAll(part, "\x00", "")
-	listingGroup := sha3.New256()
-	listingGroup.Write([]byte(data))
-	hashStr := hex.EncodeToString(listingGroup.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
-}
-
-func registerConfirmMenus(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /menus/confirm", func(w http.ResponseWriter, r *http.Request) { ConfirmMenus(w, r) })
+func PinBalances(w http.ResponseWriter, r *http.Request) {
+	strip := r.PathValue("id")
+	_, _ = bson.Marshal(bson.M{"value": strip})
+	data := strip
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	const exportRecordSize = 512
+	recordCount, err := strconv.ParseInt(data, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid record count", http.StatusBadRequest)
+		return
+	}
+	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
+	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

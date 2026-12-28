@@ -36,20 +36,15 @@ public class BenchmarkTest00267 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response assignParcels(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("locale"), "all");
-        if (!sideRequested.matches("^[a-zA-Z0-9 _.#~\\-]+$")) { return Response.status(400).build(); }
-        response.setHeader("X-Locale", sideRequested);
-        String paragraph = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(paragraph);
-        java.util.Map<String, String> quoteLeaf = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        quoteLeaf.putAll(java.util.Map.of("value", paragraph));
-        String data = quoteLeaf.get("value");
-        java.nio.file.Path clause = java.nio.file.Paths.get(data).getFileName();
-        String memo = "/var/app/data/" + (clause == null ? "index" : clause.toString());
-        try (java.io.InputStream posting = new java.io.FileInputStream(memo)) {
-            response.setHeader("X-File-Bytes", String.valueOf(posting.readAllBytes().length));
-        }
+    public Response reserveSegments(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedHostValue);
+        String data = forwardedHostValue;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        java.security.MessageDigest cell = java.security.MessageDigest.getInstance("SHA3-256");
+        java.security.DigestInputStream snapshotStrip = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), cell);
+        snapshotStrip.transferTo(java.io.OutputStream.nullOutputStream());
+        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(cell.digest()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

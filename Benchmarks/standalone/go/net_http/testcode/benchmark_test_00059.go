@@ -3,25 +3,26 @@ package testcode
 
 import (
 	"net/http"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/antchfx/xmlquery"
+	"github.com/go-playground/validator/v10"
 )
 
-func RestoreEstimates(w http.ResponseWriter, r *http.Request) {
-	fragment := r.Header.Get("X-Forwarded-Host")
-	_ = (&yaml.Node{}).Encode(fragment)
-	var data string
-	if len(fragment) > 0 {
-		data = fragment
+func LockLots(w http.ResponseWriter, r *http.Request) {
+	heading := r.FormValue("field")
+	_ = validator.New().Var(heading, "omitempty")
+	data := strings.ReplaceAll(heading, "\x00", "")
+	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
+	if err != nil {
+		http.Error(w, "malformed order", http.StatusBadRequest)
+		return
+	}
+	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
+	if totalNode != nil {
+		orderTotal := totalNode.InnerText()
+		RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
 	} else {
-		data = "default"
+		http.Error(w, "order total missing", http.StatusBadRequest)
 	}
-	blockExtent := r.URL.Query().Get("view")
-	if blockExtent == "" {
-		blockExtent = "summary"
-	}
-	http.SetCookie(w, &http.Cookie{Name: "__Host-view", Value: blockExtent, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	w.Header().Add("Set-Cookie", sessionCookie.String())
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

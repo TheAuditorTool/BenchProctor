@@ -1,20 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import HTMLResponse
-import bleach
-from pydantic import create_model
+import re
+from fastapi.responses import JSONResponse
+from starlette.responses import PlainTextResponse
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.api_route("/parcels/settle/{id:path}", methods=["POST"])
-async def settle_parcels(request: Request, id: str):
-    content = id
-    content = create_model('_RequestModel', value=(str | None, None))(value=content).value
-    data = '%s' % (content,)
-    requested = request.query_params.get('greeting', '')
-    if requested:
-        requested = bleach.clean(requested)
-        request.session['greeting'] = requested
-    return HTMLResponse('<div>' + str(data) + '</div>')
+@router.post("/benefits/merge")
+async def merge_benefits(request: Request):
+    detail = request.headers.get('accept', '')
+    _request_doc = {'value': detail}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    detail = _request_doc['value']
+    if detail:
+        data = detail
+    else:
+        data = ''
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    with open('/var/app/data/' + str(data), 'r') as fh:
+        content = fh.read()
+    return PlainTextResponse(content)

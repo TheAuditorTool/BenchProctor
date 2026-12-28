@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class ReassignVehicles < Sinatra::Base
+class DuplicateReviews < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,17 +16,14 @@ class ReassignVehicles < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    block = Float(data, exception: false).to_s
-    $stderr.puts("action=" + block.to_s)
+  post "/*id" do
+    user_input = params[:id].to_s
+    field = { payload: user_input.to_s }
+    data = field.fetch(:payload)
+    hasher = OpenSSL::Digest.new("MD5")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
     content_type :json
-    JSON.generate({ logged: true })
+    JSON.generate({ digest: digest })
   end
 end

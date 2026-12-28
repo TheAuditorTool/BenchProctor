@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const jsonwebtoken = require("jsonwebtoken");
-const joi = require("joi");
 
-async function pauseForecasts(req, res) {
-  const requestValue = req.headers["x-forwarded-for"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const inviteParam = String(req.query.invite ?? "");
-  if (inviteParam) {
-    try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-    res.set("X-Invite", "verified");
-  }
-  const data = userInput != null ? userInput : '';
-  const claims = jsonwebtoken.decode(String(data));
-  res.json({ sub: claims && claims.sub }); return;
+async function trackLocations(req, res) {
+  const userInput = req.body?.payload || "";
+  const section = String(req.query.orderBy ?? "created");
+  if (!/^(asc|desc|name|created)$/.test(String(section))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order-By", section);
+  let data;
+  try { data = JSON.parse(userInput).value || ""; }
+  catch (updateFailure) { data = String(userInput); }
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const userDb = drizzle({ client: appDb });
+  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
+  res.json({ name: userRow ? userRow.name : null }); return;
 }
 
-module.exports = (app) => {
-  app.route("/forecasts/pause").post(pauseForecasts);
-};
+module.exports = { trackLocations };

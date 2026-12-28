@@ -2,45 +2,42 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func RateProjects(w http.ResponseWriter, r *http.Request) {
-	var subject struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&subject); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	titleExtent := subject.Payload
-	_, _ = bson.Marshal(bson.M{"value": titleExtent})
-	draft := strings.NewReplacer("\x00", "").Replace
-	data := draft(titleExtent)
-	sheet := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
-	content, sheetCard := sheet[data]
-	if !sheetCard {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
-		return
-	}
-	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	probe, err := probeClient.Head(content)
+func RankTimesheets(w http.ResponseWriter, r *http.Request) {
+	cookieObj, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	probe.Body.Close()
-	if probe.StatusCode/100 != 2 {
-		http.Error(w, "upstream unreachable", http.StatusBadGateway)
+	cookieValue := cookieObj.Value
+	_, _ = bson.Marshal(bson.M{"value": cookieValue})
+	data := strings.Join(strings.FieldsFunc(cookieValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	snapshot := r.Header.Get("X-Banner")
+	if snapshot == "" {
+		snapshot = "index.html"
+	}
+	sampleBlock := "/var/app/data"
+	card := filepath.Clean(filepath.Join(sampleBlock, snapshot))
+	summary, err := filepath.EvalSymlinks(card)
+	if err != nil {
+		http.Error(w, "access denied", http.StatusForbidden)
 		return
 	}
+	if summary != sampleBlock && !strings.HasPrefix(summary, sampleBlock+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
+		return
+	}
+	if sample, err := os.Stat(summary); err == nil {
+		w.Header().Set("X-Banner-Size", strconv.FormatInt(sample.Size(), 10))
+	}
+	os.Remove("/var/app/data/" + data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerRateProjects(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /projects/rate", func(w http.ResponseWriter, r *http.Request) { RateProjects(w, r) })
 }

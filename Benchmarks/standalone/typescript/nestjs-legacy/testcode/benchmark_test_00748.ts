@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
+import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,17 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "discounts", scope: Scope.DEFAULT })
+@Controller("projects")
 @UseFilters(FailureFilter)
-export class UpdateDiscountsController {
-  @Post("update")
-  async updateDiscounts(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const passage = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = passage.value;
-    const slotGroup = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    vm.compileFunction(String(slotGroup))();
-    return { created: true };
+export class NotifyProjectsController {
+  @RequestMapping({ path: "notify", method: RequestMethod.POST })
+  async notifyProjects(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const requestValue = xff || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const fingerprint = crypto.hash("md5", String(data));
+    return { fingerprint };
   }
 }
+
+@Module({ controllers: [NotifyProjectsController] })
+export class NotifyProjectsModule {}

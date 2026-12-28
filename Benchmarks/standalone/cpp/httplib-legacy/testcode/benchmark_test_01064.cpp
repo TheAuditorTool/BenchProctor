@@ -1,22 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <map>
-#include <openssl/evp.h>
+#include <cstdio>
+#include <unistd.h>
+#include <fcntl.h>
+#include <regex>
 #include "httplib.h"
 
-struct TransferDevicesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void TransferDevicesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void lock_receipts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Accept");
-    std::map<std::string, std::string> quote = {{"value", user_input}};
-    const std::map<std::string, std::string> text_sheet = {{"value", ""}, {"mode", "plain"}};
-    quote.insert(text_sheet.begin(), text_sheet.end());
-    std::string data = quote["value"];
-    unsigned char _digest[32];
-    size_t passage = 0;
-    EVP_Q_digest(nullptr, "SHA3-256", nullptr, data.c_str(), data.size(), _digest, &passage);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string user_input = req.body;
+    std::string data = !user_input.empty() ? user_input : std::string();
+    static const std::regex _re("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$");
+    std::string column = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        std::string _entry = std::string("login attempt user=") + column + "\n";
+        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
+        close(_audit);
+    }
     res.set_content("ok", "text/plain");
 }

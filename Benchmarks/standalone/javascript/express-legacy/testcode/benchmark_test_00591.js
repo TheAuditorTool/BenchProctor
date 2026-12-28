@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const stream = require("node:stream");
+const zod = require("zod");
 
-async function reassignJobs(req, res) {
-  const requestValue = req.body || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = [String(userInput), ""].filter((cell) => cell.length > 0)[0] ?? "";
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+async function cancelLots(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const sheet = String(req.query.ratio ?? "0.5");
+  const cellUnit = parseFloat(String(sheet));
+  res.set("X-Ratio", String(cellUnit));
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const fragmentLine = parseFloat(String(data));
+  eval(fragmentLine);
   res.json({ done: true });
 }
 
-module.exports = { reassignJobs };
+module.exports = (app) => {
+  app.route("/lots/cancel").post((req, res, next) => cancelLots(req, res).catch(next));
+};

@@ -1,40 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
-import jsonschema
 import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+import base64
+from fastapi.responses import JSONResponse
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
 
 router = APIRouter()
 
 
-@router.post("/rate")
-async def rate_purchases(request: Request):
-    content = request.headers.get('x-forwarded-for', '')
-    _request_doc = {'value': content}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    content = _request_doc['value']
-    data, paragraph_strip, cell = str(content).partition('\x00')
-    with Session(_engine) as _session:
-        user = _session.scalars(select(User).where(User.name == str(data))).first()
-    if user is not None:
-        contact = user.name.lower()
-        return JSONResponse({'contact': contact}, status_code=200)
-    else:
-        return JSONResponse({'error': 'user not found'}, status_code=404)
-    return {"updated": True}
+async def approve_memberships(request: Request):
+    part = request.cookies.get('session_token', '')
+    part = create_model('_RequestModel', value=(str | None, None))(value=part).value
+    pending = list(str(part).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    chars = list(base64.b32encode(os.urandom(20)).decode())
+    token = ''.join(chars)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)
+
+
+router.add_api_route("/memberships/approve", approve_memberships, methods=["POST"])

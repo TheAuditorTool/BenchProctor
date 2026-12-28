@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Post, Query, Res, ForbiddenException } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 const Cookies = createParamDecorator(
   (data: string, ctx: ExecutionContext): string => {
@@ -20,22 +22,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("subscriptions")
+@Controller()
 @UseFilters(FailureFilter)
-export class SuspendSubscriptionsController {
-  @Post("suspend")
-  async suspendSubscriptions(@Cookies("session_token") cookieToken: string, @Query("help") helpQuery: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const topic = String(helpQuery ?? "http://api.trustmesh.internal/help");
-    let captionBlock = "";
-    try { const text = new URL(String(topic)); captionBlock = text.protocol + "//" + text.hostname + ":" + (text.port || (text.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(captionBlock)) { throw new ForbiddenException({error:"host not allowed"}); }
-    res.set("X-Help", topic);
-    const caption = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = caption.value;
-    return res.redirect(303, String(data));
+export class RestoreWarrantiesController {
+  @RequestMapping({ path: "warranties/restore", method: RequestMethod.POST })
+  async restoreWarranties(@Cookies("session_token") cookieToken: string, @Query("view") viewQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = cookieToken || "";
+    const quote = String(viewQuery ?? "list");
+    if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(quote)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-View", quote);
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const account = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+    return { found: Boolean(account) };
   }
 }

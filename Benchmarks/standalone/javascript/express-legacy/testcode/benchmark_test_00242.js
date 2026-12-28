@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const fs = require("fs");
+const zod = require("zod");
 
-async function approveSuppliers(req, res) {
-  const requestValue = req.body.payload || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err, stdout) => console.log(stdout));
-  res.json({ done: true });
+async function reassignVisits(req, res) {
+  const requestValue = req.body || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const memo = String(req.query.template ?? "readme.md");
+  const contentPiece = new Set(["config.json", "index.html", "readme.md"]);
+  if (!contentPiece.has(memo)) { res.status(403).json({error:"forbidden"}); return; }
+  const column = "/var/app/data/" + memo;
+  res.set("X-Template", fs.existsSync(column) ? "custom" : "standard");
+  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(userInput)) { res.status(400).json({error:"invalid"}); return; }
+  fs.createReadStream("/var/app/data/" + userInput).on("error", () => res.status(404).end()).pipe(res); return;
 }
 
-module.exports = approveSuppliers;
+module.exports = { reassignVisits };

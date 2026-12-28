@@ -28,25 +28,20 @@ public class BenchmarkTest00217 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/addresses/restore")
-    public void restoreAddresses(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String heading = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(heading);
-        String data;
-        if (heading.length() > 65536) { data = heading.substring(0, 65536); }
-        else { data = heading; }
-        String paragraphColumn = data.matches("^(admin|user|guest|service)$") ? data : "admin";
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.NamingEnumeration<javax.naming.NameClassPair> groupEntries = ctx.list("cn=" + paragraphColumn + ",ou=groups,dc=example,dc=com");
-            int groupSize = 0;
-            while (groupEntries.hasMore()) { groupEntries.next(); groupSize++; }
-            response.setHeader("X-Group-Size", String.valueOf(groupSize));
-        } finally { ctx.close(); }
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(path = {"/channels/suspend", "/channels/suspend/"}, method = RequestMethod.GET)
+    public void suspendChannels(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("layout"), "all");
+        if (!sideRequested.matches("^[a-zA-Z0-9 _.#%]+$")) { response.sendError(400); return; }
+        response.setHeader("X-Layout", sideRequested);
+        String page = accept != null ? accept : "";
+        new org.yaml.snakeyaml.Yaml().dump(page);
+        String data = java.util.Arrays.stream(page.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        String blockStrip = data;
+        if (!blockStrip.isEmpty() && "=+-@\t\r".indexOf(blockStrip.charAt(0)) >= 0) { blockStrip = "'" + blockStrip; }
+        blockStrip = "\"" + blockStrip.replace("\"", "\"\"") + "\"";
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(blockStrip + ",active" + System.lineSeparator());
+        }
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

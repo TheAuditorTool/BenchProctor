@@ -5,21 +5,22 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'leases_', path: '/leases')]
-class ShowLeasesController
+#[Route(name: 'quotes_', path: '/quotes')]
+class TransferQuotesController
 {
-    #[Route('/show', methods: ['POST'])]
-    public function showLeases(Request $request)
+    #[Route('/transfer', methods: ['POST'])]
+    public function transferQuotes(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $notice): string => strtoupper($notice[0]), (string) $userInput);
-        $detailPart = hash_hmac('sha256', 'enc', (string) getenv('DATA_ENC_KEY'), true);
-        $clause = hash_hmac('sha256', 'mac', (string) getenv('DATA_ENC_KEY'), true);
-        $record = random_bytes(16);
-        $extent = $record . openssl_encrypt((string)$data, 'aes-256-cbc', $detailPart, OPENSSL_RAW_DATA, $record);
-        $ciphertext = $extent . hash_hmac('sha256', $extent, $clause, true);
-        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $column = explode(',', (string) $userInput);
+        $entryColumn = [];
+        while (count($column)) { $entryColumn[] = trim(array_shift($column)); }
+        $data = implode(',', $entryColumn);
+        if (!preg_match('#^[[:print:]]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('data', (string) $data);
+        return new JsonResponse(["committed" => true]);
     }
 }

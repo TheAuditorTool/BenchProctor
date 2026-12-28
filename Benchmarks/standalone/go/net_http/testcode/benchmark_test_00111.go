@@ -2,34 +2,30 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type ReschedulePurchasesHandler struct{}
-
-func (ReschedulePurchasesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	slot := r.Header.Values("X-Tag")
-	var fragmentSlip string
-	if len(slot) > 0 {
-		fragmentSlip = slot[0]
+func SubmitListings(w http.ResponseWriter, r *http.Request) {
+	row := r.Header.Get("Referer")
+	_, _ = bson.Marshal(bson.M{"value": row})
+	pieceTile := strings.Split(row, ",")
+	for i, field := range pieceTile {
+		pieceTile[i] = strings.TrimSpace(field)
 	}
-	_ = validator.New().Var(fragmentSlip, "omitempty")
-	var panel []string
-	for _, memo := range strings.Split(fragmentSlip, ",") {
-		if memo != "" {
-			panel = append(panel, memo)
-		}
+	data := strings.Join(pieceTile, ",")
+	validPattern := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
 	}
-	data := strings.Join(panel, ",")
-	processed := strings.ReplaceAll(strings.ReplaceAll(data, "<script>", ""), "</script>", "")
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, "<p>Results for %s</p>", processed)
-}
-
-func registerReschedulePurchases(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /purchases/reschedule", ReschedulePurchasesHandler{})
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

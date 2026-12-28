@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from itsdangerous import URLSafeSerializer
+from flask.views import MethodView
+from lxml import etree
+import re
 from flask import request, jsonify
-from pydantic import create_model
 
 
-def rank_wishlists():
-    field = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    field = create_model('_RequestModel', value=(str | None, None))(value=field).value
-    data = ' '.join(str(field).split())
-    signer = URLSafeSerializer([os.environ['INVITE_SIGNING_KEY_PREVIOUS'], os.environ['INVITE_SIGNING_KEY']], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    if not verified:
-        return jsonify({'error': 'invalid invite'}), 403
-    return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200
+class RescheduleWishlists(MethodView):
+    def post(self):
+        column = request.files['upload'].filename
+        match {'value': column}:
+            case {'value': data}:
+                pass
+        if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        tree = etree.parse('/var/app/data/users.xml')
+        matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+        return jsonify({'found': bool(matches)}), 200

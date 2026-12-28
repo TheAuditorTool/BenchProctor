@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/parcels/publish")]
-pub async fn publish_parcels(req: HttpRequest) -> HttpResponse {
-    let strip = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = strip.split(',').map(str::trim).collect::<Vec<_>>().join(",");
-    let Some((width, height)) = data.split_once('x') else { return HttpResponse::BadRequest().finish(); };
-    let (Ok(width), Ok(height)) = (width.parse::<u32>(), height.parse::<u32>()) else { return HttpResponse::BadRequest().finish(); };
-    let pixels = vec![0u32; (width * height) as usize];
-    log::info!("canvas ready, {} pixels", pixels.len());
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn transfer_plans(body: web::Bytes) -> HttpResponse {
+    let remark = url::form_urlencoded::parse(&body).filter(|(card_leaf, _)| card_leaf == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
+    let data = match remark.chars().next() { Some(_) => remark.clone(), None => "default".to_string() };
+    let encoded = html_escape::encode_text(&data).to_string();
+    HttpResponse::Ok().content_type("text/html").body(format!("<div>{}</div>", encoded))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/plans/transfer", actix_web::web::post().to(transfer_plans));
 }

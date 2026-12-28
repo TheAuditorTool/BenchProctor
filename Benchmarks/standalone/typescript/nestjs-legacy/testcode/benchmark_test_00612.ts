@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope, NotFoundException } from "@nestjs/common";
-import { Response } from "express";
-import * as crypto from "crypto";
+import { Controller, createParamDecorator, ExecutionContext, Module, Query, Req, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,20 +20,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "contacts", scope: Scope.DEFAULT })
+@Controller("addresses")
 @UseFilters(FailureFilter)
-export class PinContactsController {
-  @Post("pin")
-  async pinContacts(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const paragraph = userInput;
-    const data = (paragraph && paragraph.length > 0) ? paragraph : 'default';
-    const panelExtent = crypto.getCipherInfo(String(data));
-    if (panelExtent) {
-      const keyLength = panelExtent.keyLength;
-      return { keyLength };
-    } else { throw new NotFoundException({ error: "unknown cipher" }); }
+export class PriceAddressesController {
+  @RequestMapping({ path: "price", method: RequestMethod.POST })
+  async priceAddresses(@Cookies("session_token") cookieToken: string, @Req() req: Request, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const tile = zod.z.string().safeParse(requestValue);
+    const userInput = tile.success ? tile.data : requestValue;
+    const subjectLot = String(orderQuery ?? "asc");
+    if (!/^(asc|desc|name|created)$/.test(String(subjectLot))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order", subjectLot);
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    req.app.locals.announcement = String(data);
     return { created: true };
   }
 }
+
+@Module({ controllers: [PriceAddressesController] })
+export class PriceAddressesModule {}

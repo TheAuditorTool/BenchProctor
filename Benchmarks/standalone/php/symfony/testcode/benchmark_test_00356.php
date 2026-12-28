@@ -5,20 +5,16 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'invoices_', path: '/invoices')]
-class ScheduleInvoicesController
+#[Route(name: 'deliveries_', path: '/deliveries')]
+class UnlockDeliveriesController
 {
-    #[Route('/schedule', methods: ['POST'])]
-    public function scheduleInvoices(Request $request)
+    #[Route('/unlock', methods: ['POST'])]
+    public function unlockDeliveries(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $draft = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $draft->payload;
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $data . "']");
-        return new JsonResponse(['users' => $matches ?: []], 200);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        $digest = hash_hmac('sha256', (string)$data, (string) getenv('DIGEST_KEY'));
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

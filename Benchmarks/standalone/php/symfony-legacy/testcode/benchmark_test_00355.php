@@ -4,18 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 
-class PrioritizeStoresController
+#[Route(name: 'leases_', path: '/leases')]
+class PauseLeasesController
 {
-    public function __invoke(Request $request)
+    #[Route('/pause', methods: ['POST'])]
+    public function pauseLeases(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $record = [];
-        foreach (explode(',', (string) $userInput) as $captionLine) { $record[] = trim($captionLine); }
-        $data = implode(',', $record);
-        $notice = base64_decode((string)$data, true) ?: '';
-        $detail = openssl_decrypt(substr($notice, 28), 'aes-256-gcm', getenv('DATA_ENC_KEY'), OPENSSL_RAW_DATA, substr($notice, 0, 12), substr($notice, 12, 16));
-        return new JsonResponse(['claims' => $detail === false ? null : json_decode($detail, true)], 200);
+        $userInput = $request->headers->get('Authorization', '');
+        $data = array_values(array_filter([$userInput, null], fn ($quote) => $quote !== null))[0];
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('session', (string)$data, 0, '/', null, false, true, false, 'Strict'));
+        return $resp;
     }
 }

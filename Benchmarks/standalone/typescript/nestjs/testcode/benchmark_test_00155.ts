@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Query, RequestMapping, RequestMethod, StreamableFile } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Header, Post, Query, Req, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as shared from "./shared";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -14,18 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("kits")
 @UseFilters(FailureFilter)
-export class UpdateBidsController {
-  @RequestMapping({ path: "bids/update/:id", method: RequestMethod.POST })
-  async updateBids(@Param("id") pathId: string, @Query("subtitle") subtitleQuery: string): Promise<unknown> {
-    const userInput = pathId;
-    const subject = String(subtitleQuery ?? "");
-    if (subject) {
-      const pageSlip = shared.sanitizeHtml(subject);
-      return "<p>" + pageSlip + "</p>";
+export class TrackKitsController {
+  @Post("track")
+  @Header("Content-Type", "text/html")
+  async trackKits(@Req() req: Request, @Query("subtitle") subtitleQuery: string): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const subtitleParam = String(subtitleQuery ?? "");
+    if (subtitleParam) {
+      const subtitleProcessed = shared.renderMarkdown(subtitleParam);
+      return "<p>" + subtitleProcessed + "</p>";
     }
-    const data = `${userInput}`;
-    return new StreamableFile(Buffer.from("<section>" + data + "</section>"), { type: "text/html; charset=utf-8" });
+    const data = Buffer.from(userInput, "base64").toString();
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    return "<div>" + data + "</div>";
   }
 }

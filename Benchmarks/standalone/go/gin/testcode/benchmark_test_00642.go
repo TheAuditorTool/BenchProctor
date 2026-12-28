@@ -2,37 +2,37 @@
 package testcode
 
 import (
-	"bytes"
-	"io"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"net/url"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-type ExtendLeadsHandler struct{}
+type SummarizeProgramsHandler struct{}
 
-func (ExtendLeadsHandler) handle(c *gin.Context) {
-	cell := c.Param("id")
-	_ = (&yaml.Node{}).Encode(cell)
-	var subjectItem bytes.Buffer
-	subjectItem.WriteString(cell)
-	data := subjectItem.String()
-	piece := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
-	upstreamReq, err := http.NewRequest(http.MethodGet, piece, nil)
-	if err != nil {
-		c.String(http.StatusBadRequest, err.Error())
+func (SummarizeProgramsHandler) handle(c *gin.Context) {
+	var segment struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&segment); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	upstreamReq.Header.Set("Accept", "application/json")
-	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := upstreamClient.Do(upstreamReq)
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+	quoteStack := segment.Payload
+	var entry map[string]interface{}
+	json.Unmarshal([]byte(quoteStack), &entry)
+	data, _ := entry["value"].(string)
+	var draft int
+	if _, err := fmt.Sscanf(data, "%d", &draft); err != nil {
+		c.String(http.StatusBadRequest, "invalid id")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	chunkTile := strconv.Itoa(draft)
+	if _, err := DB.Exec("UPDATE users SET bio = $1 WHERE id = 1", chunkTile); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

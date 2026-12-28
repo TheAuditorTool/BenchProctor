@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/warranties/reassign")]
-pub async fn reassign_warranties(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let memo = query.get("id").cloned().unwrap_or_default();
-    struct DossierBatch { payload: String, received_bytes: usize }
-    fn prepare_unit(clause_group: DossierBatch) -> String { if clause_group.received_bytes > 1_048_576 { String::new() } else { clause_group.payload } }
-    let data = prepare_unit(DossierBatch { received_bytes: memo.len(), payload: memo.clone() });
-    static PATTERN_UNIT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
+pub async fn prioritize_shifts(req: HttpRequest) -> HttpResponse {
+    let note = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
-    struct BulletinBatch<'a> { #[validate(regex(path = *PATTERN_UNIT))] value: &'a str }
-    if validator::Validate::validate(&BulletinBatch { value: &data }).is_err() { return HttpResponse::BadRequest().finish(); }
-    #[derive(serde::Serialize)]
-    struct ContactRecord<'a> { name: &'a str, status: &'a str }
-    let Ok(mut contacts) = csv::Writer::from_path("/var/lib/app/exports/contacts.csv") else { return HttpResponse::InternalServerError().finish(); };
-    if contacts.serialize(ContactRecord { name: &data, status: "active" }).is_err() || contacts.flush().is_err() { return HttpResponse::InternalServerError().finish(); }
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &note });
+    struct DossierSheet { payload: String, received_bytes: usize }
+    fn reshape_card(field_leaf: DossierSheet) -> String { if field_leaf.received_bytes > 1_048_576 { String::new() } else { field_leaf.payload } }
+    let data = reshape_card(DossierSheet { received_bytes: note.len(), payload: note.clone() });
+    let Ok(callback) = url::Url::parse(&data) else { return HttpResponse::BadRequest().finish(); };
+    if let Some(callback_host) = callback.host_str() {
+        if callback_host.len() > 253 { return HttpResponse::BadRequest().finish(); }
+    } else { return HttpResponse::BadRequest().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

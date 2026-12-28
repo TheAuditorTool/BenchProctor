@@ -2,47 +2,61 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"io/ioutil"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"net/url"
+	"os"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func PausePayouts(w http.ResponseWriter, r *http.Request) {
+func CancelVenues(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	field, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
-	}
-	piecePart := field.Value
-	_ = validator.New().Var(piecePart, "omitempty")
+	row := r.Header.Get("Referer")
+	_ = jwt.MapClaims{"value": row}
 	var data string
-	if len(piecePart) > 0 {
-		data = piecePart
-	} else {
-		data = "default"
+	switch trimmed := strings.TrimSpace(row); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
+	default:
+		data = trimmed
 	}
-	row, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sealed, err := hex.DecodeString(data)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, "malformed token", http.StatusBadRequest)
 		return
 	}
-	quote := x509.NewCertPool()
-	quote.AppendCertsFromPEM(row)
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false, RootCAs: quote}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	panelSheet, err := aes.NewCipher(keyHash[:])
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
+	passage, err := cipher.NewGCM(panelSheet)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if len(sealed) < passage.NonceSize() {
+		http.Error(w, "malformed token", http.StatusBadRequest)
+		return
+	}
+	plainOut, err := passage.Open(nil, sealed[:passage.NonceSize()], sealed[passage.NonceSize():], nil)
+	if err != nil {
+		http.Error(w, "token rejected", http.StatusBadRequest)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"plain": string(plainOut)})
+}
+
+func registerCancelVenues(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/venues/cancel", func(w http.ResponseWriter, r *http.Request) { CancelVenues(w, r) })
 }

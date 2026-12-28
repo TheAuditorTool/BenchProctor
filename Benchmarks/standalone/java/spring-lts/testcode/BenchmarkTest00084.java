@@ -28,19 +28,25 @@ public class BenchmarkTest00084 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/badges/assign", "/badges/assign/"})
-    public void assignBadges(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String paragraph = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(paragraph);
-        String data;
-        if (paragraph.length() > 65536) { data = paragraph.substring(0, 65536); }
-        else { data = paragraph; }
-        int requested = Integer.parseInt(data);
-        int allocSize;
-        try { allocSize = Math.addExact(requested, 1); }
-        catch (ArithmeticException handlerException) { response.sendError(422, "size out of range"); return; }
-        response.setHeader("X-Alloc-Size", String.valueOf(allocSize));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping({"/bookings/reserve", "/bookings/reserve/"})
+    public void reserveBookings(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String excerpt = id != null ? id : "";
+        String data = excerpt;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        String sideRequested = request.getParameter("sitemap");
+        if (sideRequested != null) {
+            java.net.URI postingItem = java.net.URI.create(sideRequested);
+            int item = postingItem.getPort() != -1 ? postingItem.getPort() : "https".equalsIgnoreCase(postingItem.getScheme()) ? 443 : 80;
+            String panelEntry = (postingItem.getScheme() + "://" + postingItem.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + item;
+            if (postingItem.getRawUserInfo() != null || !panelEntry.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+            response.addHeader("Link", "<" + sideRequested + ">; rel=\"related\"");
+        }
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+        response.setContentType("text/html;charset=UTF-8");
+        String refreshPage = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(data) + "\">";
+        response.getWriter().print(refreshPage);
     }
 }

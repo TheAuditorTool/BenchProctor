@@ -1,25 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <cstdlib>
+#include <unistd.h>
 #include "httplib.h"
 
-static void cpp_store_note(char *_note) { std::cout << "stored " << _note << std::endl; delete[] _note; }
-struct EstimateLotsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct ReopenKitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void EstimateLotsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void ReopenKitsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_param_value("sort");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::cout << "sort order=" << _opt_copy << '\n';
-    delete[] _opt_copy;
-    _opt_copy = nullptr;
-    std::string user_input = req.get_param_value("id");
-    std::string data = !user_input.empty() ? user_input : std::string();
-    char *_note = new char[data.size() + 1];
-    std::strcpy(_note, data.c_str());
-    cpp_store_note(_note);
-    delete[] _note;
+    const std::string _opt = req.get_param_value("width");
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    std::cout << "showing width " << std::string(_opt_codes).substr(0, _opt_n) << std::endl;
+    std::string user_input = req.matches[1].str();
+    const char _buf[16] = "fixedcontent12";
+    size_t _span = std::strtoul(user_input.c_str(), nullptr, 10);
+    std::cout.write(_buf, static_cast<std::streamsize>(_span));
+    std::cout << std::endl;
     res.set_content("ok", "text/plain");
 }

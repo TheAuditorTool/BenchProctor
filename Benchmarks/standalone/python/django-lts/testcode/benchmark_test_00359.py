@@ -1,29 +1,35 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import os
-from django.http import FileResponse
+from pydantic import create_model
 from app_runtime import db
+import contextvars
 
 
-class ExtendMenus(View):
-    def post(self, request):
-        requested = request.GET.get('parent', '')
-        if requested:
-            item = request.session.get('owned_records') or []
-            title_block = str(requested).strip()
-            if not title_block.isdigit() or int(title_block) >= len(item):
-                return JsonResponse({'error': 'forbidden'}, status=403)
-            requested = str(item[int(title_block)])
-            db.execute('INSERT INTO audit_events (action) VALUES (?)', ('parent=' + str(requested),))
-        section = request.GET.get('id', '')
-        data = '%s' % (section,)
-        item = request.session.get('owned_records') or []
-        title_block = str(data).strip()
-        if not title_block.isdigit() or int(title_block) >= len(item):
+manifesto_record: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+def notify_facilities(request):
+    phrase = request.body.decode('utf-8')
+    phrase = create_model('_RequestModel', value=(str | None, None))(value=phrase).value
+    manifesto_record.set(phrase)
+    data = manifesto_record.get()
+    requested = request.GET.get('folder', '')
+    if requested:
+        note_extent = request.session.get('owned_records') or []
+        extent = str(requested).strip()
+        if not extent.isdigit() or int(extent) >= len(note_extent):
             return JsonResponse({'error': 'forbidden'}, status=403)
-        data = str(item[int(title_block)])
-        record_id = int(str(data))
-        if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-            return JsonResponse({'error': 'not found'}, status=404)
-        return FileResponse(open(f'/var/app/documents/{record_id}.pdf', 'rb'), content_type='application/pdf')
+        requested = str(note_extent[int(extent)])
+        request.session['folder'] = requested
+    note_extent = request.session.get('owned_records') or []
+    extent = str(data).strip()
+    if not extent.isdigit() or int(extent) >= len(note_extent):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    data = str(note_extent[int(extent)])
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return JsonResponse({'archived': changed.rowcount}, status=200)
+
+
+urlpatterns = [
+    path("facilities/notify", notify_facilities, name="facilities-notify"),
+]

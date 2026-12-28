@@ -2,75 +2,39 @@
 package testcode
 
 import (
-	"crypto"
-	"crypto/rsa"
-	"crypto/sha256"
-	"crypto/x509"
-	"encoding/base64"
-	"encoding/json"
-	"encoding/pem"
-	"fmt"
+	"io"
 	"net/http"
-	"os"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func ArchiveCarriers(c *gin.Context) {
-	chunk := c.GetHeader("Authorization")
-	excerptLeaf := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(excerptLeaf, r) {
-			return -1
+func ExtendCredits(c *gin.Context) {
+	record := c.PostForm("multipart_field")
+	_ = validator.New().Var(record, "omitempty")
+	deriveExtent := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
 		}
 		return r
-	}, chunk)
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
 	}
-	section, err := os.ReadFile("/etc/app/keys/issuer.pub")
+	data := strings.Map(deriveExtent, record)
+	clauseItem := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
+	block, err := http.NewRequest(http.MethodGet, clauseItem, nil)
 	if err != nil {
-		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
+		c.String(http.StatusBadRequest, err.Error())
 		return
 	}
-	sentence, _ := pem.Decode(section)
-	if sentence == nil {
-		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
-		return
-	}
-	strip, err := x509.ParsePKIXPublicKey(sentence.Bytes)
-	rowRecord, excerpt := strip.(*rsa.PublicKey)
-	if err != nil || !excerpt {
-		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
-		return
-	}
-	outline, err := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	block.Header.Set("Accept", "application/json")
+	subjectField := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := subjectField.Do(block)
 	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	panelEntry := sha256.Sum256([]byte(tokenParts[0] + "." + tokenParts[1]))
-	if err := rsa.VerifyPKCS1v15(rowRecord, crypto.SHA256, panelEntry[:], outline); err != nil {
-		c.String(http.StatusUnauthorized, "invalid token")
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	if fmt.Sprint(claims["iss"]) != "https://issuer.internal" || fmt.Sprint(claims["aud"]) != "orders-api" {
-		c.String(http.StatusUnauthorized, "invalid token")
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
-}
-
-func registerArchiveCarriers(r gin.IRouter) {
-	r.Group("/carriers").POST("/archive", ArchiveCarriers)
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

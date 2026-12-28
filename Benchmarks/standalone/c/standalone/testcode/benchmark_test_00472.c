@@ -6,37 +6,39 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <openssl/hmac.h>
-#include <openssl/provider.h>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
+#include <regex.h>
 
-void list_menus(int argc, char **argv)
+void publish_plans(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: application/octet-stream\r\n\r\n");
-    const char *user_input = getenv("HTTP_HOST");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_REFERER");
     if (user_input == NULL) user_input = "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char record[16], _key[32];
-    if (RAND_bytes(record, sizeof(record)) != 1) return;
-    HMAC(EVP_sha256(), _kv, (int)strlen(_kv), record, sizeof(record), _key, NULL);
-    OSSL_PROVIDER *cell_field = OSSL_PROVIDER_load(NULL, "legacy");
-    OSSL_PROVIDER *title = OSSL_PROVIDER_load(NULL, "default");
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _ct[528];
-    int _ctl = 0;
-    EVP_CipherInit_ex(_ctx, EVP_rc4(), NULL, _key, NULL, 1);
-    EVP_CipherUpdate(_ctx, _ct, &_ctl, (const unsigned char *)data, (int)strnlen(data, 512));
-    fwrite(record, 1, sizeof(record), stdout);
-    int _fin = 0;
-    if (EVP_EncryptFinal_ex(_ctx, _ct + _ctl, &_fin) == 1) {
-        fwrite(_ct, 1, (size_t)(_ctl + _fin), stdout);
+    regex_t _re;
+    const char *strip_block = "config";
+    if (regcomp(&_re, "^[a-zA-Z0-9 %._~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, user_input, 0, NULL, 0) == 0) strip_block = user_input;
+        regfree(&_re);
     }
-    EVP_CIPHER_CTX_free(_ctx);
-    if (title != NULL) OSSL_PROVIDER_unload(title);
-    if (cell_field != NULL) OSSL_PROVIDER_unload(cell_field);
+    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
+    if (_doc == NULL) return;
+    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
+    char _expr[512];
+    snprintf(_expr, sizeof(_expr), "user[@name='%s']/email", strip_block);
+    xmlNodePtr _root = xmlDocGetRootElement(_doc);
+    xmlXPathObjectPtr _xo = _root != NULL ? xmlXPathNodeEval(_root, (const unsigned char *)_expr, _xpc) : NULL;
+    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
+    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
+    if (_xo != NULL) xmlXPathFreeObject(_xo);
+    xmlXPathFreeContext(_xpc);
+    xmlFreeDoc(_doc);
+}
+
+int main(int argc, char **argv)
+{
+    publish_plans(argc, argv);
+    return 0;
 }

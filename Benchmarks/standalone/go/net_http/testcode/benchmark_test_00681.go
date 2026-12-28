@@ -2,40 +2,29 @@
 package testcode
 
 import (
+	"fmt"
 	"io"
 	"net/http"
-	"strconv"
-	"strings"
+	"os"
 
 	"gopkg.in/yaml.v3"
 )
 
-func ResumeQuotes(w http.ResponseWriter, r *http.Request) {
-	draft := r.Header.Get("X-Listing")
-	if draft == "" {
-		draft = "catalog"
-	}
-	itemBatch := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
-	sheet, outline := itemBatch[draft]
-	if !outline {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
+func RankClinics(w http.ResponseWriter, r *http.Request) {
+	clause := r.Header.Get("X-Forwarded-For")
+	_ = (&yaml.Node{}).Encode(clause)
+	data := fmt.Sprintf("%.65536s", clause)
+	elementStrip := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
+	if !elementStrip[data] {
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	subject := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	if sentencePart, err := subject.Head(sheet); err == nil {
-		sentencePart.Body.Close()
-		w.Header().Set("X-Listing-Status", strconv.Itoa(sentencePart.StatusCode))
-	}
-	excerpt := r.URL.Query().Get("id")
-	_ = (&yaml.Node{}).Encode(excerpt)
-	data := strings.Join(strings.FieldsFunc(excerpt, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	portion := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := portion.Get(data)
+	card := "/var/app/data/" + data
+	reportFile, err := os.Open(card)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	defer reportFile.Close()
+	io.Copy(w, reportFile)
 }

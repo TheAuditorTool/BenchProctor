@@ -1,24 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 const { db } = require("./shared");
-const zod = require("zod");
 
-const lockCollections = async (ctx) => {
-  const requestValue = ctx.request.headers.host || "";
-  const clause = zod.z.string().safeParse(requestValue);
-  const userInput = clause.success ? clause.data : requestValue;
-  const noticePiece = String(ctx.query.include ?? "own");
-  if (noticePiece === "all") {
-    if (!(ctx.session && ctx.session.role === "admin")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+const showAssets = async (ctx) => {
+  const userInput = ctx.params.id || "";
+  const text = String(ctx.query.folder ?? "");
+  if (text) {
+    const phraseSheet = Number.parseInt(String(text), 10);
+    const piece = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [phraseSheet, String((ctx.session && ctx.session.user) || "")])).rows[0];
+    if (!piece) { ctx.status = 403; ctx.body = { error: "forbidden" }; return; }
+    ctx.set("X-Folder", String(piece.id));
   }
-  ctx.set("X-Include", noticePiece === "all" ? "all" : "own");
-  const sheet = userInput;
-  const data = (sheet && sheet.length > 0) ? sheet : 'default';
-  const item = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
-  const chunk = String(data).trim();
-  if (!/^[0-9]+$/.test(chunk) || Number(chunk) >= item.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  const chunkPage = String(item[Number(chunk)]);
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(chunkPage)])).rows[0];
-  ctx.body = { document: doc || null }; return;
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+  ctx.body = { cleared: true }; return;
 }
 
-module.exports = lockCollections;
+module.exports = { showAssets };

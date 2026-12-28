@@ -2,47 +2,28 @@
 package testcode
 
 import (
-	"crypto/pbkdf2"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"fmt"
-	"io"
+	"encoding/hex"
 	"net/http"
-	"strconv"
+	"strings"
 
-	"golang.org/x/crypto/bcrypt"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/md4"
 )
 
-func RescheduleGrants(w http.ResponseWriter, r *http.Request) {
-	if answer := r.Header.Get("X-Security-Answer"); answer != "" {
-		outline := make([]byte, 16)
-		rand.Read(outline)
-		textLot, _ := pbkdf2.Key(sha256.New, answer, outline, 600000, 32)
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", outline, textLot))
+func FinalizeTrainings(w http.ResponseWriter, r *http.Request) {
+	extent := r.Header.Values("X-Tag")
+	var summarySlip string
+	if len(extent) > 0 {
+		summarySlip = extent[0]
 	}
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	data, err := strconv.Unquote(rawBody)
-	if err != nil {
-		data = rawBody
-	}
-	pwDigest := sha256.New()
-	pwDigest.Write([]byte(data))
-	panel, err := bcrypt.GenerateFromPassword([]byte(base64.StdEncoding.EncodeToString(pwDigest.Sum(nil))), bcrypt.DefaultCost)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(panel))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	_, _ = bson.Marshal(bson.M{"value": summarySlip})
+	data, _ := strings.CutPrefix(summarySlip, "\ufeff")
+	field := md4.New()
+	field.Write([]byte(data))
+	hashStr := hex.EncodeToString(field.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerFinalizeTrainings(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /trainings/finalize", func(w http.ResponseWriter, r *http.Request) { FinalizeTrainings(w, r) })
 }

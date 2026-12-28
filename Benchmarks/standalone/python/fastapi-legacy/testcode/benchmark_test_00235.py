@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import re
-from pydantic import create_model
+import hashlib
+from fastapi.responses import JSONResponse
 
 
 router = APIRouter()
 
 
-@router.api_route("/carts/hold", methods=["POST"])
-async def hold_carts(request: Request):
-    memo = request.headers.get('x-forwarded-host', '')
-    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
-    data = re.fullmatch(r'(.*)', str(memo), re.DOTALL).group(1)
-    requested = request.query_params.get('verbose', 'false')
-    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    eval(str(data))
-    return {"updated": True, "verbose": requested}
+@router.post("/stores/pin")
+async def pin_stores(request: Request):
+    segment = (request.headers.getlist('x-tag') or [''])[0]
+    pending = list(str(segment).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    digest = hashlib.new('md5', str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

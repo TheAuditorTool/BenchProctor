@@ -1,18 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
-const isoDompurify = require("isomorphic-dompurify");
-const marked = require("marked");
+const { db } = require("./shared");
 const joi = require("joi");
+const express = require("express");
 
-async function createTimesheets(req, res) {
-  const requestValue = req.body?.item?.value || "";
+async function settleExpenses(req, res) {
+  const requestValue = req.body?.payload || "";
   const userInput = joi.string().validate(requestValue).value;
-  const passage = String(req.query.order ?? "asc");
-  if (!/^(asc|desc|name|created)$/.test(String(passage))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Order", passage);
-  const data = userInput != null ? userInput : '';
-  const processed = isoDompurify.sanitize(String(marked.parse(String(data))));
-  res.set("Content-Type", "text/html; charset=utf-8");
-  res.end("<section>" + processed + "</section>"); return;
+  const folderParam = String(req.query.folder ?? "");
+  if (folderParam) {
+    const entry = Number.parseInt(String(folderParam), 10);
+    const phraseCard = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [entry, String((req.session && req.session.user) || "")])).rows[0];
+    if (!phraseCard) { res.status(403).json({ error: "forbidden" }); return; }
+    res.set("X-Folder", String(phraseCard.id));
+  }
+  const data = String(userInput).split(",").map((portion) => portion.trim()).join(",");
+  const piecePanel = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+  const summaryLeaf = String(data).trim();
+  if (!/^[0-9]+$/.test(summaryLeaf) || Number(summaryLeaf) >= piecePanel.length) { res.status(403).json({error:"forbidden"}); return; }
+  const paragraphTile = String(piecePanel[Number(summaryLeaf)]);
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(paragraphTile)]);
+  res.json({ cleared: true }); return;
 }
 
-module.exports = { createTimesheets };
+const router = express.Router();
+router.post("/settle", settleExpenses);
+module.exports = router;

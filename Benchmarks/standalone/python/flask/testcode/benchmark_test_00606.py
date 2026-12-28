@@ -1,25 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap3
+import html
+from urllib.parse import urlparse
 from flask import request, jsonify
-import os
+from flask import session
 import re
-from marshmallow import Schema, fields, validate, ValidationError
+from marshmallow import Schema, fields
 
 
-def rate_fulfillments():
-    requested = request.args.get('per_page', '25')
+def reassign_menus():
+    requested = request.args.get('docs_url', 'https://cdn.pycdn.io/docs')
     try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%\\-]+\\Z"))})().load({'value': str(requested)})
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    sentence = request.authorization.username if request.authorization else ''
-    data = [field_lot for field_lot in [sentence, None] if field_lot is not None][0]
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-    return jsonify({"result": "success", "per_page": requested})
-
-
-def init_app(app):
-    app.add_url_rule("/fulfillments/rate", view_func=rate_fulfillments, methods=["POST"])
+        parsed = urlparse(requested)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return jsonify({'error': 'invalid url'}), 400
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return jsonify({'error': 'forbidden host'}), 403
+    session['docs_url'] = requested
+    note = request.headers.get('Referer', '')
+    note = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': note})['value']
+    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(note), quote=True) + '">'
+    return page, 200, {'Content-Type': 'text/html'}

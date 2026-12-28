@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
-from pydantic import Field, ValidationError, create_model
+import os
+import base64
+import hashlib
+import jsonschema
+from app_runtime import db
 
 
-def duplicate_transfers(request):
-    requested = request.GET.get('bio', '')
-    if requested:
-        requested = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(requested))
-    tag_value = (request.POST.getlist('tags') or [''])[0]
-    data = [sentence for sentence in [tag_value, None] if sentence is not None][0]
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.%\\-]+$")))(value=str(data))
-    except ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
-    return JsonResponse({"saved": True, "bio": requested})
+def hold_campaigns(request):
+    extent = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    note_card = {'value': extent}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(note_card)
+    extent = note_card['value']
+    data = ' '.join(str(extent).split())
+    token = os.urandom(32).hex()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

@@ -7,23 +7,26 @@
 #include <stdint.h>
 #include <time.h>
 
-void schedule_payouts(int argc, char **argv)
+void unlock_shifts(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("QUERY_STRING");
-    if (_opt == NULL) _opt = "";
-    char memo[4096];
-    char draft_panel[1024];
-    snprintf(draft_panel, sizeof(draft_panel), "/var/app/data/%s", _opt);
-    if (realpath(draft_panel, memo) != NULL && strncmp(memo, "/var/app/data/", 14) == 0) printf("listing=%s\n", memo);
-    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t chunk = strlen(data);
-    while (chunk > 0 && (data[chunk - 1] == ' ' || data[chunk - 1] == '\t')) data[--chunk] = '\0';
-    char excerpt[512];
-    snprintf(excerpt, sizeof(excerpt), "/var/app/data/%s", data);
-    remove(excerpt);
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char _opt_text[24];
+    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
+    printf("format=%s\n", _opt_text);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    char *_dst = malloc(16);
+    if (_dst == NULL) return;
+    size_t _k = 0;
+    for (; data[_k] != '\0'; _k++) _dst[_k] = data[_k];
+    _dst[_k] = '\0';
+    printf("%s\n", _dst);
+    free(_dst);
+}
+
+int main(int argc, char **argv)
+{
+    unlock_shifts(argc, argv);
+    return 0;
 }

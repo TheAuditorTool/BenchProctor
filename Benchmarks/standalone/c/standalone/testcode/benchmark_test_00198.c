@@ -6,25 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <limits.h>
 
-static const char *adapt_record(const char *extent) { while (*extent == ' ') extent++; return extent; }
+struct bundle_card { const char *draft; };
 
-void submit_seasons(int argc, char **argv)
+void notify_channels(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long part_card = 0;
-    const char *passage = getenv("CONTENT_LENGTH");
-    if (passage != NULL) part_card = strtol(passage, NULL, 10);
-    if (part_card > 0) {
-        size_t listing = (size_t)part_card < sizeof(user_input_buf) - 1 ? (size_t)part_card : sizeof(user_input_buf) - 1;
-        size_t excerpt = fread(user_input_buf, 1, listing, stdin);
-        user_input_buf[excerpt] = '\0';
-    }
-    const char *user_input = user_input_buf;
-    const char *data = adapt_record(user_input);
-    printf(data);
-    printf("\n");
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    struct bundle_card draft_line;
+    draft_line.draft = user_input;
+    const char *data = draft_line.draft;
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n <= 0) _opt_n = 25;
+    printf("client: %ld\n", 1000 / _opt_n);
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _d = (int)_parsed;
+    div_t _pages = div(1000, _d);
+    printf("%d pages, %d on the last\n", _pages.quot, _pages.rem);
+}
+
+int main(int argc, char **argv)
+{
+    notify_channels(argc, argv);
+    return 0;
 }

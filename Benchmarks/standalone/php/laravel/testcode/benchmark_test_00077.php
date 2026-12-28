@@ -4,18 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class BatchInvoicesController
+class ListTransfersController
 {
-    public function batchInvoices(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = array_values(array_filter([$userInput, null], fn ($panel) => $panel !== null))[0];
-        $phraseCard = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-        $sentence = str_split($phraseCard);
-        $token = '';
-        for ($subject = 0; $subject < 32; $subject++) { $token .= $phraseCard[array_rand($sentence)]; }
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $contentExtent): string => strtoupper($contentExtent[0]), (string) $userInput);
+        $cellSheet = (int)$data;
+        $rows = DB::table('users')->whereRaw('id = \'' . $cellSheet . '\'')->get();
+        return response()->json(['rows' => $rows], 200);
     }
 }

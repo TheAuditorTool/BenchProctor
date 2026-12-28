@@ -1,33 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <regex>
-#include <vector>
-#include <algorithm>
 #include "httplib.h"
 
-void rate_guests(const httplib::Request &req, httplib::Response &res)
+void estimate_branches(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    const std::vector<std::string> clause = {user_input, std::string()};
-    const auto fragment_block = std::find_if(clause.begin(), clause.end(), [](const std::string &strip) { return !strip.empty(); });
-    std::string data = fragment_block != clause.end() ? *fragment_block : std::string();
-    static const std::regex _re("^[a-zA-Z0-9 _.%~\\-]+$");
-    std::string item = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + item + "']/email";
-    xmlXPathCompExprPtr _xcomp = xmlXPathCompile(reinterpret_cast<const unsigned char *>(_xexpr.c_str()));
-    xmlXPathObjectPtr _xobj = _xcomp ? xmlXPathCompiledEval(_xcomp, _xctx) : nullptr;
-    if (_xcomp) xmlXPathFreeCompExpr(_xcomp);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    res.set_content(_found, "text/plain");
+    std::string user_input = req.get_header_value("Cookie");
+    std::string::size_type cell = user_input.size();
+    while (cell > 0 && (user_input[cell - 1] == ' ' || user_input[cell - 1] == '\t')) --cell;
+    std::string data = user_input.substr(0, cell);
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.headers.emplace("Set-Cookie", std::string("__Host-session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    res.set_content("ok", "text/plain");
+}
+
+void register_estimate_branches(httplib::Server &svr)
+{
+    svr.Post("/branches/estimate", [](const httplib::Request &req, httplib::Response &res) { estimate_branches(req, res); });
 }

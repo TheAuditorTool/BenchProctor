@@ -1,14 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reschedule_teams() {
-  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
-  record="${user_input#"${user_input%%[![:space:]]*}"}"
-  case "$record" in
-    "{"*) data="${record%"${record##*[![:space:]]}"}";;
-    *) data="${user_input}";;
-  esac
-  printf '%s' "$data" | xmlstarlet sel -t -v '//name' -
+finalize_devices() {
+  user_input="$(jq -r '.item.value // empty' 2>/dev/null)"
+  printf -v data '%s' "${user_input%$'\n'}"
+  _url_re='^(https://(api\.example\.com|cdn\.example\.com)(:443)?|http://(api\.example\.com|cdn\.example\.com)(:80)?)(/[!-Z^-~]*)?$'
+  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
+  wget -q -O - -T 10 --max-redirect=0 -- "$data"
 }
 
-reschedule_teams "$@"
+finalize_devices "$@"

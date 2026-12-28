@@ -4,20 +4,25 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
-use Symfony\Component\Validator\Validation;
 
-class CreatePricesController
+class ArchiveCustomersController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function archiveCustomers(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $outline = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $outline);
-        $detailExtent = file_get_contents('/dev/urandom', false, null, 0, 16);
-        $token = bin2hex($detailExtent);
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $peerField = (string) $request->headers->get('X-Template', '');
+        if ($peerField !== '') {
+            $peerCheckedPath = realpath('/var/app/data/' . $peerField);
+            if ($peerCheckedPath === false || strpos($peerCheckedPath, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
+            $request->getSession()->set('last_template', $peerCheckedPath);
+        }
+        $slot = '/var/app/data/' . basename($userInput);
+        $passageField = (string)$slot;
+        if (!is_file($passageField) || !is_readable($passageField)) { return new JsonResponse(['error' => 'not found'], 404); }
+        $element = fopen($passageField, 'rb');
+        $sentenceColumn = (string) stream_get_contents($element, 65536);
+        fclose($element);
+        return new JsonResponse(['content' => $sentenceColumn], 200);
     }
 }

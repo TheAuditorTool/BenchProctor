@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res, Scope, ForbiddenException } from "@nestjs/common";
+import { Controller, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import * as nodeUtil from "util";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,18 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "deliveries", scope: Scope.DEFAULT })
+@Controller("tours")
 @UseFilters(FailureFilter)
-export class HoldDeliveriesController {
-  @Post("hold")
-  async holdDeliveries(@Headers("authorization") auth: string, @Query("report") reportQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const page = String(reportQuery ?? "date");
-    if (!["ls", "cat", "date", "whoami"].includes(page)) { throw new ForbiddenException({error:'forbidden'}); }
-    res.set("X-Report", page);
-    const data = nodeUtil.format("%s", userInput);
-    childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err: Error | null, stdout: string) => console.log(stdout));
+export class CloseToursController {
+  @RequestMapping({ path: "close", method: RequestMethod.POST })
+  async closeTours(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const excerptStack = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = excerptStack.value;
+    const extentLeaf = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+    await axios.create({ baseURL: String(extentLeaf), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
     return { created: true };
   }
 }
+
+@Module({ controllers: [CloseToursController] })
+export class CloseToursModule {}

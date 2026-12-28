@@ -1,21 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const fs = require("fs");
-const path = require("path");
-const zod = require("zod");
-const express = require("express");
+const joi = require("joi");
 
-async function priceFulfillments(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const channelParam = String(req.query.channel ?? "web");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)), { ca: fs.readdirSync("/etc/app/tls/certs").map((text) => fs.readFileSync(path.join("/etc/app/tls/certs", text))) });
+async function createPrescriptions(req, res) {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const userInput = joi.string().validate(requestValue).value;
   const [data] = String(userInput).split(',');
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((cellPart) => fs.readFileSync(path.join("/etc/app/tls/certs", cellPart))) }) });
-  res.json({ done: true });
+  let profile;
+  try { profile = JSON.parse(String(data)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
+  const city = String(profile?.address?.city ?? "").toUpperCase();
+  res.json({ city }); return;
 }
 
-const router = express.Router();
-router.post("/price", priceFulfillments);
-module.exports = router;
+module.exports = { createPrescriptions };

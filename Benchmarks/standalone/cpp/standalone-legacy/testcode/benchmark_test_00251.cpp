@@ -1,33 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
-#include <memory>
+#include <cstdlib>
+#include <vector>
 #include <algorithm>
+#include <numeric>
+#include <iterator>
+#include <openssl/evp.h>
 
-void tally_payments(int argc, char **argv)
+void schedule_drivers(int, char **)
 {
-    std::string user_input;
-    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(_fp);
-    }
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const std::string _opt = (argc > 3) ? argv[3] : "";
-    std::unique_ptr<char[]> _opt_copy(new char[_opt.size() + 1]);
-    std::strcpy(_opt_copy.get(), _opt.c_str());
-    std::cout << "view=" << _opt_copy.get() << '\n';
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    do {
-        if (_p[0] == '\0') break;
-        std::cout << _p << std::endl;
-    } while (0);
-    delete[] _p;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_REFERER");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::vector<std::string> sentence;
+    for (std::string::size_type chunk_sheet = 0, section = 0; section != std::string::npos; chunk_sheet = section + 1) { section = user_input.find(',', chunk_sheet); sentence.push_back(user_input.substr(chunk_sheet, section == std::string::npos ? std::string::npos : section - chunk_sheet)); }
+    std::transform(sentence.begin(), sentence.end(), sentence.begin(), [](std::string draft) { draft.erase(0, draft.find_first_not_of(" \t")); draft.erase(draft.find_last_not_of(" \t") + 1); return draft; });
+    std::string data = std::accumulate(std::next(sentence.begin()), sentence.end(), sentence.front(), [](const std::string &remark, const std::string &_b) { return remark + "," + _b; });
+    unsigned char _digest[64];
+    unsigned int field_panel = 0;
+    if (EVP_Digest(data.data(), data.size(), _digest, &field_panel, EVP_blake2b512(), nullptr) != 1) return;
+    std::cout << "digest " << (int)_digest[0] << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    schedule_drivers(argc, argv);
+    return 0;
 }

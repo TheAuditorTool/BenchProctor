@@ -1,21 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
-from pydantic import create_model
+import ssl
+import urllib.parse
+import urllib.request
+import requests
 
 
-def settle_lot(draft_column):
-    def arrange_block():
-        return draft_column.strip()
-    return arrange_block
-
-def archive_payments(request):
-    posting = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    posting = create_model('_RequestModel', value=(str | None, None))(value=posting).value
-    phrase = settle_lot(posting)
-    data = phrase()
-    snapshot = re.match(r'^[^@]+@([^@]+)$', str(data))
-    if snapshot is None:
-        return JsonResponse({'error': 'not an email address'}, status=400)
-    field_page = snapshot.group(1)
-    return JsonResponse({'domain': field_page}, status=200)
+def reconcile_trainings(request):
+    cell = request.META.get('HTTP_ACCEPT', '')
+    data = ' '.join(str(cell).split())
+    requested = request.GET.get('base', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+        request.session['base'] = requested
+    ctx = ssl.create_default_context()
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
+    return JsonResponse({"saved": True})

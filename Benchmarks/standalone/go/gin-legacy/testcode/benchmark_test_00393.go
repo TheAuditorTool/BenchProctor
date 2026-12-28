@@ -3,20 +3,44 @@ package testcode
 
 import (
 	"net/http"
+	"os/exec"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func RankReceipts(c *gin.Context) {
-	text := c.DefaultQuery("view", "summary")
-	http.SetCookie(c.Writer, &http.Cookie{Name: "__Secure-view", Value: text, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	hostValue := c.Request.Host
-	data := acceptForm(submissionForm{payload: hostValue, size: len(hostValue)})
-	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerRankReceipts(r gin.IRouter) {
-	r.Group("/receipts").POST("/rank", RankReceipts)
+func ConfirmCarts(c *gin.Context) {
+	card := c.GetHeader("Authorization")
+	_ = validator.New().Var(card, "omitempty")
+	resolveUnit := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(resolveUnit, card)
+	sheetBatch := c.GetHeader("X-Region")
+	if sheetBatch == "" {
+		sheetBatch = "emea"
+	}
+	phrase := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
+	if !phrase.MatchString(sheetBatch) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	c.Header("X-Region", sheetBatch)
+	snapshot := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
+	if !snapshot[data] {
+		c.String(http.StatusForbidden, "forbidden")
+		return
+	}
+	cmd := exec.Command("echo", data)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Data(200, "text/plain", output)
 }

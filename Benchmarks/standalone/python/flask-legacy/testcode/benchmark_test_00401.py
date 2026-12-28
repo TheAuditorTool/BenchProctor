@@ -1,23 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
+import os
+from flask import send_file
 from flask import request, jsonify
 from flask import session
-from lxml import etree
-import defusedxml.ElementTree
 from pydantic import create_model
 
 
-class CreateBookings(MethodView):
+class BundleStrip:
+    def __init__(self, sentence):
+        self._raw = sentence
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+class UnlockSubscriptions(MethodView):
     def post(self):
-        json_value = (request.get_json(silent=True) or {}).get('payload', '')
-        json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-        tile = []
-        for sentence_batch in str(json_value).split(','):
-            tile.append(sentence_batch.strip())
-        data = ','.join(tile)
-        requested = request.args.get('columns', '<columns/>')
-        requested = defusedxml.ElementTree.fromstring(requested).tag
-        session['columns'] = requested
-        card = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
-        etree.fromstring(str(data).encode(), card)
-        return jsonify({"result": "success"})
+        snapshot_page = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+        snapshot_page = create_model('_RequestModel', value=(str | None, None))(value=snapshot_page).value
+        data = BundleStrip(snapshot_page).value
+        detail = session.get('owned_records') or []
+        content = str(data).strip()
+        if not content.isdigit() or int(content) >= len(detail):
+            return jsonify({'error': 'forbidden'}), 403
+        data = str(detail[int(content)])
+        record_id = int(str(data))
+        if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+            return jsonify({'error': 'not found'}), 404
+        return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')

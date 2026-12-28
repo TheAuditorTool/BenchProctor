@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/packages")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00234 {
 
@@ -34,19 +35,15 @@ public class BenchmarkTest00234 {
     }
 
     @GET
-    @Path("/")
+    @Path("/reschedule")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response activateTrips(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String column = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(column);
-        String data = column.replace("\u0000", "");
-        String sentenceColumn = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-        byte[] quote = new byte[12];
-        try (java.io.InputStream listing = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { listing.readNBytes(quote, 0, 12); }
-        StringBuilder strip = new StringBuilder();
-        for (byte fragmentLeaf : quote) { strip.append(sentenceColumn.charAt(fragmentLeaf & 31)); }
-        String part = strip.toString();
-        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + part);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response reschedulePackages(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String field = xForwardedFor != null ? xForwardedFor : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(field);
+        String data = java.util.Optional.ofNullable(field).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> field);
+        if (!data.matches("^[\\t\\n\\r\\x20-\\x7e]+$")) { return Response.status(400).build(); }
+        request.getSession().setAttribute("displayName", data);
+        String greetingName = String.valueOf(request.getSession().getAttribute("displayName"));
+        return Response.ok("{\"greetingLength\":" + greetingName.length() + "}", MediaType.APPLICATION_JSON).build();
     }
 }

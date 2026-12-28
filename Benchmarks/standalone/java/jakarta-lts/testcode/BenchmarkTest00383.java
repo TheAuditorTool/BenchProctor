@@ -5,7 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.io.*;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -34,12 +33,21 @@ public class BenchmarkTest00383 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response resumeDeliveries(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String portion = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(portion);
-        return Response.ok(portion + ",data\n", "text/csv").build();
+    public Response tallyForecasts(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String headingEntry = rawBody != null ? rawBody : "";
+        java.util.Properties columnPanel = new java.util.Properties();
+        columnPanel.setProperty("value", "");
+        java.util.Properties extentEntry = new java.util.Properties(columnPanel);
+        if (!headingEntry.isBlank()) { extentEntry.setProperty("value", headingEntry); }
+        String data = extentEntry.getProperty("value");
+        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
+        try (redis.clients.jedis.Jedis verifiedCache = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
+            verifiedCache.setex("verified-email:" + data, 3600, "true");
+        }
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

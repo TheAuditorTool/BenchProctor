@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "digest"
 
-class SettleVenues < Sinatra::Base
+class LockTeams < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +16,17 @@ class SettleVenues < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/venues/settle" do
-    user_input = request.env["HTTP_HOST"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input ? user_input : ''
-    digest = Digest::SHA1.base64digest(data.to_s)
+  post "/teams/lock" do
+    user_input = params[:upload][:filename].to_s rescue ""
+    Rack::Utils.build_query("value" => user_input.to_s)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    item = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + item.to_s) }
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ logged: true })
   end
 end

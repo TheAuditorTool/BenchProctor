@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, Res, UnauthorizedException, InternalServerErrorException } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as crypto from "crypto";
-import * as path from "path";
-import * as jsonwebtoken from "jsonwebtoken";
-import * as zod from "zod";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -18,31 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("promotions")
 @UseFilters(FailureFilter)
-export class DetailRatingsController {
-  @Post()
-  async detailRatings(@Headers("x-custom-header") hdr: string, @Query("voucher") voucherQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = hdr || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const voucherParam = String(voucherQuery ?? "");
-    if (voucherParam) {
-      const slot = path.basename(String(jsonwebtoken.decode(String(voucherParam), { complete: true })?.header.kid ?? ""));
-      try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/" + slot + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-      res.set("X-Voucher", "verified");
-    }
-    const data = `${userInput}`;
-    const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-    const chunkCard = [process.env.JWT_SIGNING_KEY_PREVIOUS, process.env.JWT_SIGNING_KEY].filter((piece) => Boolean(piece));
-    if (chunkCard.length === 0) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
-    const given = Buffer.from(signaturePart || "", "base64url");
-    const extent = chunkCard.some((piece) => { const expected = crypto.createHmac("sha256", String(piece)).update(headerPart + "." + payloadPart).digest(); return given.length === expected.length && crypto.timingSafeEqual(given, expected); });
-    if (!extent) { throw new UnauthorizedException({ error: "invalid token" }); }
-    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+export class ReschedulePromotionsController {
+  @RequestMapping({ path: "reschedule", method: RequestMethod.POST })
+  async reschedulePromotions(@Headers("user-agent") ua: string): Promise<unknown> {
+    const userInput = ua || "";
+    const slotEntry = userInput;
+    const data = (slotEntry && slotEntry.length > 0) ? slotEntry : 'default';
+    const summarySheet = parseFloat(String(data));
+    const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const accounts = xpath.select("//user[name='" + summarySheet + "']", xmlDoc);
+    return { found: Array.isArray(accounts) ? accounts.length : 0 };
   }
 }
 
-@Module({ controllers: [DetailRatingsController] })
-export class DetailRatingsModule {}
+@Module({ controllers: [ReschedulePromotionsController] })
+export class ReschedulePromotionsModule {}

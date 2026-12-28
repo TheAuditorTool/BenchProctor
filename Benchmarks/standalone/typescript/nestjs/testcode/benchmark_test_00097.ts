@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,20 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("wishlists")
+@Controller({ path: "segments", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class UnlockWishlistsController {
-  @RequestMapping({ path: "unlock", method: RequestMethod.POST })
-  async unlockWishlists(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const sample = parseInt(String(userInput), 10);
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    const userDb = drizzle({ client: appDb });
-    const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + sample + "'")) as { id: number; name: string } | undefined;
-    return { name: userRow ? userRow.name : null };
+export class ReserveSegmentsController {
+  @Post("reserve")
+  async reserveSegments(@Headers("x-forwarded-host") forwardedHost: string, @Query("locale") localeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const remark = String(localeQuery ?? "en");
+    if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(remark)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Locale", remark);
+    const data = String(userInput).replace(/\u0000/g, "");
+    fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
+    return { created: true };
   }
 }
-
-@Module({ controllers: [UnlockWishlistsController] })
-export class UnlockWishlistsModule {}

@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const { renderMarkdown } = require("./shared");
+const fs = require("fs");
+const jsonwebtoken = require("jsonwebtoken");
 
-const archiveBalances = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const Ajv = require("ajv");
-  const clause = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(clause);
-  const userInput = clause.value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const processed = renderMarkdown(data);
-  const Handlebars = require("handlebars");
-  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
-  ctx.body = page;
+const unlockAgreements = async (ctx) => {
+  const userInput = ctx.request.headers.authorization || "";
+  const paragraphPanel = [];
+  const recastGroup = (stripBatch) => { paragraphPanel.push(stripBatch); };
+  String(userInput).split("\n").forEach(recastGroup);
+  const data = paragraphPanel.join("\n");
+  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
+  const claims = jsonwebtoken.decode(String(data));
+  ctx.body = { sub: claims && claims.sub }; return;
 }
 
-module.exports = { archiveBalances };
+module.exports = { unlockAgreements };

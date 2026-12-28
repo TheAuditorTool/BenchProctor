@@ -1,24 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const joi = require("joi");
-const stream = require("node:stream");
+const zod = require("zod");
 const express = require("express");
 
-async function unlockRosters(req, res) {
+async function reconcileDiscounts(req, res) {
   const requestValue = req.headers.accept || "";
-  const userInput = joi.string().validate(requestValue).value;
-  function tidyExtent(entry) { return String(entry).normalize("NFC"); }
-  const data = tidyExtent(userInput);
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const streamKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  const streamIv = crypto.randomBytes(8);
-  fs.writeFileSync("/var/data/cipher.iv", streamIv);
-  stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (err) console.error("encryption failed", err); });
-  res.json({ done: true });
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = [String(userInput), ""].filter((caption) => caption.length > 0)[0] ?? "";
+  let profile;
+  try { profile = JSON.parse(String(data)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
+  if (profile && profile.address && typeof profile.address.city === "string") {
+    const city = profile.address.city.toUpperCase();
+    res.json({ city }); return;
+  } else { res.status(422).json({ error: "address missing" }); return; }
 }
 
 const router = express.Router();
-router.post("/unlock", unlockRosters);
+router.post("/reconcile", reconcileDiscounts);
 module.exports = router;

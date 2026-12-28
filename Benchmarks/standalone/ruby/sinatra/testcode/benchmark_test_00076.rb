@@ -3,12 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "sequel"
+require "active_model"
+require "erb"
+require "net/http"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ActivateContacts < Sinatra::Base
+class ShowPromotions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,15 +19,17 @@ class ActivateContacts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/contacts/activate" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    remark = ->(row_line) { row_line.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = remark.call(user_input)
-    peer_field_value = (params[:limit] || "20").to_s
-    part = Integer(peer_field_value, exception: false).to_s
-    DB[:users].with_sql("SELECT * FROM users WHERE id = '" + data + "'").all
+  post "/promotions/show" do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    tile = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
+    uri = URI.parse(tile.to_s)
+    outbound = Net::HTTP::Get.new(uri)
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = uri.scheme == "https"
+    reply = http.request(outbound)
     content_type :json
-    JSON.generate({ status: "ok", limit: part })
+    JSON.generate({ upstream_status: reply.code.to_i })
   end
 end

@@ -3,18 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class RankProjectsController
+class TransferAddressesController
 {
-    public function rankProjects(Request $request)
+    public function transferAddresses(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $sentence = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $sentence->payload;
-        $peerField = (string) $request->query('compact', 'yes');
-        $extentLeaf = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
-        return response()->json(['compact' => $extentLeaf, 'ok' => 1]);
+        $userInput = $request->header('Referer', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $content = [];
+        foreach (explode(',', (string) $userInput) as $memoStrip) { $content[] = trim($memoStrip); }
+        $data = implode(',', $content);
+        $sheet = DB::selectOne('SELECT * FROM users WHERE id = :id', ['id' => $data]);
+        return response()->json(['user' => $sheet], 200);
     }
 }

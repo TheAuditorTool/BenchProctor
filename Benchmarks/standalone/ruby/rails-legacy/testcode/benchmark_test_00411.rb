@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "securerandom"
-require "digest"
+require "active_model"
+require "csv"
 
-class ScheduleGrantsController < ApplicationController
+class RescheduleParcelsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,13 +13,19 @@ class ScheduleGrantsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def schedule_grants
-    user_input = request.headers["Origin"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    sentence = { payload: user_input.to_s }
-    data = sentence.fetch(:payload)
-    token = SecureRandom.urlsafe_base64(16)
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
-    render json: { reset: "sent" }
+  def reschedule_parcels
+    user_input = request.referer.to_s
+    peer_field_value = (request.headers["X-Region"] || "north").to_s
+    strip = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.#%]+\z/ }
+    end.new(value: peer_field_value.to_s)
+    unless strip.valid?
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    CSV.open("/var/data/output.csv", "a") { |csv| csv << [user_input, "data"] }
+    render json: { status: "ok", region: peer_field_value }
   end
 end

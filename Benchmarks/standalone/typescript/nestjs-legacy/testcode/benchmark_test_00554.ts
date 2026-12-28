@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Res, Scope, ForbiddenException } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Headers, Post, Query, Req, Res, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import * as fs from "fs";
-import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,16 +17,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "ratings", scope: Scope.DEFAULT })
+@Controller("pickups")
 @UseFilters(FailureFilter)
-export class PauseRatingsController {
-  @Post("pause")
-  async pauseRatings(@Headers("accept") accept: string, @Res() res: Response): Promise<unknown> {
-    const userInput = accept || "";
-    const presentPanel = (note: string): string => note.trim();
-    const data: string = presentPanel(userInput);
-    const columnRow = path.resolve("/var/app/data", data);
-    if (!columnRow.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
-    fs.createReadStream(columnRow).on("error", () => res.status(404).end()).pipe(res); return;
+export class FinalizePickupsController {
+  @Post("finalize")
+  async finalizePickups(@Headers("origin") origin: string, @Req() req: Request, @Query("gallery") galleryQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = origin || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const galleryParam = String(galleryQuery ?? "");
+    if (galleryParam) {
+      const paragraph = Number.parseInt(String(galleryParam), 10);
+      const slotEntry = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [paragraph, String((req.session && req.session.user) || "")])).rows[0];
+      if (!slotEntry) { throw new ForbiddenException({ error: "forbidden" }); }
+      res.set("X-Gallery", String(slotEntry.id));
+    }
+    const recordId = Number.parseInt(String(userInput), 10);
+    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+    return { size: attachment.length };
   }
 }

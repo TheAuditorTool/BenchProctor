@@ -1,19 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Database from "better-sqlite3";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
 import Ajv from "ajv";
 
-export const estimateVisits = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.accept as string) || "";
-  const item = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(item);
-  const userInput = item.value;
-  const stripTile = String(req.query.theme ?? "light");
-  if (!/^[a-zA-Z0-9_.#\-]+$/.test(stripTile)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Theme", stripTile);
-  const [data] = String(userInput).split(',');
-  const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
-  const quote = '"' + String(data).replace(/"/g, '""') + '"';
-  appDb.exec("UPDATE users SET locked = 1 WHERE " + quote + " = 1; ANALYZE users;");
-  res.json({ accepted: true });
+export const extendReservations = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.payload as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const pinParam = String(req.body?.pin ?? "");
+  if (pinParam) {
+    const pinSalt = crypto.randomBytes(16);
+    const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, pinSalt.toString("hex") + ":" + crypto.scryptSync(String(pinParam), pinSalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+  }
+  function settleStrip(row: string): string { return row.normalize("NFC"); }
+  const data: string = settleStrip(userInput);
+  const salt = crypto.randomBytes(16);
+  const derived = crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256");
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$600000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
+  res.json({ username }); return;
 }

@@ -1,13 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-create_visits() {
-  user_input="$(cat /dev/stdin)"
-  panel="${user_input}"
-  adapt_piece() { printf "%s" "$panel" | sed 's/[[:space:]]*$//'; }
-  data=$(adapt_piece)
-  panel_field=$(printf '%s' "$data" | xmllint --nonet --dropdtd -)
-  printf '%s' "$panel_field" | xsltproc --nonet /etc/app/order_summary.xsl -
+restore_forecasts() {
+  user_input="$(sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1)"
+  _subject=$(printf '%s' "$user_input" | jq -rR 'split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson | .sub')
+  psql "$DATABASE_URL" -At -v owner="$_subject" <<< "SELECT id, name FROM documents WHERE owner = :'owner';"
 }
 
-create_visits "$@"
+restore_forecasts "$@"

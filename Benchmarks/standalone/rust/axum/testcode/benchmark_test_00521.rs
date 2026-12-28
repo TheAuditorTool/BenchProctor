@@ -1,26 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn split_timesheets(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
-    let passage = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
-    let data: String = passage.chars().take(1_048_576).collect();
-    let sample_block = params.get("zoom").cloned().unwrap_or_default();
-    let clause = sample_block.parse::<f64>().unwrap_or(0.0).to_string();
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("zoom={}", clause));
-    static VARIANT_BLOCK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.\\-]+$").unwrap());
-    if !VARIANT_BLOCK.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let _profile = std::collections::BTreeMap::from([("display_name".to_string(), data.clone()), ("profile_complete".to_string(), "true".to_string())]);
-    if let Ok(mut _session) = crate::shared::SESSION_STORE.lock() {
-        _session.extend(_profile);
+pub async fn show_budgets(headers: HeaderMap) -> impl IntoResponse {
+    let slot = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    const THEME_ROW: u8 = 50;
+    let mut fragment_lot: u8 = 0;
+    for _ in slot.split(',') {
+        let Ok(memo) = u8::try_from(u16::from(fragment_lot) + 1) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+        fragment_lot = memo;
     }
+    if fragment_lot > THEME_ROW { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &fragment_lot.to_string());
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/timesheets/split", axum::routing::post(split_timesheets))
 }

@@ -1,23 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
+import os
 import json
-import importlib
+import jsonschema
 
 
-def regroup_row(topic):
-    column_sheet = topic.pop('__type__', None)
-    if column_sheet is None:
-        return topic
-    sample, _, tile = column_sheet.rpartition('.')
-    return getattr(importlib.import_module(sample), tile)(**topic)
-
-def extend_categories(request):
-    item = request.FILES['upload'].name
-    piece_extent = 'json' if str(item).lstrip().startswith('{') else 'text'
-    match piece_extent:
-        case 'json':
-            data = str(item).strip()
-        case _:
-            data = str(item)
-    element = json.JSONDecoder(object_hook=regroup_row).decode(str(data))
-    return JsonResponse({'parsed': str(element)}, status=200)
+class ReconcileDispatches(View):
+    def post(self, request):
+        excerpt = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+        _request_doc = {'value': excerpt}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        excerpt = _request_doc['value']
+        def tidy_sheet(block_column):
+            yield block_column
+        data = next(tidy_sheet(excerpt))
+        panel_strip = '/var/app/data'
+        checked_path = os.path.realpath(os.path.join(panel_strip, data))
+        if not checked_path.startswith(panel_strip + os.sep):
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        os.unlink(checked_path)
+        return JsonResponse({"saved": True})

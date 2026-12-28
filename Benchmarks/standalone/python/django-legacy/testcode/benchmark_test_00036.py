@@ -1,15 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import base64
-import io
-import numpy as np
+import json
+import os
+import hashlib
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
 from marshmallow import Schema, fields
 
 
-def rank_campaigns(request):
-    tile = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    tile = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tile})['value']
-    panel_card = {'value': '', 'mode': 'plain'} | {'value': tile}
-    data = panel_card['value']
-    topic = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=False)
-    return JsonResponse({'items': int(topic.size)}, status=200)
+class SubmitRatings(View):
+    def post(self, request):
+        listing = request.META.get('HTTP_USER_AGENT', '')
+        listing = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': listing})['value']
+        try:
+            data = json.loads(listing).get('value', listing)
+        except (json.JSONDecodeError, AttributeError):
+            data = listing
+        row_extent = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+        ciphertext = DES.new(row_extent, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
+        return JsonResponse({'length': len(ciphertext)}, status=200)

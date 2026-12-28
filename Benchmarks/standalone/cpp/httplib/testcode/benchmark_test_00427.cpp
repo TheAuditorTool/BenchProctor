@@ -1,33 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <functional>
 #include "httplib.h"
 
-void estimate_itineraries(const httplib::Request &req, httplib::Response &res)
+void assign_estimates(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_header_value("Accept-Language");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    do {
-        if (_opt_copy[0] == '\0') break;
-        std::cout << "locale: " << _opt_copy << std::endl;
-    } while (0);
-    delete[] _opt_copy;
-    std::string user_input = req.matches[1].str();
-    auto extent = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = extent(user_input);
-    size_t _n = data.size();
-    char *_p = new char[_n + 1];
-    std::memcpy(_p, data.c_str(), _n + 1);
-    std::cout << _p << std::endl;
-    delete[] _p;
-    std::memset(_p, 0, _n + 1);
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.form.get_file("file").filename;
+    std::string data = !user_input.empty() ? user_input : std::string();
+    std::string heading_lot = data;
+    if (!heading_lot.empty() && (heading_lot[0] == '=' || heading_lot[0] == '+' || heading_lot[0] == '-' || heading_lot[0] == '@' || heading_lot[0] == '\t' || heading_lot[0] == '\r')) heading_lot.insert(heading_lot.begin(), '\'');
+    std::string field_card = "\"";
+    for (char card_row : heading_lot) { if (card_row == '"') field_card += '"'; field_card += card_row; }
+    field_card += '"';
+    std::string _export = std::string("user,status\r\n") + field_card + ",exported\r\n";
+    res.set_header("Content-Disposition", "attachment; filename=\"users.csv\"");
+    res.set_content(_export, "text/csv");
 }
 
-void register_estimate_itineraries(httplib::Server &svr)
+void register_assign_estimates(httplib::Server &svr)
 {
-    svr.Post("/itineraries/estimate/(.+)", [](const httplib::Request &req, httplib::Response &res) { estimate_itineraries(req, res); });
+    svr.Post("/estimates/assign", [](const httplib::Request &req, httplib::Response &res) { assign_estimates(req, res); });
 }

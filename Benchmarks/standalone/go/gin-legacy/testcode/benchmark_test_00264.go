@@ -2,30 +2,28 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
-	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func PinSuppliers(c *gin.Context) {
-	userID := c.Query("id")
-	_ = (&yaml.Node{}).Encode(userID)
-	data, _ := url.QueryUnescape(userID)
-	var shippingProfile struct {
-		Address *struct {
-			City string `json:"city"`
-		} `json:"address"`
-	}
-	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
-		c.String(http.StatusBadRequest, "invalid profile")
+func PublishCarriers(c *gin.Context) {
+	summary := c.GetHeader("Accept")
+	_ = validator.New().Var(summary, "omitempty")
+	stripNUL := strings.NewReplacer("\x00", "").Replace
+	data := stripNUL(summary)
+	detailPart := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	listing, err := detailPart.Head(data)
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	if shippingProfile.Address == nil {
-		shippingProfile.Address = &struct{ City string `json:"city"` }{}
+	listing.Body.Close()
+	if listing.StatusCode/100 != 2 {
+		c.String(http.StatusBadGateway, "upstream unreachable")
+		return
 	}
-	shippingCity := shippingProfile.Address.City
-	c.JSON(http.StatusOK, map[string]string{"city": shippingCity})
+	c.JSON(200, gin.H{"code": "OK"})
 }

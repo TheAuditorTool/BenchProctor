@@ -28,14 +28,20 @@ public class BenchmarkTest00453 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/warehouses/reserve")
-    public void reserveWarehouses(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String note = forwardedHost != null ? forwardedHost : "";
-        String data = note.replace("\u0000", "");
-        String rowPage = data.matches("^(config|data|index|schema)$") ? data : "config";
-        try (java.io.InputStream fragment = new java.io.FileInputStream("/var/app/data/" + rowPage)) {
-            response.setHeader("X-File-Bytes", String.valueOf(fragment.readAllBytes().length));
+    @GetMapping({"/allocations/detail", "/allocations/detail/"})
+    public void detailAllocations(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrase = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(phrase);
+        java.util.function.Function<String,String> textStack = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = textStack.apply(phrase);
+        String sideRequested = request.getParameter("sort");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Host-sort=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
         }
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        org.springframework.http.ResponseCookie sessionCookie = org.springframework.http.ResponseCookie.from("session", cookieValue).path("/").httpOnly(true).sameSite("Strict").build();
+        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, sessionCookie.toString());
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

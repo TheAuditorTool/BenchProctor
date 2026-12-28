@@ -5,16 +5,20 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class TransferJobsController
+class HoldLocationsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->header('Authorization', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = ($userInput !== null) ? $userInput : '';
-        $peerField = (string) $request->header('X-Attachment', 'readme.md');
-        $peerCheckedPath = '/var/app/data/' . basename($peerField);
-        $moved = rename('/var/app/uploads/incoming.tmp', '/var/app/data/' . (string)$data);
-        return response()->json(['attachment' => is_file($peerCheckedPath), 'moved' => $moved], 200);
+        $sampleLeaf = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $sampleLeaf->value();
+        $peerField = (string) $request->query('next', 'home');
+        $peerDestinations = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $peerProcessed = $peerDestinations[(string) $peerField] ?? '/';
+        session(['last_next' => $peerProcessed]);
+        $columnLot = (string) $data;
+        if (!str_starts_with($columnLot, '/') || str_starts_with($columnLot, '//') || str_contains($columnLot, '\\') || preg_match('/[\x00-\x20]/', $columnLot)) { return response()->json(['error' => 'invalid redirect'], 400); }
+        return redirect($columnLot);
     }
 }

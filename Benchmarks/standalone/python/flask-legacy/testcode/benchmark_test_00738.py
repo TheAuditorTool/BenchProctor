@@ -1,24 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask.views import MethodView
 import os
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields, validate, ValidationError
-from pydantic import create_model
+from flask import send_file
+from flask import request, jsonify
+from flask import session
+from app_runtime import db
 
 
-bp = Blueprint("reconcile_pickups", __name__)
-
-
-@bp.post("/pickups/reconcile")
-def reconcile_pickups():
-    excerpt = (request.get_json(silent=True) or {}).get('payload', '')
-    excerpt = create_model('_RequestModel', value=(str | None, None))(value=excerpt).value
-    parts = []
-    for token in str(excerpt).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9_.%]+\\Z"))})().load({'value': str(data)})
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    os.popen('ls -l -- ' + str(data)).read()
-    return jsonify({"result": "success"})
+class SubmitTransfers(MethodView):
+    def post(self):
+        requested = request.args.get('audience', 'team')
+        if requested == 'all' and session.get('role') != 'admin':
+            return jsonify({'error': 'forbidden'}), 403
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('audience=' + str(requested),))
+        sentence = request.files['upload'].read().decode('utf-8', 'ignore')
+        caption_line = 'json' if str(sentence).lstrip().startswith('{') else 'text'
+        match caption_line:
+            case 'json':
+                data = str(sentence).strip()
+            case _:
+                data = str(sentence)
+        record_id = int(str(data))
+        if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+            return jsonify({'error': 'not found'}), 404
+        return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')

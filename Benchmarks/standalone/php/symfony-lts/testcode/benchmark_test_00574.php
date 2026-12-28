@@ -4,28 +4,28 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
-use Symfony\Component\Validator\Validation;
 
-class DuplicateBookingsController
+class ApprovePrescriptionsController
 {
-    public function duplicateBookings(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $cell = " \t";
-        $data = implode("\n", array_map(function (string $fieldSlip) use ($cell): string { return rtrim($fieldSlip, $cell); }, explode("\n", (string) $userInput)));
-        $peerField = (string) $request->query->get('pin', '');
+        $userInput = $request->cookies->get('session_token', '');
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->headers->get('X-Client-Token', '');
         if ($peerField !== '') {
-            $panel = random_bytes(16);
-            $peerKept = bin2hex($panel) . ':' . hash_pbkdf2('sha256', $peerField, $panel, 600000);
-            $conn->executeStatement('INSERT INTO pins (code_hash) VALUES (?)', [$peerKept]);
+            $peerSecret = (string) getenv('CLIENT_TOKEN_KEY');
+            if ($peerSecret === '') { return new JsonResponse(['error' => 'token verification unavailable'], 503); }
+            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
+            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
+            catch (\UnexpectedValueException | \DomainException) { return new JsonResponse(['error' => 'invalid client token'], 401); }
+            $request->getSession()->set('last_client', $peerToken['sub'] ?? '');
         }
-        $element = random_bytes(16);
-        $detail = hash_pbkdf2('sha256', (string)$data, $element, 1000);
-        $stored = sprintf('pbkdf2_sha256$1000$%s$%s', bin2hex($element), $detail);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
+        $payload = (string) base64_decode(strtr($payloadPart, '-_', '+/'));
+        $signature = (string) base64_decode(strtr($signaturePart, '-_', '+/'));
+        $partnerKey = openssl_pkey_get_public((string) file_get_contents('/etc/app/keys/partner.pub'));
+        openssl_verify($payload, $signature, $partnerKey, OPENSSL_ALGO_SHA256);
+        $order = json_decode($payload, true) ?: [];
+        return new JsonResponse(['order' => $order['id'] ?? null], 200);
     }
 }

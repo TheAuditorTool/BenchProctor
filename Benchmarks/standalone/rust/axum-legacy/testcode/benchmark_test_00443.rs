@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Query;
 use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn reassign_kits(headers: HeaderMap) -> impl IntoResponse {
-    let cookie_value = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
-    let text = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = cookie_value.chars().filter(|c| !text.contains(c)).collect();
-    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    let Ok(_probe) = _client.head(&data).send().await else { return (StatusCode::BAD_GATEWAY, "").into_response(); };
-    if !_probe.status().is_success() { return (StatusCode::BAD_GATEWAY, "").into_response(); }
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn create_carts(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    let part = params.get("title").cloned().unwrap_or_default();
+    let passage_batch = ammonia::clean(&part);
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("title={}", passage_batch));
+    let item_piece = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    fn normalize(value: String) -> String { value.trim().to_string() }
+    let data = normalize(item_piece.clone());
+    let mut card_page = String::with_capacity(256);
+    card_page.push_str("<article class=\"card\"><h3>");
+    card_page.push_str(&html_escape::encode_text(&data));
+    card_page.push_str("</h3></article>");
+    ([("content-type", "text/html")], card_page).into_response()
 }

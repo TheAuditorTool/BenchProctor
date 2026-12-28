@@ -5,7 +5,7 @@ require "uri"
 require "openssl"
 require "active_model"
 
-class ExtendGrants < Sinatra::Base
+class TallyGrants < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +17,18 @@ class ExtendGrants < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/grants/extend" do
+  post "/" do
     user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    passage = user_input.to_s.split(',', -1)
-    chunk_unit = []
-    chunk_unit << passage.shift.strip until passage.empty?
-    data = chunk_unit.join(',')
-    digest = OpenSSL::Digest.new("BLAKE2b512").hexdigest(data.to_s)
+    data = "%s" % user_input
+    peer_field_value = (params[:order] || "asc").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    strip_sheet = "/var/app/data/" + File.basename(data)
+    File.delete(strip_sheet)
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ status: "ok", order: peer_field_value })
   end
 end

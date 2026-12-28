@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
+import subprocess
 from flask import request, jsonify
-import base64
-import pickle
-import jsonschema
+import re
+from marshmallow import Schema, fields
 
 
-def plan_tenants():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    data = str(json_value).replace('\x00', '')
-    pickle.loads(base64.b64decode(data))
+def rate_wishlists():
+    draft = (request.form.getlist('tags') or [''])[0]
+    draft = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': draft})['value']
+    parts = []
+    for token in str(draft).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
     return jsonify({"result": "success"})

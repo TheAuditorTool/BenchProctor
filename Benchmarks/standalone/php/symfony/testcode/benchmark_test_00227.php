@@ -3,20 +3,22 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
-class MergeFleetsController
+class PublishKitsController
 {
-    #[Route(path: '/fleets/merge', name: 'fleets_merge', methods: ['POST'])]
-    public function mergeFleets(Request $request)
+    #[Route(path: '/kits/publish', name: 'kits_publish', methods: ['POST'])]
+    public function publishKits(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        [$data] = explode("\0", (string) $userInput, 2);
-        $peerField = (string) $request->query->get('tag', 'general');
-        $peerListing = file_get_contents('https://catalog.corp.lan/v1/tags?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
-        $request->getSession()->set('last_tag', $peerListing !== false);
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]));
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Accept', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $remark = [];
+        foreach (explode(',', (string) $userInput) as $stripEntry) { $remark[] = trim($stripEntry); }
+        $data = implode(',', $remark);
+        $fragment = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $chunk = $fragment[(string) $data] ?? '/';
+        $phrase = '<!doctype html><meta http-equiv="refresh" content="0; url=' . htmlspecialchars((string)$chunk, ENT_QUOTES, 'UTF-8') . '">';
+        return new Response($phrase, 200, ['Content-Type' => 'text/html']);
     }
 }

@@ -1,20 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
+import timeit
 from flask import Blueprint, request, jsonify
-from lxml import etree
-import defusedxml.ElementTree
-from marshmallow import Schema, fields
+import re
+import jsonschema
+from app_runtime import db
 
 
-bp = Blueprint("confirm_partners", __name__)
+bp = Blueprint("split_units", __name__)
 
 
-@bp.post("/partners/confirm")
-def confirm_partners():
-    xml_value = request.get_data(as_text=True)
-    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    requested = request.args.get('widgets', '')
-    if requested:
-        requested = defusedxml.ElementTree.fromstring(requested).tag
-    detail = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(xml_value).encode(), detail)
-    return jsonify({"result": "success", "widgets": requested})
+@bp.post("/split", endpoint="units_split")
+def split_units():
+    requested = request.args.get('direction', 'desc')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return jsonify({'error': 'forbidden'}), 400
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('direction=' + str(requested),))
+    block = request.files['upload'].filename
+    _request_doc = {'value': block}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    block = _request_doc['value']
+    def tidy_card(part_field):
+        yield part_field
+    data = next(tidy_card(block))
+    timeit.timeit(stmt=str(data), number=1)
+    return jsonify({"result": "success"})

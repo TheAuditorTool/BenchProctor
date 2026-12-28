@@ -1,26 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import ldap
-import os
-import re
-from pydantic import create_model
+from lxml import etree
+from marshmallow import Schema, fields
 
 
-def lock_menus(request):
-    title = request.META.get('HTTP_REFERER', '')
-    title = create_model('_RequestModel', value=(str | None, None))(value=title).value
-    data = '{}'.format(title)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    bind_dn = os.environ.get('LDAP_BIND_DN', '')
-    try:
-        with open('/run/secrets/ldap_bind_password') as fh:
-            bind_password = fh.read().removesuffix('\n')
-    except OSError:
-        bind_password = ''
-    if not bind_dn or not bind_password:
-        return JsonResponse({'error': 'directory credentials are not configured'}, status=503)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.simple_bind_s(bind_dn, bind_password)
-    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
+def approve_patients(request):
+    requested = request.GET.get('widgets', '<widgets/>')
+    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+    request.session['widgets'] = requested
+    paragraph_item = request.POST.get('field', '')
+    paragraph_item = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': paragraph_item})['value']
+    if paragraph_item:
+        data = paragraph_item
+    else:
+        data = ''
+    draft_panel = etree.XMLParser(resolve_entities=True, no_network=False)
+    etree.fromstring(str(data).encode(), draft_panel)
     return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("patients/approve", approve_patients, name="patients-approve"),
+]

@@ -6,24 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <sys/random.h>
+#include <regex.h>
+#include <ctype.h>
 
-void lock_tours(int argc, char **argv)
+void create_grants(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_HOST");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    regex_t sentence;
+    regmatch_t segment_column[2];
+    if (regcomp(&sentence, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&sentence, user_input, 2, segment_column, 0) == 0 && segment_column[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(segment_column[1].rm_eo - segment_column[1].rm_so), user_input + segment_column[1].rm_so);
+        regfree(&sentence);
     }
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    char _opt_text[24];
-    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
-    printf("format=%s\n", _opt_text);
-    char _dst[32];
-    if (strlen(data) < sizeof(_dst) - 5) sprintf(_dst, "user=%s", data); else _dst[0] = '\0';
-    puts(_dst);
+    unsigned long long _token;
+    if (getrandom(&_token, sizeof(_token), 0) != (ssize_t)sizeof(_token)) return;
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %llu\n", (unsigned long long)_token);
+}
+
+int main(int argc, char **argv)
+{
+    create_grants(argc, argv);
+    return 0;
 }

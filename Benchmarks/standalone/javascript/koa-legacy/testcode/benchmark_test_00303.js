@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const vm = require("node:vm");
-const Router = require("@koa/router");
 
-const scheduleReservations = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const entry = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = entry.value;
-  const contentItem = parseFloat(String(data));
-  vm.compileFunction(String(contentItem))();
+const planBalances = async (ctx) => {
+  const userInput = ctx.query.id || "";
+  const archivedParam = String(ctx.query.archived ?? "false");
+  const archivedProcessed = ["true", "1", "yes", "on"].includes(String(archivedParam).toLowerCase()) ? "true" : "false";
+  ctx.set("X-Archived", archivedProcessed);
+  const collectPiece = (quote) => String(quote).trim();
+  const data = collectPiece(userInput);
+  const detailLeaf = parseFloat(String(data));
+  new Function("return (" + String(detailLeaf) + ");")();
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/reservations/schedule/:id", scheduleReservations);
-module.exports = router;
+module.exports = { planBalances };

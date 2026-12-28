@@ -2,48 +2,44 @@
 package testcode
 
 import (
-	"net"
 	"net/http"
 	"net/url"
-	"strconv"
+	"regexp"
 	"strings"
-
-	"github.com/go-playground/validator/v10"
 )
 
-type ShowChannelsHandler struct{}
+type ReschedulePromotionsHandler struct{}
 
-func (ShowChannelsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (ReschedulePromotionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	part := r.Header.Get("Accept")
-	_ = validator.New().Var(part, "omitempty")
-	listingCard := strings.NewReplacer("\x00", "").Replace
-	data := listingCard(part)
-	paragraph := r.URL.Query().Get("sheet")
-	if paragraph == "" {
-		paragraph = "spring"
+	topic := r.FormValue("field")
+	var portionSlip []string
+	for _, memo := range strings.Split(topic, ",") {
+		if memo != "" {
+			portionSlip = append(portionSlip, memo)
+		}
 	}
-	clause := "https://cdn.gocdn.net/catalog/" + url.PathEscape(paragraph)
-	field := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	if excerptRecord, err := field.Head(clause); err == nil {
-		excerptRecord.Body.Close()
-		w.Header().Set("X-Sheet-Status", strconv.Itoa(excerptRecord.StatusCode))
+	data := strings.Join(portionSlip, ",")
+	page := r.Header.Get("X-Theme")
+	if page == "" {
+		page = "classic"
 	}
-	dialURL, err := url.Parse(data)
-	if err != nil {
-		http.Error(w, "invalid url", http.StatusBadRequest)
+	paragraph := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
+	if !paragraph.MatchString(page) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
-	if err == nil {
-		defer conn.Close()
+	w.Header().Set("Link", "</reports?theme=" + url.QueryEscape(page) + ">; rel=\"self\"")
+	if _, err := DB.Exec("UPDATE users SET bio = '" + data + "' WHERE id = 1"); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerShowChannels(serveMux *http.ServeMux) {
-	serveMux.Handle("/channels/show", ShowChannelsHandler{})
+func registerReschedulePromotions(serveMux *http.ServeMux) {
+	serveMux.Handle("/promotions/reschedule", ReschedulePromotionsHandler{})
 }

@@ -1,39 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
 #include <cstring>
-#include <algorithm>
-#include <openssl/evp.h>
-#include <openssl/provider.h>
-#include <openssl/rand.h>
 #include "httplib.h"
 
-void lock_discounts(const httplib::Request &req, httplib::Response &res)
+struct LogbookField { virtual std::string restate_extent() const = 0; virtual ~LogbookField() = default; };
+struct FolioSheet : LogbookField { std::string outline; explicit FolioSheet(const std::string &caption_part) : outline(caption_part) {} std::string restate_extent() const override { return outline; } };
+
+void pause_appointments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Origin");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    unsigned char _ckey[32];
-    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    unsigned char extent[8];
-    if (RAND_bytes(extent, sizeof(extent)) != 1) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    OSSL_PROVIDER_load(nullptr, "legacy");
-    OSSL_PROVIDER_load(nullptr, "default");
-    EVP_CIPHER *entry_piece = EVP_CIPHER_fetch(nullptr, "CAST5-CBC", nullptr);
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char _cout[528]; int _coutl = 0;
-    if (entry_piece && EVP_EncryptInit_ex(_ctx, entry_piece, nullptr, _ckey, extent) == 1) EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
-    int _fin = 0;
-    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
-        std::string _wire(reinterpret_cast<const char *>(extent), sizeof(extent));
-        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
-        res.set_content(_wire, "application/octet-stream");
-    }
-    EVP_CIPHER_CTX_free(_ctx);
-    EVP_CIPHER_free(entry_piece);
+    std::string user_input = req.get_header_value("User-Agent");
+    FolioSheet sheet(user_input);
+    const LogbookField &note = sheet;
+    std::string data = note.restate_extent();
+    const std::string _opt = req.get_param_value("format");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "showing format " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    std::cout << _p << std::endl;
+    delete[] _p;
+    res.set_content("ok", "text/plain");
 }

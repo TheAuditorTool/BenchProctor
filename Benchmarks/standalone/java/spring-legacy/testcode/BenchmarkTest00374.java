@@ -2,6 +2,7 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,23 +29,29 @@ public class BenchmarkTest00374 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/orders/rank", "/orders/rank/"})
-    public void rankOrders(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getHeader("X-Section");
-        if (sideRequested != null) {
-            String note = sideRequested.matches("^(noop|identity|passthrough|echo)$") ? sideRequested : "noop";
-            response.setHeader("X-Section", note);
+    @RequestMapping(path = {"/timesheets/reopen", "/timesheets/reopen/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void reopenTimesheets(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("sort"), "all");
+        class PortfolioPart {
+            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%]+$") final String draft;
+            PortfolioPart(String draft) { this.draft = draft; }
         }
-        String partLot = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(partLot);
-        String data = java.util.Optional.ofNullable(partLot).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> partLot);
-        double page;
-        try { page = Double.parseDouble(data); }
-        catch (NumberFormatException renderFault) { response.sendError(400); return; }
-        String field = String.valueOf(page);
-        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(field).getValue();
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+        javax.validation.Validator cardPart = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!cardPart.validate(new PortfolioPart(sideRequested)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+        response.setHeader("X-Sort", sideRequested);
+        String quote = file != null ? file.getOriginalFilename() : "";
+        new org.yaml.snakeyaml.Yaml().dump(quote);
+        String data;
+        switch (quote.isEmpty() ? '\0' : quote.charAt(0)) {
+            case '\uFEFF': data = quote.substring(1); break;
+            case ' ': case '\t': data = quote.strip(); break;
+            default: data = quote; break;
+        }
+        String subjectStack = data;
+        if (!subjectStack.isEmpty() && "=+-@\t\r".indexOf(subjectStack.charAt(0)) >= 0) { subjectStack = "'" + subjectStack; }
+        subjectStack = "\"" + subjectStack.replace("\"", "\"\"") + "\"";
+        String contactRow = String.join(",", subjectStack, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

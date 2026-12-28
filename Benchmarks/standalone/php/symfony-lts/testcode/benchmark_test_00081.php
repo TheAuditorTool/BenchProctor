@@ -4,27 +4,27 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\Routing\Attribute\Route;
 
-enum RateDepositsBillingCycle: string
+#[Route('/vouchers/plan', methods: ['POST'])]
+class PlanVouchersController
 {
-    case Monthly = 'monthly';
-    case Annual = 'annual';
-
-    public function label(): string
+    public function __invoke(Request $request)
     {
-        return ucfirst($this->value) . ' billing';
-    }
-}
-
-class RateDepositsController
-{
-    public function rateDeposits(Request $request)
-    {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $record = RateDepositsBillingCycle::tryFrom((string)$userInput);
-        if ($record === null) { return new JsonResponse(['error' => 'unknown billing cycle'], 400); }
-        $panelItem = $record->label();
-        return new JsonResponse(['cycle' => $panelItem], 200);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $record): string => strtoupper($record[0]), (string) $userInput);
+        $jwt = (string)$data;
+        $slotBatch = (string) file_get_contents('/etc/app/keys/issuer.pub');
+        [$paragraph] = explode('.', $jwt);
+        $cell = \Firebase\JWT\JWT::jsonDecode(\Firebase\JWT\JWT::urlsafeB64Decode($paragraph));
+        $block = new \Firebase\JWT\Key($slotBatch, (string) ($cell->alg ?? 'RS256'));
+        try {
+            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $block);
+        } catch (\UnexpectedValueException | \DomainException) {
+            throw new HttpException(401, 'invalid token');
+        }
+        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

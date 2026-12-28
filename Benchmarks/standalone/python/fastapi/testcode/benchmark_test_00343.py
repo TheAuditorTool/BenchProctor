@@ -1,26 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from lxml import etree
-import io
-from pydantic import BaseModel
-from fastapi.responses import JSONResponse
-import defusedxml.ElementTree
-from app_runtime import db
+import subprocess
+import json
+import jsonschema
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-@router.api_route("/devices/reserve", methods=["POST"])
-async def reserve_devices(request: Request, req: UserInput):
-    json_value = req.payload
-    content = {'value': '', 'mode': 'plain'} | {'value': json_value}
-    data = content['value']
-    requested = request.query_params.get('filters', '<filters/>')
-    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('filters=' + str(requested),))
-    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False))
-    return JSONResponse({'root': doc.getroot().tag}, status_code=200)
+@router.api_route("/customers/approve", methods=["POST"])
+async def approve_customers(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    _request_doc = {'value': raw_body}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    raw_body = _request_doc['value']
+    data = json.loads(raw_body).get('value', '')
+    subprocess.check_output(['ls', '-l', '--', data])
+    return {"updated": True}

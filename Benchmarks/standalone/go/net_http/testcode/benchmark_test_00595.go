@@ -2,40 +2,49 @@
 package testcode
 
 import (
-	"bytes"
-	"fmt"
-	"io"
-	"log"
+	"context"
+	"encoding/json"
 	"net/http"
 	"regexp"
 	"strconv"
+
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func UpdateAccounts(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
+func RateEstimates(w http.ResponseWriter, r *http.Request) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	row := string(rawBytes)
-	var extentBatch bytes.Buffer
-	extentBatch.WriteString(row)
-	data := extentBatch.String()
-	slot := r.Header.Get("X-Ratio")
-	if slot == "" {
-		slot = "1.25"
-	}
-	var topic float64
-	if _, err := fmt.Sscanf(slot, "%f", &topic); err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
+	sample := reqBody.Item.Value
+	_ = validator.New().Var(sample, "omitempty")
+	sheetLine := context.WithValue(context.Background(), ctxKey("request_value"), sample)
+	data, _ := sheetLine.Value(ctxKey("request_value")).(string)
+	content := validator.New()
+	content.RegisterValidation("schema", func(extent validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(extent.Field().String())
+	})
+	if err := content.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	portion := strconv.FormatFloat(topic, 'f', -1, 64)
-	w.Header().Set("X-Ratio", portion)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	log.Printf("User action: %s", data)
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

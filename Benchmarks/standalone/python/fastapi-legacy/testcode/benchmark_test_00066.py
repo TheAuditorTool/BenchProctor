@@ -1,31 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi import Form
-from lxml import etree
-import defusedxml.ElementTree
+import xml.etree.ElementTree as ET
+from fastapi.responses import JSONResponse
+import re
 from pydantic import create_model
+from app_runtime import db
 
-
-def regroup_card(text):
-    def collect_lot():
-        return text.strip()
-    return collect_lot
 
 router = APIRouter()
 
 
-async def review_categories(request: Request, field: str = Form('')):
-    field_value = field
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    card_batch = regroup_card(field_value)
-    data = card_batch()
-    requested = request.query_params.get('widgets', '')
-    if requested:
-        requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
-        request.session['widgets'] = requested
-    segment = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(data).encode(), segment)
-    return {"updated": True}
-
-
-router.add_api_route("/categories/review", review_categories, methods=["POST"])
+@router.post("/prioritize")
+async def prioritize_collections(request: Request):
+    section = request.headers.get('referer', '')
+    section = create_model('_RequestModel', value=(str | None, None))(value=section).value
+    data = ','.join(map(str.strip, str(section).split(',')))
+    requested = request.query_params.get('expand', 'true')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('expand=' + str(requested),))
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return JSONResponse({'found': node is not None}, status_code=200)

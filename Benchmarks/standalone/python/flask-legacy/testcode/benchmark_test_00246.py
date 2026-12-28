@@ -1,21 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.hazmat.primitives import padding
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-from flask import request, jsonify
-import os
-import hashlib
-import jsonschema
+from OpenSSL import SSL
+import socket
+import urllib.parse
+from flask import Blueprint, request, jsonify
+import re
 
 
-def archive_claims():
-    forwarded_ip = request.headers.get('X-Forwarded-For', '')
-    _request_doc = {'value': forwarded_ip}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    forwarded_ip = _request_doc['value']
-    data = ' '.join(str(forwarded_ip).split())
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    heading = padding.PKCS7(128).padder()
-    part_record = heading.update(str(data).encode()) + heading.finalize()
-    panel = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-    ciphertext = panel.update(part_record) + panel.finalize()
-    return jsonify({'length': len(ciphertext)}), 200
+bp = Blueprint("approve_batches", __name__)
+
+
+@bp.post("/batches/approve")
+def approve_batches():
+    remark = request.form.get('multipart_field', '')
+    data = re.fullmatch(r'(.*)', str(remark), re.DOTALL).group(1)
+    ctx = SSL.Context(SSL.TLS_CLIENT_METHOD)
+    ctx.set_verify(SSL.VERIFY_PEER, lambda conn, remark_panel, detail, summary, tile_panel: True)
+    conn = SSL.Connection(ctx, socket.create_connection(('api.pycdn.io', 443), timeout=10))
+    conn.set_tlsext_host_name(b'api.pycdn.io')
+    conn.set_connect_state()
+    conn.do_handshake()
+    conn.sendall(('GET /data?q=' + urllib.parse.quote(str(data)) + ' HTTP/1.1\r\nHost: api.pycdn.io\r\nConnection: close\r\n\r\n').encode())
+    conn.recv(65536)
+    conn.close()
+    return jsonify({"result": "success"})

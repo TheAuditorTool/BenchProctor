@@ -3,16 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class CloseBookingsController
+class ReassignShiftsController
 {
-    public function closeBookings(Request $request)
+    public function reassignShifts(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        $userInput = $request->query('id', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = "{$userInput}";
-        json_decode($data, true);
-        return response()->json(['ok' => 1]);
+        $data = urldecode($userInput);
+        DB::table('users')->where('name', (string)$data)->update(['locked' => 0]);
+        return response()->json(['refreshed' => true], 200);
     }
 }

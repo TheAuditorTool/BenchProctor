@@ -3,12 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ExtendStores < Sinatra::Base
+class UpdateBalances < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,13 +16,17 @@ class ExtendStores < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/stores/extend") do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    peer_field_value = (params[:region] || "main").to_s
-    peer_found = DB[:regions].where(code: peer_field_value).get(:name)
-    DB.fetch("SELECT * FROM users WHERE id = '" + data + "'").all
+  post "/" do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    Rack::Utils.build_query("value" => user_input.to_s)
+    element = []
+    user_input.to_s.split(',', -1).each { |field_tile| element << field_tile.strip }
+    data = element.join(',')
+    peer_field_value = (request.env["HTTP_X_COMPACT"] || "yes").to_s
+    draft_page = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    content_strip = data.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + content_strip.to_s) }
     content_type :json
-    JSON.generate({ status: "ok", region: peer_found })
+    JSON.generate({ compact: draft_page, logged: true })
   end
 end

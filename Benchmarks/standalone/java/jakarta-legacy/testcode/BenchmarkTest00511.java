@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/assets")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00511 {
 
@@ -33,26 +34,30 @@ public class BenchmarkTest00511 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @GET
+    @Path("/transfer")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response duplicateTrips(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String recordLot = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(recordLot);
-        java.util.function.Function<String,String> title = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = title.apply(recordLot);
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("region"), "all");
-        class LeafletColumn {
-            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9_.%]+$") final String block;
-            LeafletColumn(String block) { this.block = block; }
+    public Response transferAssets(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Preview"), "false");
+        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { return Response.status(400).build(); }
+        response.setHeader("X-Preview", sideRequested);
+        String note = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String detailItem = note.indexOf(':') >= 0 ? note.substring(0, note.indexOf(':')) : note;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(detailItem);
+        String data = detailItem;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        String text = data.matches("^(noop|identity|passthrough|echo)$") ? data : "noop";
+        String contentSlip = java.util.Map.of("noop", "0", "identity", "1", "passthrough", "2", "echo", "3").getOrDefault(text, "0");
+        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + contentSlip + "; } }";
+        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
+        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
+        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
+        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
+        if (!formulaCompiled) { return Response.status(422).entity("formula did not compile").build(); }
+        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
+            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
+            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
         }
-        javax.validation.Validator caption = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!caption.validate(new LeafletColumn(sideRequested)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
-        response.setHeader("X-Region", sideRequested);
-        ProcessBuilder outlineSlip = new ProcessBuilder().redirectErrorStream(true);
-        outlineSlip.command("/bin/bash", "-c", "ping -c 1 -- " + data);
-        outlineSlip.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

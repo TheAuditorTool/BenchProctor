@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00180 {
     @InitBinder
@@ -28,16 +29,24 @@ public class BenchmarkTest00180 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/pledges/finalize", "/pledges/finalize/"}, consumes = "text/plain")
-    public void finalizePledges(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cell = rawBody != null ? rawBody : "";
-        java.io.StringWriter extentStack = new java.io.StringWriter();
-        new java.io.PrintWriter(extentStack).printf("%s", cell);
-        String data = extentStack.toString();
-        int quantity = Integer.parseInt(data);
-        int orderTotalCents = quantity * 1250;
-        if (orderTotalCents > 5_000_000) { response.sendError(422, "order exceeds credit limit"); return; }
-        response.setHeader("X-Order-Total", String.valueOf(orderTotalCents));
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00180.class);
+
+    @RequestMapping(value = "/listings/cancel", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @ResponseBody
+    public void cancelListings(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String item = file != null ? file.getOriginalFilename() : "";
+        new org.yaml.snakeyaml.Yaml().dump(item);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(item)); }
+        catch (NumberFormatException messageIssue) { data = item; }
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("opacity"), "1");
+        double summaryPart;
+        try { summaryPart = Double.parseDouble(sideRequested); }
+        catch (NumberFormatException messageFault) { response.sendError(400); return; }
+        String subject = String.valueOf(summaryPart);
+        response.setHeader("X-Opacity", subject);
+        String searchTerm = data.strip();
+        LOG.info("Search requested for " + searchTerm);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

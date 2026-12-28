@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
+import * as joi from "joi";
+import lodash from "lodash";
 
-export const holdRewards = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.params.id as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const content = String(userInput);
-  let data;
-  switch (content.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = content.normalize('NFC'); break;
-    default: data = content; break;
-  }
-  if (!/^[a-zA-Z0-9 _.%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  process.stderr.write("user action: " + String(data) + "\n");
-  res.json({ accepted: true });
+const reviewBalances = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req.body.variables?.input) as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const topic = userInput;
+  const data = (topic && topic.length > 0) ? topic : 'default';
+  const clausePage = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const token = lodash.shuffle([...clausePage]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
+
+export default reviewBalances;

@@ -3,17 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class ActivateWishlistsController
+class CloseTripsController
 {
-    public function __invoke(Request $request)
+    public function closeTrips(Request $request)
     {
         $userInput = $request->header('Authorization', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $peerField = (string) $request->header('X-Region', 'main');
-        $peerFound = DB::select('SELECT name FROM regions WHERE code = ?', [$peerField]);
-        $rows = DB::table('users')->whereRaw('id = \'' . $data . '\'')->get();
-        return response()->json(['region' => $peerFound, 'rows' => $rows], 200);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = vsprintf('%1$s', [$userInput]);
+        $records = (int) $data;
+        $headingEntry = (float) $records * 16;
+        if (abs($headingEntry) >= PHP_INT_MAX) { return response()->json(['error' => 'quantity too large'], 400); }
+        $frame = str_repeat("\0", (int) $headingEntry);
+        return response()->json(['frame_bytes' => strlen($frame)], 200);
     }
 }

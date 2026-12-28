@@ -5,46 +5,32 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"os"
-	"strconv"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SettleBenefits(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func ReviewPledges(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	_, _ = bson.Marshal(bson.M{"value": headerValue})
+	data := fmt.Sprintf("%.65536s", headerValue)
+	piece := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	paragraphField, section := piece[data]
+	if !section {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	paragraph := string(rawBytes)
-	data := acceptForm(submissionForm{payload: paragraph, size: len(paragraph)})
-	var fieldExtent float64
-	if _, err := fmt.Sscanf(data, "%f", &fieldExtent); err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
-		return
-	}
-	topic := strconv.FormatFloat(fieldExtent, 'f', -1, 64)
-	directoryFile, err := os.Open("/var/app/data/users.xml")
+	detail := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := detail.Get(paragraphField)
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	roleExpr, err := xpath.Compile("//user[@name='" + topic + "']/role")
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		c.Header("X-User-Role", roleNode.InnerText())
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
+}
+
+func registerReviewPledges(r gin.IRouter) {
+	r.Group("/pledges").POST("/review", ReviewPledges)
 }

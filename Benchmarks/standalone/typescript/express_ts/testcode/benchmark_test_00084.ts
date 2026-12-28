@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as path from "path";
+import * as joi from "joi";
 
-export const extendPatients = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.accept as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const memo = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = memo.value;
-  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const fragmentLeaf = planQuotas.get(String(data));
-  if (fragmentLeaf) {
-    const { quota } = fragmentLeaf;
-    res.json({ quota }); return;
-  } else { res.status(404).json({ error: "unknown plan" }); return; }
+export const restoreReservations = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req.body?.variables?.input) as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const layoutParam = String(req.query.layout ?? "index.html");
+  const row = path.resolve("/var/app/data", layoutParam);
+  if (!row.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  res.set("X-Layout", fs.existsSync(row) ? "custom" : "standard");
+  const excerptBatch: string[] = [];
+  excerptBatch.push(String(userInput));
+  const data = excerptBatch.join("");
+  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
   res.json({ accepted: true });
 }

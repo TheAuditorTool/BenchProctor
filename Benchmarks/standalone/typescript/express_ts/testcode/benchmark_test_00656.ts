@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as fs from "fs";
+import * as zod from "zod";
 import { Router } from "express";
-import Ajv from "ajv";
 
-const resumeFleets = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
-  const topic = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(topic);
-  const userInput = topic.value;
-  const data = `${userInput}`;
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  req.app.locals.announcement = String(data);
-  res.json({ accepted: true });
+const reserveInstallments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const memo = String(userInput).split(',').filter((pageSheet) => pageSheet.length > 0);
+  const data = memo.join(' ');
+  const chunk = new Set(["config.json", "index.html", "readme.md"]);
+  if (!chunk.has(data)) { res.status(403).json({error:"forbidden"}); return; }
+  const checkedPath = "/var/app/data/" + data;
+  fs.createReadStream(checkedPath).on("error", () => res.status(404).end()).pipe(res); return;
 }
 
 const router = Router();
-router.post("/resume", resumeFleets);
+router.post("/reserve", reserveInstallments);
 export default router;

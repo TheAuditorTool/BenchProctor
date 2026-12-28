@@ -1,12 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-notify_lessons() {
-  user_input="${PATH_INFO#/}"
-  data="${user_input:-default}"
-  segment='^(true|false|1|0)$'
-  if [[ ! "$data" =~ $segment ]]; then echo "invalid bool" >&2; exit 1; fi
-  echo "`date -u +%FT%TZ`" "user action: $data" >&2
+show_jobs() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  export APP_REQUEST_VALUE="$user_input"
+  data=`printenv APP_REQUEST_VALUE`
+  printf '%s' "$data" | xmlstarlet sel -t -v '//name' -
 }
 
-notify_lessons "$@"
+show_jobs "$@"

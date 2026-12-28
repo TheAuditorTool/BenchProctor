@@ -2,47 +2,78 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/rand"
+	"crypto"
+	"crypto/rsa"
 	"crypto/sha256"
-	"encoding/hex"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
 	"fmt"
+	"io/ioutil"
 	"net/http"
-	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/argon2"
+	"gopkg.in/yaml.v3"
 )
 
-func ResumeTasks(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+type RestoreCampaignsHandler struct{}
+
+func (RestoreCampaignsHandler) handle(c *gin.Context) {
+	quote := c.Query("id")
+	_ = (&yaml.Node{}).Encode(quote)
+	sentenceStack := strings.Split(quote, ",")
+	for i, row := range sentenceStack {
+		sentenceStack[i] = strings.TrimSpace(row)
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	data := strings.Join(sentenceStack, ",")
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	jsonValue := reqBody.Payload
-	_ = jwt.MapClaims{"value": jsonValue}
-	data := strings.ReplaceAll(jsonValue, "\x00", "")
-	if recovery := c.GetHeader("X-Recovery-Code"); recovery != "" {
-		record := make([]byte, 16)
-		rand.Read(record)
-		detailPart := argon2.IDKey([]byte(recovery), record, 3, 64*1024, 4, 32)
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("argon2id$%x$%x", record, detailPart))
-	}
-	pepper := os.Getenv("PASSWORD_PEPPER")
-	if pepper == "" {
-		c.String(http.StatusServiceUnavailable, "password hashing is not configured")
+	item, err := base64.RawURLEncoding.DecodeString(tokenParts[0])
+	if err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	pwMAC := hmac.New(sha256.New, []byte(pepper))
-	pwMAC.Write([]byte(data))
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hex.EncodeToString(pwMAC.Sum(nil)))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	partLeaf := map[string]interface{}{}
+	json.Unmarshal(item, &partLeaf)
+	postingLine := filepath.Base(fmt.Sprint(partLeaf["kid"]))
+	clauseGroup, err := ioutil.ReadFile("/etc/app/keys/" + postingLine + ".pub")
+	if err != nil {
+		c.String(http.StatusUnauthorized, "invalid token")
+		return
+	}
+	listingItem, _ := pem.Decode(clauseGroup)
+	if listingItem == nil {
+		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
+		return
+	}
+	listingSheet, err := x509.ParsePKIXPublicKey(listingItem.Bytes)
+	phraseSlip, subjectPanel := listingSheet.(*rsa.PublicKey)
+	if err != nil || !subjectPanel {
+		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
+		return
+	}
+	extentSheet, err := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	if err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	sampleRecord := sha256.Sum256([]byte(tokenParts[0] + "." + tokenParts[1]))
+	if err := rsa.VerifyPKCS1v15(phraseSlip, crypto.SHA256, sampleRecord[:], extentSheet); err != nil {
+		c.String(http.StatusUnauthorized, "invalid token")
+		return
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	claims := map[string]interface{}{}
+	json.Unmarshal(payload, &claims)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

@@ -11,7 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/discounts")
+@Path("/expenses")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00482 {
 
@@ -34,18 +34,21 @@ public class BenchmarkTest00482 {
         }
     }
 
-    @POST
-    @Path("/suspend")
-    @Consumes("text/plain")
+    @GET
+    @Path("/show")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response suspendDiscounts(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String strip = rawBody != null ? rawBody : "";
-        String data = strip.isEmpty() ? "default" : strip;
-        try (java.io.ObjectInputStream subjectRow = new java.io.ObjectInputStream(new java.io.ByteArrayInputStream(java.util.Base64.getDecoder().decode(data)))) {
-            subjectRow.setObjectInputFilter(java.io.ObjectInputFilter.Config.createFilter("java.lang.String;java.util.HashMap;!*"));
-            Object field = subjectRow.readObject();
-            response.setHeader("X-Draft-Class", field != null ? field.getClass().getName() : "null");
+    public Response showExpenses(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String slot = id != null ? id : "";
+        String data;
+        switch (slot.isEmpty() ? '\0' : slot.charAt(0)) {
+            case '\uFEFF': data = slot.substring(1); break;
+            case ' ': case '\t': data = slot.strip(); break;
+            default: data = slot; break;
         }
+        byte[] captionCard = new byte[8];
+        try (java.io.InputStream sentence = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { sentence.readNBytes(captionCard, 0, 8); }
+        int phrasePart = (int) Long.remainderUnsigned(java.nio.ByteBuffer.wrap(captionCard).getLong(), 1_000_000);
+        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", phrasePart));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

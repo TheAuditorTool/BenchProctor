@@ -2,44 +2,25 @@
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
-	"os"
-	"regexp"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ActivateBadges(c *gin.Context) {
-	chunk := c.GetHeader("Origin")
-	entryUnit := validator.New()
-	entryUnit.RegisterValidation("schema", func(tile validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(tile.Field().String())
-	})
-	if err := entryUnit.Var(chunk, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
+func SummarizeItineraries(c *gin.Context) {
+	region := c.DefaultQuery("region", "emea")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Host-region", Value: region, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	var column struct {
+		Variables map[string]string `json:"variables"`
 	}
-	directoryFile, err := os.Open("/var/app/data/users.xml")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	roleExpr, err := xpath.Compile("//user[@name='" + chunk + "']/role")
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		c.Header("X-User-Role", roleNode.InnerText())
-	}
+	json.NewDecoder(c.Request.Body).Decode(&column)
+	entryUnit := column.Variables["input"]
+	_ = (&yaml.Node{}).Encode(entryUnit)
+	var summary map[string]interface{}
+	json.Unmarshal([]byte(entryUnit), &summary)
+	data, _ := summary["value"].(string)
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Host-session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	c.JSON(200, gin.H{"code": "OK"})
 }

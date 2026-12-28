@@ -4,14 +4,10 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "securerandom"
-require "digest"
-require "bcrypt"
-require "sequel"
+require "jwt"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class DetailVenues < Sinatra::Base
+class BatchLocations < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -23,23 +19,26 @@ class DetailVenues < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/venues/detail") do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+  post Mustermann.new("/locations/batch") do
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    draft = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = draft["value"]
-    peer_field_value = params[:recovery_code].to_s
+    clause_part = -> { user_input.to_s.strip }
+    data = clause_part.call
+    peer_field_value = request.env["HTTP_X_PARTNER_TOKEN"].to_s
     unless peer_field_value.empty?
-      peer_salt = SecureRandom.hex(16)
-      peer_kept = peer_salt + ":" + OpenSSL::KDF.scrypt(peer_field_value, salt: peer_salt, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
-      DB[:recovery_codes].insert(code_hash: peer_kept)
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, nil, true, algorithm: "RS256") do |peer_fields|
+          peer_key_file = File.join("/etc/app/keys/partner", File.basename(peer_fields["kid"].to_s) + ".pub")
+          raise JWT::DecodeError, "unknown signing key" unless File.file?(peer_key_file)
+          OpenSSL::PKey::RSA.new(File.read(peer_key_file))
+        end
+        session[:partner] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        halt 401, JSON.generate({ error: "invalid partner token" })
+        return
+      end
     end
-    hasher = Digest::SHA384.new
-    hasher.update(data.to_s)
-    stored = BCrypt::Password.create(hasher.base64digest, cost: 12).to_s
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: stored)
-    content_type :json
-    JSON.generate({ username: login })
+    claims, = JWT.decode(data.to_s, OpenSSL::PKey::RSA.new(File.read("/etc/app/jwt_signing.pub")), true, algorithm: "RS256")
+    halt 200, JSON.generate({ sub: claims["sub"] })
   end
 end

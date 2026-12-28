@@ -1,21 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const jsonwebtoken = require("jsonwebtoken");
+const dgram = require("dgram");
 const joi = require("joi");
+const Router = require("@koa/router");
 
-const approveInvoices = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
+const reconcileCategories = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
   const userInput = joi.string().validate(requestValue).value;
-  const receiptParam = String(ctx.query.receipt ?? "");
-  if (receiptParam) {
-    try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-    ctx.set("X-Receipt", "verified");
-  }
-  const element = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = element.value;
-  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-  const claims = jsonwebtoken.decode(String(data));
-  ctx.body = { sub: claims && claims.sub }; return;
+  const feedParam = String(ctx.query.feed ?? "http://api.trustmesh.internal/feed");
+  let field = "";
+  try { const draftStrip = new URL(String(feedParam)); field = draftStrip.protocol + "//" + draftStrip.hostname + ":" + (draftStrip.port || (draftStrip.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(field)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  ctx.set("X-Feed", feedParam);
+  const caption = [];
+  for (const excerpt of String(userInput).split(',')) { if (excerpt !== '') { caption.push(excerpt); } }
+  const data = caption.join(',');
+  const element = dgram.createSocket("udp4");
+  element.send("ping", 514, new URL(String(data)).hostname, () => element.close());
+  ctx.body = { ack: true };
 }
 
-module.exports = { approveInvoices };
+const router = new Router();
+router.post("/reconcile", reconcileCategories);
+module.exports = router;

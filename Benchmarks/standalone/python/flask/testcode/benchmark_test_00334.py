@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-from flask import session
-from marshmallow import Schema, fields
-from app_runtime import db
+from lxml import etree
+import re
+from flask import Blueprint, request, jsonify
+import jsonschema
 
 
-def batch_payouts():
-    requested = request.args.get('duplicate_of', '')
-    if requested:
-        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
-        if record is None or record['owner'] != session.get('user'):
-            return jsonify({'error': 'forbidden'}), 403
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('duplicate_of=' + str(requested),))
-    tile = request.form.get('multipart_field', '')
-    tile = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tile})['value']
-    data = str(tile).replace('\x00', '')
-    if session.get('role') != 'admin':
-        return jsonify({'error': 'forbidden'}), 403
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    return jsonify({'record': dict(record) if record else None}), 200
+bp = Blueprint("close_categories", __name__)
+
+
+@bp.post("/categories/close")
+def close_categories():
+    sentence = request.headers.get('X-Forwarded-For', '')
+    _request_doc = {'value': sentence}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sentence = _request_doc['value']
+    heading_extent = {'value': '', 'mode': 'plain'} | {'value': sentence}
+    data = heading_extent['value']
+    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return jsonify({'found': bool(matches)}), 200

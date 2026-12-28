@@ -1,18 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-plan_courses() {
+hold_stores() {
   user_input="$HTTP_ORIGIN"
-  printf -v data '%s' "${user_input%$'\n'}"
-  column="${HTTP_X_SHEET:-spring}"
-  draft_stack="$column"; segment=""
-  for ((record = 0; record < ${#draft_stack}; record++)); do
-    piece=${draft_stack:record:1}
-    case "$piece" in [a-zA-Z0-9.~_-]) segment+="$piece";; *) printf -v panel_lot '%%%02X' "'$piece"; segment+="$panel_lot";; esac
-  done
-  element="https://cdn.example.com/catalog/$segment"
-  wget -q -T 5 -O /var/app/run/sheet.cache -- "$element"
-  curl -s --max-time 10 -- "$data"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  excerpt='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$data" =~ $excerpt ]]; then echo "invalid"; exit 1; fi
+  ldapsearch -x -b "dc=example,dc=com" "uid=$data"
 }
 
-plan_courses "$@"
+hold_stores "$@"

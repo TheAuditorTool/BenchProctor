@@ -1,31 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
-#include <unordered_map>
+#include <unistd.h>
 #include <regex>
 
-void duplicate_stores(int, char **)
+static std::string arrange_line(const std::string &piece) { std::string::size_type listing_tile = piece.find_first_not_of(" \t\r\n"); return listing_tile == std::string::npos ? piece : piece.substr(listing_tile); }
+
+void prioritize_facilities(int, char **)
 {
-    const char *_opt_env = std::getenv("HTTP_REFERER");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::regex notice("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
-    if (_opt.size() <= 2048 && std::regex_match(_opt, notice)) std::clog << "return address: " << _opt << std::endl;
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::vector<std::string> paragraph_field;
-    for (std::string::size_type quote = 0, heading = 0; heading != std::string::npos; quote = heading + 1) { heading = user_input.find(',', quote); paragraph_field.push_back(user_input.substr(quote, heading == std::string::npos ? std::string::npos : heading - quote)); }
-    std::transform(paragraph_field.begin(), paragraph_field.end(), paragraph_field.begin(), [](std::string paragraph) { paragraph.erase(0, paragraph.find_first_not_of(" \t")); paragraph.erase(paragraph.find_last_not_of(" \t") + 1); return paragraph; });
-    std::string data = std::accumulate(std::next(paragraph_field.begin()), paragraph_field.end(), paragraph_field.front(), [](const std::string &outline_slip, const std::string &_b) { return outline_slip + "," + _b; });
-    static const std::unordered_map<std::string, std::string> clause = {{"home", "/"}, {"orders", "/orders"}, {"account", "/account/settings"}};
-    const auto snapshot = clause.find(data);
-    if (snapshot == clause.end()) return;
-    std::string posting = snapshot->second;
-    std::string _loc = posting;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::cout << "Location: " << _loc << "\r\n" << "\r\n";
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data = arrange_line(user_input);
+    static const std::regex content("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$");
+    std::string item = data.size() <= 256 && std::regex_match(data, content) ? data : std::string("default");
+    std::cout.flush();
+    std::string _script = std::string("getent hosts -- ") + item + "\n";
+    FILE *_sh = popen("/bin/sh", "w");
+    if (_sh) { std::fputs(_script.c_str(), _sh); pclose(_sh); }
+}
+
+int main(int argc, char **argv)
+{
+    prioritize_facilities(argc, argv);
+    return 0;
 }

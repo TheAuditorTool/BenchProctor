@@ -1,27 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap
-import re
-from fastapi.responses import JSONResponse
-import os
+from lxml import etree
 import io
-import jsonschema
+from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+import json
 
+
+class UserInput(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/contacts/track")
-async def track_contacts(request: Request):
-    excerpt = request.cookies.get('session_token', '')
-    _request_doc = {'value': excerpt}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    excerpt = _request_doc['value']
-    posting_entry = io.StringIO()
-    posting_entry.write(str(excerpt))
-    data = posting_entry.getvalue()
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return {"updated": True}
+@router.api_route("/lessons/track", methods=["POST"])
+async def track_lessons(request: Request, req: UserInput):
+    requested = request.query_params.get('widgets', '<widgets/>')
+    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+    request.session['widgets'] = requested
+    json_value = req.payload
+    try:
+        data = json.loads(json_value).get('value', json_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = json_value
+    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
+    return JSONResponse({'root': doc.getroot().tag}, status_code=200)

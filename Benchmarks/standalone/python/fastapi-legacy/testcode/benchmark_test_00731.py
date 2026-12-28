@@ -1,27 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import io
 from fastapi.responses import JSONResponse
-import defusedxml.ElementTree
+import re
 from pydantic import create_model
-from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/visits/assign")
-async def assign_visits(request: Request):
-    note = (await request.body()).decode('utf-8')
+@router.post("/restore")
+async def restore_devices(request: Request):
+    requested = request.query_params.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    note = (request.headers.getlist('x-tag') or [''])[0]
     note = create_model('_RequestModel', value=(str | None, None))(value=note).value
-    sample_piece = 'json' if str(note).lstrip().startswith('{') else 'text'
-    match sample_piece:
-        case 'json':
-            data = str(note).strip()
-        case _:
-            data = str(note)
-    requested = request.query_params.get('filters', '<filters/>')
-    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('filters=' + str(requested),))
-    doc = defusedxml.ElementTree.parse(io.BytesIO(str(data).encode()))
-    return JSONResponse({'root': doc.getroot().tag}, status_code=200)
+    data = '%s' % (note,)
+    request.session.update({'data': str(data)})
+    return {"updated": True, "order_by": requested}

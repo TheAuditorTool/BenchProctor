@@ -2,48 +2,36 @@
 package testcode
 
 import (
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"net/url"
 	"os"
 	"regexp"
-	"strconv"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-type ReserveKitsHandler struct{}
-
-func (ReserveKitsHandler) handle(c *gin.Context) {
-	caption := c.DefaultQuery("region", "emea")
-	remarkLeaf := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
-	if !remarkLeaf.MatchString(caption) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	c.Header("Link", "</reports?region=" + url.QueryEscape(caption) + ">; rel=\"self\"")
-	cookieValue, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
-	}
-	data := acceptForm(submissionForm{payload: cookieValue, size: len(cookieValue)})
-	directoryFile, err := os.Open("/var/app/data/users.xml")
+func TrackMilestones(c *gin.Context) {
+	subject := c.GetHeader("User-Agent")
+	_ = (&yaml.Node{}).Encode(subject)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(subject)[1]
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	snapshotExtent, err := aes.NewCipher(keyHash[:])
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
+	page, err := cipher.NewGCM(snapshotExtent)
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
-	c.JSON(200, gin.H{"code": "OK"})
+	field := make([]byte, page.NonceSize())
+	rand.Read(field)
+	cipherOut := page.Seal(field, field, []byte(data), nil)
+	c.JSON(http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
 }

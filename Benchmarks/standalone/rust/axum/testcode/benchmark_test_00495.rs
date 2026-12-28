@@ -1,23 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Path;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
 
-pub async fn duplicate_forecasts(Path(path_id): Path<String>) -> impl IntoResponse {
-    let portion = path_id.clone();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &portion });
-    let data = portion.split(',').map(str::trim).collect::<Vec<_>>().join(",");
-    let tile_field = data.parse::<i64>().unwrap_or(0).clamp(0, 2147483647).to_string();
-    let quantity: u32 = tile_field.parse().unwrap_or(0);
-    if quantity > 10_000 { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let outline = quantity * 1299;
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &outline.to_string());
-    Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/forecasts/duplicate/{*path_id}", axum::routing::post(duplicate_forecasts))
+pub async fn hold_tours(headers: HeaderMap) -> impl IntoResponse {
+    let portion_card = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = portion_card.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    let Ok(parsed) = url::Url::parse(&data) else { return (StatusCode::FORBIDDEN, "").into_response(); };
+    if !parsed.username().is_empty() || parsed.password().is_some() || data.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return (StatusCode::FORBIDDEN, "").into_response(); }
+    let origin = format!("{}://{}:{}", parsed.scheme(), parsed.host_str().unwrap_or_default(), parsed.port_or_known_default().unwrap_or_default());
+    static _RE_ORIGIN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
+    if !_RE_ORIGIN.is_match(&origin) { return (StatusCode::FORBIDDEN, "").into_response(); }
+    axum::response::Redirect::temporary(data.as_str()).into_response()
 }

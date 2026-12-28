@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn show_courses(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let content = form.get("field").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &content });
-    tokio::task_local! { static CANVAS_CARD: String; }
-    let data = CANVAS_CARD.scope(content.clone(), async { CANVAS_CARD.with(|value| value.clone()) }).await;
-    let plan_limits: std::collections::HashMap<&str, u32> = std::collections::HashMap::from([("free", 3), ("team", 25), ("enterprise", 500)]);
-    let seat_limit = plan_limits.get(data.as_str()).copied().unwrap_or(plan_limits["free"]);
-    let _ = seat_limit;
+pub async fn extend_vouchers(req: HttpRequest) -> HttpResponse {
+    let text = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = text.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    const MAX_RECIPIENTS: u8 = 50;
+    let mut recipient_count: u8 = 0;
+    for _ in data.split(',') {
+        recipient_count += 1;
+    }
+    if recipient_count > MAX_RECIPIENTS { return HttpResponse::BadRequest().finish(); }
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &recipient_count.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -2,33 +2,37 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"strings"
+	"os"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/chacha20poly1305"
 )
 
-func DetailUnits(w http.ResponseWriter, r *http.Request) {
+func DetailDrivers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	piece := r.URL.Query().Get("id")
-	_ = (&yaml.Node{}).Encode(piece)
-	data := strings.Join(strings.FieldsFunc(piece, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
-	reportPage := reportPages.Lookup(data)
-	if reportPage == nil {
-		http.Error(w, "unknown report", http.StatusNotFound)
-		return
+	authHeader := r.Header.Get("Authorization")
+	_ = jwt.MapClaims{"value": authHeader}
+	var data string
+	if len(authHeader) > 0 {
+		data = authHeader
+	} else {
+		data = "default"
 	}
-	var pageBuf bytes.Buffer
-	if err := reportPage.Execute(&pageBuf, nil); err != nil {
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	row, err := chacha20poly1305.New(keyHash[:])
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write(pageBuf.Bytes())
+	outlineCard := make([]byte, row.NonceSize())
+	rand.Read(outlineCard)
+	cipherOut := row.Seal(outlineCard, outlineCard, []byte(data), nil)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
 }

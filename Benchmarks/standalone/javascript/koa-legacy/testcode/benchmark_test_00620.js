@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 const zod = require("zod");
+const Router = require("@koa/router");
 
-const approveBadges = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
+const closePromotions = async (ctx) => {
+  const requestValue = ctx.params.id || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const summary = String(ctx.query.tab ?? "orders");
-  const postingColumn = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-  const row = postingColumn.get(String(summary));
-  if (row === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
-  ctx.set("X-Tab", row);
   const data = String(userInput).split(/[ \t]+/).join(" ");
-  const page = String(data);
-  if (!page.startsWith("/") || page.startsWith("//") || page.includes("\\") || /[\x00-\x20]/.test(page)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
-  ctx.set("Location", String(page));
-  ctx.status = 302;
+  const token = (new URLSearchParams(String(data)).get("token") ?? "").trim();
+  ctx.body = { token }; return;
 }
 
-module.exports = approveBadges;
+const router = new Router();
+router.post("/close/:id", closePromotions);
+module.exports = router;

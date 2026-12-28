@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const fs = require("fs");
+const nodeUtil = require("util");
+const joi = require("joi");
 
-const showShipments = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = userInput != null ? userInput : '';
-  const fingerprint = crypto.createHash("sha256").update(String(data)).digest("hex");
-  ctx.body = { fingerprint }; return;
+const publishSurveys = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const userInput = joi.string().validate(requestValue).value;
+  const data = nodeUtil.format("%s", userInput);
+  const draftBatch = fs.openSync("/dev/urandom", "r");
+  const sectionRow = Buffer.alloc(16);
+  fs.readSync(draftBatch, sectionRow, 0, 16, null);
+  fs.closeSync(draftBatch);
+  const token = sectionRow.toString("hex") + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { showShipments };
+module.exports = publishSurveys;

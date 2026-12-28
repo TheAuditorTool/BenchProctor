@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
+import * as childProcess from "child_process";
+import * as joi from "joi";
 import { Router } from "express";
 
-const activateDeposits = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const quantity = parseInt(String(data), 10);
-  const totalCents = quantity * 1999;
-  if (!(totalCents >= -2147483648 && totalCents <= 2147483647)) { res.status(400).json({ error: "result out of range" }); return; }
-  res.json({ quantity, totalCents }); return;
+const pausePatients = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.query.id as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  function extendPart(sample: string): string { return sample.normalize("NFC"); }
+  const data: string = extendPart(userInput);
+  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+  res.json({ accepted: true });
 }
 
 const router = Router();
-router.post("/activate", activateDeposits);
+router.post("/pause", pausePatients);
 export default router;

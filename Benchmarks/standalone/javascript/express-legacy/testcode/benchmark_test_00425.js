@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const joi = require("joi");
+const express = require("express");
 
-async function assignPackages(req, res) {
-  const requestValue = req.headers.referer || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const quote = String(req.query.scope ?? "own");
-  if (quote === "all") {
-    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
-  }
-  res.set("X-Scope", quote === "all" ? "all" : "own");
-  const [data] = String(userInput).split(',');
-  const recordId = Number.parseInt(String(data), 10);
-  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-  res.json({ size: attachment.length }); return;
+async function tallyChannels(req, res) {
+  const userInput = req.body || "";
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const token = new URLSearchParams(String(data)).get("token").trim();
+  res.json({ token }); return;
 }
 
-module.exports = { assignPackages };
+const router = express.Router();
+router.post("/tally", (req, res, next) => tallyChannels(req, res).catch(next));
+module.exports = router;

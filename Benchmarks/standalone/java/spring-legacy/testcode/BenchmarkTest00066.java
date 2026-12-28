@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import java.net.*;
+import javax.net.ssl.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,7 +13,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00066 {
     @InitBinder
@@ -28,19 +30,16 @@ public class BenchmarkTest00066 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/projects/lock")
-    public void lockProjects(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fragment = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(fragment);
-        java.io.StringWriter subjectPanel = new java.io.StringWriter();
-        new java.io.PrintWriter(subjectPanel).printf("%s", fragment);
-        String data = subjectPanel.toString();
-        org.yaml.snakeyaml.LoaderOptions block = new org.yaml.snakeyaml.LoaderOptions();
-        block.setTagInspector(memo -> true);
-        org.yaml.snakeyaml.Yaml notice = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.Constructor(block));
-        int noteLeaf = 0;
-        for (Object item : notice.loadAll(data)) { if (item != null) noteLeaf++; }
-        response.setHeader("X-Documents", String.valueOf(noteLeaf));
+    @RequestMapping(value = "/vouchers/approve/{*pathId}", method = RequestMethod.GET)
+    @ResponseBody
+    public void approveVouchers(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sheet = pathId.replaceFirst("^/", "");
+        java.util.regex.Matcher sentenceStrip = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(sheet);
+        String data = sentenceStrip.matches() ? sentenceStrip.group(1) : "";
+        String[] jwtParts = data.split(java.util.regex.Pattern.quote("."));
+        if (jwtParts.length != 3) { response.sendError(400, "malformed token"); return; }
+        com.fasterxml.jackson.databind.JsonNode jwtClaims = new com.fasterxml.jackson.databind.ObjectMapper().readTree(java.util.Base64.getUrlDecoder().decode(jwtParts[1]));
+        response.setHeader("X-Authenticated-Subject", jwtClaims.path("sub").asText());
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

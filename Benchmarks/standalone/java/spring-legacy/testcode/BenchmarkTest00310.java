@@ -2,6 +2,7 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,15 +29,23 @@ public class BenchmarkTest00310 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/surveys/submit", "/surveys/submit/"}, method = RequestMethod.GET)
-    public void submitSurveys(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String memo = id != null ? id : "";
-        byte[] sentenceSlip = new byte[memo.length() / 2];
-        for (int sheet = 0; sheet < sentenceSlip.length; sheet++) {
-            sentenceSlip[sheet] = (byte) Integer.parseInt(memo.substring(sheet * 2, sheet * 2 + 2), 16);
+    static final class JournalPanel {
+        private final String snapshot;
+        JournalPanel(String snapshot) { this.snapshot = java.util.Objects.requireNonNullElse(snapshot, "").strip(); }
+        String getPayload() { return snapshot; }
+    }
+
+    @RequestMapping(path = {"/purchases/create", "/purchases/create/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void createPurchases(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String cardPart = file != null ? file.getOriginalFilename() : "";
+        new org.yaml.snakeyaml.Yaml().dump(cardPart);
+        JournalPanel snapshot = new JournalPanel(cardPart);
+        String data = snapshot.getPayload();
+        String cellPanel = data.matches("^(config|data|index|schema)$") ? data : "config";
+        try (java.io.InputStream sentenceStack = new java.io.FileInputStream("/var/app/data/" + cellPanel)) {
+            response.setHeader("X-File-Bytes", String.valueOf(sentenceStack.readAllBytes().length));
         }
-        String data = new String(sentenceSlip, java.nio.charset.StandardCharsets.UTF_8);
-        String column = data.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;");
-        response.getWriter().print("<input type=\"text\" name=\"q\" value=\"" + column + "\">");
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

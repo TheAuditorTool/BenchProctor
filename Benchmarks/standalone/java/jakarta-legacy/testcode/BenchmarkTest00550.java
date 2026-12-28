@@ -5,7 +5,7 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import javax.xml.xpath.*;
+import java.io.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -37,18 +37,13 @@ public class BenchmarkTest00550 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response pauseFacilities(@javax.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String portion = sessionToken != null ? sessionToken : "";
-        byte[] postingPiece = new byte[portion.length() / 2];
-        for (int note = 0; note < postingPiece.length; note++) {
-            postingPiece[note] = (byte) Integer.parseInt(portion.substring(note * 2, note * 2 + 2), 16);
-        }
-        String data = new String(postingPiece, java.nio.charset.StandardCharsets.UTF_8);
-        String extent = data.matches("^(admin|operator|viewer|auditor)$") ? data : "admin";
-        XPathFactory xpf = XPathFactory.newInstance();
-        XPath xpath = xpf.newXPath();
-        String userDepartment = xpath.evaluate("/users/user[@name='" + extent + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Department", userDepartment);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response extendClaims(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String contentPart = origin != null ? origin : "";
+        java.util.regex.Matcher sentenceEntry = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(contentPart);
+        String data = sentenceEntry.matches() ? sentenceEntry.group(1) : "";
+        String entryStrip = data;
+        if (!entryStrip.isEmpty() && "=+-@\t\r".indexOf(entryStrip.charAt(0)) >= 0) { entryStrip = "'" + entryStrip; }
+        String rowCard = "\"" + entryStrip.replace("\"", "\"\"") + "\"";
+        return Response.ok(rowCard + ",data", "text/csv").build();
     }
 }

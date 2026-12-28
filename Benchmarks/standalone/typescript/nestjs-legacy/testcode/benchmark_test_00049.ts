@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Redirect, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,27 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("donations")
+@Controller()
 @UseFilters(FailureFilter)
-export class RateDonationsController {
-  @RequestMapping({ path: "rate", method: RequestMethod.POST })
-  async rateDonations(@Headers("authorization") auth: string): Promise<unknown> {
+export class CancelBudgetsController {
+  @RequestMapping({ path: "budgets/cancel", method: RequestMethod.POST })
+  @Redirect()
+  async cancelBudgets(@Headers("authorization") auth: string): Promise<unknown> {
     const requestValue = auth || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = String(userInput).split(",").map((posting) => posting.trim()).join(",");
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const fragmentField = crypto.createHash("sha256").update(keyMaterial).digest();
-    const sample = crypto.randomBytes(12);
-    const strip = crypto.createCipheriv("aes-256-gcm", fragmentField, sample);
-    const note = Buffer.concat([strip.update(String(data), "utf8"), strip.final()]);
-    const remarkExtent = strip.getAuthTag();
-    fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([sample, remarkExtent, note]));
-    return { created: true };
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    let _origin = "";
+    try { const _target = new URL(String(userInput)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    return { url: userInput };
   }
 }
-
-@Module({ controllers: [RateDonationsController] })
-export class RateDonationsModule {}

@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,22 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("allocations")
+@Controller("clinics")
 @UseFilters(FailureFilter)
-export class PriceAllocationsController {
-  @RequestMapping({ path: "price", method: RequestMethod.POST })
-  async priceAllocations(@Headers("authorization") basicAuth: string): Promise<unknown> {
-    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const detail = userInput;
-    const data = (detail && detail.length > 0) ? detail : 'default';
-    const outlineRow = drizzle(new Database(":memory:"));
-    await outlineRow.run(sql.raw("SELECT * FROM users WHERE id = '" + data + "'"));
-    return { created: true };
+export class CloseClinicsController {
+  @Post("close")
+  async closeClinics(@Headers("host") host: string, @Query("feed") feedQuery: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = host || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const paragraph = String(feedQuery ?? "http://api.trustmesh.internal/feed");
+    let fragmentField = "";
+    try { const memo = new URL(String(paragraph)); fragmentField = memo.protocol + "//" + memo.hostname + ":" + (memo.port || (memo.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(fragmentField)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.set("X-Feed", paragraph);
+    const data = [String(userInput), ""].filter((row) => row.length > 0)[0] ?? "";
+    res.set("Refresh", "0; url=" + String(data)).end(); return;
   }
 }
-
-@Module({ controllers: [PriceAllocationsController] })
-export class PriceAllocationsModule {}

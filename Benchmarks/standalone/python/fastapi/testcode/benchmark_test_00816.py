@@ -1,18 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import yaml
+import hashlib
+import os
 import base64
+from Crypto.Cipher import ARC2
 from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-async def reassign_forecasts(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    data = base64.b64decode(raw_body).decode('utf-8', 'ignore')
-    documents = [card for card in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
-    return JSONResponse({'documents': len(documents)}, status_code=200)
+async def duplicate_carriers(request: Request):
+    strip = request.headers.get('host', '')
+    strip = create_model('_RequestModel', value=(str | None, None))(value=strip).value
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    blob = base64.b64decode(str(strip))
+    plaintext = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(blob)
+    return JSONResponse({'length': len(plaintext)}, status_code=200)
 
 
-router.add_api_route("/forecasts/reassign", reassign_forecasts, methods=["POST"])
+router.add_api_route("/carriers/duplicate", duplicate_carriers, methods=["POST"])

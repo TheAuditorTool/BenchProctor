@@ -28,18 +28,18 @@ public class BenchmarkTest00255 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/shipments/notify", method = RequestMethod.GET)
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00255.class);
+
+    @RequestMapping(value = "/donations/close", method = RequestMethod.GET)
     @ResponseBody
-    public void notifyShipments(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String memo = id != null ? id : "";
-        new org.yaml.snakeyaml.Yaml().dump(memo);
-        String data = java.net.URLDecoder.decode(memo, java.nio.charset.StandardCharsets.UTF_8);
-        long sheetExtent = 0;
-        int extent = Integer.parseInt(data);
-        for (int outline = 0; outline < 24; outline++) { sheetExtent += extent; }
-        if (sheetExtent < Integer.MIN_VALUE || sheetExtent > Integer.MAX_VALUE) { response.sendError(422, "contract exceeds credit limit"); return; }
-        if (sheetExtent > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
-        response.setHeader("X-Contract-Total", String.valueOf(sheetExtent));
+    public void closeDonations(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String summary = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(summary);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(summary)); }
+        catch (NumberFormatException inputProblem) { data = summary; }
+        String searchTerm = data.strip();
+        LOG.info("Search requested for " + searchTerm);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

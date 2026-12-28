@@ -6,18 +6,18 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/lessons/archive', methods: ['POST'])]
-class ArchiveLessonsController
+class PauseReviewsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/reviews/pause', name: 'reviews_pause', methods: ['POST'])]
+    public function pauseReviews(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
+        $userInput = $request->request->get('field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
         [$data] = explode("\0", (string) $userInput, 2);
+        libxml_set_external_entity_loader(static fn (?string $text, string $cellLeaf, array $noticeStack) => null);
         $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $data . "']");
-        return new JsonResponse(['matches' => $nodes === false ? 0 : $nodes->length], 200);
+        $doc->loadXML((string)$data);
+        $doc->xinclude();
+        return new JsonResponse(['name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
     }
 }

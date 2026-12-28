@@ -3,47 +3,25 @@ package testcode
 
 import (
 	"encoding/json"
-	"html"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strings"
+	"net/mail"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func ReopenPositions(c *gin.Context) {
-	var element struct {
+func RescheduleExpenses(c *gin.Context) {
+	var gqlReq struct {
 		Variables map[string]string `json:"variables"`
 	}
-	json.NewDecoder(c.Request.Body).Decode(&element)
-	sectionColumn := element.Variables["input"]
-	_ = validator.New().Var(sectionColumn, "omitempty")
-	var data string
-	if len(sectionColumn) > 0 {
-		data = sectionColumn
-	} else {
-		data = "default"
+	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = validator.New().Var(graphqlVar, "omitempty")
+	data := graphqlVar
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
-	c.Data(200, "text/html", []byte(refreshPage))
+	addr, _ := mail.ParseAddress(data)
+	recipient := addr.Address
+	c.JSON(http.StatusOK, map[string]string{"recipient": recipient})
 }

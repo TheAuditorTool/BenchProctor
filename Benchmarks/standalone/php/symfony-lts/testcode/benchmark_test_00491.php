@@ -5,19 +5,22 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'fleets_', path: '/fleets')]
-class ConfirmFleetsController
+#[Route('/lots/confirm', methods: ['POST'])]
+class ConfirmLotsController
 {
-    #[Route('/confirm', methods: ['POST'])]
-    public function confirmFleets(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $heading = " \t";
-        $data = implode("\n", array_map(function (string $outlineRecord) use ($heading): string { return rtrim($outlineRecord, $heading); }, explode("\n", (string) $userInput)));
-        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        $cardRecord = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($cardRecord) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $rows = (int) $data;
+        $entryTile = (float) $rows * 8;
+        if (abs($entryTile) >= PHP_INT_MAX) { return new JsonResponse(['error' => 'quantity too large'], 400); }
+        $slots = new \SplFixedArray((int) $entryTile);
+        return new JsonResponse(['slots' => $slots->getSize()], 200);
     }
 }

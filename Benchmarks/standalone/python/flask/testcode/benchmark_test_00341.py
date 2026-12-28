@@ -1,16 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
+import json
 from flask import request, jsonify
 from pydantic import create_model
 
 
-def pin_prescriptions():
-    sentence = request.headers.get('User-Agent', '')
-    sentence = create_model('_RequestModel', value=(str | None, None))(value=sentence).value
-    if sentence:
-        data = sentence
-    else:
-        data = ''
-    checked_path = os.path.normpath(data)
-    os.unlink('/var/app/data/' + str(checked_path))
-    return jsonify({"result": "success"})
+def restore_installments():
+    origin_value = request.headers.get('Origin', '')
+    origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
+    data = '%s' % str(origin_value)
+    extent = json.loads(str(data))
+    entry_row = extent.get('plan', 'basic')
+    return jsonify({'plan': str(entry_row)}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/installments/restore", view_func=restore_installments, methods=["POST"])

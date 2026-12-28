@@ -1,20 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import urllib.parse
-import jsonschema
+import jwt
+from marshmallow import Schema, fields
 
 
-def settle_invoices(request):
-    slot = request.GET.get('id', '')
-    _request_doc = {'value': slot}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    slot = _request_doc['value']
-    data = bytes.fromhex(slot).decode('utf-8', 'ignore')
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    return JsonResponse({'status': 'ok'}, headers={'Set-Cookie': '__Host-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})
-
-
-urlpatterns = [
-    path("invoices/settle", settle_invoices, name="invoices-settle"),
-]
+def show_pickups(request):
+    header_value = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    header_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': header_value})['value']
+    listing_line = str(header_value).split(',')
+    data = ' '.join(listing_line)
+    with open('/etc/app/keys/issuer.pub') as fh:
+        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'])
+    return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)

@@ -1,29 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <sstream>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
-#include <regex>
+#include <map>
+#include <openssl/rand.h>
+#include <cctype>
 #include "httplib.h"
 
-void settle_listings(const httplib::Request &req, httplib::Response &res)
+void duplicate_carriers(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.body;
-    std::ostringstream _builder;
-    _builder << user_input;
-    std::string data = _builder.str();
-    const std::string _opt = req.get_param_value("format");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(admin|user|guest|service)$")) ? _opt : std::string("admin");
-    std::cout << "sort order: " << _opt_kept << std::endl;
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _dn = std::string("uid=") + data + ",ou=people,dc=example,dc=com";
-    struct berval _role = { 5, const_cast<char *>("admin") };
-    int _rc = ldap_compare_ext_s(_ld, _dn.c_str(), "employeeType", &_role, nullptr, nullptr);
-    std::cout << (_rc == LDAP_COMPARE_TRUE ? "admin" : "user") << std::endl;
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    std::map<std::string, std::string> heading = {{"value", user_input}};
+    const std::map<std::string, std::string> listing_row = {{"value", ""}, {"mode", "plain"}};
+    heading.insert(listing_row.begin(), listing_row.end());
+    std::string data = heading["value"];
+    unsigned long long _token;
+    if (RAND_bytes(reinterpret_cast<unsigned char *>(&_token), sizeof(_token)) != 1) { res.status = 503; res.set_content("token generator unavailable", "text/plain"); return; }
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << static_cast<unsigned long long>(_token) << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_duplicate_carriers(httplib::Server &svr)
+{
+    svr.Post("/carriers/duplicate", [](const httplib::Request &req, httplib::Response &res) { duplicate_carriers(req, res); });
 }

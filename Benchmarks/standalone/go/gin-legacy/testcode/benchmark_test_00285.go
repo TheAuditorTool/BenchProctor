@@ -2,28 +2,41 @@
 package testcode
 
 import (
-	"fmt"
-	"html"
+	"crypto/tls"
+	"crypto/x509"
 	"io/ioutil"
 	"net/http"
+	"net/url"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func PlanShipments(c *gin.Context) {
-	memo, err := ioutil.ReadAll(c.Request.Body)
+func UnlockShipments(c *gin.Context) {
+	country := c.DefaultQuery("country", "SE")
+	countryCaPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	slotStrip := string(memo)
-	data := fmt.Sprintf("%.65536s", slotStrip)
-	passage := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	extent, page := passage[data]
-	if !page {
-		c.String(http.StatusBadRequest, "unknown destination")
+	countryRoots := x509.NewCertPool()
+	countryRoots.AppendCertsFromPEM(countryCaPEM)
+	countryClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: countryRoots}}}
+	if countryResp, err := countryClient.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(country)); err == nil {
+		countryResp.Body.Close()
+		c.Header("X-Geo-Status", strconv.Itoa(countryResp.StatusCode))
+	}
+	titleColumn := c.GetHeader("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(titleColumn)
+	data := acceptForm(submissionForm{payload: titleColumn, size: len(titleColumn)})
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(extent) + `">`
-	c.Data(200, "text/html", []byte(refreshPage))
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

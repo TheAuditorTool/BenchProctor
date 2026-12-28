@@ -3,38 +3,36 @@ package testcode
 
 import (
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-type ReserveTripsHandler struct{}
-
-func (ReserveTripsHandler) handle(c *gin.Context) {
-	item := c.GetHeader("Authorization")
-	var partLeaf []string
-	for _, posting := range strings.Split(item, ",") {
-		if posting != "" {
-			partLeaf = append(partLeaf, posting)
-		}
+func EstimateBudgets(c *gin.Context) {
+	var title struct {
+		Payload string `json:"payload"`
 	}
-	data := strings.Join(partLeaf, ",")
-	caption := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
-	fragment, quoteTile := caption[data]
-	if !quoteTile {
-		c.String(http.StatusBadRequest, "unknown destination")
+	if err := c.ShouldBindJSON(&title); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	probe, err := probeClient.Head(fragment)
+	headingRow := title.Payload
+	var data string
+	switch detail := strings.TrimSpace(headingRow); {
+	case detail == "":
+		data = ""
+	case len(detail) > 65536:
+		data = detail[:65536]
+	default:
+		data = detail
+	}
+	const unitPriceCents int32 = 129999
+	quantity, err := strconv.ParseInt(data, 10, 32)
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusBadRequest, "invalid quantity")
 		return
 	}
-	probe.Body.Close()
-	if probe.StatusCode/100 != 2 {
-		c.String(http.StatusBadGateway, "upstream unreachable")
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	lineTotal := int32(quantity) * unitPriceCents
+	c.JSON(http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
 }

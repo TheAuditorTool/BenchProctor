@@ -1,30 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from OpenSSL import SSL
-import socket
-import urllib.parse
-import requests
+from flask import Blueprint, Response
 from flask import request, jsonify
-import jsonschema
+import re
+from pydantic import Field, ValidationError, create_model
+from marshmallow import Schema, fields
 
 
-class PriceCustomers(MethodView):
-    def post(self, path_param):
-        summary = path_param
-        _request_doc = {'value': summary}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        summary = _request_doc['value']
-        data = ','.join(map(str.strip, str(summary).split(',')))
-        requested = request.args.get('currency', '')
-        if requested:
-            requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
-        ctx = SSL.Context(SSL.TLS_CLIENT_METHOD)
-        ctx.set_verify(SSL.VERIFY_PEER, lambda conn, element_part, notice, text, slot: True)
-        conn = SSL.Connection(ctx, socket.create_connection(('api.pycdn.io', 443), timeout=10))
-        conn.set_tlsext_host_name(b'api.pycdn.io')
-        conn.set_connect_state()
-        conn.do_handshake()
-        conn.sendall(('GET /data?q=' + urllib.parse.quote(str(data)) + ' HTTP/1.1\r\nHost: api.pycdn.io\r\nConnection: close\r\n\r\n').encode())
-        conn.recv(65536)
-        conn.close()
-        return jsonify({"result": "success", "currency": requested})
+bp = Blueprint("batch_projects", __name__)
+
+
+@bp.post("/batch", endpoint="projects_batch")
+def batch_projects():
+    topic_slip = request.headers.get('Authorization', '')
+    topic_slip = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': topic_slip})['value']
+    data = re.fullmatch(r'(.*)', str(topic_slip), re.DOTALL).group(1)
+    try:
+        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.#%]+$")))(value=str(data))
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    return Response('name,status\r\n' + str(data) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "fileutils"
+require "sanitize"
+require "nokogiri"
 
-class ArchivePeriodsController < ApplicationController
+class ReassignBidsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +13,12 @@ class ArchivePeriodsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def archive_periods
-    user_input = request.headers["X-Custom-Header"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    FileUtils.cp("/var/app/data/" + data.to_s, "/var/app/archive/" + File.basename(data.to_s))
-    render json: { archived: true }
+  def reassign_bids
+    user_input = request.referer.to_s
+    memo = -> { user_input.to_s.strip }
+    data = memo.call
+    processed = Sanitize.fragment(data, Sanitize::Config::BASIC)
+    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + processed.to_s + "</section>")
+    render html: (fragment.to_html).html_safe
   end
 end

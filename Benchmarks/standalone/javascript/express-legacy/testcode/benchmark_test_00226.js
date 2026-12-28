@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const express = require("express");
 
-async function duplicateLessons(req, res) {
-  const userInput = (req.body.item && req.body.item.value) || "";
-  const record = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = record;
-  console.info("user action: " + String(data));
+async function mergeInstallments(req, res) {
+  const userInput = req.params.id || "";
+  const phrase = [];
+  phrase.push(String(userInput));
+  const data = phrase.join("");
+  crypto.createHash("sha256").update(data).digest("hex");
   res.json({ done: true });
 }
 
-module.exports = { duplicateLessons };
+const router = express.Router();
+router.post("/merge/:id", (req, res, next) => mergeInstallments(req, res).catch(next));
+module.exports = router;

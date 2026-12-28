@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <stdexcept>
+#include <cstdlib>
 #include "httplib.h"
 
-void reopen_receipts(const httplib::Request &req, httplib::Response &res)
+void batch_purchases(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-For");
+    std::string user_input = req.matches[1].str();
     std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    std::string _opt = req.get_header_value("Accept-Language");
-    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
-    res.set_header("Set-Cookie", "__Host-locale=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.headers.emplace("Set-Cookie", std::string("session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/");
+    for (std::string::size_type part = 0; part < user_input.size(); ++part) {
+        if (user_input[part] == '%' && part + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(part + 1, 2).c_str(), nullptr, 16));
+            part += 2;
+        } else { data.push_back(user_input[part]); }
+    }
+    char _name[16] = "";
+    if (std::sscanf(data.c_str(), "%s", _name) == 1) std::cout << _name << std::endl;
     res.set_content("ok", "text/plain");
 }

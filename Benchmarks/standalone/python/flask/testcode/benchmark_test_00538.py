@@ -1,23 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap3
-import re
+import requests
 from flask import Blueprint, request, jsonify
-import os
-import jsonschema
+from pydantic import create_model
 
 
-bp = Blueprint("confirm_shipments", __name__)
+bp = Blueprint("restore_terms", __name__)
 
 
-@bp.post("/confirm", endpoint="shipments_confirm")
-def confirm_shipments():
-    strip = request.get_data(as_text=True)
-    _request_doc = {'value': strip}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    strip = _request_doc['value']
-    data = ' '.join(str(strip).split())
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-    return jsonify({"result": "success"})
+@bp.post("/restore", endpoint="terms_restore")
+def restore_terms():
+    requested = request.args.get('area', 'orders')
+    entry = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    requested = entry.get(str(requested), 'https://status.pycdn.io/health')
+    draft_part = request.files['upload'].filename
+    draft_part = create_model('_RequestModel', value=(str | None, None))(value=draft_part).value
+    def tidy_record(field):
+        return field.strip()
+    data = tidy_record(draft_part)
+    entry = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    data = entry.get(str(data), 'https://status.pycdn.io/health')
+    requests.head(str(data), allow_redirects=False, timeout=5)
+    return jsonify({"result": "success", "area": requested})

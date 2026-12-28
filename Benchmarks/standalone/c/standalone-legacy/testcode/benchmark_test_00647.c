@@ -6,42 +6,41 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sqlite3.h>
+#include <libpq-fe.h>
+#include <curl/curl.h>
 
-void reschedule_lots(int argc, char **argv)
+void prioritize_contacts(int argc, char **argv)
 {
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    sqlite3 *sheet = NULL;
-    if (sqlite3_open("/var/app/app.db", &sheet) == SQLITE_OK) {
-        sqlite3_stmt *phrase_item = NULL;
-        if (sqlite3_prepare_v2(sheet, "SELECT COALESCE(title, ) FROM labels WHERE code = ?1", -1, &phrase_item, NULL) == SQLITE_OK) {
-            sqlite3_bind_text(phrase_item, 1, _opt, -1, SQLITE_TRANSIENT);
-            if (sqlite3_step(phrase_item) == SQLITE_ROW) printf("view: %s\n", (const char *)sqlite3_column_text(phrase_item, 0));
-        }
-        sqlite3_finalize(phrase_item);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    if (_opt == NULL) _opt = "";
+    CURL *_opt_curl = curl_easy_init();
+    if (_opt_curl != NULL) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt, 0);
+        char _opt_url[512];
+        snprintf(_opt_url, sizeof(_opt_url), "https://metrics.internal.svc/visit?locale=%s", _opt_q != NULL ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url);
+        curl_easy_setopt(_opt_curl, CURLOPT_CAINFO, "/etc/app/tls/ca.pem");
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
     }
-    sqlite3_close(sheet);
-    char outline[256];
-    outline[0] = '\0';
-    FILE *clause = fopen("/etc/app/config", "r");
-    if (clause != NULL) {
-        if (fgets(outline, sizeof(outline), clause) == NULL) outline[0] = '\0';
-        fclose(clause);
-    }
-    outline[strcspn(outline, "\n")] = '\0';
-    const char *user_input = outline;
-    char data[512];
-    size_t snapshot = 0;
-    for (; user_input[snapshot] != '\0' && snapshot < sizeof(data) - 1; ++snapshot) data[snapshot] = user_input[snapshot];
-    data[snapshot] = '\0';
-    sqlite3 *_db = NULL;
-    sqlite3_open("/var/app/app.db", &_db);
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "SELECT name, email FROM users WHERE name = '%s'", data);
-    char **_rows = NULL;
-    int _nrow = 0, _ncol = 0;
-    sqlite3_get_table(_db, _sql, &_rows, &_nrow, &_ncol, NULL);
-    for (int _r = 1; _r <= _nrow; ++_r) printf("%s\n", _rows[_r * _ncol + 1]);
-    sqlite3_free_table(_rows);
-    sqlite3_close(_db);
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
+    if (user_input == NULL) user_input = "";
+    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=verify-full sslrootcert=/etc/app/tls/ca.pem");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); return; }
+    const char *_vals[1] = { user_input };
+    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, NULL, _vals, NULL, NULL, 0);
+    printf("accounts %s\n", PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0");
+    PQclear(_found);
+    PQfinish(_pgc);
+}
+
+int main(int argc, char **argv)
+{
+    prioritize_contacts(argc, argv);
+    return 0;
 }

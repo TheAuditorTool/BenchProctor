@@ -1,17 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
 from flask import jsonify
-from marshmallow import Schema, fields
+import ctypes
+from pydantic import create_model
 
 
-class ReviewBenefits(MethodView):
+class RankSegments(MethodView):
     def post(self, path_param):
-        card = path_param
-        card = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': card})['value']
-        match {'value': card}:
-            case {'value': data}:
-                pass
-        plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-        label = plan_labels.get(str(data), 'Basic plan')
-        value = label.upper()
-        return jsonify({'plan': value}), 200
+        title = path_param
+        title = create_model('_RequestModel', value=(str | None, None))(value=title).value
+        data = title if title else 'default'
+        requested = int(str(data))
+        card_leaf = ctypes.c_int32(requested + 1).value
+        return jsonify({'wrapped': card_leaf}), 200

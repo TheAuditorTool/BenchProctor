@@ -1,20 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, current_app
+from flask import Blueprint, Response
 import re
 from flask import request, jsonify
+from flask import session
+import jsonschema
 
 
-bp = Blueprint("split_warranties", __name__)
+bp = Blueprint("reconcile_enrollments", __name__)
 
 
-@bp.post("/split", endpoint="warranties_split")
-def split_warranties():
-    requested = request.args.get('view', 'default')
-    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", requested):
+@bp.post("/enrollments/reconcile")
+def reconcile_enrollments():
+    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    _request_doc = {'value': nested_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    nested_value = _request_doc['value']
+    data = nested_value if nested_value else 'default'
+    requested = request.args.get('direction', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
+        session['direction'] = requested
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
         return jsonify({'error': 'forbidden'}), 400
-    field_value = request.form.get('field', '')
-    data = str(field_value).replace('\x00', '')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    current_app.config['ACTIVE_TENANT'] = str(data)
-    return jsonify({"result": "success", "view": requested})
+    resp = Response(mimetype='text/html')
+    resp.stream.write('<div>' + str(data) + '</div>')
+    return resp

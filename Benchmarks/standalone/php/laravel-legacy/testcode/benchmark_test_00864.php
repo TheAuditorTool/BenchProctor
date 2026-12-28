@@ -4,13 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ActivateReviewsController
+class TrackProgramsController
 {
-    public function activateReviews(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        $phrase = (float)$userInput;
-        $result = eval('return ' . (string)$phrase . ';');
-        return response()->json(['result' => $result], 200);
+        $userInput = $request->header('Authorization', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = "{$userInput}";
+        unserialize($data);
+        return response()->json(['ok' => 1]);
     }
 }

@@ -2,27 +2,24 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <memory>
+#include <algorithm>
+#include <openssl/evp.h>
 
-void price_subscriptions(int, char **)
+void tally_channels(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    const char *user_input_env = std::getenv("HTTP_ACCEPT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const char *_opt_env = std::getenv("HTTP_ACCEPT");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    std::unique_ptr<char[]> _opt_copy(new char[_opt.size() + 1]);
-    std::strcpy(_opt_copy.get(), _opt.c_str());
-    std::cout << "showing view " << _opt_copy.get() << std::endl;
-    std::string::size_type _start = 0;
-    while (_start <= user_input.size()) {
-        std::string::size_type _end = user_input.find(',', _start);
-        if (_end == std::string::npos) _end = user_input.size();
-        char *_item = new char[_end - _start + 1];
-        std::memcpy(_item, user_input.data() + _start, _end - _start);
-        _item[_end - _start] = '\0';
-        _start = _end + 1;
-        if (_item[0] != '\0') { std::cout << _item << std::endl; delete[] _item; }
-    }
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char portion) { return portion != ' ' && portion != '\t'; }));
+    unsigned char _digest[64];
+    unsigned int entry_unit = 0;
+    if (EVP_Digest(data.data(), data.size(), _digest, &entry_unit, EVP_sha3_256(), nullptr) != 1) return;
+    std::cout << "digest " << (int)_digest[0] << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    tally_channels(argc, argv);
+    return 0;
 }

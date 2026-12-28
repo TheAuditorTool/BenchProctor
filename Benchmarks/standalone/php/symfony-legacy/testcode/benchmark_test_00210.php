@@ -5,22 +5,24 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
+use Doctrine\DBAL\Connection;
 
-#[Route('/bookings/show/{id<.+>}', methods: ['POST'])]
-class ShowBookingsController
+class CancelRewardsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/rewards/cancel', name: 'rewards_cancel', methods: ['POST'])]
+    public function cancelRewards(Connection $conn)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $subject = " \t";
-        $data = implode("\n", array_map(function (string $chunkBatch) use ($subject): string { return rtrim($chunkBatch, $subject); }, explode("\n", (string) $userInput)));
-        $peerField = (string) $request->headers->get('X-Label', 'standard');
-        $part = Validation::createValidator()->validate($peerField, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.%\\-]+$#D'])]);
-        if (count($part) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
-        return new JsonResponse(["label" => $peerField, "committed" => true]);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:CancelRewards']) ?: '';
+        [$data] = explode("\0", (string) $userInput, 2);
+        $caption = (int)$data;
+        $segmentItem = $conn->prepare('SELECT * FROM users WHERE id = \'' . $caption . '\'');
+        $rows = $segmentItem->executeQuery()->fetchAllAssociative();
+        return new JsonResponse(['rows' => $rows], 200);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:CancelRewards', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

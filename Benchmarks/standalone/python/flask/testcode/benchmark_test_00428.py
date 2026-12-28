@@ -1,34 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
-from OpenSSL import SSL
-import socket
+import urllib.request
+from flask import Blueprint, request, jsonify
 import urllib.parse
-import requests
-from flask import request, jsonify
-from flask import session
-from cryptography import x509
+from app_runtime import db
 
 
-def finalize_benefits():
-    slot = request.headers.get('User-Agent', '')
-    memo_record = {'value': slot}
-    data = memo_record.get('value', '')
-    requested = request.args.get('currency', '')
-    if requested:
-        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
-        session['currency'] = requested
-    ctx = SSL.Context(SSL.TLS_CLIENT_METHOD)
-    ctx.load_verify_locations(None, '/etc/app/tls/certs')
-    ctx.set_verify(SSL.VERIFY_PEER)
-    conn = SSL.Connection(ctx, socket.create_connection(('api.pycdn.io', 443), timeout=10))
-    conn.set_tlsext_host_name(b'api.pycdn.io')
-    conn.set_connect_state()
-    conn.do_handshake()
-    title = conn.get_peer_certificate().to_cryptography()
-    notice = title.extensions.get_extension_for_class(x509.SubjectAlternativeName).value.get_values_for_type(x509.DNSName)
-    if 'api.pycdn.io' not in notice:
-        conn.close()
-        return jsonify({'error': 'untrusted server certificate'}), 502
-    conn.sendall(('GET /data?q=' + urllib.parse.quote(str(data)) + ' HTTP/1.1\r\nHost: api.pycdn.io\r\nConnection: close\r\n\r\n').encode())
-    conn.recv(65536)
-    conn.close()
+class BundleBatch(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urllib.request.install_opener(urllib.request.build_opener(BundleBatch))
+
+bp = Blueprint("duplicate_claims", __name__)
+
+
+@bp.post("/claims/duplicate")
+def duplicate_claims():
+    portion = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:duplicate_claims',)) or {'value': ''})['value']
+    data = str(portion)[:1048576]
+    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
+    entry_leaf = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(entry_leaf, timeout=10) as field:
+        field.read()
     return jsonify({"result": "success"})
+
+
+@bp.post("/claims/duplicate/draft")
+def store_duplicate_claims():
+    tile = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:duplicate_claims', tile))
+    return jsonify({'saved': True}), 200

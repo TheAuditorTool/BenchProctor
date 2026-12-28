@@ -3,22 +3,20 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/reservations/summarize', methods: ['POST'])]
-class SummarizeReservationsController
+class DetailRostersController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/rosters/detail', name: 'rosters_detail', methods: ['POST'])]
+    public function detailRosters(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $slot = explode(',', $userInput);
-        $data = implode(' ', $slot);
-        $paragraphPanel = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
-        $tile = $paragraphPanel[(string) $data] ?? '/';
-        $response = new RedirectResponse('/account');
-        $response->setTargetUrl((string)$tile);
-        return $response;
+        $userInput = $request->request->get('multipart_field', '');
+        ['value' => $data] = ['value' => $userInput];
+        $memoStack = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $stderr = fopen('php://stderr', 'w');
+        fwrite($stderr, 'action=' . (string)$memoStack . PHP_EOL);
+        fclose($stderr);
+        return new JsonResponse(["committed" => true]);
     }
 }

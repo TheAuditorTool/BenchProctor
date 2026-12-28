@@ -2,43 +2,33 @@
 package testcode
 
 import (
-	"io"
+	"fmt"
 	"net/http"
-	"os"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
 )
 
-type ActivateClaimsHandler struct{}
+func TrackPayouts(c *gin.Context) {
+	channel := c.GetHeader("X-Channel")
+	if channel == "" {
+		channel = "retail"
+	}
+	http.SetCookie(c.Writer, &http.Cookie{Name: "channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	var part string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:TrackPayouts").Scan(&part)
+	var portionBlock strings.Builder
+	fmt.Fprintf(&portionBlock, "%s", part)
+	data := portionBlock.String()
+	http.SetCookie(c.Writer, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	c.JSON(200, gin.H{"code": "OK"})
+}
 
-func (ActivateClaimsHandler) handle(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func StoreTrackPayouts(c *gin.Context) {
+	quote := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:TrackPayouts", quote); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
 		return
-	}
-	paragraph := string(rawBytes)
-	data := acceptForm(submissionForm{payload: paragraph, size: len(paragraph)})
-	directoryFile, err := os.Open("/var/app/data/users.xml")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	roleExpr, err := xpath.Compile("//user[@name='" + data + "']/role")
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		c.Header("X-User-Role", roleNode.InnerText())
 	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

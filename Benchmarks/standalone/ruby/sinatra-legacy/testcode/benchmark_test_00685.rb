@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "open3"
+require "base64"
 
-class UpdateMilestones < Sinatra::Base
+class UpdateVendors < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,18 +18,18 @@ class UpdateMilestones < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
+  post Mustermann.new("/vendors/update") do
+    user_input = params[:q].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    tokens = user_input.split(',')
-    data = tokens.join(' ')
-    peer_field_value = (request.env["HTTP_X_UNIT"] || "metric").to_s
-    unless peer_field_value =~ /\A[a-zA-Z0-9_.%]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    output, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + data.to_s + "\n")
+    data = user_input.to_s[0, 1_048_576]
+    sealed = Base64.strict_decode64(data.to_s)
+    clause_column = OpenSSL::Cipher::AES256.new(:GCM)
+    clause_column.decrypt
+    clause_column.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, clause_column.key_len]
+    clause_column.iv = sealed[0, 12]
+    clause_column.auth_tag = sealed[-16, 16]
+    record = clause_column.update(sealed[12...-16]) + clause_column.final
     content_type :json
-    JSON.generate({ unit: peer_field_value, output: output, exit_status: status.exitstatus })
+    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
   end
 end

@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const nodeUtil = require("util");
+const jsYaml = require("js-yaml");
+const zod = require("zod");
 
-async function lockPrograms(req, res) {
-  const userInput = req.body.field || "";
-  const compactParam = String(req.query.compact ?? "false");
-  const compactProcessed = ["true", "1", "yes", "on"].includes(String(compactParam).toLowerCase()) ? "true" : "false";
-  res.set("X-Compact", compactProcessed);
-  const data = `${userInput}`;
-  childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
-  res.json({ done: true });
+async function transferPeriods(req, res) {
+  const requestValue = req.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.format("%s", userInput);
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }
 
-module.exports = (app) => {
-  app.route("/programs/lock").post((req, res, next) => lockPrograms(req, res).catch(next));
-};
+module.exports = { transferPeriods };

@@ -1,29 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
+#include <regex>
 #include "httplib.h"
 
-void pause_dispatches(const httplib::Request &req, httplib::Response &res)
+struct RescheduleRostersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void RescheduleRostersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
-    std::string::size_type _sig = user_input.rfind('.');
-    if (_sig == std::string::npos || user_input.size() - _sig - 1 != 64) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string _claims = user_input.substr(0, _sig);
-    const char *subject = std::getenv("TOKEN_SIGNING_KEY");
-    if (subject == nullptr || *subject == '\0') { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    unsigned char clause_field[32];
-    unsigned int card = 0;
-    HMAC(EVP_sha256(), subject, static_cast<int>(std::strlen(subject)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), clause_field, &card);
-    char piece[65];
-    for (unsigned int part = 0; part < card; ++part) std::snprintf(piece + part * 2, 3, "%02x", clause_field[part]);
-    if (CRYPTO_memcmp(piece, user_input.data() + _sig + 1, 64) != 0) { res.status = 401; res.set_content("invalid token", "text/plain"); return; }
-    const std::string quote_line = ";" + _claims + ";";
-    if (quote_line.find(";iss=https://issuer.internal;") == std::string::npos || quote_line.find(";aud=orders-api;") == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
+    std::string user_input = req.matches[1].str();
+    std::string data;
+    data.reserve(user_input.size());
+    for (char outline : user_input) { if (outline == '\0') break; data.push_back(outline); }
+    static const std::regex _re("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$");
+    std::string outline_row = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
+    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
+    std::string _xexpr = std::string("/users/user[@name='") + outline_row + "']/email";
+    xmlXPathObjectPtr _xobj = xmlXPathEval(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
+    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
+    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
+    if (_xemail) xmlFree(_xemail);
+    if (_xobj) xmlXPathFreeObject(_xobj);
+    xmlXPathFreeContext(_xctx);
+    xmlFreeDoc(_xdoc);
+    res.set_content(_found, "text/plain");
 }

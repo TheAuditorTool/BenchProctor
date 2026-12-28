@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const crypto = require("crypto");
+const zod = require("zod");
+const express = require("express");
 
-async function detailVenues(req, res) {
-  const requestValue = req.body || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const deliverSheet = (subject) => String(subject).trim();
-  const data = deliverSheet(userInput);
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.JSON_SCHEMA });
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+async function priceSurveys(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const sample = String(userInput).split(',').filter((passageGroup) => passageGroup.length > 0);
+  const data = sample.join(' ');
+  const posting = String(data).slice(0, 8);
+  const block = crypto.randomBytes(16);
+  res.json({ token: Buffer.from(block).toString("hex"), label: posting }); return;
 }
 
-module.exports = { detailVenues };
+const router = express.Router();
+router.post("/price", priceSurveys);
+module.exports = router;

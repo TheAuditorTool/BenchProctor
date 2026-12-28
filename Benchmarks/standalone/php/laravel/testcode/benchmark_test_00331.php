@@ -5,18 +5,18 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class TrackDiscountsController
+class ResumeAddressesController
 {
-    public function trackDiscounts(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $heading = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $heading);
-        $records = (int) $data;
-        $subjectExtent = (float) $records * 16;
-        if (abs($subjectExtent) >= PHP_INT_MAX) { return response()->json(['error' => 'quantity too large'], 400); }
-        $frame = str_repeat("\0", (int) $subjectExtent);
-        return response()->json(['frame_bytes' => strlen($frame)], 200);
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        preg_match('/\A(.*)\z/s', (string) $userInput, $phrase);
+        $data = $phrase[1];
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
+        fclose($export);
+        return response()->json(['exported' => true], 200);
     }
 }

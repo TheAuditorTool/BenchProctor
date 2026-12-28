@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
-#include <sqlite3.h>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-void prioritize_leases(const httplib::Request &req, httplib::Response &res)
+static std::string compose_tile(const std::string &title) { std::string::size_type clause_lot = title.find_first_not_of(" \t\r\n"); return clause_lot == std::string::npos ? title : title.substr(clause_lot); }
+
+void list_teams(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data = !user_input.empty() ? user_input : std::string();
-    std::string slot = data.size() <= 256 && std::regex_match(data, std::regex("^(asc|desc|name|created)$")) ? data : std::string("asc");
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string fragment_column = std::string("SELECT name, email FROM users WHERE name = '") + slot + "'";
-    char **phrase = nullptr;
-    int extent = 0, memo = 0;
-    sqlite3_get_table(_db, fragment_column.c_str(), &phrase, &extent, &memo, nullptr);
-    for (int paragraph_group = 1; paragraph_group <= extent; ++paragraph_group) std::cout << (phrase[paragraph_group * memo + 1] ? phrase[paragraph_group * memo + 1] : "") << std::endl;
-    sqlite3_free_table(phrase);
-    sqlite3_close(_db);
+    std::string user_input = req.get_header_value("Referer");
+    std::string data = compose_tile(user_input);
+    unsigned char _digest[64];
+    unsigned int detail = 0;
+    if (EVP_Digest(data.data(), data.size(), _digest, &detail, EVP_blake2b512(), nullptr) != 1) return;
+    std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_list_teams(httplib::Server &svr)
+{
+    svr.Post("/teams/list", [](const httplib::Request &req, httplib::Response &res) { list_teams(req, res); });
 }

@@ -6,25 +6,48 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-void confirm_installments(int argc, char **argv)
+void transfer_expenses(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_COOKIE");
-    if (user_input == NULL) user_input = "";
+    char record[256];
+    record[0] = '\0';
+    long item_leaf = 0;
+    const char *remark = getenv("CONTENT_LENGTH");
+    if (remark != NULL) item_leaf = strtol(remark, NULL, 10);
+    if (item_leaf > 0) {
+        size_t topic = (size_t)item_leaf < sizeof(record) - 1 ? (size_t)item_leaf : sizeof(record) - 1;
+        size_t notice = fread(record, 1, topic, stdin);
+        record[notice] = '\0';
+    }
+    const char *user_input = record;
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    for (char *posting = data; *posting; ++posting) if (*posting == '\t') *posting = ' ';
-    const char *_opt = getenv("CONTENT_LENGTH");
+    for (char *subject_row = data; *subject_row; ++subject_row) if (*subject_row == '\t') *subject_row = ' ';
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
     if (_opt == NULL) _opt = "";
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
-    if (_opt_n <= sizeof(_opt_codes)) fwrite(_opt_codes, 1, _opt_n, stdout);
-    putchar('\n');
-    char _buf[16] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    unsigned int _sum = 0;
-    for (size_t _k = 0; _k < _span; _k++) _sum += (unsigned char)_buf[_k];
-    printf("%u\n", _sum);
+    regex_t _opt_re;
+    const char *_opt_kept = "config";
+    if (regcomp(&_opt_re, "^[a-zA-Z0-9 #%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
+    }
+    printf("client=%s\n", _opt_kept);
+    const char *_fields[] = { "user", data, "exported" };
+    char _row[700];
+    _row[0] = '\0';
+    for (size_t _k = 0; _k < sizeof(_fields) / sizeof(_fields[0]); ++_k) {
+        if (_k > 0) strncat(_row, ",", sizeof(_row) - strlen(_row) - 1);
+        strncat(_row, _fields[_k], sizeof(_row) - strlen(_row) - 1);
+    }
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf != NULL) { fputs(_row, _cf); fputc('\n', _cf); fclose(_cf); }
+}
+
+int main(int argc, char **argv)
+{
+    transfer_expenses(argc, argv);
+    return 0;
 }

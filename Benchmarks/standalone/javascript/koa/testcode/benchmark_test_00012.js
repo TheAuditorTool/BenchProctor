@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
+const { escapeHtml } = require("./shared");
 
-const duplicateDepartments = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const clause = String(ctx.query.orderBy ?? "created");
-  if (!/^(asc|desc|name|created)$/.test(String(clause))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Order-By", clause);
-  const quoteUnit = [];
-  quoteUnit.push(String(userInput));
-  const data = quoteUnit.join("");
-  const extent = parseFloat(String(data));
-  eval(extent);
-  ctx.body = { ack: true };
+const activateListings = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const summary = new Map([["value", String(userInput)]]);
+  const data = summary.get("value") ?? "";
+  ctx.body = '<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(data)) + '">';
 }
 
-module.exports = duplicateDepartments;
+module.exports = { activateListings };

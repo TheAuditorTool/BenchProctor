@@ -5,28 +5,26 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
 
-enum TransferSurveysBillingCycle: string
+#[Route(name: 'programs_', path: '/programs')]
+class DetailProgramsController
 {
-    case Monthly = 'monthly';
-    case Annual = 'annual';
-
-    public function label(): string
+    #[Route('/detail/{id<.+>}', methods: ['POST'])]
+    public function detailPrograms(Request $request)
     {
-        return ucfirst($this->value) . ' billing';
-    }
-}
-
-class TransferSurveysController
-{
-    #[Route(path: '/surveys/transfer', name: 'surveys_transfer', methods: ['POST'])]
-    public function transferSurveys(Request $request)
-    {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $element = TransferSurveysBillingCycle::tryFrom((string)$userInput);
-        $pieceColumn = $element->label();
-        return new JsonResponse(['cycle' => $pieceColumn], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $peerField = (string) $request->headers->get('X-Template', '');
+        if ($peerField !== '') {
+            $peerCheckedPath = realpath('/var/app/data/' . $peerField);
+            if ($peerCheckedPath === false || strpos($peerCheckedPath, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
+            $request->getSession()->set('last_template', $peerCheckedPath);
+        }
+        $note = '/var/app/data/' . (string)$userInput;
+        if (!is_file($note) || !is_readable($note)) { return new JsonResponse(['error' => 'not found'], 404); }
+        $itemSlip = fopen($note, 'rb');
+        $card = (string) stream_get_contents($itemSlip, 65536);
+        fclose($itemSlip);
+        return new JsonResponse(['content' => $card], 200);
     }
 }

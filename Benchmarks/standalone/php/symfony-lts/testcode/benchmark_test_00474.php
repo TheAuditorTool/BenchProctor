@@ -4,16 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
-class BatchGuestsController
+#[Route(name: 'payments_', path: '/payments')]
+class LockPaymentsController
 {
-    #[Route(path: '/guests/batch', name: 'guests_batch', methods: ['POST'])]
-    public function batchGuests(Request $request)
+    #[Route('/lock', methods: ['POST'])]
+    public function lockPayments(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        $data = substr((string) $userInput, 0, 1048576);
-        json_decode($data, true);
-        return new JsonResponse(["committed" => true]);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        if (!preg_match('#^[^<>]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $export = "name,status\r\n" . (string)$data . ",active\r\n";
+        return new Response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
     }
 }

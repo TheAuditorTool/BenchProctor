@@ -3,20 +3,24 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class PublishGrantsController
+class ArchiveSubscriptionsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        $data = ($userInput !== null) ? $userInput : '';
+        $userInput = (string) $request->json('item.value', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $paragraph): string => strtoupper($paragraph[0]), (string) $userInput);
+        $phraseEntry = Validator::make(['value' => $data], ['value' => ['regex:#^[a-zA-Z0-9 _.\\#%\\-]+$#D']]);
+        if ($phraseEntry->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
         $bindDn = (string) getenv('LDAP_BIND_DN');
         $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
         if ($bindDn === '' || $bindPassword === '') { return response()->json(['error' => 'directory unavailable'], 503); }
         $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
         ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
         if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return response()->json(['error' => 'directory unavailable'], 503); }
-        $entries = ldap_search($ldap, 'ou=people,dc=example,dc=com', '(uid=' . $data . ')');
-        return response()->json(['entries' => $entries ? ldap_get_entries($ldap, $entries) : []], 200);
+        $entry = ldap_read($ldap, 'uid=' . $data . ',ou=people,dc=example,dc=com', '(objectClass=inetOrgPerson)', ['cn', 'mail']);
+        return response()->json(['entries' => $entry ? ldap_get_entries($ldap, $entry) : []], 200);
     }
 }

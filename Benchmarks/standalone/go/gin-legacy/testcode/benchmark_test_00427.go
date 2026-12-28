@@ -3,27 +3,48 @@ package testcode
 
 import (
 	"net/http"
-	"os"
-	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func DuplicateForecasts(c *gin.Context) {
-	text := c.GetHeader("Authorization")
-	_ = validator.New().Var(text, "omitempty")
-	stripField := strings.NewReplacer("\x00", "").Replace
-	data := stripField(text)
-	validPattern := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+type LockClinicsHandler struct{}
+
+func (LockClinicsHandler) handle(c *gin.Context) {
+	hostValue := c.Request.Host
+	_ = (&yaml.Node{}).Encode(hostValue)
+	data := hostValue
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	if contract := c.GetHeader("X-Contract"); contract != "" {
+		contractOwnedRows, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
+		if err != nil {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var contractOwnedRecords []string
+		for contractOwnedRows.Next() {
+			var contractOwnedID string
+			if contractOwnedRows.Scan(&contractOwnedID) == nil {
+				contractOwnedRecords = append(contractOwnedRecords, contractOwnedID)
+			}
+		}
+		contractOwnedRows.Close()
+		contractPosition, err := strconv.Atoi(strings.TrimSpace(contract))
+		if err != nil || contractPosition < 0 || contractPosition >= len(contractOwnedRecords) {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		contractProcessed := contractOwnedRecords[contractPosition]
+		c.Header("X-Contract-Id", contractProcessed)
+	}
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
 	c.JSON(200, gin.H{"code": "OK"})
 }

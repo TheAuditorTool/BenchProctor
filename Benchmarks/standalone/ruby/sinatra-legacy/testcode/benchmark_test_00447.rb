@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "stringio"
 
-class PrioritizeTransfers < Sinatra::Base
+class ExtendPayments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +17,16 @@ class PrioritizeTransfers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/transfers/prioritize" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    item = lambda do |text_field|
-      text_field.to_s.strip
+  post "/" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    data = user_input.split(/[ \t]+/).join(" ")
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    data = item.call(user_input)
-    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + data.to_s + "</section>")
+    page = StringIO.new
+    page.write("<section class=\"bio\">", data.to_s, "</section>")
     content_type :html
-    fragment.to_html
+    page.string
   end
 end

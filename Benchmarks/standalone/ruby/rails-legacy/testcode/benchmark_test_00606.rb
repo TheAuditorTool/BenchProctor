@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "digest"
 
-class ReassignDiscountsController < ApplicationController
+class ScheduleCouponsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,21 +12,13 @@ class ReassignDiscountsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reassign_discounts
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    listing = -> { user_input.to_s.strip }
-    data = listing.call
-    peer_field_value = (request.headers["X-Label"] || "standard").to_s
-    summary_group = Class.new do
-      include ActiveModel::Model
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9 _.%\-]+\z/ }
-    end.new(value: peer_field_value.to_s)
-    unless summary_group.valid?
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    Rails.logger.info("Action: " + data)
-    render json: { status: "ok", label: peer_field_value }
+  def schedule_coupons
+    user_input = request.headers["Origin"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "#{user_input}"
+    record_extent = Random.new
+    token = record_extent.bytes(16).unpack1("H*")
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
+    render json: { reset: "sent" }
   end
 end

@@ -1,23 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import StreamingResponse
-import re
-from fastapi.responses import JSONResponse
+import ldap3
+import os
 from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.api_route("/ratings/show", methods=["POST"])
-async def show_ratings(request: Request):
-    extent = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
-    data = '%s' % str(extent)
-    requested = request.query_params.get('direction', 'desc')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    request.session['direction'] = requested
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    return StreamingResponse(iter(['<div>' + str(data) + '</div>']), media_type='text/html')
+@router.post("/loans/duplicate")
+async def duplicate_loans(request: Request):
+    excerpt = getattr((await request.form()).get('upload'), 'filename', '')
+    excerpt = create_model('_RequestModel', value=(str | None, None))(value=excerpt).value
+    data, block_extent, row = str(excerpt).partition('\x00')
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return {"updated": True}

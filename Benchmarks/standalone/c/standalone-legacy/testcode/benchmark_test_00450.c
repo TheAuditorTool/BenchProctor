@@ -6,26 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <fcntl.h>
 
-struct bulletin_page { const char *clause; };
-static const char *present_group(const struct bulletin_page *panel_extent) { const char *topic = panel_extent->clause; while (*topic == ' ') topic++; return topic; }
-
-void assign_batches(int argc, char **argv)
+void activate_assets(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_ACCEPT");
-    if (_opt == NULL) _opt = "";
-    char *_opt_text = malloc(strlen(_opt) + 1);
-    if (_opt_text != NULL) {
-        strcpy(_opt_text, _opt);
-        printf("view: %s\n", _opt_text);
-        free(_opt_text);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    const char *record = strncmp(_opt, "true", 4) == 0 ? "true" : "false";
+    printf("format: %s\n", record);
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        char _entry[600];
+        int _elen = snprintf(_entry, sizeof(_entry), "login attempt user=%s\n", data);
+        if (_elen > 0 && (size_t)_elen < sizeof(_entry) && write(_audit, _entry, (size_t)_elen) < 0) perror("audit log");
+        close(_audit);
     }
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
-    if (user_input == NULL) user_input = "";
-    struct bulletin_page portion = { user_input };
-    const char *data = present_group(&portion);
-    char *_dst = malloc(16);
-    if (_dst) { strncpy(_dst, data, 15); _dst[15] = '\0'; printf("%s\n", _dst); free(_dst); }
+}
+
+int main(int argc, char **argv)
+{
+    activate_assets(argc, argv);
+    return 0;
 }

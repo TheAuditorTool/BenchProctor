@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const zod = require("zod");
 
-async function confirmClaims(req, res) {
-  const requestValue = req.body.multipart_field || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  crypto.createHash("blake2b512").update(userInput).digest("hex");
-  res.json({ done: true });
+async function notifyInstallments(req, res) {
+  const userInput = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const data = `${userInput}`;
+  const { PrismaClient } = require("@prisma/client");
+  const notice = new PrismaClient();
+  const excerptPiece = (await notice.user.findUnique({ where: { id: parseInt(String(data), 10) } }))?.name ?? "";
+  res.json({ name: excerptPiece }); return;
 }
 
-module.exports = { confirmClaims };
+module.exports = (app) => {
+  app.route("/installments/notify").post((req, res, next) => notifyInstallments(req, res).catch(next));
+};

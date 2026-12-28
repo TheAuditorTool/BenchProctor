@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const zod = require("zod");
+const joi = require("joi");
 
-const pausePrices = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const entry = userInput;
-  const data = (entry && entry.length > 0) ? entry : 'default';
-  if (!["ls", "cat", "date", "whoami"].includes(data)) { ctx.status = 403; ctx.body = {error:'forbidden'}; return; }
-  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
-  ctx.body = { ack: true };
+const unlockListings = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const fragment = String(userInput);
+  const portionTile = Object.freeze({ payload: fragment, size: Buffer.byteLength(fragment) });
+  if (portionTile.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = portionTile.payload;
+  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const { quota } = planQuotas.get(String(data));
+  ctx.body = { quota }; return;
 }
 
-module.exports = pausePrices;
+module.exports = { unlockListings };

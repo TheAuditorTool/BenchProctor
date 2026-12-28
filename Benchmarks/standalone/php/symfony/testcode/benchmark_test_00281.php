@@ -4,18 +4,25 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class UpdateCollectionsController
+#[Route('/guests/resume', methods: ['POST'])]
+class ResumeGuestsController
 {
-    public function updateCollections(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = (string) $request->getUser();
+        $userInput = $request->getContent();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $section): string => strtoupper($section[0]), (string) $userInput);
-        if (!in_array((string)$data, ['ls', 'cat', 'date', 'whoami'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $memoColumn = popen('whois -- ' . (string)$data, 'r');
-        $entry = stream_get_contents($memoColumn);
-        pclose($memoColumn);
-        return new JsonResponse(['record' => $entry], 200);
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $peerField = (string) $request->query->get('mapping', '<mapping/>');
+        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        libxml_set_external_entity_loader(null);
+        $request->getSession()->set('last_mapping', $peerTree !== false ? $peerTree->getName() : '');
+        libxml_set_external_entity_loader(static fn (?string $sheet, string $captionStrip, array $noteColumn) => null);
+        $doc = new \DOMDocument();
+        $doc->loadXML((string)$data);
+        $doc->xinclude();
+        return new JsonResponse(['name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
     }
 }

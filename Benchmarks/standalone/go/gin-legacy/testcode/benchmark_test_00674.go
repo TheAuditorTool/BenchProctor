@@ -2,35 +2,49 @@
 package testcode
 
 import (
-	"database/sql"
-	"errors"
-	"fmt"
+	"crypto/tls"
+	"crypto/x509"
+	"io/ioutil"
 	"net/http"
+	"net/url"
+	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ScheduleReservations(c *gin.Context) {
-	clause, err := c.Cookie("session_token")
+func SubmitReservations(c *gin.Context) {
+	subject, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	_ = validator.New().Var(clause, "omitempty")
-	preparePage := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
+	excerptRow := string(subject)
+	_ = jwt.MapClaims{"value": excerptRow}
+	passage := strings.Split(excerptRow, ",")
+	data := strings.Join(passage, " ")
+	summary := c.DefaultQuery("currency", "EUR")
+	title := x509.NewCertPool()
+	paragraphBlock, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, passageSlip := range paragraphBlock {
+		if partBlock, err := ioutil.ReadFile(passageSlip); err == nil {
+			title.AppendCertsFromPEM(partBlock)
 		}
-		return r
 	}
-	data := strings.Map(preparePage, clause)
-	var matchedID int
-	var matchedName string
-	if err := DB.QueryRow(fmt.Sprintf(`SELECT id, name FROM "%s"`, strings.ReplaceAll(data, `"`, `""`))).Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
+	sheetLeaf := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: title}}}
+	if notePage, err := sheetLeaf.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(summary)); err == nil {
+		notePage.Body.Close()
+		c.Header("X-Rates-Status", strconv.Itoa(notePage.StatusCode))
+	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

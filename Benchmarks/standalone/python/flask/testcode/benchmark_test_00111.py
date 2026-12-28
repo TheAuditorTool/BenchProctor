@@ -1,18 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
+import json
 from flask import request, jsonify
-from marshmallow import Schema, fields
+import functools
+import jsonschema
 
 
-def reconcile_wishlists():
-    summary = request.headers.get('Origin', '')
-    summary = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': summary})['value']
-    fragment_block = {'value': '', 'mode': 'plain'} | {'value': summary}
-    data = fragment_block['value']
-    quantities = [int(q) for q in str(data).split(',')]
-    total = np.add.reduce(np.array(quantities, dtype=np.int32), dtype=np.int32)
-    return jsonify({'total': int(total)}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/wishlists/reconcile", view_func=reconcile_wishlists, methods=["POST"])
+def extend_promotions():
+    field_value = request.form.get('field', '')
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    sample = functools.partial(''.join, [str(field_value)])
+    data = sample()
+    strip_sheet = json.loads(str(data)).get('profile')
+    name = strip_sheet['display_name'].strip()
+    return jsonify({'name': name}), 200

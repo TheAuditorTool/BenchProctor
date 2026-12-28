@@ -2,31 +2,32 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"fmt"
-	"io"
-	"math/big"
 	"net/http"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func RankCategories(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func MergeClaims(c *gin.Context) {
+	if folder := c.GetHeader("X-Folder"); folder != "" {
+		var field int
+		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(c.Request), folder).Scan(&field)
+		if field == 0 {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var folderLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", folder).Scan(&folderLabel)
+		c.Header("X-Folder-Name", folderLabel)
+	}
+	tileGroup := c.GetHeader("X-Forwarded-For")
+	_, _ = bson.Marshal(bson.M{"value": tileGroup})
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(tileGroup)[1]
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	rawBody := string(rawBytes)
-	column, err := rand.Int(rand.Reader, big.NewInt(1000000))
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	otpCode := fmt.Sprintf("%06d", column.Int64())
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+rawBody, otpCode); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

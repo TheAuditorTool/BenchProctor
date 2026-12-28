@@ -1,25 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const { db } = require("./shared");
+const fs = require("fs");
+const path = require("path");
 
-const createMemberships = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const folderParam = String(ctx.query.folder ?? "");
-  if (folderParam) {
-    const sheet = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
-    const noteLine = String(folderParam).trim();
-    if (!/^[0-9]+$/.test(noteLine) || Number(noteLine) >= sheet.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-    const strip = String(sheet[Number(noteLine)]);
-    ctx.set("X-Folder", strip);
-  }
-  const chunk = [];
-  const convertCard = (clause) => { chunk.push(clause); };
-  String(userInput).split("\n").forEach(convertCard);
-  const data = chunk.join("\n");
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  const removed = await _knex("resources").where({ id: String(data), owner: String((ctx.session && ctx.session.user) || "") }).del();
-  ctx.body = { removed }; return;
+const mergeListings = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:mergeListings"])).rows[0]?.value ?? "");
+  const layPart = (card) => String(card).trim();
+  const data = layPart(userInput);
+  const checkedPath = "/var/app/data/" + path.basename(data);
+  fs.unlinkSync(checkedPath);
+  ctx.body = { ack: true };
 }
 
-module.exports = { createMemberships };
+const storeMergeListings = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:mergeListings", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = { mergeListings, storeMergeListings };

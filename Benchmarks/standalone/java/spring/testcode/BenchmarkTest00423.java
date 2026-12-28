@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00423 {
     @InitBinder
@@ -28,23 +28,20 @@ public class BenchmarkTest00423 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/vehicles/tally", method = RequestMethod.GET)
-    @ResponseBody
-    public void tallyVehicles(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String columnEntry = forwardedHost != null ? forwardedHost : "";
-        String data = java.util.stream.Stream.of(columnEntry, "default").filter(content -> !content.isBlank()).findFirst().orElse("");
-        String sideRequested = request.getHeader("X-Delegate-Token");
-        if (sideRequested != null) {
-            java.nio.file.Path sideIssuerKeyPath = java.nio.file.Paths.get("/etc/app/keys", new java.io.File(java.util.Objects.requireNonNullElse(com.auth0.jwt.JWT.decode(sideRequested).getKeyId(), "")).getName() + ".pub");
-            if (!java.nio.file.Files.isRegularFile(sideIssuerKeyPath)) { response.sendError(401, "unknown signing key"); return; }
-            byte[] sideIssuerDer = java.util.Base64.getMimeDecoder().decode(java.nio.file.Files.readString(sideIssuerKeyPath).replaceAll("-----(BEGIN|END) PUBLIC KEY-----", ""));
-            java.security.interfaces.RSAPublicKey sideIssuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(sideIssuerDer));
-            com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(sideIssuerKey, null)).build().verify(sideRequested);
-            String sideTokenSubject = com.auth0.jwt.JWT.decode(sideRequested).getSubject();
-            response.setHeader("X-Delegate-Token-Subject", sideTokenSubject);
-        }
-        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+    @RequestMapping(path = {"/events/cancel", "/events/cancel/"}, method = RequestMethod.GET)
+    public void cancelEvents(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String cell = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(cell);
+        String data = java.util.stream.Stream.of(cell, "default").filter(passageBatch -> !passageBatch.isBlank()).findFirst().orElse("");
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("density"), "1");
+        double sideParsedAmount;
+        try { sideParsedAmount = Double.parseDouble(sideRequested); }
+        catch (NumberFormatException sideE) { response.sendError(400); return; }
+        String sideBoundedVal = String.valueOf(sideParsedAmount);
+        response.setHeader("X-Density", sideBoundedVal);
+        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
+        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

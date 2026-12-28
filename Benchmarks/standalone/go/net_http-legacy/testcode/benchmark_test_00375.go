@@ -2,39 +2,58 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
 	"fmt"
+	"io/ioutil"
 	"net/http"
 	"net/url"
-	"os"
+	"strconv"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func UnlockRosters(w http.ResponseWriter, r *http.Request) {
+func ExtendCategories(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	excerpt := r.FormValue("multipart_field")
-	_ = validator.New().Var(excerpt, "omitempty")
-	data, _ := url.QueryUnescape(excerpt)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	excerptField, err := aes.NewCipher(keyHash[:])
+	country := r.URL.Query().Get("country")
+	if country == "" {
+		country = "SE"
+	}
+	countryCaPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	cell, err := cipher.NewGCM(excerptField)
+	countryRoots := x509.NewCertPool()
+	countryRoots.AppendCertsFromPEM(countryCaPEM)
+	countryClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: countryRoots}}}
+	if countryResp, err := countryClient.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(country)); err == nil {
+		countryResp.Body.Close()
+		w.Header().Set("X-Geo-Status", strconv.Itoa(countryResp.StatusCode))
+	}
+	column, _, _ := r.BasicAuth()
+	_ = validator.New().Var(column, "omitempty")
+	data, err := strconv.Unquote(column)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		data = column
+	}
+	stripGroup, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	card := make([]byte, cell.NonceSize())
-	rand.Read(card)
-	cipherOut := cell.Seal(card, card, []byte(data), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+	draftBatch := x509.NewCertPool()
+	draftBatch.AppendCertsFromPEM(stripGroup)
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{ServerName: "partner.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: draftBatch})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := ioutil.ReadAll(conn)
+	w.Write(reply)
 }

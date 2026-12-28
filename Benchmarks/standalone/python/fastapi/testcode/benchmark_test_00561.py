@@ -1,25 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from dataclasses import dataclass
-from fastapi.responses import JSONResponse
+from fastapi import Request
+import ldap3
 import re
+from fastapi.responses import JSONResponse
+import os
+import jsonschema
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-router = APIRouter()
-
-
-@router.post("/pin/{id:path}")
-async def pin_portfolios(request: Request, id: str):
-    quote = id
-    form = FormData(payload=quote)
-    data = form.payload
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+async def cancel_positions(request: Request):
+    summary = request.headers.get('accept', '')
+    _request_doc = {'value': summary}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    summary = _request_doc['value']
+    prepare_panel = lambda caption_card: caption_card.strip()
+    data = prepare_panel(summary)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
-    with open('output.csv', 'a') as fh:
-        fh.write(str(data) + ',data\n')
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
     return {"updated": True}

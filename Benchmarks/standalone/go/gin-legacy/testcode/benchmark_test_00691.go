@@ -2,55 +2,40 @@
 package testcode
 
 import (
-	"context"
-	"log"
+	cryptorand "crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"math/rand"
 	"net/http"
-	"regexp"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type ConfirmEventsHandler struct{}
-
-func (ConfirmEventsHandler) handle(c *gin.Context) {
-	var phrase string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ConfirmEvents").Scan(&phrase)
-	noteUnit := strings.Split(phrase, ",")
-	data := strings.Join(noteUnit, " ")
-	text := c.GetHeader("X-Channel")
-	if text == "" {
-		text = "retail"
-	}
-	remark := validator.New()
-	remark.RegisterValidation("schema", func(portion validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(portion.Field().String())
-	})
-	if err := remark.Var(text, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+func PrioritizeSurveys(c *gin.Context) {
+	remark, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	log.Printf("request channel=%s", text)
-	sampleSheet := validator.New()
-	sampleSheet.RegisterValidation("schema", func(heading validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(heading.Field().String())
-	})
-	if err := sampleSheet.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+	textGroup := remark.Filename
+	_ = (&yaml.Node{}).Encode(textGroup)
+	data := strings.Join(strings.FieldsFunc(textGroup, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	cell := rand.New(rand.NewSource(time.Now().UnixNano()))
+	apiToken := fmt.Sprintf("%016x", cell.Uint64())
+	clientSuffix := make([]byte, 6)
+	if _, err := cryptorand.Read(clientSuffix); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	redisClient.HSet(context.Background(), "session:"+sessionUser(c.Request), map[string]interface{}{"display_name": data, "locale": "en"})
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-type StoreConfirmEventsHandler struct{}
-
-func (StoreConfirmEventsHandler) handle(c *gin.Context) {
-	posting := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ConfirmEvents", posting); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+	apiClient := "client-" + hex.EncodeToString(clientSuffix)
+	apiTokenDigest := sha256.Sum256([]byte(apiToken))
+	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.JSON(http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken, "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

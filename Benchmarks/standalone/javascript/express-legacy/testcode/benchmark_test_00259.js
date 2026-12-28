@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
 const nodeUtil = require("util");
+const express = require("express");
 
-async function pricePositions(req, res) {
-  const userInput = req.headers.authorization || "";
+async function approveCollections(req, res) {
+  const requestValue = req.query.id || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
   const data = nodeUtil.format("%s", userInput);
-  if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const ownerParam = String(req.query.owner ?? "none");
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const ownerFound = appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(ownerParam);
-  res.set("X-Owner", Object.keys(ownerFound ?? {}).length > 0 ? "listed" : "new");
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const userDb = drizzle(appDb);
-  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
-  res.json({ name: userRow ? userRow.name : null }); return;
+  const passageStack = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(passageStack) + "\n");
+  res.json({ done: true });
 }
 
-module.exports = { pricePositions };
+const router = express.Router();
+router.post("/approve", (req, res, next) => approveCollections(req, res).catch(next));
+module.exports = router;

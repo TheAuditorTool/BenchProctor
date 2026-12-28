@@ -4,18 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ReserveEventsController
+class ReassignGuestsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
+        $userInput = (string) $request->json('item.value', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $data . "']");
-        return response()->json(['matches' => $nodes === false ? 0 : $nodes->length], 200);
+        $detail = [];
+        foreach (explode(',', (string) $userInput) as $pieceExtent) { $detail[] = trim($pieceExtent); }
+        $data = implode(',', $detail);
+        $fragment = new \phpseclib3\Crypt\Hash('sha256');
+        $fragment->setKey((string) getenv('DIGEST_KEY'));
+        $digest = bin2hex($fragment->hash((string)$data));
+        return response()->json(['digest' => $digest], 200);
     }
 }

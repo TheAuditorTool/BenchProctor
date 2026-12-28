@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Post, Scope, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
 import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,19 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("forecasts")
+@Controller({ path: "claims", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ScheduleForecastsController {
-  @RequestMapping({ path: "schedule", method: RequestMethod.POST })
-  async scheduleForecasts(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
+export class RestoreClaimsController {
+  @Post("restore")
+  @UseInterceptors(FileInterceptor("file"))
+  async restoreClaims(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.originalname || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = nodeUtil.format("%s", userInput);
-    const note = new URLSearchParams(String(data)).get("token")!.trim();
-    return { token: note };
+    const extent: string[] = [];
+    const reworkPage = (columnPage: string): void => { extent.push(columnPage); };
+    String(userInput).split("\n").forEach(reworkPage);
+    const data: string = extent.join("\n");
+    const memo = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+    const recordCount = memo;
+    if (!Number.isInteger(recordCount) || recordCount < 0 || recordCount > 16384) { throw new BadRequestException({ error: "too many records" }); }
+    const offsets = new Uint32Array(recordCount * 16);
+    return { slots: offsets.length };
   }
 }
-
-@Module({ controllers: [ScheduleForecastsController] })
-export class ScheduleForecastsModule {}

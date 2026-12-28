@@ -5,6 +5,7 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import java.net.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -36,14 +37,18 @@ public class BenchmarkTest00531 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response estimateSubscriptions(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(originValue);
-        String data = java.util.Arrays.stream(originValue.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        int requested = Integer.parseInt(data);
-        long allocSize = (long) requested + 1;
-        if (allocSize > Integer.MAX_VALUE) { return Response.status(422).entity("size out of range").build(); }
-        response.setHeader("X-Alloc-Size", String.valueOf(allocSize));
+    public Response pausePromotions(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sheet = forwardedHost != null ? forwardedHost : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sheet);
+        java.util.function.Function<String,String> extentUnit = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = extentUnit.apply(sheet);
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { return Response.status(403).build(); }
+        String draft = String.valueOf(data);
+        String column = draft.contains("://") ? java.net.URI.create(draft).getHost() : draft;
+        new Socket(column, 80).close();
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

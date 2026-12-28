@@ -1,27 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <map>
-#include <unordered_map>
+#include <cstdio>
+#include <ctime>
+#include <stdexcept>
 #include "httplib.h"
 
-struct RatePlan { int limit; };
+struct RankProductsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void reschedule_deliveries(const httplib::Request &req, httplib::Response &res)
+void RankProductsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.matches[1].str();
-    const std::map<std::string, std::string> detail = {{"value", user_input}};
-    const auto content_slip = detail.find("value");
-    std::string data = content_slip != detail.end() ? content_slip->second : std::string();
-    static const RatePlan _basic{10}, _pro{100};
-    std::unordered_map<std::string, const RatePlan *> _plans{{"basic", &_basic}, {"pro", &_pro}};
-    const RatePlan *_plan = _plans[data];
-    int _limit = _plan->limit;
-    std::cout << "limit " << _limit << std::endl;
+    std::string user_input = req.get_header_value("Cookie");
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
+        std::fprintf(_exp, "%s,%s,%ld\n", "user", data.c_str(), static_cast<long>(std::time(nullptr)));
+        std::fclose(_exp);
+    }
     res.set_content("ok", "text/plain");
-}
-
-void register_reschedule_deliveries(httplib::Server &svr)
-{
-    svr.Post("/deliveries/reschedule/(.+)", [](const httplib::Request &req, httplib::Response &res) { reschedule_deliveries(req, res); });
 }

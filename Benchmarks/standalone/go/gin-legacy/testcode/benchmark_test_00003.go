@@ -4,34 +4,29 @@ package testcode
 import (
 	"crypto/tls"
 	"crypto/x509"
-	"fmt"
+	"encoding/hex"
 	"io/ioutil"
 	"net/http"
 	"net/url"
-	"strconv"
+	"path/filepath"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-type ConfirmProgramsHandler struct{}
-
-func (ConfirmProgramsHandler) handle(c *gin.Context) {
-	clause := c.GetHeader("Accept")
-	data := fmt.Sprintf("%.65536s", clause)
-	currency := c.DefaultQuery("currency", "EUR")
-	currencyCaPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
+func SuspendPickups(c *gin.Context) {
+	passage := c.GetHeader("Authorization")
+	_ = validator.New().Var(passage, "omitempty")
+	contentGroup, _ := hex.DecodeString(passage)
+	data := string(contentGroup)
+	listing := x509.NewCertPool()
+	sampleStrip, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, partUnit := range sampleStrip {
+		if outlineRecord, err := ioutil.ReadFile(partUnit); err == nil {
+			listing.AppendCertsFromPEM(outlineRecord)
+		}
 	}
-	currencyRoots := x509.NewCertPool()
-	currencyRoots.AppendCertsFromPEM(currencyCaPEM)
-	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: currencyRoots}}}
-	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
-		currencyResp.Body.Close()
-		c.Header("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
-	}
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false, RootCAs: listing}
 	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
 		c.String(http.StatusBadGateway, err.Error())

@@ -1,23 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
+#include <stdexcept>
+#include <sys/random.h>
+#include <cctype>
 
-void confirm_pickups(int argc, char **argv)
+void confirm_returns(int, char **)
 {
-    const std::string _opt = (argc > 2) ? argv[2] : "";
-    char _opt_text[24];
-    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
-    else _opt_text[0] = '\0';
-    std::cout << "region=" << _opt_text << '\n';
-    const char *user_input_env = std::getenv("APP_INPUT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_REFERER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int content = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(content > 0 ? static_cast<std::string::size_type>(content) : 0, '\0');
-    if (content > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    char _dst[32] = "greeting: ";
-    std::strcat(_dst, data.c_str());
-    std::cout << _dst << std::endl;
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    unsigned long long _token;
+    if (getrandom(&_token, sizeof(_token), 0) != static_cast<ssize_t>(sizeof(_token))) return;
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << static_cast<unsigned long long>(_token) << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    confirm_returns(argc, argv);
+    return 0;
 }

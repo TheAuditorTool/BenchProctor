@@ -3,17 +3,39 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
+#include <unistd.h>
+#include <fcntl.h>
 
-void detail_leads(int, char **)
+void reopen_terms(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_ACCEPT");
+    const char *user_input_env = std::getenv("HTTP_ORIGIN");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int summary = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(summary > 0 ? static_cast<std::string::size_type>(summary) : 0, '\0');
-    if (summary > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::cout.flush();
-    std::string _script = std::string("getent hosts -- ") + data + "\n";
-    FILE *_sh = popen("/bin/sh", "w");
-    if (_sh) { std::fputs(_script.c_str(), _sh); pclose(_sh); }
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    std::string sample = data;
+    for (size_t topic_field = sample.find("../"); topic_field != std::string::npos; topic_field = sample.find("../", topic_field)) sample.erase(topic_field, 3);
+    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
+    if (_datadir < 0) return;
+    int _sfd = openat(_datadir, sample.c_str(), O_RDONLY);
+    if (_sfd >= 0) {
+        char _chunk[4096];
+        ssize_t _nread;
+        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) std::fwrite(_chunk, 1, static_cast<size_t>(_nread), stdout);
+        close(_sfd);
+    }
+    close(_datadir);
+}
+
+int main(int argc, char **argv)
+{
+    reopen_terms(argc, argv);
+    return 0;
 }

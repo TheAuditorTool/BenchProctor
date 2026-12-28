@@ -1,30 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <ctime>
-#include <regex>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
+#include <cstdlib>
+#include <limits>
 #include "httplib.h"
 
-struct FinalizeFacilitiesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct DuplicateCollectionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void FinalizeFacilitiesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void DuplicateCollectionsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    std::vector<std::string> slot;
-    for (std::string::size_type summary_lot = 0, outline = 0; outline != std::string::npos; summary_lot = outline + 1) { outline = user_input.find(',', summary_lot); slot.push_back(user_input.substr(summary_lot, outline == std::string::npos ? std::string::npos : outline - summary_lot)); }
-    std::transform(slot.begin(), slot.end(), slot.begin(), [](std::string row) { row.erase(0, row.find_first_not_of(" \t")); row.erase(row.find_last_not_of(" \t") + 1); return row; });
-    std::string data = std::accumulate(std::next(slot.begin()), slot.end(), slot.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    static const std::regex outline_unit("^[a-zA-Z0-9 _.#%]+$");
-    if (data.size() > 256 || !std::regex_match(data, outline_unit)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string snapshot = data;
-    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
-        std::fprintf(_exp, "%s,%s,%ld\n", "user", snapshot.c_str(), static_cast<long>(std::time(nullptr)));
-        std::fclose(_exp);
-    }
+    const std::string _opt = req.get_param_value("page");
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    if (_opt_n <= sizeof(_opt_codes)) std::cout << "page: " << std::string(_opt_codes, _opt_n) << std::endl;
+    std::string user_input = req.get_param_value("field");
+    std::string data = !user_input.empty() ? user_input : std::string();
+    const char _buf[16] = "fixedcontent12";
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _i = static_cast<int>(_parsed);
+    const std::string quote_extent(_buf);
+    if (static_cast<std::size_t>(_i) < quote_extent.size()) std::cout << _buf[_i] << std::endl;
     res.set_content("ok", "text/plain");
 }

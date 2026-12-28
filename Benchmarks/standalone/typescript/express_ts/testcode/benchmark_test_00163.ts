@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as fs from "fs";
-import * as path from "path";
-import * as joi from "joi";
+import Ajv from "ajv";
 
-const transferBatches = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.field as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const checkedPath = path.normalize(data);
-  const fileContent = fs.readFileSync("/var/app/data/" + checkedPath, "utf8");
-  res.send(fileContent);
+export const reviewDiscounts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = `${userInput}`;
+  const text = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(text) + "\n");
+  res.json({ accepted: true });
 }
-
-export default transferBatches;

@@ -12,14 +12,9 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/lots")
+@RequestMapping("/budgets")
 @Validated
 public class BenchmarkTest00045 {
-    private static class PortfolioBatch {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public PortfolioBatch() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -34,15 +29,16 @@ public class BenchmarkTest00045 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/submit", name = "lots.submit", consumes = "application/json")
-    public void submitLots(@RequestBody PortfolioBatch req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String phrase = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(phrase);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(phrase)); }
-        catch (NumberFormatException inputFailure) { data = phrase; }
-        byte[] blockStack = java.security.MessageDigest.getInstance("SHA-256").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Content-Fingerprint", java.util.Base64.getEncoder().encodeToString(blockStack));
+    @GetMapping(value = "/reschedule", name = "budgets.reschedule")
+    public void rescheduleBudgets(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String userId = id != null ? id : "";
+        String data = userId;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        java.util.Date paragraph = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
+        if (paragraph != null) {
+            long recordPiece = paragraph.getTime();
+            response.setHeader("X-Delivery-Epoch", String.valueOf(recordPiece));
+        } else { response.sendError(400, "unreadable delivery date"); return; }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -4,19 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ConfirmTransfersController
+class ReconcilePayoutsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
+        $userInput = $request->getContent();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $row = explode(',', (string) $userInput);
-        $outlineSlip = [];
-        while (count($row)) { $outlineSlip[] = trim(array_shift($row)); }
-        $data = implode(',', $outlineSlip);
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
-        fclose($export);
-        return response()->json(['exported' => true], 200);
+        $data = mb_convert_encoding((string) $userInput, 'UTF-8', 'UTF-8');
+        $digest = md5((string)$data);
+        return response()->json(['digest' => $digest], 200);
     }
 }

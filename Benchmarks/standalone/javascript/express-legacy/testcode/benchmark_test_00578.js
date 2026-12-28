@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const joi = require("joi");
+const express = require("express");
 
-async function submitCategories(req, res) {
-  const requestValue = req.query.id || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
-  res.json({ done: true });
+async function rankBookings(req, res) {
+  const userInput = req.params.id || "";
+  const lines = [];
+  const collect = (line) => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data = lines.join("\n");
+  const Handlebars = require("handlebars");
+  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
+  res.send(page);
 }
 
-module.exports = { submitCategories };
+const router = express.Router();
+router.post("/rank/:id", (req, res, next) => rankBookings(req, res).catch(next));
+module.exports = router;

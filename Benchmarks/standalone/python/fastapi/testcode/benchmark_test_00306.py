@@ -1,32 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import socket
-import urllib.parse
+import json
+from fastapi.responses import JSONResponse
 from pydantic import create_model
 
-
-class BulletinLine:
-    def __init__(self, section):
-        self._raw = section
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-async def activate_leads(request: Request):
-    clause_card = ((await request.form()).getlist('tags') or [''])[0]
-    clause_card = create_model('_RequestModel', value=(str | None, None))(value=clause_card).value
-    data = BulletinLine(clause_card).value
-    requested = request.query_params.get('topic', 'status')
-    requested = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(requested), '')
-    request.session['topic'] = requested
-    text = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-    data = text.get(str(data), 'https://status.pycdn.io/health')
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as segment:
-        segment.sendto(b'ping', (urllib.parse.urlparse(str(data)).hostname, 80))
-    return {"updated": True}
+async def pause_benefits(request: Request):
+    strip = (await request.body()).decode('utf-8')
+    strip = create_model('_RequestModel', value=(str | None, None))(value=strip).value
+    sentence_extent = {'value': '', 'mode': 'plain'} | {'value': strip}
+    data = sentence_extent['value']
+    settings = json.loads(str(data)) or {}
+    tier = settings.get('plan', 'basic')
+    return JSONResponse({'plan': str(tier)}, status_code=200)
 
 
-router.add_api_route("/leads/activate", activate_leads, methods=["POST"])
+router.add_api_route("/benefits/pause", pause_benefits, methods=["POST"])

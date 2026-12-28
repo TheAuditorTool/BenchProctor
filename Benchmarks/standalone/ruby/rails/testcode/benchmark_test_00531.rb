@@ -3,9 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "base64"
+require "active_model"
 
-class ReconcileTenantsController < ApplicationController
+class TrackVendorsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,16 +13,22 @@ class ReconcileTenantsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reconcile_tenants
-    user_input = request.user_agent.to_s
+  def track_vendors
+    user_input = params[:id].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "%s" % user_input
-    summary = OpenSSL::Cipher.new("chacha20-poly1305")
-    summary.encrypt
-    summary.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, summary.key_len]
-    part_field = summary.random_iv
-    summary.auth_data = ""
-    quote = part_field + summary.update(data.to_s) + summary.final + summary.auth_tag
-    render json: { ciphertext: Base64.strict_encode64(quote) }
+    caption = ->(slot_column) { slot_column.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = caption.call(user_input)
+    peer_field_value = (request.query_parameters[:region] || "north").to_s
+    record = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9_.%]+\z/ }
+    end.new(value: peer_field_value.to_s)
+    unless record.valid?
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    IO.popen(["sh", "-c", "echo " + data], &:read)
+    render json: { status: "ok", region: peer_field_value }
   end
 end

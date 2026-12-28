@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const Router = require("@koa/router");
 
-const priceStores = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const topic = userInput;
-  const data = (topic && topic.length > 0) ? topic : 'default';
-  const listingGroup = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  eval(listingGroup);
+const notifySegments = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const tokenParam = String(ctx.query.token ?? "");
+  if (tokenParam) {
+    ctx.append("Set-Cookie", "token=" + encodeURIComponent(String(tokenParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
+  const remark = String(userInput);
+  const recordBatch = Object.freeze({ payload: remark, size: Buffer.byteLength(remark) });
+  if (recordBatch.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = recordBatch.payload;
+  const { stringifySetCookie } = require("cookie");
+  ctx.append(
+    "Set-Cookie",
+    stringifySetCookie({ name: "sid", value: String(data), path: "/", httpOnly: true, sameSite: "strict" }),
+  );
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/price", priceStores);
-module.exports = router;
+module.exports = { notifySegments };

@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <openssl/sha.h>
+#include <cstdlib>
 #include "httplib.h"
 
-void schedule_customers(const httplib::Request &req, httplib::Response &res)
+void tally_terms(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Referer");
-    const int fragment = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(fragment > 0 ? static_cast<std::string::size_type>(fragment) : 0, '\0');
-    if (fragment > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    unsigned char _digest[20];
-    SHA1(reinterpret_cast<const unsigned char *>(data.c_str()), data.size(), _digest);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    const std::string _opt = req.get_param_value("lang");
+    const std::string subject = (_opt == "/usr/bin/less" || _opt == "/usr/bin/more") ? _opt : std::string("/usr/bin/less");
+    std::cout << "locale=" << subject << '\n';
+    std::string user_input = req.get_param_value("id");
+    std::string topic_group = std::string("ls -- ") + user_input;
+    std::system(topic_group.c_str());
     res.set_content("ok", "text/plain");
+}
+
+void register_tally_terms(httplib::Server &svr)
+{
+    svr.Post("/terms/tally", [](const httplib::Request &req, httplib::Response &res) { tally_terms(req, res); });
 }

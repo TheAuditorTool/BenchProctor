@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import yaml
+import random
+import string
 from flask import request, jsonify
-from pydantic import create_model
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class PauseVenues(MethodView):
-    def post(self):
-        caption = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-        caption = create_model('_RequestModel', value=(str | None, None))(value=caption).value
-        parts = str(caption).split(',')
-        data = ' '.join(parts)
-        row_part = yaml.safe_load(data)
-        return jsonify({'parsed': str(row_part)}), 200
+def prioritize_addresses():
+    row = request.headers.get('X-Forwarded-For', '')
+    row = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': row})['value']
+    data = str(row).replace('\x00', '')
+    chars = random.choices(string.ascii_letters + string.digits, k=32)
+    token = ''.join(chars)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

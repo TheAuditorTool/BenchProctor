@@ -1,23 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import sys
-import re
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
-import contextvars
+from flask.views import MethodView
+from flask import make_response
+from flask import request, jsonify
+import jsonschema
 
 
-profile_field: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-bp = Blueprint("review_partners", __name__)
-
-
-@bp.post("/review", endpoint="partners_review")
-def review_partners():
-    tile = request.form.get('field', '')
-    tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
-    profile_field.set(tile)
-    data = profile_field.get()
-    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    print('user action: ' + str(data), file=sys.stderr)
-    return jsonify({"result": "success"})
+class ActivateAgreements(MethodView):
+    def post(self):
+        requested = request.args.get('view', 'default')
+        detail = (request.form.getlist('tags') or [''])[0]
+        _request_doc = {'value': detail}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        detail = _request_doc['value']
+        sentence_unit = str(detail).split(',')
+        data = ' '.join(sentence_unit)
+        resp = make_response(jsonify({'status': 'ok'}))
+        resp.set_cookie('view', requested, secure=True, httponly=True, samesite='Strict')
+        resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
+        return resp

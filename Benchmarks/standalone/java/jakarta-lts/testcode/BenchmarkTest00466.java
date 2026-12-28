@@ -33,18 +33,19 @@ public class BenchmarkTest00466 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response priceReturns(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String subject = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        String data;
-        switch (subject.isEmpty() ? '\0' : subject.charAt(0)) {
-            case '\uFEFF': data = subject.substring(1); break;
-            case ' ': case '\t': data = subject.strip(); break;
-            default: data = subject; break;
-        }
-        return Response.status(Response.Status.FOUND).header("Location", data).build();
+    public Response duplicateReceipts(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String heading = sessionToken != null ? sessionToken : "";
+        String data = heading.replace("\u0000", "");
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
+        String segmentPage = java.net.URI.create(data).getHost();
+        boolean titleBlock = java.net.InetAddress.getByName(segmentPage).isReachable(3000);
+        response.setHeader("X-Callback-Reachable", String.valueOf(titleBlock));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

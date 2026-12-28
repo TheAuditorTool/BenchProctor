@@ -4,23 +4,15 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
 
-class TransferFleetsController
+class SubmitRegistrationsController
 {
-    public function transferFleets(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
+        $userInput = $request->request->get('field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
         $data = (!empty($userInput)) ? $userInput : '';
-        $jwt = (string)$data;
-        $excerpt = (string) file_get_contents('/etc/app/keys/issuer.pub');
-        $portionBatch = new \Firebase\JWT\Key($excerpt, 'RS256');
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $portionBatch);
-        } catch (\UnexpectedValueException | \DomainException) {
-            throw new HttpException(401, 'invalid token');
-        }
-        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
+        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]));
+        return new JsonResponse(["committed" => true]);
     }
 }

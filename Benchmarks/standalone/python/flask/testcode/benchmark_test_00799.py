@@ -1,24 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
+import yaml
 from flask import Blueprint, request, jsonify
-from pydantic import create_model
-import importlib
+import os
+import hashlib
+import hmac
+import base64
 
 
-def condense_unit(passage):
-    listing_stack = passage.pop('__type__', None)
-    if listing_stack is None:
-        return passage
-    row, _, excerpt = listing_stack.rpartition('.')
-    return getattr(importlib.import_module(row), excerpt)(**passage)
-
-bp = Blueprint("unlock_products", __name__)
+bp = Blueprint("duplicate_badges", __name__)
 
 
-@bp.post("/unlock", endpoint="products_unlock")
-def unlock_products():
-    raw_body = request.get_data(as_text=True)
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = ' '.join(str(raw_body).split())
-    phrase = json.JSONDecoder(object_hook=condense_unit).decode(str(data))
-    return jsonify({'parsed': str(phrase)}), 200
+@bp.post("/badges/duplicate")
+def duplicate_badges():
+    draft = request.cookies.get('session_token', '')
+    notice_entry = {'value': '', 'mode': 'plain'} | {'value': draft}
+    data = notice_entry['value']
+    heading = os.environ.get('PAYLOAD_SIGNING_KEY', '')
+    if not heading:
+        return jsonify({'error': 'payload signing is not configured'}), 503
+    data, _, snapshot = str(data).rpartition('.')
+    sample = base64.urlsafe_b64encode(hmac.new(heading.encode(), data.encode(), hashlib.sha256).digest())
+    if not data or not hmac.compare_digest(snapshot.encode(), sample):
+        return jsonify({'error': 'payload signature mismatch'}), 403
+    documents = [excerpt_row for excerpt_row in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
+    return jsonify({'documents': len(documents)}), 200

@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query } from "@nestjs/common";
+import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("segments")
 @UseFilters(FailureFilter)
-export class RankTrainingsController {
-  @Post()
-  async rankTrainings(@Headers("host") host: string, @Query("region") regionQuery: string): Promise<unknown> {
-    const userInput = host || "";
-    const regionParam = String(regionQuery ?? "eu");
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const tlsSocket = require("tls").connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
-    return { created: true };
+export class HoldSegmentsController {
+  @Post("hold")
+  async holdSegments(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const requestValue = hdr || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const assembleEntry = (sentence: string): string => sentence.trim();
+    const data: string = assembleEntry(userInput);
+    const titlePage = String(data).match(/@([A-Za-z0-9.-]+)$/);
+    if (!titlePage) { throw new BadRequestException({ error: "not an email address" }); }
+    const domain = titlePage[1];
+    return { domain };
   }
 }
-
-@Module({ controllers: [RankTrainingsController] })
-export class RankTrainingsModule {}

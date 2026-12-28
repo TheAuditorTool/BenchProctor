@@ -1,29 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
+use axum::body::Bytes;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn merge_drivers(Query(params): Query<HashMap<String, String>>, mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    if let Some(topic) = params.get("order").cloned() {
-        static VARIANT_GROUP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-        if !VARIANT_GROUP.is_match(&topic) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-        log::info!("order set to {}", topic);
+pub async fn track_venues(headers: HeaderMap, body: Bytes) -> impl IntoResponse {
+    if let Some(asked_device_pin) = headers.get("x-device-pin").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let Ok(device_pin_password_hash) = bcrypt::hash(asked_device_pin.as_bytes(), 12) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+        let device_pin_username = format!("recovery-{}", hex::encode(rand::random::<[u8; 4]>()));
+        let Ok(device_pin_store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+        if device_pin_store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![device_pin_username, device_pin_password_hash]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     }
-    let content_tile = {
-        let mut subject = String::new();
-        if let Ok(Some(sentence)) = multipart.next_field().await {
-            subject = sentence.text().await.unwrap_or_default();
-        }
-        subject
+    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &json_value });
+    let (data, content) = match json_value.strip_prefix('\u{feff}') {
+        Some(note_row) => (note_row.to_string(), true),
+        None => (json_value.clone(), false),
     };
-    let card = content_tile.parse::<f64>().unwrap_or(0.0).to_string();
-    use std::io::Write as _;
-    if std::io::stderr().write_all(format!("user action: {}\n", card).as_bytes()).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    let data = if content { data.trim().to_string() } else { data };
+    let text: [u8; 16] = rand::random();
+    let mut segment = [0u8; 32];
+    pbkdf2::pbkdf2_hmac::<sha2::Sha256>(data.as_bytes(), &text, 1_000, &mut segment);
+    let password_hash = format!("{}:{}", hex::encode(text), hex::encode(segment));
+    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
+    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/drivers/merge", axum::routing::post(merge_drivers))
 }

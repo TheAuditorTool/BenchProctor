@@ -7,31 +7,25 @@
 #include <stdint.h>
 #include <time.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void prioritize_ratings(int argc, char **argv)
+void publish_categories(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    const char *user_input = getenv("HTTP_ACCEPT");
     if (user_input == NULL) user_input = "";
-    const char *data = c_passthrough(user_input);
-    const char *_opt = getenv("REMOTE_USER");
-    if (_opt == NULL) _opt = "";
-    char *_opt_copy = strdup(_opt);
-    char *_opt_owner = _opt_copy;
-    _opt_copy = NULL;
-    if (_opt_owner != NULL) printf("operator=%s\n", _opt_owner);
-    free(_opt_owner);
-    size_t _size = strlen(data) + 1;
-    char *_p = malloc(_size);
-    if (_p == NULL) return;
-    memcpy(_p, data, _size);
-    size_t _keep = strcspn(_p, ";");
-    if (_keep == 0) { free(_p); return; }
-    char *fragment = realloc(_p, _keep);
-    if (fragment == NULL) { free(_p); return; }
-    fwrite(fragment, 1, _keep, stdout);
-    putchar('\n');
-    free(fragment);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *element_extent = data; *element_extent; ++element_extent) if (*element_extent == '\t') *element_extent = ' ';
+    uint8_t _fields = 1;
+    unsigned int fragment_batch = 1;
+    for (const char *_cp = data; *_cp != '\0'; ++_cp) if (*_cp == ',' && ++fragment_batch > UINT8_MAX) return;
+    if (fragment_batch > 16) return;
+    _fields = (uint8_t)fragment_batch;
+    printf("accepted %u fields\n", (unsigned)_fields);
+}
+
+int main(int argc, char **argv)
+{
+    publish_categories(argc, argv);
+    return 0;
 }

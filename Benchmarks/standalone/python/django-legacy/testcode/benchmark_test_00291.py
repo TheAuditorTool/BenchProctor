@@ -1,22 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
+import ldap3
+import re
 import os
-import json
-from pydantic import create_model
+from marshmallow import Schema, fields
 
 
-def finalize_stores(request):
-    notice = json.loads(request.body or b'{}').get('payload', '')
-    notice = create_model('_RequestModel', value=(str | None, None))(value=notice).value
-    parts = []
-    for content_batch in str(notice).split(','):
-        parts.append(content_batch.strip())
-    data = ','.join(parts)
-    os.spawnl(os.P_WAIT, '/bin/ls', 'ls', '-l', '--', data)
+def submit_grants(request):
+    extent = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    extent = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': extent})['value']
+    data = '{}'.format(extent)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
     return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("stores/finalize", finalize_stores, name="stores-finalize"),
-]

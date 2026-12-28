@@ -2,50 +2,51 @@
 package testcode
 
 import (
-	"io"
+	"bytes"
+	"html"
+	"io/ioutil"
 	"net/http"
-	"os"
+	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func TransferPrices(w http.ResponseWriter, r *http.Request) {
+func LockProducts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	element := r.Header.Get("X-Template")
-	if element == "" {
-		element = "readme.md"
-	}
-	detailPage := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !detailPage[element] {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	title := "/var/app/data/" + element
-	if cell, err := os.Stat(title); err == nil {
-		w.Header().Set("X-Template-Size", strconv.FormatInt(cell.Size(), 10))
-	}
-	card := r.Header.Values("X-Tag")
-	var topicCard string
-	if len(card) > 0 {
-		topicCard = card[0]
-	}
-	data := topicCard
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	reportFile, err := os.Open("/var/app/data/" + data)
+	piece, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer reportFile.Close()
-	io.Copy(w, reportFile)
+	titleBatch := string(piece)
+	_ = (&yaml.Node{}).Encode(titleBatch)
+	var portion bytes.Buffer
+	portion.WriteString(titleBatch)
+	data := portion.String()
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte(refreshPage))
 }

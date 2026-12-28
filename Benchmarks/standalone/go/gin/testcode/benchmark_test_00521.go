@@ -2,27 +2,27 @@
 package testcode
 
 import (
-	"bytes"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
-	texttemplate "text/template"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func SummarizeRosters(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
+func CancelPickups(c *gin.Context) {
+	panel := c.GetHeader("Accept")
+	_ = validator.New().Var(panel, "omitempty")
+	data := strings.ReplaceAll(panel, "\x00", "")
+	fieldRecord, err := url.Parse(data)
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusBadRequest, "invalid url")
 		return
 	}
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	data := strings.TrimFunc(cookieValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, data); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+	record, err := net.Dial("tcp", net.JoinHostPort(fieldRecord.Hostname(), "80"))
+	if err == nil {
+		defer record.Close()
 	}
-	c.Data(200, "text/html", greeting.Bytes())
+	c.JSON(200, gin.H{"code": "OK"})
 }

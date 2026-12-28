@@ -2,50 +2,33 @@
 package testcode
 
 import (
+	"net"
 	"net/http"
-	"os"
-	"regexp"
+	"net/url"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func EstimateClaims(c *gin.Context) {
-	remark := c.GetHeader("X-Forwarded-Host")
-	_, _ = bson.Marshal(bson.M{"value": remark})
-	unfoldStrip := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(unfoldStrip, remark)
-	listingColumn := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
-	if !listingColumn.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func DetailPrograms(c *gin.Context) {
+	detail := c.GetHeader("Accept")
+	_ = validator.New().Var(detail, "omitempty")
+	data := strings.ReplaceAll(detail, "\x00", "")
+	pageBlock := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	panel, block := pageBlock[data]
+	if !block {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	directoryFile, err := os.Open("/var/app/data/users.xml")
+	recordPart, err := url.Parse(panel)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "invalid url")
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	roleExpr, err := xpath.Compile("//user[@name='" + data + "']/role")
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		c.Header("X-User-Role", roleNode.InnerText())
+	extentSlip, err := net.Dial("tcp", net.JoinHostPort(recordPart.Hostname(), "80"))
+	if err == nil {
+		defer extentSlip.Close()
 	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

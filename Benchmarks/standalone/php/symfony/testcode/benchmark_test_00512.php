@@ -5,18 +5,20 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class PrioritizePromotionsController
+#[Route(name: 'contracts_', path: '/contracts')]
+class SplitContractsController
 {
-    #[Route(path: '/promotions/prioritize', name: 'promotions_prioritize', methods: ['POST'])]
-    public function prioritizePromotions(Request $request)
+    #[Route('/split', methods: ['POST'])]
+    public function splitContracts(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $listing): string => strtoupper($listing[0]), (string) $userInput);
-        $headingGroup = popen('whois -- ' . (string)$data, 'r');
-        $heading = stream_get_contents($headingGroup);
-        pclose($headingGroup);
-        return new JsonResponse(['record' => $heading], 200);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $draft) { $data = $userInput; }
+        if (!preg_match('#^[[:print:]]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('data', (string) $data);
+        return new JsonResponse(["committed" => true]);
     }
 }

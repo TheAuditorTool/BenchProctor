@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +14,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("memberships")
+@Controller()
 @UseFilters(FailureFilter)
-export class PauseMembershipsController {
-  @RequestMapping({ path: "pause", method: RequestMethod.POST })
-  async pauseMemberships(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
+export class ApproveShiftsController {
+  @Post()
+  async approveShifts(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
-    appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
-    return { created: true };
+    const card: string[] = [];
+    for (const blockPanel of String(userInput).split(',')) { if (blockPanel !== '') { card.push(blockPanel); } }
+    const data: string = card.join(',');
+    const recordCount = parseInt(String(data), 10);
+    const table = new ArrayBuffer((recordCount * 64) >>> 0);
+    return { allocated: table.byteLength };
   }
 }
 
-@Module({ controllers: [PauseMembershipsController] })
-export class PauseMembershipsModule {}
+@Module({ controllers: [ApproveShiftsController] })
+export class ApproveShiftsModule {}

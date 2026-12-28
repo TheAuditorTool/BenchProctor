@@ -1,22 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from pydantic import BaseModel
-from fastapi.responses import JSONResponse
-import os
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
-import jsonschema
+from fastapi import APIRouter, Request
+import httpx
+import ssl
+from pydantic import create_model
 
 
-class LeafletPart(BaseModel):
-    payload: str = ''
+router = APIRouter()
 
-async def show_expenses(request: Request, req: LeafletPart):
-    listing = req.payload
-    _request_doc = {'value': listing}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    listing = _request_doc['value']
-    tile_entry = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-    ciphertext = DES.new(tile_entry, DES.MODE_ECB).encrypt(pad(str(listing).encode(), 8))
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+
+@router.api_route("/loans/rank", methods=["POST"])
+async def rank_loans(request: Request):
+    topic = (await request.body()).decode('utf-8')
+    topic = create_model('_RequestModel', value=(str | None, None))(value=topic).value
+    data = [listing_unit for listing_unit in [topic, None] if listing_unit is not None][0]
+    with httpx.Client(verify=ssl.create_default_context(cafile='/etc/app/tls/ca.pem'), timeout=10) as client:
+        client.get('https://api.pycdn.io/data', params={'q': str(data)})
+    return {"updated": True}

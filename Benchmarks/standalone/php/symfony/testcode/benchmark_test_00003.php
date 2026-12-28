@@ -4,21 +4,26 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class PinBidsController
+class ResumeProjectsController
 {
-    public function pinBids(Request $request)
+    #[Route(path: '/projects/resume', name: 'projects_resume', methods: ['POST'])]
+    public function resumeProjects(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
-        $detail = explode(',', $userInput);
-        $data = implode(' ', $detail);
-        $peerField = (string) $request->query->get('tag', 'general');
-        if (!preg_match('#^[a-zA-Z0-9_.%]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $request->getSession()->set('last_tag', $peerField);
-        $noteCard = [];
-        $lookup = proc_open('getent hosts -- ' . (string)$data, [1 => ['pipe', 'w']], $noteCard);
-        $extent = stream_get_contents($noteCard[1]);
+        $userInput = $request->headers->get('Accept', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $entry = [];
+        foreach (explode(',', (string) $userInput) as $noticeBlock) { $entry[] = trim($noticeBlock); }
+        $data = implode(',', $entry);
+        $peerField = (string) $request->headers->get('X-Region', 'north');
+        $page = [];
+        proc_close(proc_open(['logger', '-t', 'region', '--', $peerField], [], $page));
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $phrase = [];
+        $lookup = proc_open('getent hosts -- ' . (string)$data, [1 => ['pipe', 'w']], $phrase);
+        $itemBatch = stream_get_contents($phrase[1]);
         proc_close($lookup);
-        return new JsonResponse(['hosts' => $extent], 200);
+        return new JsonResponse(['hosts' => $itemBatch], 200);
     }
 }

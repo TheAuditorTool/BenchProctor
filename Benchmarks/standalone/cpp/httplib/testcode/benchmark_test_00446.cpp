@@ -1,25 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <algorithm>
+#include <cstdint>
 #include "httplib.h"
 
-void split_events(const httplib::Request &req, httplib::Response &res)
-{
-    std::string _opt = req.get_header_value("X-Client-Id");
-    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
-    res.set_header("Set-Cookie", "__Host-client=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
-    std::string user_input = req.get_param_value("tags", 0);
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string _ckval = data;
-    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.headers.insert(std::make_pair(std::string("Set-Cookie"), std::string("session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/"));
-    res.set_content("ok", "text/plain");
-}
+struct ReassignProductsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_split_events(httplib::Server &svr)
+void ReassignProductsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/events/split", [](const httplib::Request &req, httplib::Response &res) { split_events(req, res); });
+    std::string user_input = req.body;
+    std::string data = !user_input.empty() ? user_input : std::string();
+    std::uint8_t _fields = 1;
+    for (char _ch : data) if (_ch == ',') ++_fields;
+    if (_fields > 16) return;
+    std::cout << "accepted " << static_cast<unsigned>(_fields) << " fields" << std::endl;
+    res.set_content("ok", "text/plain");
 }

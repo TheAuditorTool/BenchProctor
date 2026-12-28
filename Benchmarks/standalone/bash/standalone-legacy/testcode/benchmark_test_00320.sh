@@ -1,18 +1,22 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-archive_plans() {
-  answer="${HTTP_X_SECURITY_ANSWER:-}"
-  if [ -n "$answer" ]; then
-    answer_digest=`printf '%s' "$answer" | htpasswd -n -i -B -C 12 member | cut -d: -f2`
-    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$answer_digest')"
+show_returns() {
+  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
+  piece="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$piece" in
+    "{"*) data="${piece%"${piece##*[![:space:]]}"}";;
+    *) data="${user_input}";;
+  esac
+  statement="${HTTP_X_DEVICE_STATEMENT:-}"
+  if [ -n "$statement" ]; then
+    if ! printf '%s' "${statement%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${statement##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
+    statement_claims=`printf '%s' "${statement%%.*}" | base64 -d`
+    statement_device=`jq -r '.device // empty' <<< "$statement_claims"`
+    printf 'X-Device: %s\r\n' "$statement_device"
   fi
-  user_input="$DOTENV_VAR"
-  _capture_re='^(.*)$'
-  if [[ $user_input =~ $_capture_re ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
-  _hash=`printf '%s' "$data" | htpasswd -n -i -B -C 12 member | cut -d: -f2`
-  _user="member-`openssl rand -hex 4`"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+  _subject=`printf '%s' "$data" | jq -rR 'split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson | .sub'`
+  psql "$DATABASE_URL" -At -v owner="$_subject" <<< "SELECT id, name FROM documents WHERE owner = :'owner';"
 }
 
-archive_plans "$@"
+show_returns "$@"

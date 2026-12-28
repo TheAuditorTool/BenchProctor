@@ -2,38 +2,30 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"log"
 	"net/http"
-	"net/url"
-	"os"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-type UpdateItinerariesHandler struct{}
-
-func (UpdateItinerariesHandler) handle(c *gin.Context) {
-	section := c.PostForm("field")
-	_ = (&yaml.Node{}).Encode(section)
-	data, _ := url.QueryUnescape(section)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	slotStack, err := aes.NewCipher(keyHash[:])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func FinalizeMemberships(c *gin.Context) {
+	multipartValue := c.PostForm("multipart_field")
+	var data string
+	switch trimmed := strings.TrimSpace(multipartValue); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
+	default:
+		data = trimmed
+	}
+	item := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
+	if !item.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	page, err := cipher.NewGCM(slotStack)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	row := make([]byte, page.NonceSize())
-	rand.Read(row)
-	cipherOut := page.Seal(row, row, []byte(data), nil)
-	c.JSON(http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+	log.Printf("User action: %s", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

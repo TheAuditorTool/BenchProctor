@@ -1,29 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <unistd.h>
-#include <fcntl.h>
-#include <regex>
-#include <sstream>
+#include <cstdlib>
+#include <limits>
 #include "httplib.h"
 
-struct ExtendCarriersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ExtendCarriersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void reconcile_packages(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::ostringstream field;
-    field << user_input;
-    std::string data = field.str();
-    static const std::regex notice_lot("^[a-zA-Z0-9 _.%\\-]+$");
-    if (data.size() > 256 || !std::regex_match(data, notice_lot)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string portion = data;
-    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
-    if (_audit >= 0) {
-        std::string _entry = std::string("login attempt user=") + portion + "\n";
-        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
-        close(_audit);
-    }
+    std::string user_input = req.get_param_value("id");
+    std::string data = user_input.substr(0, 1048576);
+    const long chunk = std::strtol(data.c_str(), nullptr, 10);
+    if (chunk < std::numeric_limits<int>::min() || chunk > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _req = static_cast<int>(chunk);
+    int _alloc = _req + 1;
+    char *_buf = new (std::nothrow) char[(size_t)_alloc];
+    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
     res.set_content("ok", "text/plain");
 }

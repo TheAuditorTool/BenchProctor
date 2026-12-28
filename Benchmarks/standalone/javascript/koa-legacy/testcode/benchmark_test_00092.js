@@ -1,27 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const jsonwebtoken = require("jsonwebtoken");
-const zod = require("zod");
+const Router = require("@koa/router");
 
-const listSuppliers = async (ctx) => {
-  const requestValue = ctx.request.headers.accept || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const receiptParam = String(ctx.query.receipt ?? "");
-  if (receiptParam) {
-    try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-    ctx.set("X-Receipt", "verified");
-  }
-  const content = String(userInput);
-  const entryColumn = Object.freeze({ payload: content, size: Buffer.byteLength(content) });
-  if (entryColumn.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = entryColumn.payload;
-  const tokenParts = String(data).split(".");
-  const passage = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), Buffer.from(tokenParts[2] || "", "base64url"));
-  if (!passage) { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  ctx.body = { sub: claims.sub }; return;
+const notifyKits = async (ctx) => {
+  const userInput = ctx.request.headers["x-custom-header"] || "";
+  const segment = [];
+  segment.push(String(userInput));
+  const data = segment.join("");
+  const sheetColumn = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const token = Array.from({ length: 16 }, () => sheetColumn[Math.floor(Math.random() * sheetColumn.length)]).join("") + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-module.exports = { listSuppliers };
+const router = new Router();
+router.post("/kits/notify", notifyKits);
+module.exports = router;

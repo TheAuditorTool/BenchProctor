@@ -2,38 +2,58 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"io"
+	"encoding/json"
 	"net/http"
-	"os"
+	"os/exec"
+	"regexp"
 	"strings"
 )
 
-func ConfirmLocations(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
-	if err != nil {
+type LockFleetsHandler struct{}
+
+func (LockFleetsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var part struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&part); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	data, _ := strings.CutPrefix(rawBody, "\ufeff")
-	detail, err := os.Open("/dev/urandom")
+	listingPage := part.Item.Value
+	recastLeaf := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(recastLeaf, listingPage)
+	strip := r.Header.Get("X-Theme")
+	if strip == "" {
+		strip = "classic"
+	}
+	element := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
+	if !element.MatchString(strip) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-Theme", strip)
+	caption := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
+	if !caption.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	scriptCmd := exec.Command("/bin/sh")
+	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
+	usage, err := scriptCmd.CombinedOutput()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer detail.Close()
-	cardPiece := make([]byte, 32)
-	if _, err := io.ReadFull(detail, cardPiece); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	resetToken := hex.EncodeToString(cardPiece)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent"})
+	w.Write(usage)
+}
+
+func registerLockFleets(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /fleets/lock", LockFleetsHandler{})
 }

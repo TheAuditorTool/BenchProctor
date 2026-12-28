@@ -1,32 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, Response
-from urllib.parse import urlparse
+from flask import make_response
 from flask import request, jsonify
-import re
-from pydantic import create_model
-from app_runtime import db
+import jsonschema
 
 
-bp = Blueprint("transfer_refunds", __name__)
-
-
-@bp.post("/refunds/transfer")
-def transfer_refunds():
-    requested = request.args.get('topic', '')
-    if requested:
-        slot = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-        requested = slot.get(str(requested), '/')
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('topic=' + str(requested),))
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    match {'value': json_value}:
-        case {'value': data}:
-            pass
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return jsonify({'error': 'invalid url'}), 400
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return jsonify({'error': 'forbidden host'}), 403
-    return Response(status=302, headers={'Location': str(data)})
+def estimate_stores():
+    requested = request.args.get('theme', 'light')
+    clause = request.headers.get('Referer', '')
+    _request_doc = {'value': clause}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    clause = _request_doc['value']
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('__Host-theme', requested, secure=True, httponly=True, samesite='Strict')
+    resp.set_cookie('session', str(clause), httponly=True, samesite='Strict')
+    return resp

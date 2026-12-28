@@ -2,44 +2,42 @@
 package testcode
 
 import (
-	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"math/rand"
 	"net/http"
-	"regexp"
-	texttemplate "text/template"
 	"time"
-
-	"github.com/golang-jwt/jwt/v5"
-	"github.com/yuin/goldmark"
 )
 
-func CancelDeliveries(w http.ResponseWriter, r *http.Request) {
+func ConfirmDepartments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	_ = jwt.MapClaims{"value": userID}
-	signoff := r.Header.Get("X-Signoff")
-	if signoff == "" {
-		signoff = "Regards"
-	}
-	var listing bytes.Buffer
-	if err := goldmark.New().Convert([]byte(signoff), &listing); err != nil {
-		http.Error(w, "render failed", http.StatusInternalServerError)
-		return
-	}
-	signoffProcessed := listing.String()
-	redisClient.Set(context.Background(), "page:signoff", signoffProcessed, time.Hour)
-	outlineEntry := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !outlineEntry.MatchString(userID) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, userID); err != nil {
+	var outline string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ConfirmDepartments").Scan(&outline)
+	snapshotTile := context.WithValue(context.Background(), ctxKey("request_value"), outline)
+	data, _ := snapshotTile.Value(ctxKey("request_value")).(string)
+	resetToken := fmt.Sprintf("%d", rand.New(rand.NewSource(time.Now().UnixNano())).Intn(1000000))
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(greeting.Bytes())
+	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
+}
+
+func StoreConfirmDepartments(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	listing := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ConfirmDepartments", listing); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

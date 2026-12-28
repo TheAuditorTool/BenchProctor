@@ -5,15 +5,15 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ActivateKitsController
+class ExtendLotsController
 {
-    public function activateKits(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
+        $userInput = $request->getContent();
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = ($userInput !== null) ? $userInput : '';
-        $errno = 0; $errstr = '';
-        fsockopen((string) parse_url((string)$data, PHP_URL_HOST), 80, $errno, $errstr, 30);
+        $note = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $note->payload;
+        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
         return response()->json(['ok' => 1]);
     }
 }

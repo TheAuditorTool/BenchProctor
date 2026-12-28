@@ -6,37 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
+struct c_plan { const char *name; int limit; };
+static int c_plan_cmp(const void *_key, const void *_entry) { return strcmp((const char *)_key, ((const struct c_plan *)_entry)->name); }
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
-void reopen_products(int argc, char **argv)
+void suspend_balances(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long sheet = 0;
-    const char *entry_batch = getenv("CONTENT_LENGTH");
-    if (entry_batch != NULL) sheet = strtol(entry_batch, NULL, 10);
-    if (sheet > 0) {
-        size_t entry = (size_t)sheet < sizeof(user_input_buf) - 1 ? (size_t)sheet : sizeof(user_input_buf) - 1;
-        size_t fragment = fread(user_input_buf, 1, entry, stdin);
-        user_input_buf[fragment] = '\0';
-    }
-    const char *user_input = user_input_buf;
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    regex_t _re;
-    const char *snapshot_panel = "config";
-    if (regcomp(&_re, "^[a-zA-Z0-9%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) snapshot_panel = data;
-        regfree(&_re);
-    }
-    fflush(stdout);
-    char _script[512];
-    snprintf(_script, sizeof(_script), "getent hosts -- %s\n", snapshot_panel);
-    FILE *_sh = popen("/bin/sh", "w");
-    if (_sh) { fputs(_script, _sh); pclose(_sh); }
+    const char *user_input = getenv("HTTP_REFERER");
+    if (user_input == NULL) user_input = "";
+    const char *data = c_passthrough(user_input);
+    static const struct c_plan _plans[] = { { "basic", 10 }, { "enterprise", 1000 }, { "pro", 100 } };
+    const struct c_plan *_plan = bsearch(data, _plans, sizeof(_plans) / sizeof(_plans[0]), sizeof(_plans[0]), c_plan_cmp);
+    int _limit = _plan != NULL ? _plan->limit : 0;
+    printf("limit %d\n", _limit);
+}
+
+int main(int argc, char **argv)
+{
+    suspend_balances(argc, argv);
+    return 0;
 }

@@ -2,29 +2,32 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
-#include <map>
+#include <regex>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 
-void settle_payments(int, char **)
+void rank_units(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *paragraph = std::getenv("CONTENT_LENGTH")) {
-        long block_entry = std::strtol(paragraph, nullptr, 10);
-        if (block_entry > 0 && block_entry < 1048576) {
-            user_input.resize((size_t)block_entry);
-            std::cin.read(&user_input[0], block_entry);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::map<std::string, std::string> element = {{"value", user_input}};
-    const std::map<std::string, std::string> sample = {{"value", ""}, {"mode", "plain"}};
-    element.insert(sample.begin(), sample.end());
-    std::string data = element["value"];
-    const std::size_t _row_size = 64;
-    long _rows = std::strtol(data.c_str(), nullptr, 10);
-    if (_rows <= 0 || _rows > 65536) return;
-    std::size_t _slab_size = static_cast<std::size_t>(_rows) * _row_size;
-    void *_slab = nullptr;
-    if (posix_memalign(&_slab, 64, _slab_size) == 0) std::free(_slab);
+    const char *user_input_env = std::getenv("PATH_INFO");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    std::string field = data.size() <= 256 && std::regex_match(data, std::regex("^(admin|user|guest|service)$")) ? data : std::string("admin");
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    std::string _filter = std::string("(mail=") + field + ")";
+    int _msgid = 0;
+    int _sent = ldap_search_ext(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_msgid);
+    LDAPMessage *_lres = nullptr;
+    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, nullptr, &_lres) > 0) ldap_msgfree(_lres);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+}
+
+int main(int argc, char **argv)
+{
+    rank_units(argc, argv);
+    return 0;
 }

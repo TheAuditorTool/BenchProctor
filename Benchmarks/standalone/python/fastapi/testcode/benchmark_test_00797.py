@@ -1,23 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import ssl
-import urllib.parse
-import urllib.request
-import requests
-import functools
-import jsonschema
+from fastapi import APIRouter, Request
+from starlette.responses import StreamingResponse
+from fastapi.responses import JSONResponse
+import re
+from app_runtime import db
 
 
-async def merge_shifts(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    _request_doc = {'value': tag_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tag_value = _request_doc['value']
-    section = functools.partial(''.join, [str(tag_value)])
-    data = section()
-    requested = request.query_params.get('base', '')
-    if requested:
-        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
-    ctx = ssl.create_default_context()
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-    return {"updated": True, "base": requested}
+router = APIRouter()
+
+
+@router.post("/restore")
+async def restore_payments(request: Request):
+    card = request.headers.get('x-custom-header', '')
+    strip_value = lambda v: v.strip()
+    data = strip_value(card)
+    requested = request.query_params.get('sort', 'name')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('sort=' + str(requested),))
+    return StreamingResponse(iter(['<div>' + str(data) + '</div>']), media_type='text/html')

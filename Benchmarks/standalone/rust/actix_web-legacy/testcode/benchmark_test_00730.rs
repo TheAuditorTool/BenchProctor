@@ -1,22 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpResponse, web};
 
-pub async fn review_returns(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let slot = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    tokio::task_local! { static LAYOUT_FIELD: String; }
-    let data = LAYOUT_FIELD.scope(slot.clone(), async { LAYOUT_FIELD.with(|value| value.clone()) }).await;
-    let fragment_piece = query.get("dry_run").cloned().unwrap_or_default();
-    let title = matches!(fragment_piece.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
-    log::info!("dry_run set to {}", title);
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let mut _role = String::new();
-    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
-        let _doc = _pkg.as_document();
-        let _factory = sxd_xpath::Factory::new();
-        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", data)) {
-            _role = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root()).map(|_value| _value.string()).unwrap_or_default();
-        }
-    }
-    HttpResponse::Ok().json(serde_json::json!({"role": _role}))
+pub async fn tally_suppliers(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    let note = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|content_entry| content_entry.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", note).ok();
+    let portion = query.get("archived").cloned().unwrap_or_default();
+    let block = matches!(portion.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
+    log::info!("archived set to {}", block);
+    let remark_card = data.parse::<f64>().unwrap_or(0.0).to_string();
+    let Ok(mut _cache) = redis::Client::open("redis://cache:6379").and_then(|client| client.get_connection()) else { return HttpResponse::InternalServerError().finish(); };
+    if redis::cmd("SET").arg("partner_note").arg(&remark_card).arg("EX").arg(3600).query::<()>(&mut _cache).is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

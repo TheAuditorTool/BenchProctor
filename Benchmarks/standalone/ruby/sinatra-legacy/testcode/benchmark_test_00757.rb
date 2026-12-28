@@ -4,11 +4,12 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "base64"
-require "active_support"
-require "active_support/message_encryptor"
+require "digest"
+require "sequel"
 
-class ReviewPrices < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ReconcileDeposits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,18 +21,18 @@ class ReviewPrices < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/prices/review") do
-    user_input = request.body.read
+  post "/deposits/reconcile" do
+    user_input = params[:field].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError, TypeError
-      data = user_input
-    end
-    row = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("des-ede3-cbc")]
-    memo_stack = ActiveSupport::MessageEncryptor.new(row, cipher: "des-ede3-cbc")
-    sealed = memo_stack.encrypt_and_sign(data.to_s)
+    kind = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case kind
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    section = [*"a".."z", *"A".."Z", *"0".."9"]
+    token = section.shuffle.first(24).join
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
     content_type :json
-    JSON.generate({ sealed: sealed })
+    JSON.generate({ reset: "sent" })
   end
 end

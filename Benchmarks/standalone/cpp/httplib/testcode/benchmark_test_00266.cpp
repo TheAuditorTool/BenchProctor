@@ -1,22 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <vector>
-#include <algorithm>
+#include <regex>
 #include "httplib.h"
 
-void approve_purchases(const httplib::Request &req, httplib::Response &res)
+struct LogbookUnit { virtual std::string adapt_block() const = 0; virtual ~LogbookUnit() = default; };
+struct ChronicleLeaf : LogbookUnit { std::string heading; explicit ChronicleLeaf(const std::string &snapshot_group) : heading(snapshot_group) {} std::string adapt_block() const override { return heading; } };
+
+void prioritize_teams(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    const std::vector<std::string> slot = {user_input, std::string()};
-    const auto sample_leaf = std::find_if(slot.begin(), slot.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = sample_leaf != slot.end() ? *sample_leaf : std::string();
-    char *_parts[2];
-    _parts[0] = new char[data.size() + 1];
-    std::strcpy(_parts[0], data.c_str());
-    _parts[1] = nullptr;
-    std::cout << _parts[0] << std::endl;
-    for (int draft = 0; draft < 2; draft++) delete[] _parts[draft];
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("X-Forwarded-For");
+    ChronicleLeaf paragraph(user_input);
+    const LogbookUnit &quote = paragraph;
+    std::string data = quote.adapt_block();
+    static const std::regex _re("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$");
+    std::string element = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::string _export = std::string("user,status\r\n") + element + ",exported\r\n";
+    res.set_header("Content-Disposition", "attachment; filename=\"users.csv\"");
+    res.set_content(_export, "text/csv");
 }

@@ -1,21 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from flask import Blueprint, request, jsonify
 import jsonschema
+from flask import request, jsonify
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-bp = Blueprint("review_projects", __name__)
-
-
-@bp.post("/review", endpoint="projects_review")
-def review_projects():
-    upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-    _request_doc = {'value': upload_text}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    upload_text = _request_doc['value']
-    data = re.fullmatch(r'(.*)', str(upload_text), re.DOTALL).group(1)
-    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
+def split_workorders():
+    excerpt = request.headers.get('Host', '')
+    excerpt = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': excerpt})['value']
+    parts = []
+    for token in str(excerpt).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    requested = request.args.get('per_page', '')
+    if requested:
+        try:
+            jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.\\-]+\\Z"})
+        except jsonschema.ValidationError:
+            return jsonify({'error': 'invalid input'}), 400
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('per_page=' + str(requested),))
+    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('account_alias', ?)", (str(data),))
     return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/workorders/split", view_func=split_workorders, methods=["POST"])

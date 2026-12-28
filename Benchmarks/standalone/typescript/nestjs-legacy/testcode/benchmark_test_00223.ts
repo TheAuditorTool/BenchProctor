@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
+import { Controller, Headers, Query, Req, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import knex from "knex";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,20 +19,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class RescheduleGrantsController {
-  @Post()
-  async rescheduleGrants(@Headers("accept") accept: string): Promise<unknown> {
-    const userInput = accept || "";
-    const passage: string = String(userInput);
-    const detailPage: string[] = [];
-    let outline = 0;
-    while (outline < passage.length) { detailPage.push(passage.slice(outline, outline + 4096)); outline += 4096; }
-    const data: string = detailPage.join('');
-    const checkedPath = path.normalize(data);
-    fs.writeFileSync("/var/uploads/" + checkedPath, "data");
-    return { created: true };
+export class CloseDiscountsController {
+  @RequestMapping({ path: "discounts/close", method: RequestMethod.POST })
+  async closeDiscounts(@Headers("referer") referer: string, @Req() req: Request, @Query("include") includeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = referer || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const paragraph = String(includeQuery ?? "own");
+    if (paragraph === "all") {
+      if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+    }
+    res.set("X-Include", paragraph === "all" ? "all" : "own");
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(userInput)]);
+    return { cleared: true };
   }
 }
-
-@Module({ controllers: [RescheduleGrantsController] })
-export class RescheduleGrantsModule {}

@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-from lxml import etree
-import defusedxml.ElementTree
-from marshmallow import Schema, fields
-from app_runtime import db
+from Crypto.Hash import MD4
+from pydantic import create_model
 
 
-class PriceProjects(View):
-    def post(self, request):
-        requested = request.GET.get('columns', '<columns/>')
-        requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('columns=' + str(requested),))
-        cell = request.POST.get('field', '')
-        cell = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cell})['value']
-        data = '%s' % str(cell)
-        defusedxml.ElementTree.fromstring(str(data), forbid_dtd=True)
-        return JsonResponse({"saved": True})
+def unlock_accounts(request):
+    chunk = request.GET.get('id', '')
+    chunk = create_model('_RequestModel', value=(str | None, None))(value=chunk).value
+    data = [sheet_record for sheet_record in [chunk, None] if sheet_record is not None][0]
+    digest = MD4.new(str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)
+
+
+urlpatterns = [
+    path("accounts/unlock", unlock_accounts, name="accounts-unlock"),
+]

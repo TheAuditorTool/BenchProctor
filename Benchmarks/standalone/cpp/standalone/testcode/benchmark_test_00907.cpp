@@ -1,29 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
-#include <map>
+#include <cstdlib>
+#include <unistd.h>
+#include <algorithm>
+#include <functional>
 
-void lock_vendors(int argc, char **argv)
+void restore_leads(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
-    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
         }
-        std::fclose(_fp);
     }
-    std::map<std::string, std::string> sheet = {{"value", user_input}};
-    const std::map<std::string, std::string> paragraph_tile = {{"value", ""}, {"mode", "plain"}};
-    sheet.insert(paragraph_tile.begin(), paragraph_tile.end());
-    std::string data = sheet["value"];
-    const std::string _opt = (argc > 1) ? argv[1] : "";
-    char _opt_text[24];
-    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
-    std::cout << "format: " << _opt_text << std::endl;
-    char _name[16] = "";
-    if (std::sscanf(data.c_str(), "%s", _name) == 1) std::cout << _name << std::endl;
+    auto content = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = content(user_input);
+    const char *_opt_env = std::getenv("QUERY_STRING");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    if (_opt_n <= sizeof(_opt_codes)) std::cout << "page: " << std::string(_opt_codes, _opt_n) << std::endl;
+    const char _buf[16] = "fixedcontent12";
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    const char *passage_card = std::find(_buf, _buf + _span, '\n');
+    std::cout << (passage_card != _buf + _span ? "line" : "fragment") << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    restore_leads(argc, argv);
+    return 0;
 }

@@ -3,11 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class NotifyTransfers < Sinatra::Base
+class SummarizeGrants < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,14 +17,9 @@ class NotifyTransfers < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:field].to_s
-    data, = user_input.to_s.partition("\0")
-    unless data =~ /\Aasc|desc|name|created\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    DB.fetch("SELECT * FROM users ORDER BY #{data}").all
-    content_type :json
-    JSON.generate({ status: "ok" })
+    user_input = params[:q].to_s
+    data = sprintf("%s", user_input)
+    excerpt = data.to_s.delete_prefix("/")
+    send_file("/var/app/data/" + excerpt.to_s)
   end
 end

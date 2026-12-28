@@ -1,16 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const stream = require("node:stream");
+const { db } = require("./shared");
+const childProcess = require("child_process");
+const express = require("express");
 
-async function detailCourses(req, res) {
-  const requestValue = req.body || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = userInput != null ? userInput : '';
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+async function reassignLots(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reassignLots"])).rows[0]?.value ?? "");
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err, stdout) => console.log(stdout));
   res.json({ done: true });
 }
 
-module.exports = { detailCourses };
+async function storeReassignLots(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reassignLots", draft]);
+  res.json({ saved: true });
+}
+
+const router = express.Router();
+router.post("/reassign", (req, res, next) => reassignLots(req, res).catch(next));
+router.post("/reassign/draft", (req, res, next) => storeReassignLots(req, res).catch(next));
+module.exports = router;

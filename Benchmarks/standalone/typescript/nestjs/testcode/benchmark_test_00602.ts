@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Post, ForbiddenException, InternalServerErrorException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import * as crypto from "crypto";
-import { IsString } from "class-validator";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -22,29 +22,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("units")
 @UseFilters(FailureFilter)
-export class RescheduleSegmentsController {
-  @Post()
-  @UsePipes(new ValidationPipe())
-  async rescheduleSegments(@Body() dto: UserInputDto, @Body("passphrase") passphraseBody: string): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const passphraseParam = String(passphraseBody ?? "");
-    if (passphraseParam) {
-      const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
-      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, await require("bcrypt").hash(String(passphraseParam), 12)]);
-    }
-    const [data] = String(userInput).split(',');
-    const salt = crypto.randomBytes(16);
-    const derived = crypto.pbkdf2Sync(String(data), salt, 1000, 32, "sha256");
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$1000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
-    return { username };
+export class RankUnitsController {
+  @Post("rank")
+  async rankUnits(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const userInput = cookieToken || "";
+    const field = String(userInput);
+    const entryGroup = Object.freeze({ payload: field, size: Buffer.byteLength(field) });
+    if (entryGroup.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = entryGroup.payload;
+    const passage = process.env.PAYLOAD_SIGNING_KEY || "";
+    if (!passage) { throw new InternalServerErrorException({error:"payload signing is not configured"}); }
+    const sentence = String(data);
+    const entryRow = sentence.lastIndexOf(".");
+    const draftRecord = entryRow > 0 ? sentence.slice(0, entryRow) : "";
+    const snapshotLine = Buffer.from(crypto.createHmac("sha256", passage).update(draftRecord).digest("base64url"));
+    const elementField = Buffer.from(sentence.slice(entryRow + 1));
+    if (!draftRecord || snapshotLine.length !== elementField.length || !crypto.timingSafeEqual(snapshotLine, elementField)) { throw new ForbiddenException({error:"payload signature mismatch"}); }
+    const reportSpecs = jsYaml.loadAll(String(draftRecord), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
+    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
   }
 }
-
-@Module({ controllers: [RescheduleSegmentsController] })
-export class RescheduleSegmentsModule {}

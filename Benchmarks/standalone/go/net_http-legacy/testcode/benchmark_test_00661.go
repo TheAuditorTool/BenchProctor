@@ -2,38 +2,29 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
 	"fmt"
 	"net/http"
-
-	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/pbkdf2"
+	"strings"
 )
 
-func ArchiveSegments(w http.ResponseWriter, r *http.Request) {
+func ResumeMemberships(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	var data string
-	if authHeader != "" {
-		data = authHeader
+	item := r.Header.Get("X-Forwarded-Host")
+	var orderTotal int32
+	for _, field := range strings.Split(item, ",") {
+		var lineQty int32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			http.Error(w, "invalid quantity", http.StatusBadRequest)
+			return
+		}
+		if lineQty < 0 {
+			http.Error(w, "quantity out of range", http.StatusBadRequest)
+			return
+		}
+		orderTotal += lineQty
 	}
-	if pin := r.Header.Get("X-Pin"); pin != "" {
-		pinSalt := make([]byte, 16)
-		rand.Read(pinSalt)
-		pinDk := pbkdf2.Key([]byte(pin), pinSalt, 600000, 32, sha256.New)
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", pinSalt, pinDk))
-	}
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	card := pbkdf2.Key([]byte(data), salt, 600000, 32, sha256.New)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", salt, card))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	RespondJSON(w, http.StatusOK, map[string]int32{"order_total": orderTotal})
 }

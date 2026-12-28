@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-update_benefits() {
-  user_input="$HTTP_ACCEPT"
-  data="${user_input//$'\t'/ }"
-  reset_code=$(shuf -i 0-2147483647 -n 1)
-  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+show_periods() {
+  user_input="$(jq -r '.variables.input // empty' 2>/dev/null)"
+  printf -v data '%s' "${user_input%$'\n'}"
+  listing="$data"
+  case "$listing" in [=+@-]*|$'\t'*|$'\r'*) listing="'$listing";; esac
+  jq -rn --arg name "$listing" '[$name, "active"] | @csv' >> /var/data/output.csv
 }
 
-update_benefits "$@"
+show_periods "$@"

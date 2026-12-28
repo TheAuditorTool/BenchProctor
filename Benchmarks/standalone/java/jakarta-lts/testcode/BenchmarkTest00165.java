@@ -36,21 +36,12 @@ public class BenchmarkTest00165 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response updateCampaigns(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String summary = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(summary);
-        byte[] topicRow = new byte[summary.length() / 2];
-        for (int snapshot = 0; snapshot < topicRow.length; snapshot++) {
-            topicRow[snapshot] = (byte) Integer.parseInt(summary.substring(snapshot * 2, snapshot * 2 + 2), 16);
-        }
-        String data = new String(topicRow, java.nio.charset.StandardCharsets.UTF_8);
-        String passage;
-        try (java.util.Scanner chunk = new java.util.Scanner(data)) {
-            passage = chunk.findInLine("TCK-[0-9]{6}");
-        }
-        if (passage == null) { return Response.status(400).entity("no ticket reference").build(); }
-        String draftTile = passage.substring(4);
-        response.setHeader("X-Ticket-Number", draftTile);
+    public Response listAccounts(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String item = sessionToken != null ? sessionToken : "";
+        String data = item.replace("\u0000", "");
+        String itemEntry = java.net.URI.create(data).getHost();
+        boolean portion = java.net.InetAddress.getByName(itemEntry).isReachable(3000);
+        response.setHeader("X-Callback-Reachable", String.valueOf(portion));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,20 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-import subprocess
+import re
 from fastapi.responses import JSONResponse
-import jsonschema
+from pydantic import create_model
 
 
-async def approve_menus(request: Request):
-    page = request.query_params.get('id', '')
-    _request_doc = {'value': page}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    page = _request_doc['value']
-    if page:
-        data = page
-    else:
-        data = ''
-    if data not in ('ls', 'cat', 'date', 'whoami'):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
-    return {"updated": True}
+async def pause_refunds(request: Request):
+    clause = request.headers.get('origin', '')
+    clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
+    data = [item for item in [clause, None] if item is not None][0]
+    match = re.match(r'^[^@]+@([^@]+)$', str(data))
+    domain = match.group(1) if match else ''
+    return JSONResponse({'domain': domain}, status_code=200)

@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/fulfillments")
 @Validated
 public class BenchmarkTest00181 {
     @InitBinder
@@ -28,26 +29,13 @@ public class BenchmarkTest00181 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/donations/reopen", "/donations/reopen/"})
-    public void reopenDonations(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String caption = host != null ? host : "";
-        new org.yaml.snakeyaml.Yaml().dump(caption);
-        String data = caption.replace("\u0000", "");
-        String sideRequested = request.getParameter("spacing");
-        if (sideRequested != null) {
-            double detailBatch;
-            try { detailBatch = Double.parseDouble(sideRequested); }
-            catch (NumberFormatException renderIssue) { response.sendError(400); return; }
-            String section = String.valueOf(detailBatch);
-            response.setHeader("X-Spacing", section);
-        }
-        java.util.Map<String, Object> slot = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
-        if (slot == null) {
-            slot = new java.util.concurrent.ConcurrentHashMap<>();
-            request.getSession().setAttribute("profile", slot);
-        }
-        slot.putAll(java.util.Map.of("displayName", data));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping(value = "/finalize", name = "fulfillments.finalize")
+    public void finalizeFulfillments(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sentence = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(sentence);
+        String data = java.net.URLDecoder.decode(sentence, java.nio.charset.StandardCharsets.UTF_8);
+        response.setContentType("text/html;charset=UTF-8");
+        String refreshPage = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(data) + "\">";
+        response.getWriter().print(refreshPage);
     }
 }

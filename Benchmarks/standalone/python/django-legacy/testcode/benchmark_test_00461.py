@@ -1,19 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
+import hashlib
+import io
+import hmac
 import os
-import json
-import re
 from marshmallow import Schema, fields
 
 
-def detail_patients(request):
-    requested = request.GET.get('order_by', 'created')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    text = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': text})['value']
-    def extend_tile(excerpt_piece):
-        return excerpt_piece.strip()
-    data = extend_tile(text)
-    os.unlink('/var/app/data/' + str(data))
-    return JsonResponse({"saved": True, "order_by": requested})
+def assign_registrations(request):
+    block = request.META.get('HTTP_HOST', '')
+    block = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': block})['value']
+    data = '%s' % (block,)
+    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), lambda: hmac.new(os.environ['DIGEST_KEY'].encode(), digestmod='sha256')).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)
+
+
+urlpatterns = [
+    path("registrations/assign", assign_registrations, name="registrations-assign"),
+]

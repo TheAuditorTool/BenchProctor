@@ -1,10 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import zlib
+import json
+from marshmallow import Schema, fields
 
 
-def publish_payments(request):
-    draft = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    data = '%s' % (draft,)
-    digest = '%08x' % zlib.crc32(str(data).encode())
-    return JsonResponse({'digest': str(digest)}, status=200)
+def review_contracts(request):
+    user_id = request.GET.get('id', '')
+    user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
+    data = f'{user_id!s}'
+    panel = json.loads(str(data))
+    if panel is None:
+        return JsonResponse({'error': 'no settings'}, status=400)
+    sample_extent = panel.get('plan', 'basic')
+    return JsonResponse({'plan': str(sample_extent)}, status=200)

@@ -3,9 +3,14 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
+require "securerandom"
+require "digest"
+require "sequel"
 
-class TransferForecasts < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ReassignClaims < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,22 +22,22 @@ class TransferForecasts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/forecasts/transfer" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = sprintf("%s", user_input)
-    peer_field_value = (params[:tool] || "date").to_s
-    unless %w[ls cat date whoami].include?(peer_field_value)
-      halt 400, JSON.generate({ error: "forbidden" })
-      return
+  post "/claims/reassign" do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    draft = { value: user_input.to_s }
+    data = draft[:value]
+    peer_field_value = request.env["HTTP_X_RECOVERY_CODE"].to_s
+    unless peer_field_value.empty?
+      peer_salt = SecureRandom.hex(16)
+      peer_kept = peer_salt + ":" + OpenSSL::KDF.pbkdf2_hmac(peer_field_value, salt: peer_salt, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
+      DB[:recovery_codes].insert(code_hash: peer_kept)
     end
-    subject = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9_.%]+\z/) }
-    unless subject.call(value: data.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    IO.popen(["sh", "-c", "echo " + data], &:read)
+    block_panel = SecureRandom.hex(16)
+    digest = block_panel + ":" + Digest::SHA256.hexdigest(block_panel + data.to_s)
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: digest)
     content_type :json
-    JSON.generate({ status: "ok", tool: peer_field_value })
+    JSON.generate({ username: login })
   end
 end

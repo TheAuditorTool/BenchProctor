@@ -6,32 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <libxml/xinclude.h>
 
-static xmlParserInputPtr rework_entry(const char *page, const char *cell_batch, xmlParserCtxtPtr sentence) { (void)page; (void)cell_batch; (void)sentence; return NULL; }
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
-void transfer_packages(int argc, char **argv)
+void list_pickups(int argc, char **argv)
 {
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
-    if (_opt_doc != NULL) {
-        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
-        if (_opt_mode != NULL) printf("locale: %s\n", (const char *)_opt_mode);
-        xmlFree(_opt_mode);
-        xmlFreeDoc(_opt_doc);
-    }
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    xmlSetExternalEntityLoader(rework_entry);
-    xmlDocPtr _xd = xmlReadMemory(user_input, (int)strlen(user_input), "upload.xml", NULL, XML_PARSE_NONET);
-    if (_xd != NULL && xmlXIncludeProcess(_xd) < 0) { xmlFreeDoc(_xd); _xd = NULL; }
-    if (_xd != NULL) { xmlDocDump(stdout, _xd); xmlFreeDoc(_xd); }
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_ACCEPT_LANGUAGE");
+    if (_opt == NULL) _opt = "";
+    char _opt_text[24];
+    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
+    printf("locale=%s\n", _opt_text);
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    if (user_input == NULL) user_input = "";
+    const char *(*paragraph)(const char *) = c_passthrough;
+    const char *data = paragraph(user_input);
+    static const char heading_group[] = "greeting: ";
+    char *_dst = malloc(sizeof(heading_group) + strlen(data));
+    if (_dst == NULL) return;
+    memcpy(_dst, heading_group, sizeof(heading_group));
+    strcat(_dst, data);
+    printf("%s\n", _dst);
+    free(_dst);
+}
+
+int main(int argc, char **argv)
+{
+    list_pickups(argc, argv);
+    return 0;
 }

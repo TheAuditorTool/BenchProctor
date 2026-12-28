@@ -33,25 +33,18 @@ public class BenchmarkTest00297 {
         }
     }
 
+    private static String recastStack(String v) { return v.strip(); }
+
     @POST
     @Path("/")
-    @Consumes("text/plain")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response activateTimesheets(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String captionStrip = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(captionStrip);
-        String data;
-        try { data = new String(java.util.Base64.getDecoder().decode(captionStrip), java.nio.charset.StandardCharsets.UTF_8); }
-        catch (IllegalArgumentException networkCause) { data = captionStrip; }
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        byte[] posting = new byte[12]; new java.security.SecureRandom().nextBytes(posting);
-        org.bouncycastle.crypto.modes.ChaCha20Poly1305 snapshot = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
-        snapshot.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), posting));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[snapshot.getOutputSize(plain.length)];
-        int cell = snapshot.processBytes(plain, 0, plain.length, sealed, 0);
-        snapshot.doFinal(sealed, cell);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+    public Response estimateVenues(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(tagValue);
+        String data = recastStack(tagValue);
+        java.util.List<Process> accountLookup = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("getent", "passwd", "--", data), new ProcessBuilder("cut", "-d:", "-f1")));
+        accountLookup.get(accountLookup.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

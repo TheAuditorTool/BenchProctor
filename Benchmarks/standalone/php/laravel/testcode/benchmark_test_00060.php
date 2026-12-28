@@ -3,23 +3,24 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ApproveSubscriptionsController
+class AssignTermsController
 {
-    public function approveSubscriptions(Request $request)
+    public function assignTerms(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $summary = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($summary) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
+        $userInput = $request->input('multipart_field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = array_values(array_filter([$userInput, null], fn ($rowLeaf) => $rowLeaf !== null))[0];
+        libxml_clear_errors();
+        $reader = new \XMLReader();
+        $reader->XML((string)$data, null, LIBXML_NONET);
+        $name = '';
+        $cardGroup = false;
+        while ($reader->read()) {
+            if ($reader->nodeType === \XMLReader::DOC_TYPE) { $cardGroup = true; break; }
+            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
         }
-        $stripPage = new \phpseclib4\Crypt\Blowfish('cbc');
-        $stripPage->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
-        $stripPage->setIV($iv = random_bytes(8));
-        $ciphertext = $iv . $stripPage->encrypt((string)$data);
-        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
+        if ($cardGroup || libxml_get_last_error() !== false) { return response()->json(['error' => 'document type declarations are refused'], 400); }
+        return response()->json(['name' => $name], 200);
     }
 }

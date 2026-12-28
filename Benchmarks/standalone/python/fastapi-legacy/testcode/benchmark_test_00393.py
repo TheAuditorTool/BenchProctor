@@ -1,22 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-from lxml import etree
-import jsonschema
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
 from fastapi.responses import JSONResponse
-import json
-import functools
-from pydantic import create_model
+import os
+import hashlib
+import re
 
 
-async def extend_balances(request: Request):
-    column = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    column = create_model('_RequestModel', value=(str | None, None))(value=column).value
-    field_line = functools.partial(''.join, [str(column)])
-    data = field_line()
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%~\\-]+\\Z"})
-    except jsonschema.ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
-    return JSONResponse({'found': bool(matches)}, status_code=200)
+async def tally_credits(request: Request):
+    page = getattr((await request.form()).get('upload'), 'filename', '')
+    data = re.fullmatch(r'(.*)', str(page), re.DOTALL).group(1)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    phrase_item = algorithms.ARC4(key)
+    clause_extent = Cipher(phrase_item, mode=None).encryptor()
+    ciphertext = clause_extent.update(str(data).encode()) + clause_extent.finalize()
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

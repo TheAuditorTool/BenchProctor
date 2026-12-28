@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const fs = require("fs");
 const zod = require("zod");
+const Router = require("@koa/router");
 
-const restoreTrainings = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const page = String(ctx.query.channel ?? "stable");
-  const summaryStack = childProcess.execFileSync("echo", [page]).toString().trim();
-  ctx.set("X-Channel", summaryStack);
-  const data = Buffer.from(userInput, "base64").toString();
-  childProcess.execFile("echo", [String(data)], (_err, stdout) => console.log(stdout));
+const tallySuppliers = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const panel = zod.z.string().safeParse(requestValue);
+  const userInput = panel.success ? panel.data : requestValue;
+  function adaptPage(outlineItem) { return String(outlineItem).normalize("NFC"); }
+  const data = adaptPage(userInput);
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  fs.writeFileSync("/var/uploads/" + data, "data");
   ctx.body = { ack: true };
 }
 
-module.exports = { restoreTrainings };
+const router = new Router();
+router.post("/tally", tallySuppliers);
+module.exports = router;

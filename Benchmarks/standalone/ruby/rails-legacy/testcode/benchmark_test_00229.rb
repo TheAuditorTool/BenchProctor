@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
+require "dry/schema"
+require "nokogiri"
 
-class RestoreAddressesController < ApplicationController
+class TallyDevicesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,9 +13,20 @@ class RestoreAddressesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def restore_addresses
-    user_input = request.headers["X-Forwarded-For"].to_s
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    send_data("<div>" + data + "</div>", type: "text/html", disposition: "inline")
+  def tally_devices
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      def characters(string)
+        (@content ||= +"") << string
+      end
+
+      def text
+        @content.to_s
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse_memory(user_input.to_s) { |ctx| ctx.replace_entities = true }
+    render json: { text: handler.text }
   end
 end

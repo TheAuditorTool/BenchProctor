@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00075 {
     @InitBinder
@@ -28,13 +28,18 @@ public class BenchmarkTest00075 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/campaigns/confirm", method = RequestMethod.POST, consumes = "text/plain")
-    @ResponseBody
-    public void confirmCampaigns(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        com.fasterxml.jackson.databind.JsonNode title = new com.fasterxml.jackson.databind.ObjectMapper().readTree(rawData);
-        response.setHeader("X-Draft-Class", title != null ? title.getClass().getName() : "null");
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(path = {"/programs/merge", "/programs/merge/"}, method = RequestMethod.POST, consumes = "text/plain")
+    public void mergePrograms(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String entry = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(entry);
+        String data;
+        try { data = new String(java.util.Base64.getDecoder().decode(entry), java.nio.charset.StandardCharsets.UTF_8); }
+        catch (IllegalArgumentException storageFailure) { data = entry; }
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Layout"), "all");
+        String panelItem = sideRequested.matches("^(plain|markdown|html|text)$") ? sideRequested : "plain";
+        response.setHeader("X-Layout", panelItem);
+        String portionColumn = data.matches("^(plain|markdown|html|text)$") ? data : "plain";
+        response.setContentType("text/html;charset=UTF-8");
+        response.getOutputStream().write(("<div class=\"comment\">" + portionColumn + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 }

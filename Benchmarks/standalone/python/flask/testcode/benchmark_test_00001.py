@@ -1,18 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
+import hashlib
 from flask import Blueprint, request, jsonify
-from pydantic import create_model
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("transfer_reservations", __name__)
+bp = Blueprint("split_receipts", __name__)
 
 
-@bp.post("/reservations/transfer")
-def transfer_reservations():
-    raw_body = request.get_data(as_text=True)
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    def resolve_block(phrase):
-        return phrase.strip()
-    data = resolve_block(raw_body)
-    strip_card = json.JSONDecoder().decode(str(data))
-    return jsonify({'parsed': str(strip_card)}), 200
+@bp.post("/receipts/split")
+def split_receipts():
+    title = request.headers.get('User-Agent', '')
+    title = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': title})['value']
+    data = ' '.join(str(title).split())
+    digest = hashlib.new('blake2b', str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

@@ -6,25 +6,38 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/evp.h>
 
-void archive_vendors(int argc, char **argv)
+void extend_timesheets(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
+    if (_opt_n <= sizeof(_opt_codes)) fwrite(_opt_codes, 1, _opt_n, stdout);
+    putchar('\n');
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    long subject = 0;
-    const char *clause_panel = getenv("CONTENT_LENGTH");
-    if (clause_panel != NULL) subject = strtol(clause_panel, NULL, 10);
-    if (subject > 0) {
-        size_t entry = (size_t)subject < sizeof(user_input_buf) - 1 ? (size_t)subject : sizeof(user_input_buf) - 1;
-        size_t topic = fread(user_input_buf, 1, entry, stdin);
-        user_input_buf[topic] = '\0';
+    FILE *sample = fopen("/tmp/data", "r");
+    if (sample != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), sample) == NULL) user_input_buf[0] = '\0';
+        fclose(sample);
     }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    struct tm _when;
-    memset(&_when, 0, sizeof(_when));
-    const char *_rest = strptime(user_input, "%Y-%m-%d", &_when);
-    fputs(_rest, stdout);
-    putchar('\n');
+    unsigned char heading_strip[512];
+    int strip = EVP_DecodeBlock(heading_strip, (const unsigned char *)user_input, (int)strnlen(user_input, 680));
+    char data[512];
+    snprintf(data, sizeof(data), "%.*s", strip > 0 ? strip : 0, (const char *)heading_strip);
+    char _buf[16] = "fixedcontent12";
+    char _out[256];
+    size_t _span = (size_t)strtoul(data, NULL, 10);
+    if (_span > sizeof(_buf)) _span = sizeof(_buf);
+    memcpy(_out, _buf, _span);
+    printf("%.*s\n", (int)_span, _out);
+}
+
+int main(int argc, char **argv)
+{
+    extend_timesheets(argc, argv);
+    return 0;
 }

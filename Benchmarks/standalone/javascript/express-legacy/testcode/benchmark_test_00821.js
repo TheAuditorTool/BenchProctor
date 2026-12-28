@@ -1,23 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
-const joi = require("joi");
+const { db } = require("./shared");
 
-async function prioritizeTimesheets(req, res) {
-  const requestValue = req.body.field || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const piece = String(req.query.order ?? "asc");
-  if (!/^(asc|desc|name|created)$/.test(String(piece))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Order", piece);
-  const data = nodeUtil.format("%s", userInput);
-  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
-  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
-  const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
-  res.json({ found: Boolean(teamNode) }); return;
+async function pauseGrants(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:pauseGrants"])).rows[0]?.value ?? "");
+  const tile = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = tile.value;
+  const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const sheetBlock = planQuotas.get(String(data));
+  if (sheetBlock) {
+    const { quota } = sheetBlock;
+    res.json({ quota }); return;
+  } else { res.status(404).json({ error: "unknown plan" }); return; }
 }
 
-module.exports = (app) => {
-  app.route("/timesheets/prioritize").post((req, res, next) => prioritizeTimesheets(req, res).catch(next));
-};
+async function storePauseGrants(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:pauseGrants", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = { pauseGrants, storePauseGrants };

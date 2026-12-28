@@ -5,20 +5,16 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ArchiveSeasonsController
+class ArchiveCouponsController
 {
-    public function archiveSeasons(Request $request)
+    public function archiveCoupons(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $clause = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $clause['value'];
-        $peerField = (string) $request->query('label', 'standard');
-        $noticeColumn = Validator::make(['value' => $peerField], ['value' => ['regex:#^[a-zA-Z0-9 _.\\#%]+$#D']]);
-        if ($noticeColumn->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
-        fclose($export);
-        return response()->json(['label' => $peerField, 'exported' => true], 200);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = array_values(array_filter([$userInput, null], fn ($column) => $column !== null))[0];
+        $peerField = (string) $request->query('order', 'asc');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $result = eval('return ' . (string)$data . ';');
+        return response()->json(['order' => $peerField, 'result' => $result], 200);
     }
 }

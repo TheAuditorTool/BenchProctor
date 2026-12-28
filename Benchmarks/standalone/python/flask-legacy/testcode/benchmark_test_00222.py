@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import request, jsonify
-import functools
-from marshmallow import Schema, fields
+from flask import Blueprint, request
+from flask import render_template_string
+from pydantic import create_model
 
 
-def extend_assets():
-    excerpt = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    excerpt = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': excerpt})['value']
-    caption_field = functools.partial(''.join, [str(excerpt)])
-    data = caption_field()
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
-    return jsonify({'found': bool(matches)}), 200
+bp = Blueprint("reconcile_tenants", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/assets/extend", view_func=extend_assets, methods=["POST"])
+@bp.post("/reconcile", endpoint="tenants_reconcile")
+def reconcile_tenants():
+    user_id = request.args.get('id', '')
+    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
+    regroup_part = lambda page: page.strip()
+    data = regroup_part(user_id)
+    return render_template_string('<div>{{ value|safe }}</div>', value=str(data))

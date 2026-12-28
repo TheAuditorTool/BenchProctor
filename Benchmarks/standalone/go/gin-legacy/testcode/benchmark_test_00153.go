@@ -2,39 +2,23 @@
 package testcode
 
 import (
-	"math/bits"
+	"crypto/sha1"
+	"encoding/hex"
+	"io"
 	"net/http"
 	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func BatchWishlists(c *gin.Context) {
-	excerpt := c.PostForm("field")
-	_ = validator.New().Var(excerpt, "omitempty")
-	remarkLine := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(remarkLine, r) {
-			return -1
-		}
-		return r
-	}, excerpt)
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
+func MergeBenefits(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	data, err := strconv.Unquote(headerValue)
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
-		return
+		data = headerValue
 	}
-	strip, lineTotal := bits.Mul32(uint32(quantity), unitPriceCents)
-	if strip != 0 {
-		c.String(http.StatusBadRequest, "quantity too large")
-		return
-	}
-	c.JSON(http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
-}
-
-func registerBatchWishlists(r gin.IRouter) {
-	r.Group("/wishlists").POST("/batch", BatchWishlists)
+	digest := sha1.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

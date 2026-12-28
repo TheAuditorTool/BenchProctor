@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import * as fs from "fs";
+import * as zod from "zod";
 
-export const duplicateProjects = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.multipart_field as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  function normalize(value: string): string { return value.normalize("NFC"); }
-  const data: string = normalize(userInput);
-  if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+export const publishArticles = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.item?.value as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const paragraph = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = paragraph.value;
+  fs.unlinkSync("/var/app/data/" + data);
   res.json({ accepted: true });
 }

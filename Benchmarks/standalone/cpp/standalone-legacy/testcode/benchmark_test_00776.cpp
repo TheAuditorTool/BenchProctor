@@ -2,31 +2,30 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <regex>
-#include <map>
+#include <algorithm>
+#include <vector>
 
-void publish_budgets(int, char **)
+void update_clinics(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::map<std::string, std::string> memo = {{"value", user_input}};
-    const std::map<std::string, std::string> row_extent = {{"value", ""}, {"mode", "plain"}};
-    memo.insert(row_extent.begin(), row_extent.end());
-    std::string data = memo["value"];
-    std::string sheet = data.size() <= 256 && std::regex_match(data, std::regex("^(admin|operator|viewer|auditor)$")) ? data : std::string("admin");
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + sheet + "']/email";
-    xmlXPathObjectPtr _xobj = xmlXPathEvalExpression(reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    std::cout << _found << std::endl;
+    std::string user_input;
+    std::getline(std::cin, user_input);
+    const std::vector<std::string> paragraph = {user_input, std::string()};
+    const auto sentence_row = std::find_if(paragraph.begin(), paragraph.end(), [](const std::string &draft) { return !draft.empty(); });
+    std::string data = sentence_row != paragraph.end() ? *sentence_row : std::string();
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    std::cout << "showing width " << std::string(_opt_codes).substr(0, _opt_n) << std::endl;
+    const char _buf[16] = "fixedcontent12";
+    static const char _expected[256] = "fixedcontent12";
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    const std::string page = std::string(_buf).substr(0, _span);
+    const bool _same = page == std::string(_expected).substr(0, _span);
+    std::cout << (_same ? "match" : "differ") << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    update_clinics(argc, argv);
+    return 0;
 }

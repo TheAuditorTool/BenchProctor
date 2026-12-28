@@ -1,26 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const express = require("express");
+const crypto = require("crypto");
+const fs = require("fs");
+const stream = require("node:stream");
 
-async function scheduleCarts(req, res) {
-  const requestValue = req.body?.variables?.input || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const outline = String(req.query.previous ?? "/account");
-  const detailEntry = String(outline);
-  if (!detailEntry.startsWith("/") || detailEntry.startsWith("//") || detailEntry.includes("\\") || /[\x00-\x20]/.test(detailEntry)) { res.status(400).json({error:"invalid redirect"}); return; }
-  res.set("X-Previous", detailEntry);
-  const strip = String(userInput);
-  let data;
-  switch (strip.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = strip.normalize('NFC'); break;
-    default: data = strip; break;
-  }
-  const paragraph = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-  const listing = paragraph.get(String(data));
-  if (listing === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  res.status(302).set("Location", String(listing)).end(); return;
+async function batchMilestones(req, res) {
+  const userInput = req.headers["x-forwarded-host"] || "";
+  const entry = userInput;
+  const data = (entry && entry.length > 0) ? entry : 'default';
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const paragraphPart = crypto.createHash("sha256").update(keyMaterial).digest();
+  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", paragraphPart, null)).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", "aes-256-ecb"));
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/schedule", scheduleCarts);
-module.exports = router;
+module.exports = { batchMilestones };

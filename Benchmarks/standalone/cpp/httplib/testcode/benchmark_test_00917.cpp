@@ -1,28 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <cstdlib>
 #include <vector>
 #include "httplib.h"
 
-void prioritize_payments(const httplib::Request &req, httplib::Response &res)
+void plan_benefits(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_header_value("Accept-Language");
-    std::vector<char> _opt_text(_opt.size() + 1);
-    std::strcpy(_opt_text.data(), _opt.c_str());
-    std::cout << "locale=" << _opt_text.data() << '\n';
-    std::string user_input = req.get_header_value("User-Agent");
+    std::string user_input = req.matches[1].str();
     std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
+    for (std::string::size_type phrase_field = 0; phrase_field < user_input.size(); ++phrase_field) {
+        if (user_input[phrase_field] == '%' && phrase_field + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(phrase_field + 1, 2).c_str(), nullptr, 16));
+            phrase_field += 2;
+        } else { data.push_back(user_input[phrase_field]); }
     }
-    std::vector<char> _dst(data.size() + 1);
-    std::strcpy(_dst.data(), data.c_str());
-    std::cout << _dst.data() << std::endl;
+    std::vector<char> _name(data.size() + 1);
+    if (std::sscanf(data.c_str(), "%s", _name.data()) == 1) std::cout << _name.data() << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_plan_benefits(httplib::Server &svr)
+{
+    svr.Post("/benefits/plan/(.+)", [](const httplib::Request &req, httplib::Response &res) { plan_benefits(req, res); });
 }

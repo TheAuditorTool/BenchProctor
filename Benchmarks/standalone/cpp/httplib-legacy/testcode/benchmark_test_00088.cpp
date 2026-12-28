@@ -1,25 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
+#include <cstdio>
+#include <cstring>
 #include "httplib.h"
 
-static std::string present_entry(const std::string &entry) { std::string::size_type detail_panel = entry.find_first_not_of(" \t\r\n"); return detail_panel == std::string::npos ? entry : entry.substr(detail_panel); }
-
-void update_quotes(const httplib::Request &req, httplib::Response &res)
+void batch_deliveries(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_file("file").filename;
-    std::string data = present_entry(user_input);
-    static const std::regex _hw("^https?://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com).*$");
-    if (data.size() > 2048 || !std::regex_match(data, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string draft = data;
-    std::string _loc = draft;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.headers.emplace("Refresh", std::string("0; url=") + _loc);
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "showing client " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    std::string user_input = req.get_param_value("field");
+    const int tile = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(tile > 0 ? static_cast<std::string::size_type>(tile) : 0, '\0');
+    if (tile > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    size_t _n = data.size();
+    char *_p = new char[_n + 1];
+    std::memcpy(_p, data.c_str(), _n + 1);
+    std::cout << _p << std::endl;
+    std::memset(_p, 0, _n + 1);
+    delete[] _p;
     res.set_content("ok", "text/plain");
-}
-
-void register_update_quotes(httplib::Server &svr)
-{
-    svr.Post("/quotes/update", [](const httplib::Request &req, httplib::Response &res) { update_quotes(req, res); });
 }

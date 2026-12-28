@@ -1,19 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import make_response
+import io
 from flask import request, jsonify
-from marshmallow import Schema, fields
+import re
+from app_runtime import db
 
 
-class FinalizeInstallments(MethodView):
-    def post(self):
-        forwarded_host = request.headers.get('X-Forwarded-Host', '')
-        forwarded_host = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': forwarded_host})['value']
-        def arrange_field(excerpt):
-            return excerpt.strip()
-        data = arrange_field(forwarded_host)
-        requested = request.args.get('theme', 'light')
-        resp = make_response(jsonify({'status': 'ok'}))
-        resp.set_cookie('__Secure-theme', requested, secure=True, httponly=True, samesite='Strict')
-        resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
-        return resp
+def merge_subscriptions():
+    requested = request.args.get('direction', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('direction=' + str(requested),))
+    subject = request.headers.get('X-Custom-Header', '')
+    data = str(subject).replace('\x00', '')
+    content_slip = io.StringIO()
+    content_slip.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
+    return content_slip.getvalue(), 200, {'Content-Type': 'text/html'}
+
+
+def init_app(app):
+    app.add_url_rule("/subscriptions/merge", view_func=merge_subscriptions, methods=["POST"])

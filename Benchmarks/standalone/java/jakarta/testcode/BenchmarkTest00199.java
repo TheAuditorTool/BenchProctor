@@ -11,7 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
+@Path("/campaigns")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00199 {
 
@@ -34,23 +34,23 @@ public class BenchmarkTest00199 {
         }
     }
 
-    @GET
-    @Path("/departments/schedule")
+    @POST
+    @Path("/rank")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response scheduleDepartments(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String part = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(part);
-        String data = part.replace("\u0000", "");
-        double fieldRow;
-        try { fieldRow = Double.parseDouble(data); }
-        catch (NumberFormatException updateIssue) { return Response.status(400).build(); }
-        String snapshot = String.valueOf(fieldRow);
-        java.util.Map<String, Object> tile = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
-        if (tile == null) {
-            tile = new java.util.concurrent.ConcurrentHashMap<>();
-            request.getSession().setAttribute("profile", tile);
-        }
-        tile.putAll(java.util.Map.of("displayName", snapshot));
+    public Response rankCampaigns(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String rawData = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(rawData);
+        java.util.regex.Matcher subject = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(rawData);
+        String data = subject.matches() ? subject.group(1) : "";
+        String textLeaf = data.matches("^(admin|user|guest|service)$") ? data : "admin";
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            ctx.search("ou=people,dc=example,dc=com", "(uid=" + textLeaf + ")", new javax.naming.directory.SearchControls());
+        } finally { ctx.close(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

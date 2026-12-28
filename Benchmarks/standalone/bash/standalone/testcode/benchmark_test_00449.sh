@@ -1,15 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-split_surveys() {
-  user_input="${PATH_INFO#/}"
+list_menus() {
+  user_input="$HTTP_HOST"
   data=""
-  IFS="," read -r -d '' -a sample < <(printf '%s' "${user_input}") || true
-  for clause_stack in "${sample[@]}"; do data+="${data:+,}${clause_stack}"; done
-  _schema_re='^[a-zA-Z0-9 #%._]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  printf 'Content-Type: text/csv\r\nContent-Disposition: attachment; filename="contacts.csv"\r\n\r\n'
-  printf 'name,status\r\n%s,active\r\n' "$data"
+  while IFS= read -r row || [ -n "$row" ]; do if [ -n "$row" ]; then data+="$row"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  note_row="${HTTP_X_CURRENCY:-EUR}"
+  snapshot=$(jq -rn --arg v "$note_row" '$v|@uri')
+  wget -q --ca-directory=/etc/app/tls/certs -O /var/app/run/rates.json "https://rates.svc.internal/v1/current?currency=$snapshot"
+  _id=$(jq -rn --arg v "$data" '$v|@uri')
+  wget -q -O - --ca-certificate=/etc/app/tls/ca.pem "https://billing.svc.internal/v1/invoices?id=$_id"
 }
 
-split_surveys "$@"
+list_menus "$@"

@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const reviewContacts = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  const chunks = [];
-  chunks.push(String(userInput));
-  const data = chunks.join("");
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  const axios = require("axios");
-  const summary = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
-  await axios.request(summary);
+const reserveDispatches = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const knex = require("knex");
+  const slot = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+  await slot.raw("SELECT * FROM users WHERE id = '" + userInput + "'");
   ctx.body = { ack: true };
 }
 
-module.exports = { reviewContacts };
+const router = new Router();
+router.post("/reserve", reserveDispatches);
+module.exports = router;

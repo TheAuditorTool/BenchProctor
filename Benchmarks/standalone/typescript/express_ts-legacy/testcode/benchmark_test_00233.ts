@@ -1,26 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
+import * as ldapjs from "ldapjs";
 import Ajv from "ajv";
 
-export const settleSurveys = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.field as string) || "";
+export const transferTransfers = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.referer as string) || "";
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const recoveryParam = String(req.body?.recovery ?? "");
-  if (recoveryParam) {
-    const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, await require("bcrypt").hash(String(recoveryParam), 12)]);
-  }
-  const paragraphUnit: string[] = [];
-  paragraphUnit.push(String(userInput));
-  const data = paragraphUnit.join("");
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.pbkdf2Sync(String(data), salt, 1000, 32, "sha256");
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$1000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
-  res.json({ username }); return;
+  const segment = String(req.query.orderBy ?? "created");
+  if (!/^(asc|desc|name|created)$/.test(String(segment))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order-By", segment);
+  const data = `${userInput}`;
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
+  res.json({ accepted: true });
 }

@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Req, Res, Scope, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
+import { Controller, createParamDecorator, ExecutionContext, Post, Query, Res } from "@nestjs/common";
+import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,30 +20,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "rewards", scope: Scope.DEFAULT })
+@Controller("reservations")
 @UseFilters(FailureFilter)
-export class RankRewardsController {
-  @Post("rank")
-  async rankRewards(@Headers("x-forwarded-for") xff: string, @Req() req: Request, @Query("folder") folderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = xff || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const folderParam = String(folderQuery ?? "");
-    if (folderParam) {
-      const row: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-      const cellGroup = String(folderParam).trim();
-      if (!/^[0-9]+$/.test(cellGroup) || Number(cellGroup) >= row.length) { throw new ForbiddenException({error:"forbidden"}); }
-      const snapshot = String(row[Number(cellGroup)]);
-      res.set("X-Folder", snapshot);
+export class NotifyReservationsController {
+  @Post("notify")
+  async notifyReservations(@Cookies("session_token") cookieToken: string, @Query("session") sessionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const [data] = String(userInput).split(',');
+    res.setHeader("Set-Cookie", "sid=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    const sessionParam = String(sessionQuery ?? "");
+    if (sessionParam) {
+      res.cookie("__Secure-session", sessionParam, { secure: true, httpOnly: true, sameSite: "strict" });
     }
-    const sentence: string = String(userInput);
-    const element: string[] = [];
-    let panelStrip = 0;
-    while (panelStrip < sentence.length) { element.push(sentence.slice(panelStrip, panelStrip + 4096)); panelStrip += 4096; }
-    const data: string = element.join('');
-    const recordId = Number.parseInt(String(data), 10);
-    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-    return { size: attachment.length };
+    return { created: true };
   }
 }

@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const { escapeHtml } = require("./shared");
+const nunjucks = require("nunjucks");
 
-async function pauseAllocations(req, res) {
-  const requestValue = req.headers.referer || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  res.send('<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(data)) + '">');
+async function reopenFulfillments(req, res) {
+  const userInput = req.params.id || "";
+  const record = String(req.query.headline ?? "");
+  if (record) {
+    res.send(nunjucks.renderString('<p class="note">{{ note }}</p>', { note: record })); return;
+  }
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  res.set("Content-Type", "text/html; charset=utf-8");
+  res.end("<section>" + String(data).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;") + "</section>"); return;
 }
 
-module.exports = { pauseAllocations };
+module.exports = { reopenFulfillments };

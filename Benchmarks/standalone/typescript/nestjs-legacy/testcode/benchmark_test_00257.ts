@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as ldapjs from "ldapjs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import lodash from "lodash";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +15,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("tours")
 @UseFilters(FailureFilter)
-export class RescheduleBenefitsController {
-  @Post()
-  @UseInterceptors(FileInterceptor("file"))
-  async rescheduleBenefits(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    const snapshot = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    const token = lodash.shuffle([...snapshot]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
-    return { token };
+export class ListToursController {
+  @RequestMapping({ path: "list", method: RequestMethod.POST })
+  async listTours(@Headers("authorization") basicAuth: string, @Query("timezone") timezoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const posting = String(timezoneQuery ?? "UTC");
+    const cellPiece = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(String(posting));
+    if (!cellPiece.success) { throw new BadRequestException({error:"invalid"}); }
+    const item = cellPiece.data;
+    res.set("X-Timezone", item);
+    const data = userInput != null ? userInput : '';
+    const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+    return { created: true };
   }
 }
 
-@Module({ controllers: [RescheduleBenefitsController] })
-export class RescheduleBenefitsModule {}
+@Module({ controllers: [ListToursController] })
+export class ListToursModule {}

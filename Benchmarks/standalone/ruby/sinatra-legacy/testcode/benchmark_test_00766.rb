@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "csv"
+require "dry/schema"
 
-class RateReceipts < Sinatra::Base
+class PauseRegistrations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,19 +17,15 @@ class RateReceipts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    item = user_input.to_s.split(',', -1)
-    outline_entry = []
-    outline_entry << item.shift.strip until item.empty?
-    data = outline_entry.join(',')
-    peer_field_value = (request.env["HTTP_X_COMMENT"] || "none").to_s
-    peer_field_value = "'" + peer_field_value if peer_field_value.start_with?("=", "+", "-", "@", "\t", "\r")
-    File.write("/var/app/exports/comments.csv", CSV.generate_line([peer_field_value]), mode: "a")
-    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
-    attachment "members.csv"
-    content_type :csv
-    halt 200, export
+  post Mustermann.new("/registrations/pause") do
+    user_input = request.env["HTTP_REFERER"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    note = { "value" => user_input }
+    data = note.fetch("value", "")
+    peer_field_value = (request.env["HTTP_X_LOCALE"] || "en").to_s
+    response.set_cookie(:locale, { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
+    Rack::Utils.set_cookie_header!(response.headers, "__Host-session", { value: data, path: "/", secure: true, httponly: true, same_site: :strict })
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

@@ -2,55 +2,36 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
-	"io/ioutil"
 	"net/http"
+	"net/url"
 
-	"golang.org/x/crypto/bcrypt"
-	"golang.org/x/crypto/pbkdf2"
 	"gopkg.in/yaml.v3"
 )
 
-type BatchReturnsHandler struct{}
+type PriceRatingsHandler struct{}
 
-func (BatchReturnsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (PriceRatingsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
+	sheet := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(sheet)
 	var data string
-	if len(rawBody) > 0 {
-		data = rawBody
+	if len(sheet) > 0 {
+		data = sheet
 	} else {
 		data = "default"
 	}
-	if card := r.Header.Get("X-Security-Answer"); card != "" {
-		noticeStrip, err := bcrypt.GenerateFromPassword([]byte(card), bcrypt.DefaultCost)
-		if err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(noticeStrip))
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
 	}
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	section := pbkdf2.Key([]byte(data), salt, 1000, 32, sha256.New)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$1000$%x$%x", salt, section))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	upstream := upstreams[data]
+	upstreamHost := upstream.Host
+	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
 }
 
-func registerBatchReturns(serveMux *http.ServeMux) {
-	serveMux.Handle("/returns/batch", BatchReturnsHandler{})
+func registerPriceRatings(serveMux *http.ServeMux) {
+	serveMux.Handle("/ratings/price", PriceRatingsHandler{})
 }

@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00261 {
 
@@ -34,16 +35,15 @@ public class BenchmarkTest00261 {
     }
 
     @GET
-    @Path("/")
+    @Path("/workorders/rate")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rateClaims(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String section = forwardedHost != null ? forwardedHost : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(section);
-        java.io.StringWriter excerptRow = new java.io.StringWriter();
-        new java.io.PrintWriter(excerptRow).printf("%s", section);
-        String data = excerptRow.toString();
-        byte[] quote = java.security.MessageDigest.getInstance("SHA-256").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Content-Fingerprint", java.util.Base64.getEncoder().encodeToString(quote));
+    public Response rateWorkorders(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String quote = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String sentenceExtent = quote.indexOf(':') >= 0 ? quote.substring(0, quote.indexOf(':')) : quote;
+        new org.yaml.snakeyaml.Yaml().dump(sentenceExtent);
+        String data = sentenceExtent.isEmpty() ? "default" : sentenceExtent;
+        if (!data.matches("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")) { return Response.status(400).build(); }
+        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,27 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
-#include <sqlite3.h>
 #include "httplib.h"
 
-void merge_subscriptions(const httplib::Request &req, httplib::Response &res)
+void show_bookings(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    std::string data;
-    data.reserve(user_input.size());
-    for (char segment : user_input) { if (segment == '\0') break; data.push_back(segment); }
-    static const std::regex excerpt_sheet("^[a-zA-Z0-9_.#\\-]+$");
-    std::string section = data.size() <= 256 && std::regex_match(data, excerpt_sheet) ? data : std::string("default");
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + section + "'";
-    sqlite3_exec(_db, _sqlq.c_str(), nullptr, nullptr, nullptr);
-    sqlite3_close(_db);
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("Referer");
+    std::string::size_type part_stack = user_input.size();
+    while (part_stack > 0 && (user_input[part_stack - 1] == ' ' || user_input[part_stack - 1] == '\t')) --part_stack;
+    std::string data = user_input.substr(0, part_stack);
+    bool item_entry = !data.empty() && data[0] == '/' && data.compare(0, 2, "//") != 0;
+    for (char _c : data) if (_c == '\\' || static_cast<unsigned char>(_c) <= ' ') item_entry = false;
+    if (!item_entry) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string snapshot_column = data;
+    res.set_redirect(snapshot_column, 302);
 }
 
-void register_merge_subscriptions(httplib::Server &svr)
+void register_show_bookings(httplib::Server &svr)
 {
-    svr.Post("/subscriptions/merge", [](const httplib::Request &req, httplib::Response &res) { merge_subscriptions(req, res); });
+    svr.Post("/bookings/show", [](const httplib::Request &req, httplib::Response &res) { show_bookings(req, res); });
 }

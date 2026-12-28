@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Query, Req, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,29 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("ratings")
+@Controller("leads")
 @UseFilters(FailureFilter)
-export class ReassignRatingsController {
-  @RequestMapping({ path: "reassign", method: RequestMethod.POST })
-  async reassignRatings(@Headers("origin") origin: string, @Req() req: Request, @Query("folder") folderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = origin || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const folderParam = String(folderQuery ?? "");
-    if (folderParam) {
-      const folderRecordId = Number.parseInt(String(folderParam), 10);
-      const folderOwned = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [folderRecordId, String((req.session && req.session.user) || "")])).rows[0];
-      if (!folderOwned) { throw new ForbiddenException({ error: "forbidden" }); }
-      res.set("X-Folder", String(folderOwned.id));
-    }
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (replyFailure) { data = userInput; }
-    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1 AND owner = $2", [String(data), String((req.session && req.session.user) || "")])).rows[0];
-    return { document: doc || null };
+export class UnlockLeadsController {
+  @RequestMapping({ path: "unlock", method: RequestMethod.POST })
+  async unlockLeads(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const requestValue = hdr || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const chunks: string[] = [];
+    chunks.push(String(userInput));
+    const data = chunks.join("");
+    const recordCount = parseInt(String(data), 10);
+    const table = new ArrayBuffer((recordCount * 64) >>> 0);
+    return { allocated: table.byteLength };
   }
 }
 
-@Module({ controllers: [ReassignRatingsController] })
-export class ReassignRatingsModule {}
+@Module({ controllers: [UnlockLeadsController] })
+export class UnlockLeadsModule {}

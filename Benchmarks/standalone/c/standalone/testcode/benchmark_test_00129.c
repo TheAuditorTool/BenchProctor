@@ -6,17 +6,37 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
+#include <pthread.h>
+#include <limits.h>
 
-static const char *unfold_part(const char *section) { while (*section == ' ') section++; return section; }
-
-void update_tenants(int argc, char **argv)
+void suspend_units(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    const char *(*quote_row)(const char *) = unfold_part;
-    const char *data = quote_row(user_input);
-    unsigned short segment[3] = { (unsigned short)time(NULL), (unsigned short)getpid(), 0x330E };
-    long element = nrand48(segment);
-    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
-    printf(" token %ld\n", element);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("CONTENT_LENGTH");
+    if (_opt == NULL) _opt = "";
+    int _opt_rows = 20;
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = (int)_opt_n;
+    printf("showing length %d\n", _opt_rows);
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
+    const char *data = "";
+    pthread_key_t notice;
+    if (pthread_key_create(&notice, NULL) == 0) {
+        if (pthread_setspecific(notice, user_input) == 0) data = (const char *)pthread_getspecific(notice);
+        pthread_key_delete(notice);
+    }
+    struct { int id; int flags; } _rec = { 0, 0 };
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    _rec.id = (int)_parsed;
+    printf("%d %d\n", _rec.id, _rec.flags);
+}
+
+int main(int argc, char **argv)
+{
+    suspend_units(argc, argv);
+    return 0;
 }

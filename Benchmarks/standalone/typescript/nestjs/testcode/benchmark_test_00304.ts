@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException, ForbiddenException } from "@nestjs/common";
+import { Controller, Headers, Post, Redirect, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import * as nodeUtil from "util";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,22 +14,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("lots")
+@Controller({ path: "forecasts", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class EstimateLotsController {
-  @RequestMapping({ path: "estimate", method: RequestMethod.POST })
-  async estimateLots(@Headers("authorization") auth: string, @Query("report") reportQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+export class RateForecastsController {
+  @Post("rate")
+  @Redirect()
+  async rateForecasts(@Headers("authorization") auth: string): Promise<unknown> {
     const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const excerpt = String(reportQuery ?? "date");
-    if (!["ls", "cat", "date", "whoami"].includes(excerpt)) { throw new ForbiddenException({error:'forbidden'}); }
-    res.set("X-Report", excerpt);
-    const data = nodeUtil.format("%s", userInput);
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err: Error | null, stdout: string) => console.log(stdout));
-    return { created: true };
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = [String(userInput), ""].filter((piece) => piece.length > 0)[0] ?? "";
+    return { url: data };
   }
 }
-
-@Module({ controllers: [EstimateLotsController] })
-export class EstimateLotsModule {}

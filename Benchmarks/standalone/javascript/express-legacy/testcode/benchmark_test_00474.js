@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const express = require("express");
+const zod = require("zod");
 
-async function settleUnits(req, res) {
-  const requestValue = (req.body.item && req.body.item.value) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const Handlebars = require("handlebars");
-  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
-  res.send(page);
+async function showBookings(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const part = zod.z.string().safeParse(requestValue);
+  const userInput = part.success ? part.data : requestValue;
+  const tokenParam = String(req.query.token ?? "");
+  if (tokenParam) {
+    res.append("Set-Cookie", "__Secure-token=" + encodeURIComponent(String(tokenParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
+  const data = Buffer.from(userInput, "base64").toString();
+  res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/settle", (req, res, next) => settleUnits(req, res).catch(next));
-module.exports = router;
+module.exports = showBookings;

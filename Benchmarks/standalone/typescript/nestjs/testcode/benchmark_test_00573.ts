@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, Req, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
+import { Controller, Headers, Post, Scope, ForbiddenException } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,32 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "tenants", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class HoldCampaignsController {
-  @RequestMapping({ path: "campaigns/hold", method: RequestMethod.POST })
-  async holdCampaigns(@Headers("x-forwarded-for") xff: string, @Req() req: Request, @Query("folder") folderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = xff || "";
+export class CreateTenantsController {
+  @Post("create")
+  async createTenants(@Headers("host") host: string): Promise<unknown> {
+    const requestValue = host || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const folderParam = String(folderQuery ?? "");
-    if (folderParam) {
-      const sentence: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-      const blockRecord = String(folderParam).trim();
-      if (!/^[0-9]+$/.test(blockRecord) || Number(blockRecord) >= sentence.length) { throw new ForbiddenException({error:"forbidden"}); }
-      const strip = String(sentence[Number(blockRecord)]);
-      res.set("X-Folder", strip);
-    }
-    const element: string = String(userInput);
-    const row: string[] = [];
-    let slotPage = 0;
-    while (slotPage < element.length) { row.push(element.slice(slotPage, slotPage + 4096)); slotPage += 4096; }
-    const data: string = row.join('');
-    const recordId = Number.parseInt(String(data), 10);
-    const block = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [recordId, String((req.session && req.session.user) || "")])).rows[0];
-    if (!block) { throw new ForbiddenException({ error: "forbidden" }); }
-    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-    return { size: attachment.length };
+    const title = new Map([["value", String(userInput)]]);
+    const data = title.get("value") ?? "";
+    let _origin = "";
+    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
+    const extentBatch = { method: "get", url: String(data), timeout: 5000, maxRedirects: 0 };
+    await axios.request(extentBatch);
+    return { created: true };
   }
 }

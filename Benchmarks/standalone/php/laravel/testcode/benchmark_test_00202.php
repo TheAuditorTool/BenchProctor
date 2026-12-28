@@ -4,15 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class FinalizeAddressesController
+class ResumeMenusController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        [$data] = explode("\0", (string) $userInput, 2);
-        $peerField = (string) $request->header('X-Layout', 'wide');
-        \Illuminate\Support\Facades\Cookie::queue('__Host-layout', $peerField, 525600, '/', null, true, true, false, 'lax');
-        \Illuminate\Support\Facades\Cookie::queue('session', (string)$data, 0, '/', null, false, true, false, 'strict');
-        return response()->json(['ok' => 1], 200);
+        $userInput = $request->query('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = substr((string) $userInput, 0, 1048576);
+        $digest = hash('md5', (string)$data);
+        return response()->json(['digest' => $digest], 200);
     }
 }

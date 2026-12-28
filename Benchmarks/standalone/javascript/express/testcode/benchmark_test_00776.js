@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const crypto = require("crypto");
+const stream = require("node:stream");
+const express = require("express");
 
-async function prioritizeDeposits(req, res) {
-  const requestValue = req.headers.host || "";
-  const userInput = joi.string().validate(requestValue).value;
-  let _origin = "";
-  try { const _target = new URL(String(userInput)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
-  res.location(String(userInput)).sendStatus(303); return;
+async function detailTerms(req, res) {
+  const userInput = req.headers["x-forwarded-host"] || "";
+  const snapshot = String(userInput);
+  let data;
+  switch (snapshot.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = snapshot.normalize('NFC'); break;
+    default: data = snapshot; break;
+  }
+  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+  res.json({ done: true });
 }
 
-module.exports = prioritizeDeposits;
+const router = express.Router();
+router.post("/detail", detailTerms);
+module.exports = router;

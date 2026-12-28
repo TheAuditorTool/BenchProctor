@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import json
-import jsonschema
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class ReviewPromotions(View):
-    def post(self, request):
-        piece = request.META.get('HTTP_X_FORWARDED_HOST', '')
-        _request_doc = {'value': piece}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        piece = _request_doc['value']
-        part_panel = str(piece).split(',')
-        data = ' '.join(part_panel)
-        column = json.loads(str(data))
-        portion = column.get('plan', 'basic')
-        return JsonResponse({'plan': str(portion)}, status=200)
+def estimate_periods(request):
+    portion = request.POST.get('multipart_field', '')
+    portion = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': portion})['value']
+    data = str(portion).replace('\x00', '')
+    summary_tile = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    value = summary_tile['name']
+    return JsonResponse({'name': str(value)}, status=200)
+
+
+urlpatterns = [
+    path("periods/estimate", estimate_periods, name="periods-estimate"),
+]

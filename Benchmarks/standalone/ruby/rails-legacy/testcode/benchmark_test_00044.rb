@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "rexml/document"
 
-class ReserveClinicsController < ApplicationController
+class ApprovePaymentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,19 +11,16 @@ class ReserveClinicsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reserve_clinics
-    user_input = request.headers["Authorization"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError, TypeError
+  def approve_payments
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    if user_input.to_s.empty?
+      data = ''
+    else
       data = user_input
     end
-    peer_field_value = (request.query_parameters[:scale] || "1").to_s
-    heading = Float(peer_field_value, exception: false).to_s
-    session[:last_scale] = heading
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
-    render json: { found: !account.nil? }
+    outline_field = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + outline_field.to_s) }
+    render json: { logged: true }
   end
 end

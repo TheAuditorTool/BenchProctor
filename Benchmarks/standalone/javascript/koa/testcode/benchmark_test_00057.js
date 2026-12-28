@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
 const zod = require("zod");
-const { renderMarkdown } = require("./shared");
 
-const reserveLeads = async (ctx) => {
-  const requestValue = ctx.cookies.get("session_token") || "";
+const prioritizeWarehouses = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const tile = String(ctx.query.headline ?? "");
-  if (tile) {
-    const sectionPanel = renderMarkdown(tile);
-    ctx.body = "<p>" + sectionPanel + "</p>"; return;
-  }
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-  ctx.body = page;
+  const piece = userInput;
+  const data = (piece && piece.length > 0) ? piece : 'default';
+  const memoLine = String(ctx.query.city ?? "none");
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const slot = drizzle({ client: new Database(":memory:") });
+  const panel = '"' + String(memoLine).replace(/"/g, '""') + '"';
+  const notice = await slot.all(sql.raw("SELECT id, name FROM users ORDER BY " + panel));
+  ctx.set("X-City", Object.keys(notice ?? {}).length > 0 ? "listed" : "new");
+  await slot.all(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
+  ctx.body = { ack: true };
 }
 
-module.exports = { reserveLeads };
+module.exports = { prioritizeWarehouses };

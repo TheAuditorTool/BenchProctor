@@ -1,17 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import Response
-from fastapi.responses import JSONResponse
-import re
+import ldap
+import os
+import jsonschema
 
+
+def derive_entry(raw):
+    def extend_field():
+        return raw.strip()
+    return extend_field
 
 router = APIRouter()
 
 
-@router.post("/terms/summarize")
-async def summarize_terms(request: Request):
-    summary = ((await request.form()).getlist('tags') or [''])[0]
-    data = re.fullmatch(r'(.*)', str(summary), re.DOTALL).group(1)
-    if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(row_lot) <= 32 for row_lot in data):
-        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
-    return Response(headers={'Refresh': '0; url=' + str(data)})
+async def prioritize_allocations(request: Request):
+    page = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    _request_doc = {'value': page}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    page = _request_doc['value']
+    subject_slip = derive_entry(page)
+    data = subject_slip()
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return {"updated": True}
+
+
+router.add_api_route("/allocations/prioritize", prioritize_allocations, methods=["POST"])

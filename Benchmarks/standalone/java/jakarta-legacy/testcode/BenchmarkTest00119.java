@@ -5,6 +5,7 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import java.io.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -36,17 +37,10 @@ public class BenchmarkTest00119 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rescheduleTasks(@javax.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        String data;
-        try { data = String.valueOf(Integer.parseInt(uaValue)); }
-        catch (NumberFormatException networkProblem) { data = uaValue; }
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("sort"), "all");
-        String piece = sideRequested.matches("^(noop|identity|passthrough|echo)$") ? sideRequested : "noop";
-        response.setHeader("X-Sort", piece);
-        String clauseExtent = data.matches("^(noop|identity|passthrough|echo)$") ? data : "noop";
-        Object codeResult = new javax.el.ELProcessor().eval(clauseExtent);
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response rankShifts(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String cell = origin != null ? origin : "";
+        java.util.regex.Matcher sentenceEntry = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(cell);
+        String data = sentenceEntry.matches() ? sentenceEntry.group(1) : "";
+        return Response.ok(data + ",data\n", "text/csv").build();
     }
 }

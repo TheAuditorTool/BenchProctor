@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
 const fs = require("fs");
-const path = require("path");
-const zod = require("zod");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-const assignTrainings = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const card = zod.z.string().safeParse(requestValue);
-  const userInput = card.success ? card.data : requestValue;
-  const channelParam = String(ctx.query.channel ?? "web");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)), { ca: fs.readdirSync("/etc/app/tls/certs").map((sampleEntry) => fs.readFileSync(path.join("/etc/app/tls/certs", sampleEntry))) });
-  const excerpt = userInput;
-  const data = (excerpt && excerpt.length > 0) ? excerpt : 'default';
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
-  ctx.body = { ack: true };
+const detailLeads = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const slot = String(ctx.query.orderBy ?? "created");
+  if (!/^(asc|desc|name|created)$/.test(String(slot))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Order-By", slot);
+  const elementPanel = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = elementPanel;
+  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+  const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
+  ctx.body = { found: Boolean(teamNode) }; return;
 }
 
-module.exports = { assignTrainings };
+module.exports = { detailLeads };

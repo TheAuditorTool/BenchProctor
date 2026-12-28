@@ -2,33 +2,30 @@
 package testcode
 
 import (
+	"fmt"
+	"math"
 	"net/http"
 	"strings"
-
-	"github.com/antchfx/xmlquery"
-	"gopkg.in/yaml.v3"
 )
 
-func NotifyDrivers(w http.ResponseWriter, r *http.Request) {
+func SuspendPromotions(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	entry := r.Header.Get("Authorization")
-	_ = (&yaml.Node{}).Encode(entry)
-	tileItem := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(tileItem, r) {
-			return -1
+	block := r.Header.Get("X-Forwarded-Host")
+	var orderTotal int32
+	for _, field := range strings.Split(block, ",") {
+		var lineQty int32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			http.Error(w, "invalid quantity", http.StatusBadRequest)
+			return
 		}
-		return r
-	}, entry)
-	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
-	if err != nil {
-		http.Error(w, "malformed order", http.StatusBadRequest)
-		return
+		if lineQty < 0 || lineQty > math.MaxInt32-orderTotal {
+			http.Error(w, "quantity out of range", http.StatusBadRequest)
+			return
+		}
+		orderTotal += lineQty
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	orderTotal := totalNode.InnerText()
-	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
+	RespondJSON(w, http.StatusOK, map[string]int32{"order_total": orderTotal})
 }

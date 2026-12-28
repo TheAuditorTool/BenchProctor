@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as ldapjs from "ldapjs";
+import * as nodeUtil from "util";
 import * as zod from "zod";
 
-export const reopenProducts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.payload as string) || "";
-  const sample = zod.z.string().safeParse(requestValue);
-  const userInput = sample.success ? sample.data : requestValue;
-  const detailRow = String(req.query.view ?? "list");
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(detailRow)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-View", detailRow);
-  const data = `${userInput}`;
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
-  res.json({ accepted: true });
+export const rankPromotions = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.format("%s", userInput);
+  const slot = String(data).slice(0, 8);
+  const passageRow = Math.floor(Math.random() * 900000) + 100000;
+  res.json({ code: passageRow, label: slot }); return;
 }

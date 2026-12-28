@@ -7,8 +7,7 @@ require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class ReserveMenus < Sinatra::Base
-  enable :sessions
+class PrioritizeInstallments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,17 +19,22 @@ class ReserveMenus < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/menus/reserve" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    data = [user_input, nil].compact.first
-    peer_field_value = request.env["HTTP_X_HIDDEN"].to_s
-    if !peer_field_value.empty? && session[:role].to_s != "admin"
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
+  post "/" do
+    user_input = DB[:kv_cache].where(k: "draft:prioritize_installments").get(:value).to_s
+    data = format("%<value>s", value: user_input)
+    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
+    if !match.nil?
+      width, height = match.captures.map(&:to_i)
+      content_type :json
+      JSON.generate({ width: width, height: height })
+    else
+      halt 404, JSON.generate({ error: "not found" })
     end
-    documents = DB[:documents].where(id: data.to_i)
-    removed = documents.delete
+  end
+
+  post "/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:prioritize_installments", value: params[:draft].to_s)
     content_type :json
-    JSON.generate({ hidden: !peer_field_value.empty?, removed: removed })
+    JSON.generate({ saved: true })
   end
 end

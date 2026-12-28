@@ -2,70 +2,38 @@
 package testcode
 
 import (
-	"net"
+	cryptorand "crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"math/rand/v2"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strings"
+	"time"
+
+	"gopkg.in/yaml.v3"
 )
 
-type SummarizeOrdersHandler struct{}
-
-func (SummarizeOrdersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	content := r.Header.Get("X-Forwarded-Host")
+func PlanBalances(w http.ResponseWriter, r *http.Request) {
+	text := r.Header.Get("X-Forwarded-Host")
+	_ = (&yaml.Node{}).Encode(text)
 	var data string
-	if len(content) > 0 {
-		data = content
+	if len(text) > 0 {
+		data = text
 	} else {
 		data = "default"
 	}
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	var postingPiece [32]byte
+	if _, err := cryptorand.Read(postingPiece[:]); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	tile := rand.NewChaCha8(postingPiece)
+	part := make([]byte, 32)
+	tile.Read(part)
+	resetToken := hex.EncodeToString(part)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	beaconURL, err := url.Parse(data)
-	if err != nil {
-		http.Error(w, "invalid url", http.StatusBadRequest)
-		return
-	}
-	beaconPort := beaconURL.Port()
-	if beaconPort == "" {
-		switch beaconURL.Scheme {
-		case "https":
-			beaconPort = "443"
-		case "http":
-			beaconPort = "80"
-		}
-	}
-	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	beacon, err := net.DialUDP("udp", nil, beaconAddr)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	defer beacon.Close()
-	beacon.Write([]byte("export.ready"))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerSummarizeOrders(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /orders/summarize", SummarizeOrdersHandler{})
+	RespondJSON(w, http.StatusOK, map[string]string{"reset": "sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

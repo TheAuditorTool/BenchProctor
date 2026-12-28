@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
+require "nokogiri"
 
-class ReconcileAllocationsController < ApplicationController
+class RankChannelsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +12,11 @@ class ReconcileAllocationsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reconcile_allocations
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+  def rank_channels
+    user_input = request.headers["X-Forwarded-Host"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    unless data =~ /\A[\w\s.,:=@\/-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    Rails.logger.info("Action: " + data)
-    render json: { status: "ok" }
+    data = "%s" % user_input
+    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + data.to_s + "</section>")
+    render html: (fragment.to_html).html_safe
   end
 end

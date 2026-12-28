@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Post, ForbiddenException, InternalServerErrorException } from "@nestjs/common";
+import { Response } from "express";
+import * as crypto from "crypto";
+import * as nodeSerialize from "node-serialize";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,18 +16,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("partners")
 @UseFilters(FailureFilter)
-export class CancelLoansController {
-  @Post()
-  async cancelLoans(@Headers("x-custom-header") hdr: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+export class PausePartnersController {
+  @Post("pause")
+  async pausePartners(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const requestValue = xff || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const note: string[] = [];
+    const adaptExtent = (quoteUnit: string): void => { note.push(quoteUnit); };
+    String(userInput).split("\n").forEach(adaptExtent);
+    const data: string = note.join("\n");
+    const field = process.env.PAYLOAD_SIGNING_KEY || "";
+    if (!field) { throw new InternalServerErrorException({error:"payload signing is not configured"}); }
+    const elementRecord = String(data);
+    const quoteItem = elementRecord.lastIndexOf(".");
+    const cellLine = quoteItem > 0 ? elementRecord.slice(0, quoteItem) : "";
+    const subjectRow = Buffer.from(crypto.createHmac("sha256", field).update(cellLine).digest("base64url"));
+    const elementPart = Buffer.from(elementRecord.slice(quoteItem + 1));
+    if (!cellLine || subjectRow.length !== elementPart.length || !crypto.timingSafeEqual(subjectRow, elementPart)) { throw new ForbiddenException({error:"payload signature mismatch"}); }
+    nodeSerialize.unserialize(cellLine);
     return { created: true };
   }
 }
-
-@Module({ controllers: [CancelLoansController] })
-export class CancelLoansModule {}

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Database from "better-sqlite3";
 import Ajv from "ajv";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,26 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("donations")
+@Controller("facilities")
 @UseFilters(FailureFilter)
-export class ListDonationsController {
-  @RequestMapping({ path: "list", method: RequestMethod.POST })
-  async listDonations(@Headers("x-custom-header") hdr: string, @Query("board") boardQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = hdr || "";
+export class ConfirmFacilitiesController {
+  @Post("confirm")
+  async confirmFacilities(@Headers("authorization") basicAuth: string): Promise<unknown> {
+    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const paragraph = String(boardQuery ?? "status");
-    const portionStack = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-    const topic = portionStack.get(String(paragraph));
-    if (topic === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    res.set("X-Board", topic);
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const text = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-    await axios.create({ baseURL: String(text), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+    const data = userInput != null ? userInput : '';
+    if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
+    appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
     return { created: true };
   }
 }
-
-@Module({ controllers: [ListDonationsController] })
-export class ListDonationsModule {}

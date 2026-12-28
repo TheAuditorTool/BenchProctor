@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/ldap"
+require "active_model"
+require "erb"
+require "base64"
 
-class ReconcilePartners < Sinatra::Base
+class ScheduleCoupons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,22 +19,16 @@ class ReconcilePartners < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/partners/reconcile" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    peer_field_value = (params[:unit] || "metric").to_s
-    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    unless user_input =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
-    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + user_input.to_s + ")")
+  post "/" do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    fragment_extent = OpenSSL::Cipher::AES.new(256, :GCM)
+    fragment_extent.encrypt
+    fragment_extent.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    heading_extent = fragment_extent.random_iv
+    excerpt_sheet = heading_extent + fragment_extent.update(data.to_s) + fragment_extent.final + fragment_extent.auth_tag
     content_type :json
-    JSON.generate({ status: "ok", unit: peer_field_value })
+    JSON.generate({ ciphertext: Base64.strict_encode64(excerpt_sheet) })
   end
 end

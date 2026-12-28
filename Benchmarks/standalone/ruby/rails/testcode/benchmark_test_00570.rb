@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "erb"
 
-class BatchProposalsController < ApplicationController
+class ShowAgreementsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,16 +13,13 @@ class BatchProposalsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def batch_proposals
-    user_input = request.query_parameters[:q].to_s
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    peer_field_value = (request.query_parameters[:order] || "asc").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    scope = Module.new
-    result = scope.module_eval(data.to_s)
-    render json: { order: peer_field_value, result: result.to_s }
+  def show_agreements
+    user_input = params[:id].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = (request.query_parameters[:verbose] || "no").to_s
+    notice = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
+    render json: { verbose: notice, logged: true }
   end
 end

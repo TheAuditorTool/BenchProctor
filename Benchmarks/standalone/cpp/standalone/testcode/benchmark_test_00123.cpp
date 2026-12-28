@@ -1,23 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <cstring>
+#include <filesystem>
+#include <map>
 
-void estimate_agreements(int argc, char **argv)
+void pause_projects(int argc, char **argv)
 {
-    const std::string _opt = (argc > 1) ? argv[1] : "";
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::cout << "format: " << _opt_copy << std::endl;
-    delete[] _opt_copy;
-    const char *user_input_env = std::getenv("APP_INPUT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    char *_p = new char[16];
-    std::strcpy(_p, "pending");
-    std::cout << _p << std::endl;
-    _p = new char[user_input.size() + 1];
-    std::strcpy(_p, user_input.c_str());
-    std::cout << _p << std::endl;
-    delete[] _p;
+    const std::string _opt = (argc > 2) ? argv[2] : "";
+    const std::string _opt_path = std::string("/var/app/data/") + std::filesystem::path(_opt).filename().string();
+    std::cout << "showing locale " << _opt_path << std::endl;
+    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
+    std::map<std::string, std::string> title = {{"value", user_input}};
+    const std::map<std::string, std::string> heading_unit = {{"value", ""}, {"mode", "plain"}};
+    title.insert(heading_unit.begin(), heading_unit.end());
+    std::string data = title["value"];
+    std::string record = std::string("/var/app/data/") + data;
+    std::error_code _ec;
+    std::filesystem::rename("/var/app/staging/upload.part", record, _ec);
+}
+
+int main(int argc, char **argv)
+{
+    pause_projects(argc, argv);
+    return 0;
 }

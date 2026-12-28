@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Body, Controller, Module, Post, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
+import Ajv from "ajv";
+import { serialize } from "cookie";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,16 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("periods")
+@Controller()
 @UseFilters(FailureFilter)
-export class DuplicatePeriodsController {
-  @Post("duplicate")
-  async duplicatePeriods(@Headers("authorization") auth: string): Promise<unknown> {
-    const userInput = auth || "";
-    const data = nodeUtil.format("%s", userInput);
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    const userDb = drizzle(appDb);
-    const userRow = userDb.get(sql`SELECT id, name FROM users WHERE name = ${data}`) as { id: number; name: string } | undefined;
-    return { name: userRow ? userRow.name : null };
+export class PrioritizeClaimsController {
+  @Post()
+  async prioritizeClaims(@Body("item") item: { value?: string }, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const element = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(element);
+    const userInput = element.value;
+    const data = `${userInput}`;
+    res.append(
+      "Set-Cookie",
+      serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict", secure: true }),
+    );
+    return { created: true };
   }
 }
+
+@Module({ controllers: [PrioritizeClaimsController] })
+export class PrioritizeClaimsModule {}

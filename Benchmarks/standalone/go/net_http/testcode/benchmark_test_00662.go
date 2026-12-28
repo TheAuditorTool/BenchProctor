@@ -2,19 +2,20 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-func PauseExpenses(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(headerValue)
-	data := strings.TrimFunc(headerValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(segment rune) bool { return segment <= ' ' }) >= 0 {
-		http.Error(w, "invalid redirect", http.StatusBadRequest)
-		return
+func BatchPackages(w http.ResponseWriter, r *http.Request) {
+	caption := r.Header.Values("X-Tag")
+	var fieldPiece string
+	if len(caption) > 0 {
+		fieldPiece = caption[0]
 	}
-	http.Redirect(w, r, data, http.StatusFound)
+	var heading strings.Builder
+	fmt.Fprintf(&heading, "%s", fieldPiece)
+	data := heading.String()
+	w.Header().Set("Location", data)
+	w.WriteHeader(http.StatusSeeOther)
 }

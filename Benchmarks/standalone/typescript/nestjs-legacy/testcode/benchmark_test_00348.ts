@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Post, Query, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,14 +15,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "payouts", scope: Scope.DEFAULT })
+@Controller("kits")
 @UseFilters(FailureFilter)
-export class FinalizePayoutsController {
-  @Post("finalize")
-  async finalizePayouts(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const token = String(userInput).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
-    return { token };
+export class RateKitsController {
+  @Post("rate")
+  @UseInterceptors(FileInterceptor("file"))
+  async rateKits(@UploadedFile() file: Express.Multer.File, @Query("expanded") expandedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const snapshot = String(expandedQuery ?? "true");
+    const memoStack = ["true", "1", "yes", "on"].includes(String(snapshot).toLowerCase()) ? "true" : "false";
+    res.set("X-Expanded", memoStack);
+    const summary = String(userInput);
+    let data;
+    switch (summary.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = summary.normalize('NFC'); break;
+      default: data = summary; break;
+    }
+    process.stderr.write("user action: " + String(data) + "\n");
+    return { created: true };
   }
 }

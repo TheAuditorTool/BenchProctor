@@ -1,11 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import json
-from pydantic import create_model
 
 
-def activate_contracts(request):
-    item = request.POST.get('field', '')
-    item = create_model('_RequestModel', value=(str | None, None))(value=item).value
-    portion_entry = json.JSONDecoder().decode(str(item))
-    return JsonResponse({'parsed': str(portion_entry)}, status=200)
+def reopen_agreements(request):
+    excerpt = request.body.decode('utf-8')
+    data = '%s' % str(excerpt)
+    requested = request.GET.get('verbose', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    eval(str(data))
+    return JsonResponse({"saved": True, "verbose": requested})
+
+
+urlpatterns = [
+    path("agreements/reopen", reopen_agreements, name="agreements-reopen"),
+]

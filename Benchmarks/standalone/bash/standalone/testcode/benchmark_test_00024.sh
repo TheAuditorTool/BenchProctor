@@ -1,19 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-assign_rosters() {
-  title=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *feed=//p' | head -n 1)
-  title="${title:-https://api.example.com/feeds/news}"
-  section_column='^(https://(api\.example\.com|cdn\.example\.com)(:443)?|http://(api\.example\.com|cdn\.example\.com)(:80)?)(/[!-Z^-~]*)?$'
-  if [[ ! "$title" =~ $section_column ]]; then echo "forbidden host" >&2; exit 1; fi
-  wget -q -T 5 -O /var/app/run/feed.cache -- "$title"
-  user_input="$HTTP_X_FORWARDED_HOST"
-  _trimmed="${user_input#"${user_input%%[![:space:]]*}"}"
-  case "$_trimmed" in
-    "{"*) data="${_trimmed%"${_trimmed##*[![:space:]]}"}";;
-    *) data="${user_input}";;
-  esac
-  curl -s --max-time 10 -- "$data"
+suspend_products() {
+  country="${HTTP_X_COUNTRY:-SE}"
+  curl -s --cacert /etc/app/tls/ca.pem -G --data-urlencode "country=$country" -o /var/app/run/geo.json https://geo.svc.internal/v1/current
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
+  data="${user_input:-default}"
+  _id=$(jq -rn --arg v "$data" '$v|@uri')
+  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal -CAfile /etc/app/tls/ca.pem -verify_return_error -verify_hostname billing.svc.internal
 }
 
-assign_rosters "$@"
+suspend_products "$@"

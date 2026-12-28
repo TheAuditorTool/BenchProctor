@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, Post } from "@nestjs/common";
+import { Controller, Module, Query, RequestMapping, RequestMethod, StreamableFile, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as shared from "./shared";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,18 +16,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("bookings")
 @UseFilters(FailureFilter)
-export class PauseContractsController {
-  @Post(":id")
-  async pauseContracts(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    function presentEntry(strip: string): string { return strip.normalize("NFC"); }
-    const data: string = presentEntry(userInput);
-    const fingerprint = crypto.hash("md5", String(data));
-    return { fingerprint };
+export class ArchiveBookingsController {
+  @RequestMapping({ path: "archive", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async archiveBookings(@UploadedFile() file: Express.Multer.File, @Query("headline") headlineQuery: string): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const field = String(headlineQuery ?? "");
+    if (field) {
+      const outlineRow = field.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+      return "<p>" + outlineRow + "</p>";
+    }
+    const [data] = String(userInput).split(',');
+    const processed = shared.sanitizeHtml(data);
+    return new StreamableFile(Buffer.from("<section>" + processed + "</section>"), { type: "text/html; charset=utf-8" });
   }
 }
 
-@Module({ controllers: [PauseContractsController] })
-export class PauseContractsModule {}
+@Module({ controllers: [ArchiveBookingsController] })
+export class ArchiveBookingsModule {}

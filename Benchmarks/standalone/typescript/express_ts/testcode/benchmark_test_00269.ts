@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeSerialize from "node-serialize";
+import * as nodeUtil from "util";
 import * as zod from "zod";
-import { Router } from "express";
 
-const updateBalances = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["user-agent"] as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).replace(/\u0000/g, "");
-  nodeSerialize.unserialize(data);
-  res.json({ accepted: true });
+const batchContracts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const fragment = zod.z.string().safeParse(requestValue);
+  const userInput = fragment.success ? fragment.data : requestValue;
+  const data = nodeUtil.format("%s", userInput);
+  res.set("Content-Type", "text/html; charset=utf-8");
+  res.end("<section>" + String(data).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;") + "</section>"); return;
 }
 
-const router = Router();
-router.post("/update", updateBalances);
-export default router;
+export default batchContracts;

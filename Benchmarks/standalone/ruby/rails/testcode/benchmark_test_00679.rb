@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
 
-class EstimateDepartmentsController < ApplicationController
+class ExtendPickupsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +12,10 @@ class EstimateDepartmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def estimate_departments
-    user_input = (params[:item] || {})[:value].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = format("%<value>s", value: user_input)
-    profile = (JSON.parse(data.to_s) rescue {})["profile"]
-    return render json: { error: "not found" }, status: 404 if profile.nil?
-    email = profile.dig("contact", "email")
-    render json: { email: email }
+  def extend_pickups
+    user_input = request.headers["Origin"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    flash.notice = user_input.to_s
+    render json: { ok: true }
   end
 end

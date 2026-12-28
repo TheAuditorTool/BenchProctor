@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as ldapjs from "ldapjs";
+import { Body, Controller, Post, Req, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import knex from "knex";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,25 +17,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("patients")
+@Controller("positions")
 @UseFilters(FailureFilter)
-export class ResumePatientsController {
-  @RequestMapping({ path: "resume", method: RequestMethod.POST })
-  async resumePatients(@Headers("x-forwarded-for") xff: string, @Query("sort") sortQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = xff || "";
-    const card = String(sortQuery ?? "name");
-    if (!/^(asc|desc|name|created)$/.test(String(card))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Sort", card);
-    const parts: string[] = [];
-    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-    const data: string = parts.join(',');
-    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
-    return { created: true };
+export class NotifyPositionsController {
+  @Post("notify")
+  async notifyPositions(@Body("item") item: { value?: string }, @Req() req: Request): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = userInput != null ? userInput : '';
+    const strip: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+    const itemLeaf = String(data).trim();
+    if (!/^[0-9]+$/.test(itemLeaf) || Number(itemLeaf) >= strip.length) { throw new ForbiddenException({error:"forbidden"}); }
+    const rowEntry = String(strip[Number(itemLeaf)]);
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(rowEntry)]);
+    return { cleared: true };
   }
 }
-
-@Module({ controllers: [ResumePatientsController] })
-export class ResumePatientsModule {}

@@ -3,21 +3,17 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\RedirectResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/fleets/duplicate', methods: ['POST'])]
-class DuplicateFleetsController
+class RankWishlistsController
 {
-    public function __invoke(Request $request)
+    public function rankWishlists(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = ($userInput !== null) ? $userInput : '';
-        $listing = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
-        $cardTile = $listing[(string) $data] ?? '/';
-        $response = new RedirectResponse('/account');
-        $response->setTargetUrl((string)$cardTile);
-        return $response;
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $quote = explode(',', $userInput);
+        $data = implode(' ', $quote);
+        return new Response(htmlspecialchars((string)$data, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'), 200, ['Content-Type' => 'text/html']);
     }
 }

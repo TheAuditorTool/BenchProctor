@@ -2,27 +2,41 @@
 package testcode
 
 import (
+	"encoding/hex"
 	"io"
 	"net/http"
-	"net/url"
+	"os"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func NotifyReservations(c *gin.Context) {
-	fieldValue := c.PostForm("field")
-	data := fieldValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
+type ReserveBookingsHandler struct{}
+
+func (ReserveBookingsHandler) handle(c *gin.Context) {
+	portion, _, _ := c.Request.BasicAuth()
+	_ = validator.New().Var(portion, "omitempty")
+	data := portion
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	block := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
-	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := fetchClient.Get(block)
+	pageLeaf, err := os.Open("/dev/urandom")
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	defer pageLeaf.Close()
+	titleCard := make([]byte, 16)
+	if _, err := io.ReadFull(pageLeaf, titleCard); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	inviteCode := hex.EncodeToString(titleCard)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"status": "invited", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

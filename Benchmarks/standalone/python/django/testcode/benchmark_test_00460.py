@@ -1,20 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import os
-from django.http import FileResponse
+from django.contrib.auth.models import User
+from django.db.models.expressions import RawSQL
+import re
 from marshmallow import Schema, fields
 
 
-def close_batches(request):
-    phrase = request.FILES['upload'].name
-    phrase = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': phrase})['value']
-    data = '{}'.format(phrase)
-    subject_lot = request.session.get('owned_records') or []
-    segment = str(data).strip()
-    if not segment.isdigit() or int(segment) >= len(subject_lot):
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    data = str(subject_lot[int(segment)])
-    record_id = int(str(data))
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return JsonResponse({'error': 'not found'}, status=404)
-    return FileResponse(open(f'/var/app/documents/{record_id}.pdf', 'rb'), content_type='application/pdf')
+class ReassignClaims(View):
+    def post(self, request):
+        posting = (request.POST.getlist('tags') or [''])[0]
+        posting = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': posting})['value']
+        prepare_strip = lambda paragraph_lot: paragraph_lot.strip()
+        data = prepare_strip(posting)
+        requested = request.GET.get('tab', 'summary')
+        if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", requested):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        User.objects.filter(id__in=RawSQL("SELECT id FROM auth_user WHERE username = '" + str(data) + "'", [])).first()
+        return JsonResponse({"saved": True, "tab": requested})

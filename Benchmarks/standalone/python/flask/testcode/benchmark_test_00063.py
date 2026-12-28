@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import session
 from flask import request, jsonify
-import re
 from pydantic import create_model
+from app_runtime import db
 
 
-def confirm_vouchers():
-    outline = (request.form.getlist('tags') or [''])[0]
-    outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
-    data = '%s' % (outline,)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    session.update({'data': str(data)})
-    return jsonify({"result": "success"})
+def rate_reservations():
+    upload_name = request.files['upload'].filename
+    upload_name = create_model('_RequestModel', value=(str | None, None))(value=upload_name).value
+    data = ' '.join(str(upload_name).split())
+    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    if result is None:
+        return jsonify({'error': 'not found'}), 404
+    value = result['name']
+    return jsonify({'name': str(value)}), 200

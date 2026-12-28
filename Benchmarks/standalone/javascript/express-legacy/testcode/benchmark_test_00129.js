@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 const joi = require("joi");
 
-async function pinEstimates(req, res) {
-  const userInput = req.body || "";
-  const topic = String(req.query.format ?? "short");
-  const detailField = joi.string().pattern(/^[a-zA-Z0-9 _.\-]+$/).required();
-  const { error: sentence, value: tile } = detailField.validate(topic);
-  if (sentence) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Format", tile);
-  const { createClient } = require("redis");
-  const _trustCache = createClient({ url: "redis://cache:6379" });
-  await _trustCache.connect();
-  await _trustCache.setEx("tenant:verified-role", 900, String(userInput));
-  res.json({ done: true });
+async function reassignTrainings(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = userInput != null ? userInput : '';
+  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
+  res.json({ token });
 }
 
-module.exports = { pinEstimates };
+module.exports = (app) => {
+  app.route("/trainings/reassign").post((req, res, next) => reassignTrainings(req, res).catch(next));
+};

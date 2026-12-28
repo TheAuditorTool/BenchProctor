@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, Scope } from "@nestjs/common";
-import { Response } from "express";
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
+import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,14 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "credits", scope: Scope.DEFAULT })
+@Controller("deposits")
 @UseFilters(FailureFilter)
-export class DetailCreditsController {
-  @Post("detail/:id")
-  async detailCredits(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const data = nodeUtil.format("%s", userInput);
-    crypto.createHash("md5").update(data).digest("hex");
-    return { created: true };
+export class AssignDepositsController {
+  @RequestMapping({ path: "assign", method: RequestMethod.POST })
+  async assignDeposits(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const phrase = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(phrase);
+    const userInput = phrase.value;
+    const chunkPanel = userInput;
+    const data = (chunkPanel && chunkPanel.length > 0) ? chunkPanel : 'default';
+    const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)![1];
+    return { domain };
   }
 }
+
+@Module({ controllers: [AssignDepositsController] })
+export class AssignDepositsModule {}

@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class PrioritizeDonationsController < ApplicationController
+class ReopenSubscriptionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,12 +11,12 @@ class PrioritizeDonationsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def prioritize_donations
-    user_input = request.body.read
-    { value: user_input } => { value: data }
-    peer_field_value = (request.query_parameters[:note] || "none").to_s
-    slot = peer_field_value.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
-    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
-    render json: { note: slot, logged: true }
+  def reopen_subscriptions
+    user_input = request.headers["X-Forwarded-For"].to_s
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    peer_field_value = (request.headers["X-Layout"] || "wide").to_s
+    cookies[:layout] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
+    response.set_cookie("session", { value: data, httponly: true, same_site: :strict })
+    render json: { status: "ok" }
   end
 end

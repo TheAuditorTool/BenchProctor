@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Post, Query, Res, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,21 +14,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("kits")
+@Controller("contacts")
 @UseFilters(FailureFilter)
-export class PriceKitsController {
-  @RequestMapping({ path: "price", method: RequestMethod.POST })
-  async priceKits(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const content = userInput;
-    const data = (content && content.length > 0) ? content : 'default';
-    const recordCount = parseInt(String(data), 10);
-    const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
-    return { slots: offsets.length };
+export class PauseContactsController {
+  @Post("pause")
+  async pauseContacts(@Body("field") field: string, @Query("help") helpQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = field || "";
+    const note = String(helpQuery ?? "http://api.trustmesh.internal/help");
+    let memoLot = "";
+    try { const content = new URL(String(note)); memoLot = content.protocol + "//" + content.hostname + ":" + (content.port || (content.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(memoLot)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.set("X-Help", note);
+    const card: string[] = [];
+    const regroupRow = (page: string): void => { card.push(page); };
+    String(userInput).split("\n").forEach(regroupRow);
+    const data: string = card.join("\n");
+    await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
+    return { created: true };
   }
 }
-
-@Module({ controllers: [PriceKitsController] })
-export class PriceKitsModule {}

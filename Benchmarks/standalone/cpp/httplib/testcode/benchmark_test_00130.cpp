@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
+#include <cstdlib>
 #include "httplib.h"
 
-struct SplitTeamsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void SplitTeamsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void hold_programs(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string fragment = user_input.size() <= 256 && std::regex_match(user_input, std::regex("^(plain|markdown|html|text)$")) ? user_input : std::string("plain");
-    std::string _page = "<section class=\"profile\" title=\"{{name}}\"><h2>{{name}}</h2></section>";
-    std::string::size_type _at = 0;
-    while ((_at = _page.find("{{name}}", _at)) != std::string::npos) {
-        _page.replace(_at, 8, fragment);
-        _at += fragment.size();
-    }
-    res.set_header("Content-Type", "text/html");
-    res.body = _page;
+    const std::string _opt = req.get_param_value("page");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows = 20;
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
+    std::cout << "page=" << _opt_rows << '\n';
+    std::string user_input = req.get_param_value("id");
+    size_t _n = user_input.size();
+    int _mode;
+    bool outline_leaf = false;
+    if (_n > 64) { _mode = 2; outline_leaf = true; }
+    else if (_n > 0) { _mode = 1; outline_leaf = true; }
+    if (outline_leaf) std::cout << _mode << std::endl;
+    res.set_content("ok", "text/plain");
 }

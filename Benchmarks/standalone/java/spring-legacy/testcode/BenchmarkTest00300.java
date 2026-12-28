@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
@@ -12,7 +13,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/carts")
 @Validated
 public class BenchmarkTest00300 {
     @InitBinder
@@ -29,14 +29,20 @@ public class BenchmarkTest00300 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/detail", name = "carts.detail")
-    public void detailCarts(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String field = authorization != null ? authorization : "";
-        java.util.Map<String, String> rowBlock = java.util.Map.of("value", field);
-        String data = rowBlock.getOrDefault("value", "");
-        java.util.Map<String, String> clause = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
-        String column = clause.get(data);
-        if (column == null) { response.sendError(400, "unknown destination"); return; }
-        response.sendRedirect(column);
+    @GetMapping("/kits/merge")
+    public void mergeKits(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("layout");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Secure-layout=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
+        String fragment = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fragment);
+        java.util.function.Function<String,String> fieldPanel = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = fieldPanel.apply(fragment);
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.addHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

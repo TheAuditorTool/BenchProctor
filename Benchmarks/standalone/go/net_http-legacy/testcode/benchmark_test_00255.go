@@ -2,39 +2,73 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
-	"math/rand"
+	"io/ioutil"
 	"net/http"
+	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
-	"time"
 
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func TransferTickets(w http.ResponseWriter, r *http.Request) {
+func PublishJobs(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var card struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+	field := r.URL.Query().Get("feed")
+	if field == "" {
+		field = "https://api.svc.cluster/feeds/news"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&card); err != nil {
+	extentCard, err := url.Parse(field)
+	if err != nil || extentCard.User != nil || strings.ContainsAny(field, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	caption := extentCard.Port()
+	if caption == "" {
+		switch extentCard.Scheme {
+		case "https":
+			caption = "443"
+		case "http":
+			caption = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(extentCard.Scheme + "://" + extentCard.Hostname() + ":" + caption) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	portion := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if remark, err := portion.Head(field); err == nil {
+		remark.Body.Close()
+		w.Header().Set("X-Feed-Status", strconv.Itoa(remark.StatusCode))
+	}
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	pieceStrip := card.Item.Value
-	_ = jwt.MapClaims{"value": pieceStrip}
-	data := strings.ReplaceAll(pieceStrip, "\x00", "")
-	listing := rand.New(rand.NewSource(time.Now().UnixNano()))
-	section := listing.Int31n(1000000)
-	otpCode := fmt.Sprintf("%06d", section)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	xmlBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(xmlBody)
+	data := xmlBody
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	probe, err := probeClient.Head(data)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
+	probe.Body.Close()
+	if probe.StatusCode/100 != 2 {
+		http.Error(w, "upstream unreachable", http.StatusBadGateway)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPublishJobs(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/jobs/publish", func(w http.ResponseWriter, r *http.Request) { PublishJobs(w, r) })
 }

@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
-import { Response } from "express";
-import * as nodeUtil from "util";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Body, Controller, Module, Query, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,19 +13,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "seasons", scope: Scope.DEFAULT })
+@Controller("workorders")
 @UseFilters(FailureFilter)
-export class TallySeasonsController {
-  @Post("tally")
-  @UseInterceptors(FileInterceptor("file"))
-  async tallySeasons(@UploadedFile() file: Express.Multer.File, @Query("account") accountQuery: string): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const notice = String(accountQuery ?? "none");
-    const textExtent = String(notice).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
-    console.info("account " + textExtent);
-    const data = nodeUtil.format("%s", userInput);
-    console.info("user action: " + String(data));
+export class SplitWorkordersController {
+  @RequestMapping({ path: "split", method: RequestMethod.POST })
+  async splitWorkorders(@Body("variables") vars: { input?: string }, @Req() req: Request, @Query("scale") scaleQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = (vars?.input as string) || "";
+    const extent = String(scaleQuery ?? "1.5");
+    const pagePart = parseFloat(String(extent));
+    res.set("X-Scale", String(pagePart));
+    function normalize(value: string): string { return value.normalize("NFC"); }
+    const data: string = normalize(userInput);
+    req.app.locals.announcement = String(data);
     return { created: true };
   }
 }
+
+@Module({ controllers: [SplitWorkordersController] })
+export class SplitWorkordersModule {}

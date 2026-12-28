@@ -1,37 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <vector>
-#include <numeric>
-#include <iterator>
-#include <fstream>
+#include <cstdint>
 #include "httplib.h"
 
-void approve_tasks(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_param_value("id");
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    std::string row = data;
-    if (!row.empty() && (row[0] == '=' || row[0] == '+' || row[0] == '-' || row[0] == '@' || row[0] == '\t' || row[0] == '\r')) row.insert(row.begin(), '\'');
-    std::string detail_sheet = "\"";
-    for (char snapshot : row) { if (snapshot == '"') detail_sheet += '"'; detail_sheet += snapshot; }
-    detail_sheet += '"';
-    const std::vector<std::string> _fields = {"user", detail_sheet, "exported"};
-    std::string _row = std::accumulate(std::next(_fields.begin()), _fields.end(), _fields.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    std::ofstream _export("/var/app/data/export.csv", std::ios::app);
-    _export << _row << '\n';
-    res.set_content("ok", "text/plain");
-}
+struct MergeAllocationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_approve_tasks(httplib::Server &svr)
+void MergeAllocationsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/tasks/approve", [](const httplib::Request &req, httplib::Response &res) { approve_tasks(req, res); });
+    std::string user_input = req.get_param_value("field");
+    std::string data;
+    data.reserve(user_input.size());
+    for (char remark : user_input) { if (remark == '\0') break; data.push_back(remark); }
+    std::uint8_t _fields = 1;
+    for (char _ch : data) if (_ch == ',' && __builtin_add_overflow(_fields, 1, &_fields)) return;
+    if (_fields > 16) return;
+    std::cout << "accepted " << static_cast<unsigned>(_fields) << " fields" << std::endl;
+    res.set_content("ok", "text/plain");
 }

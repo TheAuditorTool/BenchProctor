@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const childProcess = require("child_process");
+const joi = require("joi");
 
-async function listSurveys(req, res) {
-  const requestValue = req.cookies.session_token || "";
-  const summary = zod.z.string().safeParse(requestValue);
-  const userInput = summary.success ? summary.data : requestValue;
-  const memoPanel = String(userInput);
-  const item = Object.freeze({ payload: memoPanel, size: Buffer.byteLength(memoPanel) });
-  if (item.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = item.payload;
-  res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+async function pauseDispatches(req, res) {
+  const requestValue = req.query.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  function normalize(value) { return String(value).normalize("NFC"); }
+  const data = normalize(userInput);
+  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.execSync("echo " + data);
+  res.json({ done: true });
 }
 
-module.exports = listSurveys;
+module.exports = (app) => {
+  app.route("/dispatches/pause").post((req, res, next) => pauseDispatches(req, res).catch(next));
+};

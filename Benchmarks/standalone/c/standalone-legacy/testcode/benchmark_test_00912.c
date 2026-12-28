@@ -8,21 +8,26 @@
 #include <time.h>
 #include <regex.h>
 
-void prioritize_carriers(int argc, char **argv)
+void reassign_expenses(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_REFERER");
+    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
     if (user_input == NULL) user_input = "";
-    regex_t _re;
-    const char *topic = "config";
-    if (regcomp(&_re, "^[a-zA-Z0-9%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, user_input, 0, NULL, 0) == 0) topic = user_input;
-        regfree(&_re);
+    regex_t extent_field;
+    const char *entry_part = "public";
+    if (regcomp(&extent_field, "^(public|internal|confidential|restricted)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&extent_field, user_input, 0, NULL, 0) == 0) entry_part = user_input;
+        regfree(&extent_field);
     }
-    fflush(stdout);
-    char summary_entry[512];
-    snprintf(summary_entry, sizeof(summary_entry), "grep -- %s /var/log/app.log", topic);
-    FILE *fragment = popen(summary_entry, "r");
-    if (fragment) pclose(fragment);
+    char _row[640];
+    snprintf(_row, sizeof(_row), "%s,exported\n", entry_part);
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf) { fwrite(_row, 1, strlen(_row), _cf); fclose(_cf); }
+}
+
+int main(int argc, char **argv)
+{
+    reassign_expenses(argc, argv);
+    return 0;
 }

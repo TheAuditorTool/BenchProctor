@@ -5,20 +5,17 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/patients/create', methods: ['POST'])]
-class CreatePatientsController
+class SubmitBranchesController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/branches/submit', name: 'branches_submit', methods: ['POST'])]
+    public function submitBranches(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Origin', '');
-        $subject = function ($noticeLot): string { return trim((string) $noticeLot); };
-        $data = $subject($userInput);
-        $element = hash_hmac('sha256', 'enc', (string) getenv('DATA_ENC_KEY'), true);
-        $title = hash_hmac('sha256', 'mac', (string) getenv('DATA_ENC_KEY'), true);
-        $phrase = random_bytes(16);
-        $rowSlip = $phrase . openssl_encrypt((string)$data, 'aes-256-cbc', $element, OPENSSL_RAW_DATA, $phrase);
-        $ciphertext = $rowSlip . hash_hmac('sha256', $rowSlip, $title, true);
-        return new JsonResponse(['ciphertext' => $ciphertext], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $data = (!empty($userInput)) ? $userInput : '';
+        $strip = $conn->prepare('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        $rows = $strip->executeQuery()->fetchAllAssociative();
+        return new JsonResponse(['rows' => $rows], 200);
     }
 }

@@ -28,20 +28,20 @@ public class BenchmarkTest00334 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/rewards/transfer/{*pathId}")
-    public void transferRewards(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("section");
-        if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "__Host-section=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+    @GetMapping("/enrollments/split")
+    public void splitEnrollments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String pieceItem = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String remark = pieceItem.indexOf(':') >= 0 ? pieceItem.substring(0, pieceItem.indexOf(':')) : pieceItem;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(remark);
+        java.util.List<String> piece = new java.util.ArrayList<>();
+        for (String strip : remark.split(",")) { piece.add(strip.trim()); }
+        String data = String.join(",", piece);
+        String noticePage = data.matches("^(noop|identity|passthrough|echo)$") ? data : "noop";
+        String fieldPiece = java.util.Map.of("noop", "0", "identity", "1", "passthrough", "2", "echo", "3").getOrDefault(noticePage, "0");
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(fieldPiece);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
         }
-        String detail = pathId.replaceFirst("^/", "");
-        new org.yaml.snakeyaml.Yaml().dump(detail);
-        java.util.regex.Matcher stripLot = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(detail);
-        String data = stripLot.matches() ? stripLot.group(1) : "";
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        org.springframework.http.ResponseCookie sessionCookie = org.springframework.http.ResponseCookie.from("session", cookieValue).path("/").httpOnly(true).sameSite("Strict").build();
-        response.addHeader(org.springframework.http.HttpHeaders.SET_COOKIE, sessionCookie.toString());
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

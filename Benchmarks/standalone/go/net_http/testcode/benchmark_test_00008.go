@@ -2,31 +2,53 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"io"
 	"net/http"
 	"os"
-	"regexp"
-	"strings"
+	"time"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func TransferPrescriptions(w http.ResponseWriter, r *http.Request) {
-	chunk := r.Header.Get("Authorization")
-	pagePiece := strings.Split(chunk, ",")
-	for i, detail := range pagePiece {
-		pagePiece[i] = strings.TrimSpace(detail)
+func ReserveFacilities(w http.ResponseWriter, r *http.Request) {
+	var tile struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	data := strings.Join(pagePiece, ",")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	if err := json.NewDecoder(r.Body).Decode(&tile); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	content, err := os.ReadFile("/var/app/data/" + data)
+	detailBlock := tile.Item.Value
+	_, _ = bson.Marshal(bson.M{"value": detailBlock})
+	data := acceptForm(submissionForm{payload: detailBlock, size: len(detailBlock)})
+	part, err := os.Open("/dev/urandom")
 	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(content)
-}
-
-func registerTransferPrescriptions(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /prescriptions/transfer", func(w http.ResponseWriter, r *http.Request) { TransferPrescriptions(w, r) })
+	defer part.Close()
+	note := make([]byte, 16)
+	if _, err := io.ReadFull(part, note); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	apiToken := hex.EncodeToString(note)
+	clientSuffix := make([]byte, 6)
+	if _, err := rand.Read(clientSuffix); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	apiClient := "client-" + hex.EncodeToString(clientSuffix)
+	apiTokenDigest := sha256.Sum256([]byte(apiToken))
+	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken, "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

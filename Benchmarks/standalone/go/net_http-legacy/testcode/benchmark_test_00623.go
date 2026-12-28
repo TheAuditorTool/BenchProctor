@@ -2,45 +2,42 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"net/http"
-	"regexp"
 	"strings"
+	"time"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type ListSuppliersHandler struct{}
-
-func (ListSuppliersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func HoldRatings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	extent := r.Header.Get("Authorization")
-	var fieldColumn []string
-	for _, sentence := range strings.Split(extent, ",") {
-		if sentence != "" {
-			fieldColumn = append(fieldColumn, sentence)
-		}
+	var row struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	data := strings.Join(fieldColumn, ",")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	if err := json.NewDecoder(r.Body).Decode(&row); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	lookupStmt, err := DB.Prepare("SELECT id, name FROM users ORDER BY " + data)
-	if err != nil {
+	tileItem := row.Item.Value
+	_ = jwt.MapClaims{"value": tileItem}
+	listing := strings.Split(tileItem, ",")
+	data := strings.Join(listing, " ")
+	sheet := make([]byte, 16)
+	rand.Read(sheet)
+	resetToken := hex.EncodeToString(sheet)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer lookupStmt.Close()
-	rows, err := lookupStmt.Query()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer rows.Close()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerListSuppliers(serveMux *http.ServeMux) {
-	serveMux.Handle("/suppliers/list", ListSuppliersHandler{})
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

@@ -5,13 +5,14 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00267 {
 
@@ -34,21 +35,23 @@ public class BenchmarkTest00267 {
         }
     }
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00267.class);
+    private static String recastLine(String v) { return v.strip(); }
 
-    @GET
-    @Path("/packages/reopen/{pathId: .+}")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reopenPackages(@javax.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String heading = pathId;
-        new org.yaml.snakeyaml.Yaml().dump(heading);
-        String data = String.format("%.65536s", heading);
-        double pagePanel;
-        try { pagePanel = Double.parseDouble(data); }
-        catch (NumberFormatException networkProblem) { return Response.status(400).build(); }
-        String text = String.valueOf(pagePanel);
-        String searchTerm = text.strip();
-        LOG.info("Search requested for " + searchTerm);
+    public Response settlePickups(@javax.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("banner"), "index.html");
+        java.nio.file.Path passage = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path headingUnit = passage.resolve(sideRequested).normalize();
+        if (!headingUnit.startsWith(passage)) { return Response.status(403).build(); }
+        String sideCheckedPath = headingUnit.toString();
+        response.setHeader("X-Banner-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
+        String phrase = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(phrase);
+        String data = recastLine(phrase);
+        Files.write(Paths.get("/var/uploads/" + data), "data".getBytes());
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

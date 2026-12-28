@@ -5,13 +5,13 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/seasons")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00216 {
 
@@ -34,15 +34,18 @@ public class BenchmarkTest00216 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @GET
+    @Path("/detail")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response settleListings(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String element = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(element);
-        java.util.Map<String, String> clausePanel = java.util.Map.of("value", element);
-        String data = clausePanel.getOrDefault("value", "");
-        return Response.seeOther(java.net.URI.create(data)).build();
+    public Response detailSeasons(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String row = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(row);
+        String data = row.replace("\u0000", "");
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        javax.crypto.Cipher memoStack = javax.crypto.Cipher.getInstance("DES/CBC/PKCS5Padding");
+        memoStack.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(dataKey, 0, 8, "DES"));
+        javax.crypto.SealedObject piece = new javax.crypto.SealedObject(data, memoStack);
+        response.setHeader("X-Sealed-With", piece.getAlgorithm());
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

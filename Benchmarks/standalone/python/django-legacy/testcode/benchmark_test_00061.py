@@ -1,22 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import ldap
-import jsonschema
+import hashlib
 import os
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-def extend_rentals(request):
-    memo = request.META.get('HTTP_ORIGIN', '')
-    section_item = 'json' if str(memo).lstrip().startswith('{') else 'text'
-    match section_item:
-        case 'json':
-            data = str(memo).strip()
-        case _:
-            data = str(memo)
-    try:
-        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%\\-]+\\Z"})
-    except jsonschema.ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return JsonResponse({"saved": True})
+class RestoreAppointments(View):
+    def post(self, request):
+        field_value = request.POST.get('field', '')
+        field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+        block = list(str(field_value).split(','))
+        quote_extent = []
+        while block:
+            quote_extent.append(block.pop(0).strip())
+        data = ','.join(quote_extent)
+        salt = os.urandom(16)
+        username = 'member-' + secrets.token_hex(4)
+        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000).hex()))
+        return JsonResponse({'username': username}, status=201)

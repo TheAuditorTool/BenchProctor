@@ -1,13 +1,23 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-lock_deposits() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  data=""
-  while IFS= read -r panel || [ -n "$panel" ]; do if [ -n "$panel" ]; then data+="$panel"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  snapshot_row=$(printf '%s' "$data" | xmllint --nonet --dropdtd -)
-  printf '%s' "$snapshot_row" | xmlstarlet sel -t -v '//name' -
+rate_contacts() {
+  user_input="$QUERY_STRING"
+  if page=$(printf "%d" "${user_input}" 2>/dev/null); then
+    data="$page"
+  else
+    data="${user_input}"
+  fi
+  fragment_leaf=$(printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^monitor=//p' | head -n 1)
+  fragment_leaf="${fragment_leaf:-status}"
+  case "$fragment_leaf" in
+    status) entry="https://api.example.com/status";;
+    catalog) entry="https://cdn.example.com/catalog";;
+    *) echo "unknown destination" >&2; exit 1;;
+  esac
+  curl -s --max-time 5 -o /var/app/run/monitor.cache -- "$entry"
+  _rest="${data#*://}"
+  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
 }
 
-lock_deposits "$@"
+rate_contacts "$@"

@@ -2,27 +2,24 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
-#include <curl/curl.h>
+#include <regex>
 
-static std::string tidy_panel(const std::string &extent) { std::string::size_type summary_page = extent.find_first_not_of(" \t\r\n"); return summary_page == std::string::npos ? extent : extent.substr(summary_page); }
-
-void list_enrollments(int, char **)
+void update_events(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data = tidy_panel(user_input);
-    std::string _hurl = data;
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_URL, _hurl.c_str());
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    const char *user_input_env = std::getenv("PATH_INFO");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
+    const char *extent_tile = std::getenv("APP_REQUEST_VALUE");
+    std::string data = extent_tile ? extent_tile : "";
+    static const std::regex _re("^[a-zA-Z0-9 _.%\\-]+$");
+    std::string outline_piece = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::cerr << "login attempt user=" << outline_piece << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    update_events(argc, argv);
+    return 0;
 }

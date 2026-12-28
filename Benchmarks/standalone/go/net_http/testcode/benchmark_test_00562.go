@@ -2,31 +2,26 @@
 package testcode
 
 import (
-	"context"
+	"fmt"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
 	"gopkg.in/yaml.v3"
 )
 
-type LockBalancesHandler struct{}
-
-func (LockBalancesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	remark := r.Host
-	_ = (&yaml.Node{}).Encode(remark)
-	excerptPart := context.WithValue(context.Background(), ctxKey("request_value"), remark)
-	data, _ := excerptPart.Value(ctxKey("request_value")).(string)
-	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
-	if err != nil {
-		http.Error(w, "malformed order", http.StatusBadRequest)
-		return
-	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	orderTotal := totalNode.InnerText()
-	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
+func ConfirmProjects(w http.ResponseWriter, r *http.Request) {
+	sample := r.Header.Get("X-Forwarded-Host")
+	_ = (&yaml.Node{}).Encode(sample)
+	var phraseStrip strings.Builder
+	fmt.Fprintf(&phraseStrip, "%s", sample)
+	data := phraseStrip.String()
+	card := filepath.Clean(data)
+	os.WriteFile("/var/app/data/"+card, []byte("data"), 0644)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerLockBalances(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /balances/lock", LockBalancesHandler{})
+func registerConfirmProjects(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /projects/confirm", func(w http.ResponseWriter, r *http.Request) { ConfirmProjects(w, r) })
 }

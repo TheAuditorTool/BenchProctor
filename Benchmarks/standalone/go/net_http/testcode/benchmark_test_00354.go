@@ -3,41 +3,43 @@ package testcode
 
 import (
 	"bytes"
-	"context"
-	"html/template"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"regexp"
+	"os"
 	"strings"
-	"time"
 
-	"github.com/yuin/goldmark/v2/parser"
-	renderer "github.com/yuin/goldmark/v2/renderer/html"
+	"gopkg.in/yaml.v3"
 )
 
-func EstimateProducts(w http.ResponseWriter, r *http.Request) {
-	panel := r.PathValue("id")
-	data, _ := strings.CutPrefix(panel, "\ufeff")
-	textStack := r.URL.Query().Get("signoff")
-	if textStack == "" {
-		textStack = "Regards"
-	}
-	var memo bytes.Buffer
-	item := []byte(textStack)
-	if err := renderer.New().Render(&memo, item, parser.New().Parse(item)); err != nil {
-		http.Error(w, "render failed", http.StatusInternalServerError)
-		return
-	}
-	sentenceField := memo.String()
-	redisClient.Set(context.Background(), "page:signoff", sentenceField, time.Hour)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
+func PublishSegments(w http.ResponseWriter, r *http.Request) {
+	userID := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(userID)
+	listing := strings.NewReplacer("\x00", "").Replace
+	data := listing(userID)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	stripLeaf := hmac.New(sha256.New, keyHash[:])
+	stripLeaf.Write([]byte("enc"))
+	detail := hmac.New(sha256.New, keyHash[:])
+	detail.Write([]byte("mac"))
+	note, err := aes.NewCipher(stripLeaf.Sum(nil))
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Write(bioPage.Bytes())
+	topic := aes.BlockSize - len(data)%aes.BlockSize
+	segmentExtent := append([]byte(data), bytes.Repeat([]byte{byte(topic)}, topic)...)
+	item := make([]byte, aes.BlockSize)
+	rand.Read(item)
+	cipherOut := make([]byte, len(segmentExtent))
+	cipher.NewCBCEncrypter(note, item).CryptBlocks(cipherOut, segmentExtent)
+	cipherOut = append(item, cipherOut...)
+	sheet := hmac.New(sha256.New, detail.Sum(nil))
+	sheet.Write(cipherOut)
+	cipherOut = append(cipherOut, sheet.Sum(nil)...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
 }

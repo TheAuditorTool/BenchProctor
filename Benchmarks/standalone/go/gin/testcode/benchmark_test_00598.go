@@ -3,32 +3,28 @@ package testcode
 
 import (
 	"fmt"
-	"math"
+	"io"
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func CloseDrivers(c *gin.Context) {
-	sheet := c.Request.Host
-	var data string
-	if len(sheet) > 0 {
-		data = sheet
-	} else {
-		data = "default"
-	}
-	var summaryPage int
-	if _, err := fmt.Sscanf(data, "%d", &summaryPage); err != nil {
-		c.String(http.StatusBadRequest, "invalid integer")
+func ApproveCustomers(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	_, _ = bson.Marshal(bson.M{"value": headerValue})
+	data := fmt.Sprintf("%.65536s", headerValue)
+	section := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := section.Get(data)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	fragment := strconv.Itoa(max(0, min(summaryPage, 2147483647)))
-	requested, err := strconv.Atoi(fragment)
-	if err != nil || requested < 0 || requested >= math.MaxInt32 {
-		c.String(http.StatusBadRequest, "invalid size")
-		return
-	}
-	text := int32(requested + 1)
-	c.Header("X-Alloc-Size", strconv.Itoa(int(text)))
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
+}
+
+func registerApproveCustomers(r gin.IRouter) {
+	r.Group("/customers").POST("/approve", ApproveCustomers)
 }

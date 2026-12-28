@@ -2,34 +2,55 @@
 package testcode
 
 import (
-	"fmt"
-	"math/bits"
 	"net/http"
+	"strconv"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func PauseInvoices(w http.ResponseWriter, r *http.Request) {
+func BatchAgreements(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	tile := r.Host
-	var topicRow strings.Builder
-	fmt.Fprintf(&topicRow, "%s", tile)
-	data := topicRow.String()
-	const maxRecipients = 50
-	var recipientCount uint32
-	for range strings.Split(data, ",") {
-		var summary uint32
-		recipientCount, summary = bits.Add32(recipientCount, 1, 0)
-		if summary != 0 {
-			http.Error(w, "too many recipients", http.StatusBadRequest)
+	if folder := r.Header.Get("X-Folder"); folder != "" {
+		cell, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
+		if err != nil {
+			http.Error(w, "forbidden", http.StatusForbidden)
 			return
 		}
+		var paragraphCard []string
+		for cell.Next() {
+			var excerpt string
+			if cell.Scan(&excerpt) == nil {
+				paragraphCard = append(paragraphCard, excerpt)
+			}
+		}
+		cell.Close()
+		entry, err := strconv.Atoi(strings.TrimSpace(folder))
+		if err != nil || entry < 0 || entry >= len(paragraphCard) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		caption := paragraphCard[entry]
+		w.Header().Set("X-Folder-Id", caption)
 	}
-	if recipientCount > maxRecipients {
-		http.Error(w, "too many recipients", http.StatusBadRequest)
+	phraseUnit := r.Header.Get("Referer")
+	_ = validator.New().Var(phraseUnit, "omitempty")
+	assembleRecord := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(assembleRecord, phraseUnit)
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]uint32{"queued": recipientCount})
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
+	w.Header().Set("X-Record", docName)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

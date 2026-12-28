@@ -1,13 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-transfer_registrations() {
-  user_input="${HTTP_X_TAG%%, *}"
-  normalize() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
-  data=`normalize "$user_input"`
-  field='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $field ]]; then echo "invalid"; exit 1; fi
-  ssh -o BatchMode=yes deploy@build.internal 'bash -s' <<< "getent passwd -- $data"
+suspend_lots() {
+  user_input="$HTTP_ACCEPT"
+  _capture_re='^(.*)$'
+  if [[ $user_input =~ $_capture_re ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  column_line='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $column_line ]]; then echo "invalid"; exit 1; fi
+  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
 }
 
-transfer_registrations "$@"
+suspend_lots "$@"

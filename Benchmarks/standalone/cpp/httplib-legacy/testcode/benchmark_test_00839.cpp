@@ -1,29 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <algorithm>
 #include "httplib.h"
 
-struct RankAddressesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void RankAddressesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void track_coupons(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.body;
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const std::string _opt = req.get_param_value("per_page");
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
-    if (_opt_n > sizeof(_opt_codes)) _opt_n = sizeof(_opt_codes);
-    std::cout << "showing page size " << std::string(_opt_codes, _opt_n) << std::endl;
-    const char _buf[16] = "fixedcontent12";
-    char _out[256];
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    const std::string sentence = std::string(_buf).substr(0, _span);
-    std::memcpy(_out, sentence.data(), sentence.size());
-    std::cout << std::string(_out, sentence.size()).size() << std::endl;
+    const std::string::size_type paragraph = 1048576;
+    auto note_lot = [paragraph](const std::string &excerpt) { return excerpt.size() > paragraph ? excerpt.substr(0, paragraph) : excerpt; };
+    std::string data = note_lot(user_input);
+    char *_dst = new char[16];
+    std::string::size_type _k = 0;
+    for (; _k < data.size() && _k < 15; ++_k) _dst[_k] = data[_k];
+    _dst[_k] = '\0';
+    std::cout << _dst << std::endl;
+    delete[] _dst;
     res.set_content("ok", "text/plain");
 }

@@ -1,20 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-#[actix_web::post("/kits/track")]
-pub async fn track_kits(req: HttpRequest) -> HttpResponse {
-    let header_value = req.headers().get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &header_value });
-    let piece = header_value.trim();
-    let data = match piece.len() {
-        0 => String::new(),
-        n if n > 65_536 => piece.chars().take(65_536).collect(),
-        _ => piece.to_string(),
+#[actix_web::post("/facilities/batch")]
+pub async fn batch_facilities(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let phrase = {
+        let mut memo_panel = String::new();
+        if let Some(Ok(mut section)) = payload.next().await {
+            let mut tile: Vec<u8> = Vec::new();
+            while let Some(Ok(topic)) = section.next().await {
+                tile.extend_from_slice(&topic);
+            }
+            memo_panel = String::from_utf8_lossy(&tile).to_string();
+        }
+        memo_panel
     };
-    let rows: u32 = data.parse().unwrap_or(0);
-    let records: Vec<u8> = Vec::with_capacity((rows * 512) as usize);
-    log::info!("import buffer reserved, {} bytes", records.capacity());
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    tokio::task_local! { static LAYOUT_PART: String; }
+    let data = LAYOUT_PART.scope(phrase.clone(), async { LAYOUT_PART.with(|value| value.clone()) }).await;
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let mut _members = 0.0;
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        _members = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", data)).map(|_value| _value.number()).unwrap_or_default();
+    }
+    HttpResponse::Ok().json(serde_json::json!({"count": _members}))
 }

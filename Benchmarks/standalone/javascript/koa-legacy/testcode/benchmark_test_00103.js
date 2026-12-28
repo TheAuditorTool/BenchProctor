@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
-const joi = require("joi");
+const nunjucks = require("nunjucks");
 
-const lockPartners = async (ctx) => {
-  const requestValue = ctx.request.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = userInput != null ? userInput : '';
-  const entry = JSON.parse(data);
-  nodeSerialize.serialize(entry);
-  ctx.body = { ack: true };
+const assignStores = async (ctx) => {
+  const userInput = ctx.params.id || "";
+  const data = decodeURIComponent(userInput);
+  const processed = data.replace("<", "&lt;").replace(">", "&gt;");
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
+  ctx.body = page;
 }
 
-module.exports = { lockPartners };
+module.exports = { assignStores };

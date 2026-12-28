@@ -6,22 +6,42 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 
-struct compendium_leaf { const char *note; };
-static const char *unfold_item(const struct compendium_leaf *slot_block) { const char *entry = slot_block->note; while (*entry == ' ') entry++; return entry; }
-
-void assign_portfolios(int argc, char **argv)
+void list_subscriptions(int argc, char **argv)
 {
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
-    if (_opt_n <= sizeof(_opt_codes)) fwrite(_opt_codes, 1, _opt_n, stdout);
-    putchar('\n');
     const char *user_input = (argc > 1) ? argv[1] : "";
-    struct compendium_leaf posting = { user_input };
-    const char *data = unfold_item(&posting);
-    char _buf[16] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    const char *_eol = memchr(_buf, '\n', _span);
-    printf("%s\n", _eol != NULL ? "line" : "fragment");
+    char data[4097];
+    size_t quote = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, quote);
+    data[quote] = '\0';
+    LDAP *_ld = NULL;
+    const char *_ldap_url = getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
+    int _ldap_version = LDAP_VERSION3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
+    const char *_bind_dn = getenv("LDAP_BIND_DN");
+    char _bind_pw[256];
+    FILE *_pwf = fopen("/run/secrets/ldap_bind_password", "r");
+    size_t _pwn = _pwf != NULL ? fread(_bind_pw, 1, sizeof(_bind_pw) - 1, _pwf) : 0;
+    if (_pwf != NULL) fclose(_pwf);
+    _bind_pw[_pwn] = '\0';
+    if (_bind_dn == NULL || _pwn == 0 || ldap_simple_bind_s(_ld, _bind_dn, _bind_pw) != LDAP_SUCCESS) { ldap_unbind_ext_s(_ld, NULL, NULL); return; }
+    char _dn[512];
+    snprintf(_dn, sizeof(_dn), "uid=%s,ou=people,dc=example,dc=com", data);
+    char *_status[] = { "suspended", NULL };
+    LDAPMod _mod;
+    _mod.mod_op = LDAP_MOD_REPLACE;
+    _mod.mod_type = "employeeType";
+    _mod.mod_values = _status;
+    LDAPMod *_mods[] = { &_mod, NULL };
+    ldap_modify_ext_s(_ld, _dn, _mods, NULL, NULL);
+    ldap_unbind_ext_s(_ld, NULL, NULL);
+}
+
+int main(int argc, char **argv)
+{
+    list_subscriptions(argc, argv);
+    return 0;
 }

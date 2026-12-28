@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
+import { Controller, Param, Post, Query, Scope } from "@nestjs/common";
 import { Response } from "express";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,21 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "patients", scope: Scope.DEFAULT })
+@Controller({ path: "visits", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ListPatientsController {
-  @Post("list")
-  async listPatients(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const [data] = String(userInput).split(',');
-    const card = String(data).match(/@([A-Za-z0-9.-]+)$/);
-    if (card) {
-      const rowPage = card[1];
-      return { domain: rowPage };
-    } else { throw new BadRequestException({ error: "not an email address" }); }
+export class BatchVisitsController {
+  @Post("batch/:id")
+  async batchVisits(@Param("id") pathId: string, @Query("region") regionQuery: string): Promise<unknown> {
+    const requestValue = pathId;
+    const userInput = joi.string().validate(requestValue).value;
+    const regionParam = String(regionQuery ?? "eu");
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)));
+    const segment = String(userInput);
+    let data;
+    switch (segment.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = segment.normalize('NFC'); break;
+      default: data = segment; break;
+    }
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
     return { created: true };
   }
 }

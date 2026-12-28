@@ -1,14 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import os
-import jsonschema
+from app_runtime import db
 
 
-def close_leases(request):
-    sample = request.META.get('HTTP_AUTHORIZATION', '')
-    _request_doc = {'value': sample}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    sample = _request_doc['value']
-    data = sample if sample else 'default'
-    os.system('echo ' + str(data))
-    return JsonResponse({"saved": True})
+def approve_guests(request):
+    requested = request.GET.get('scope', 'own')
+    if requested == 'all' and request.session.get('role') != 'admin':
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    request.session['scope'] = requested
+    excerpt = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    parts = []
+    for outline_entry in str(excerpt).split(','):
+        parts.append(outline_entry.strip())
+    data = ','.join(parts)
+    ids = [item.strip() for item in str(data).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return JsonResponse({'deleted': len(ids)}, status=200)
+
+
+urlpatterns = [
+    path("guests/approve", approve_guests, name="guests-approve"),
+]

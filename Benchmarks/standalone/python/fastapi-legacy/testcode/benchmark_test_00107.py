@@ -1,22 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-from fastapi.responses import Response
+import uuid
 from fastapi.responses import JSONResponse
-import re
-from pydantic import create_model
+import hashlib
+import jsonschema
 from app_runtime import db
 
 
-async def cancel_prescriptions(request: Request):
-    item = request.headers.get('user-agent', '')
-    item = create_model('_RequestModel', value=(str | None, None))(value=item).value
-    quote_record = {'value': item}
-    data = quote_record.get('value', '')
-    requested = request.query_params.get('bio', '')
-    if requested:
-        if requested[:1] in ('=', '+', '-', '@', '\t', '\r'):
-            requested = "'" + requested
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('bio=' + str(requested),))
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    return Response(content='name,status\r\n' + str(data) + ',active\r\n', media_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+async def hold_payouts(request: Request):
+    column = request.headers.get('authorization', '')
+    _request_doc = {'value': column}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    column = _request_doc['value']
+    data = '%s' % (column,)
+    token = uuid.uuid1().hex
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

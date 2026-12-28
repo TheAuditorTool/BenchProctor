@@ -4,29 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-class NotifyFulfillmentsController
+class DuplicateGrantsController
 {
-    #[Route(path: '/fulfillments/notify', name: 'fulfillments_notify', methods: ['POST'])]
-    public function notifyFulfillments(Request $request, Connection $conn)
+    public function duplicateGrants(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:NotifyFulfillments']) ?: '';
-        $sentence = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $sentence['value'];
-        $peerField = (string) $request->headers->get('X-Comment', 'none');
-        if ($peerField !== '' && in_array($peerField[0], ['=', '+', '-', '@', "\t", "\r"], true)) { $peerField = "'" . $peerField; }
-        file_put_contents('/var/app/exports/comments.csv', '"' . str_replace('"', '""', $peerField) . "\"\n", FILE_APPEND);
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
-        fclose($export);
-        return new JsonResponse(['exported' => true], 200);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:NotifyFulfillments', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $element = [];
+        $element[] = (string) $userInput;
+        $data = implode('', $element);
+        $phrasePanel = array_map('intval', explode(',', (string) $data));
+        $caption = (int) (array_sum($phrasePanel) * 1999);
+        return new JsonResponse(['order_total_cents' => $caption], 200);
     }
 }

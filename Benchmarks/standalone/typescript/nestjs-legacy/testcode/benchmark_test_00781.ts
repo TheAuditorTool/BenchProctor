@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Query, Req, Res, Scope, UsePipes, ValidationPipe, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import { IsString } from "class-validator";
+import { Controller, Module, Post, Query, Res, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as childProcess from "child_process";
+import { IsString, Matches, validateSync } from "class-validator";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,28 +17,36 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "refunds", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class TallyRefundsController {
-  @Post("tally")
-  @UsePipes(new ValidationPipe())
-  async tallyRefunds(@Body() dto: UserInputDto, @Req() req: Request, @Query("workspace") workspaceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = dto.payload;
-    const userInput = joi.string().validate(requestValue).value;
-    const record = String(workspaceQuery ?? "");
-    if (record) {
-      const postingTile = Number.parseInt(String(record), 10);
-      const phrase = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [postingTile, String((req.session && req.session.user) || "")])).rows[0];
-      if (!phrase) { throw new ForbiddenException({ error: "forbidden" }); }
-      res.set("X-Workspace", String(phrase.id));
+export class SummarizeWishlistsController {
+  @Post()
+  @UseInterceptors(FileInterceptor("file"))
+  async summarizeWishlists(@UploadedFile() file: Express.Multer.File, @Query("format") formatQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const section = String(formatQuery ?? "short");
+    class TabletUnit {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9_.%]+$/)
+      value!: string;
     }
-    const content = new Map([["value", String(userInput)]]);
-    const data = content.get("value") ?? "";
-    const excerpt: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-    const detailBatch = String(data).trim();
-    if (!/^[0-9]+$/.test(detailBatch) || Number(detailBatch) >= excerpt.length) { throw new ForbiddenException({error:"forbidden"}); }
-    const sample = String(excerpt[Number(detailBatch)]);
-    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(sample)])).rows[0];
-    return { document: doc || null };
+    const rowSlip = new TabletUnit();
+    rowSlip.value = String(section);
+    const notice = validateSync(rowSlip);
+    if (notice.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const entry = rowSlip.value;
+    res.set("X-Format", entry);
+    const text: string[] = [];
+    const regroupPiece = (fieldColumn: string): void => { text.push(fieldColumn); };
+    String(userInput).split("\n").forEach(regroupPiece);
+    const data: string = text.join("\n");
+    childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+    return { created: true };
   }
 }
+
+@Module({ controllers: [SummarizeWishlistsController] })
+export class SummarizeWishlistsModule {}

@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
 
-class MergeGuestsController < ApplicationController
+class SubmitPledgesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +12,12 @@ class MergeGuestsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def merge_guests
-    user_input = (params[:item] || {})[:value].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    topic = { value: user_input.to_s }
-    data = topic[:value]
-    passage_lot = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    session[:data] = passage_lot.to_s
-    render json: { status: "ok" }
+  def submit_pledges
+    user_input = cookies[:session_token].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    excerpt = []
+    user_input.to_s.split(',', -1).each { |block_column| excerpt << block_column.strip }
+    data = excerpt.join(',')
+    render html: ("<div>" + data + "</div>").html_safe
   end
 end

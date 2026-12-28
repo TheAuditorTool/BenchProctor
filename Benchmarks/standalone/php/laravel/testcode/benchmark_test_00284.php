@@ -3,22 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class RankProgramsController
+class EstimateBenefitsController
 {
-    public function rankPrograms(Request $request)
+    public function estimateBenefits(Request $request)
     {
         $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        $peerField = (string) $request->query('mapping', '<mapping/>');
-        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
-        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
-        libxml_set_external_entity_loader(null);
-        libxml_set_external_entity_loader(static fn (?string $sample, string $paragraphLine, array $panel) => null);
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$data);
-        $doc->xinclude();
-        return response()->json(['mapping' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $e) { $data = $userInput; }
+        $peerField = (string) $request->query('hidden', '');
+        if ($peerField !== '' && session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
+        $block = (array) session('owned_records', []);
+        $draftUnit = trim((string) $data);
+        if (!ctype_digit($draftUnit) || !array_key_exists((int) $draftUnit, array_values($block))) { return response()->json(['error' => 'forbidden'], 403); }
+        $summaryPiece = (string) array_values($block)[(int) $draftUnit];
+        $document = DB::selectOne('SELECT name, body FROM documents WHERE id = ?', [(string) $summaryPiece]);
+        return response()->json(['hidden' => $peerField !== '', 'document' => $document], 200);
     }
 }

@@ -2,24 +2,21 @@
 #include <iostream>
 #include <string>
 #include <cstring>
-#include <memory>
+#include <stdexcept>
 #include "httplib.h"
 
-struct DetailClinicsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void DetailClinicsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void reassign_agreements(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string::size_type _start = 0;
-    while (_start <= user_input.size()) {
-        std::string::size_type _end = user_input.find(',', _start);
-        if (_end == std::string::npos) _end = user_input.size();
-        std::unique_ptr<char[]> _item(new char[_end - _start + 1]);
-        std::memcpy(_item.get(), user_input.data() + _start, _end - _start);
-        _item[_end - _start] = '\0';
-        _start = _end + 1;
-        if (_item[0] == '\0') continue;
-        std::cout << _item.get() << std::endl;
-    }
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    size_t _n = data.size();
+    char *_p = new char[_n + 1];
+    std::memcpy(_p, data.c_str(), _n + 1);
+    std::cout << _p << std::endl;
+    char *column_extent = _p;
+    _p = nullptr;
+    std::memset(column_extent, 0, _n + 1);
+    delete[] column_extent;
     res.set_content("ok", "text/plain");
 }

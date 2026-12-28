@@ -2,31 +2,45 @@
 package testcode
 
 import (
-	"crypto/sha3"
-	"encoding/hex"
 	"io"
 	"net/http"
-	"strings"
+	"regexp"
+	"strconv"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func SuspendVehicles(w http.ResponseWriter, r *http.Request) {
-	content := r.URL.Query().Get("id")
-	_, _ = bson.Marshal(bson.M{"value": content})
-	adaptUnit := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+func HoldOrders(w http.ResponseWriter, r *http.Request) {
+	rawBytes, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	data := strings.Map(adaptUnit, content)
-	digest := sha3.New256()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
-}
-
-func registerSuspendVehicles(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /vehicles/suspend", func(w http.ResponseWriter, r *http.Request) { SuspendVehicles(w, r) })
+	sample := string(rawBytes)
+	_ = validator.New().Var(sample, "omitempty")
+	data := sample
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	subjectRow := validator.New()
+	subjectRow.RegisterValidation("schema", func(remark validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(remark.Field().String())
+	})
+	if err := subjectRow.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer ldapConn.Close()
+	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
+	sr, _ := ldapConn.Search(searchReq)
+	if sr != nil {
+		w.Header().Set("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

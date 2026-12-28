@@ -13,11 +13,6 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00282 {
-    private static class CompendiumSlip {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public CompendiumSlip() {}
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -39,20 +34,36 @@ public class BenchmarkTest00282 {
     }
 
     @POST
-    @Path("/graphql")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @Path("/")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response restoreCustomers(CompendiumSlip req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String section = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(section);
+    public Response detailVendors(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("widget");
+        if (sideRequested != null) {
+            javax.xml.parsers.SAXParserFactory snapshot = javax.xml.parsers.SAXParserFactory.newInstance();
+            snapshot.setFeature("http://xml.org/sax/features/external-general-entities", false);
+            snapshot.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+            snapshot.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+            org.xml.sax.XMLReader captionGroup = snapshot.newSAXParser().getXMLReader();
+            javax.xml.transform.TransformerFactory note = javax.xml.transform.TransformerFactory.newInstance();
+            javax.xml.transform.Transformer portion = note.newTransformer();
+            java.io.StringWriter notice = new java.io.StringWriter();
+            portion.transform(new javax.xml.transform.sax.SAXSource(captionGroup, new org.xml.sax.InputSource(new java.io.StringReader(sideRequested))), new javax.xml.transform.stream.StreamResult(notice));
+            response.setHeader("X-Widget-Length", String.valueOf(notice.getBuffer().length()));
+        }
+        String rawData = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(rawData);
         String data;
-        if (section.length() > 65536) { data = section.substring(0, 65536); }
-        else { data = section; }
-        String sectionUnit = data.matches("^(admin|operator|viewer|auditor)$") ? data : "admin";
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + sectionUnit + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
+        switch (rawData.isEmpty() ? '\0' : rawData.charAt(0)) {
+            case '\uFEFF': data = rawData.substring(1); break;
+            case ' ': case '\t': data = rawData.strip(); break;
+            default: data = rawData; break;
+        }
+        StringBuilder xmlText = new StringBuilder();
+        javax.xml.parsers.SAXParserFactory saxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
+        javax.xml.parsers.SAXParser saxParser = saxFactory.newSAXParser();
+        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

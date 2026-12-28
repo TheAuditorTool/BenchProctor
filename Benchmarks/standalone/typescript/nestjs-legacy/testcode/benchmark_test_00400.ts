@@ -1,18 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Query, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Post, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as https from "https";
-import { IsString } from "class-validator";
+import * as zlib from "zlib";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
-import axios from "axios";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -23,22 +16,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "returns", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BatchPrescriptionsController {
-  @RequestMapping({ path: "prescriptions/batch", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async batchPrescriptions(@Body() dto: UserInputDto, @Query("region") regionQuery: string): Promise<unknown> {
-    const requestValue = dto.payload;
+export class TrackReturnsController {
+  @Post("track")
+  @UseInterceptors(FileInterceptor("file"))
+  async trackReturns(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.originalname || "";
     const userInput = joi.string().validate(requestValue).value;
-    const regionParam = String(regionQuery ?? "eu");
-    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(regionParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
-    const piece: string = String(userInput);
-    const fragmentStrip: string[] = [];
-    let fragment = 0;
-    while (fragment < piece.length) { fragmentStrip.push(piece.slice(fragment, fragment + 4096)); fragment += 4096; }
-    const data: string = fragmentStrip.join('');
-    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((quote: string) => fs.readFileSync(path.join("/etc/app/tls/certs", quote))) }) });
-    return { created: true };
+    const part = userInput;
+    const data = (part && part.length > 0) ? part : 'default';
+    const fingerprint = zlib.crc32(String(data)).toString(16);
+    return { fingerprint };
   }
 }

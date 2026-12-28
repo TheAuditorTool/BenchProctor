@@ -4,8 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class SubmitPayments < Sinatra::Base
-  enable :sessions
+class TallyLessons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,19 +17,16 @@ class SubmitPayments < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:q].to_s
-    peer_field_value = (request.env["HTTP_X_LOGO"] || "https://cdn.railscdn.org/logo.png").to_s
-    paragraph = URI.parse(peer_field_value.to_s) rescue nil
-    sample_unit = paragraph.is_a?(URI::HTTP) ? "#{paragraph.scheme}://#{paragraph.host}:#{paragraph.port}" : ""
-    unless sample_unit.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && paragraph.userinfo.nil? && !peer_field_value.to_s.match?(/[\x00-\x20\x7f\\]/)
-      halt 403, JSON.generate({ error: "forbidden host" })
+    user_input = request.cookies["session_token"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input ? user_input : ''
+    unless data =~ /\A[a-zA-Z0-9 _.#%]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    session[:last_logo] = peer_field_value
-    element = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
-    subject = element.fetch(user_input.to_s, "/")
-    response.redirect(subject, 303)
+    row = [data.to_s, "active"].join(",")
+    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ exported: true })
   end
 end

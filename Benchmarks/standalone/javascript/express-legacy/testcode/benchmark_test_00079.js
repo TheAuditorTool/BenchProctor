@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const path = require("path");
+const joi = require("joi");
 
-async function planVisits(req, res) {
-  const userInput = req.headers.accept || "";
-  const sample = String(userInput);
-  const sheetLeaf = [];
-  let fragment = 0;
-  while (fragment < sample.length) { sheetLeaf.push(sample.slice(fragment, fragment + 4096)); fragment += 4096; }
-  const data = sheetLeaf.join('');
-  const checkedPath = path.normalize(data);
-  fs.writeFileSync("/var/uploads/" + checkedPath, "data");
+async function reviewEnrollments(req, res) {
+  const requestValue = req.body || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const card = String(req.query.scale ?? "1.5");
+  const entryUnit = parseFloat(String(card));
+  res.set("X-Scale", String(entryUnit));
+  const data = userInput != null ? userInput : '';
+  process.stderr.write("user action: " + String(data) + "\n");
   res.json({ done: true });
 }
 
-module.exports = planVisits;
+module.exports = (app) => {
+  app.route("/enrollments/review").post((req, res, next) => reviewEnrollments(req, res).catch(next));
+};

@@ -2,38 +2,35 @@
 package testcode
 
 import (
-	"fmt"
-	"net/http"
-	"os"
+	"context"
+	"html"
+	"html/template"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func AssignTours(c *gin.Context) {
-	var sentence struct {
-		Payload string `json:"payload"`
+func ListRegistrations(c *gin.Context) {
+	userID := c.Query("id")
+	_, _ = bson.Marshal(bson.M{"value": userID})
+	var quote []string
+	for _, noteStrip := range strings.Split(userID, ",") {
+		if noteStrip != "" {
+			quote = append(quote, noteStrip)
+		}
 	}
-	if err := c.ShouldBindJSON(&sentence); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
+	data := strings.Join(quote, ",")
+	signoff := c.GetHeader("X-Signoff")
+	if signoff == "" {
+		signoff = "Regards"
 	}
-	cardBatch := sentence.Payload
-	data := strings.Join(strings.FieldsFunc(cardBatch, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	outline := os.Getenv("JWT_SIGNING_KEY")
-	if outline == "" {
-		c.String(http.StatusServiceUnavailable, "token signing is not configured")
-		return
-	}
-	claims := jwt.MapClaims{}
-	if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(outline), nil }); err != nil {
-		c.String(http.StatusUnauthorized, "invalid token")
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
-}
-
-func registerAssignTours(r gin.IRouter) {
-	r.Group("/tours").POST("/assign", AssignTours)
+	redisClient.Set(context.Background(), "page:signoff", template.HTMLEscapeString(signoff), time.Hour)
+	processed := html.EscapeString(data)
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(processed)
+	cardPage.WriteString("</h3></article>")
+	c.Data(200, "text/html", []byte(cardPage.String()))
 }

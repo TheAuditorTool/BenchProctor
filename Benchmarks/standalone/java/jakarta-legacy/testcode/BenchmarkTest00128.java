@@ -33,29 +33,21 @@ public class BenchmarkTest00128 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response updateTerms(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("widget");
-        if (sideRequested != null) {
-            javax.xml.stream.XMLInputFactory part = javax.xml.stream.XMLInputFactory.newInstance();
-            part.setProperty(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
-            javax.xml.stream.XMLStreamReader rowColumn = part.createXMLStreamReader(new java.io.StringReader(sideRequested));
-            StringBuilder sideXmlText = new StringBuilder();
-            while (rowColumn.hasNext()) { if (rowColumn.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { sideXmlText.append(rowColumn.getText()); } }
-            response.setHeader("X-Widget-Length", String.valueOf(sideXmlText.length()));
-        }
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        StringBuilder caption = new StringBuilder();
-        caption.append(rawData);
-        String data = caption.toString();
-        StringBuilder xmlText = new StringBuilder();
-        javax.xml.parsers.SAXParser saxParser = javax.xml.parsers.SAXParserFactory.newInstance().newSAXParser();
-        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+    public Response approveTrips(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String note = authorization != null ? authorization : "";
+        String data = note.substring(0, Math.min(note.length(), 1048576));
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        byte[] entryStrip = new byte[12]; new java.security.SecureRandom().nextBytes(entryStrip);
+        org.bouncycastle.crypto.modes.ChaCha20Poly1305 passage = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
+        passage.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), entryStrip));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[passage.getOutputSize(plain.length)];
+        int extentBatch = passage.processBytes(plain, 0, plain.length, sealed, 0);
+        passage.doFinal(sealed, extentBatch);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

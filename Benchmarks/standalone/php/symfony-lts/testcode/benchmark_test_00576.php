@@ -5,20 +5,26 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'leads_', path: '/leads')]
-class HoldLeadsController
+#[Route('/contacts/rank', methods: ['POST'])]
+class RankContactsController
 {
-    #[Route('/hold', methods: ['POST'])]
-    public function holdLeads(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Referer', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = vsprintf('%1$s', [$userInput]);
-        $heading = (string) getenv('PAYLOAD_MAC_KEY');
-        [$pageEntry, $portion] = array_pad(explode('.', (string)$data, 2), 2, '');
-        if ($heading === '' || !hash_equals(hash_hmac('sha256', $portion, $heading), $pageEntry)) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
-        unserialize($portion);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->getContent();
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        preg_match('/\A(.*)\z/s', (string) $userInput, $quote);
+        $data = $quote[1];
+        $peerField = (string) $request->query->get('folder', '');
+        if ($peerField !== '') {
+            $peerOwnedRecords = (array) $request->getSession()->get('owned_records', []);
+            $peerPosition = trim((string) $peerField);
+            if (!ctype_digit($peerPosition) || !array_key_exists((int) $peerPosition, array_values($peerOwnedRecords))) { return new JsonResponse(['error' => 'forbidden'], 403); }
+            $peerOwnedRecord = (string) array_values($peerOwnedRecords)[(int) $peerPosition];
+            $request->getSession()->set('last_folder', $peerOwnedRecord);
+        }
+        $archived = $conn->update('documents', ['owner' => 'archive'], ['id' => (int)$data]);
+        return new JsonResponse(['archived' => $archived], 200);
     }
 }

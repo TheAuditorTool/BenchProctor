@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.validation.Valid;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import java.io.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -14,6 +14,12 @@ import javax.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00131 {
+    private static class GazetteExtent {
+        @javax.validation.constraints.NotNull
+        public String payload;
+        public GazetteExtent() {}
+        public GazetteExtent(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -36,16 +42,18 @@ public class BenchmarkTest00131 {
 
     @POST
     @Path("/")
-    @Consumes("text/plain")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response trackBadges(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Format"), "all");
-        String item = sideRequested.matches("^(public|internal|confidential|restricted)$") ? sideRequested : "public";
-        response.setHeader("X-Format", item);
-        String cellSheet = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(cellSheet);
-        java.util.Map<String, String> sentence = java.util.Map.of("value", cellSheet);
-        String data = sentence.getOrDefault("value", "");
-        return Response.ok(data + ",data\n", "text/csv").build();
+    public Response notifyTrips(@Valid GazetteExtent req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String page = req.payload;
+        new org.yaml.snakeyaml.Yaml().dump(page);
+        StringBuilder blockRecord = new StringBuilder();
+        blockRecord.append(page);
+        String data = blockRecord.toString();
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
+        return Response.temporaryRedirect(java.net.URI.create(data)).build();
     }
 }

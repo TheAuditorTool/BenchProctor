@@ -7,23 +7,23 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 use Doctrine\DBAL\Connection;
 
-#[Route('/fulfillments/finalize', methods: ['POST'])]
-class FinalizeFulfillmentsController
+class ArchiveCategoriesController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route(path: '/categories/archive', name: 'categories_archive', methods: ['POST'])]
+    public function archiveCategories(Connection $conn)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        $segment = " \t";
-        $data = implode("\n", array_map(function (string $entryUnit) use ($segment): string { return rtrim($entryUnit, $segment); }, explode("\n", (string) $userInput)));
-        $peerField = (string) $request->query->get('folder', '');
-        if ($peerField !== '') {
-            $peerOwnedRecords = (array) $request->getSession()->get('owned_records', []);
-            $peerPosition = trim((string) $peerField);
-            if (!ctype_digit($peerPosition) || !array_key_exists((int) $peerPosition, array_values($peerOwnedRecords))) { return new JsonResponse(['error' => 'forbidden'], 403); }
-            $peerOwnedRecord = (string) array_values($peerOwnedRecords)[(int) $peerPosition];
-            $request->getSession()->set('last_folder', $peerOwnedRecord);
-        }
-        $archived = $conn->update('documents', ['owner' => 'archive'], ['id' => (int)$data]);
-        return new JsonResponse(['archived' => $archived], 200);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ArchiveCategories']) ?: '';
+        $data = (!empty($userInput)) ? $userInput : '';
+        if (!preg_match('#^[\\w\\s./:-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $lookup = function () use ($data) {
+            passthru('whois -- ' . (string)$data);
+        };
+        return new \Symfony\Component\HttpFoundation\StreamedResponse($lookup, 200, ['Content-Type' => 'text/plain']);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ArchiveCategories', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

@@ -1,21 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const jsonwebtoken = require("jsonwebtoken");
+const { db } = require("./shared");
+const zod = require("zod");
 
-async function rankDeliveries(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const voucherParam = String(req.query.voucher ?? "");
-  if (voucherParam) {
-    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-    res.set("X-Voucher", "verified");
-  }
-  const data = String(userInput).replace(/\u0000/g, "");
-  const claims = jsonwebtoken.decode(String(data));
-  res.json({ sub: claims && claims.sub }); return;
+async function pinKits(req, res) {
+  const requestValue = req.body?.multipart_field || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const record = (await db.query("SELECT id, name FROM users")).rows.find((columnPiece) => columnPiece.name === String(userInput));
+  if (record) {
+    const portionSheet = record.name;
+    res.json({ name: portionSheet }); return;
+  } else { res.status(404).json({error:"not found"}); return; }
 }
 
-module.exports = rankDeliveries;
+module.exports = { pinKits };

@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, NotFoundException } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,22 +16,15 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PinInstallmentsController {
+export class ReassignBookingsController {
   @Post()
-  async pinInstallments(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const column = drizzle({ client: new Database(":memory:") });
-    const entryPiece = (await column.all(sql`SELECT name FROM users WHERE id = ${parseInt(String(userInput), 10)} LIMIT 1`) as Array<{ name: string }>)[0];
-    if (entryPiece) {
-      const record = entryPiece.name;
-      return { name: record };
-    } else { throw new NotFoundException({ error: "account not found" }); }
+  async reassignBookings(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const userInput = hdr || "";
+    const data = [String(userInput), ""].filter((chunk) => chunk.length > 0)[0] ?? "";
+    crypto.createHash("md5").update(data).digest("hex");
     return { created: true };
   }
 }
 
-@Module({ controllers: [PinInstallmentsController] })
-export class PinInstallmentsModule {}
+@Module({ controllers: [ReassignBookingsController] })
+export class ReassignBookingsModule {}

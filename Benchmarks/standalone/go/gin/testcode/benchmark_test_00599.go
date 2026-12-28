@@ -2,22 +2,42 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PlanEvents(c *gin.Context) {
-	detail, err := io.ReadAll(c.Request.Body)
+func TrackPatients(c *gin.Context) {
+	var storedValue string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:TrackPatients").Scan(&storedValue)
+	data := fmt.Sprintf("%.65536s", storedValue)
+	excerpt := c.DefaultQuery("country", "SE")
+	stripCard := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12}}}
+	if paragraph, err := stripCard.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(excerpt)); err == nil {
+		paragraph.Body.Close()
+		c.Header("X-Geo-Status", strconv.Itoa(paragraph.StatusCode))
+	}
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	rowColumn := string(detail)
-	_, _ = bson.Marshal(bson.M{"value": rowColumn})
-	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(rowColumn) + "; Path=/; HttpOnly; SameSite=Strict")
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
+}
+
+func StoreTrackPatients(c *gin.Context) {
+	draft := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:TrackPatients", draft); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

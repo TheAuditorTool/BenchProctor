@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import javax.xml.parsers.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -29,26 +28,22 @@ public class BenchmarkTest00354 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/enrollments/lock", consumes="text/plain")
-    public void lockEnrollments(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        java.util.Properties block = new java.util.Properties();
-        block.setProperty("value", "");
-        java.util.Properties memoItem = new java.util.Properties(block);
-        if (!rawData.isBlank()) { memoItem.setProperty("value", rawData); }
-        String data = memoItem.getProperty("value");
-        String sideRequested = request.getHeader("X-Layout-Spec");
-        if (sideRequested != null) {
-            javax.xml.transform.TransformerFactory sideNormalizerFactory = javax.xml.transform.TransformerFactory.newInstance();
-            sideNormalizerFactory.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            javax.xml.transform.Transformer sideNormalizer = sideNormalizerFactory.newTransformer();
-            java.io.StringWriter sideNormalized = new java.io.StringWriter();
-            sideNormalizer.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(sideRequested)), new javax.xml.transform.stream.StreamResult(sideNormalized));
-            response.setHeader("X-Layout-Spec-Length", String.valueOf(sideNormalized.getBuffer().length()));
-        }
-        DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping({"/branches/restore", "/branches/restore/"})
+    public void restoreBranches(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
+        java.io.StringWriter extent = new java.io.StringWriter();
+        new java.io.PrintWriter(extent).printf("%s", basicUser);
+        String data = extent.toString();
+        String paragraphExtent = data.replaceAll("(?i)</?script[^>]*>", "");
+        String slot = "<xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\">" + "<xsl:output method=\"html\" omit-xml-declaration=\"yes\"/><xsl:param name=\"bio\"/>" + "<xsl:template match=\"/\"><div class=\"bio\"><xsl:value-of select=\"$bio\" disable-output-escaping=\"yes\"/></div></xsl:template></xsl:stylesheet>";
+        javax.xml.transform.TransformerFactory entry = javax.xml.transform.TransformerFactory.newInstance();
+        entry.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
+        entry.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
+        javax.xml.transform.Transformer memo = entry.newTransformer(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(slot)));
+        memo.setParameter("bio", paragraphExtent);
+        java.io.StringWriter columnGroup = new java.io.StringWriter();
+        memo.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader("<profile/>")), new javax.xml.transform.stream.StreamResult(columnGroup));
+        response.getWriter().print(columnGroup.toString());
     }
 }

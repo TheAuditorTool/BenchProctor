@@ -1,23 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as vm from "node:vm";
-import { Router } from "express";
+import * as fs from "fs";
+import * as ldapjs from "ldapjs";
+import * as joi from "joi";
 
-const confirmLeads = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body?.field as string) || "";
-  const heading = String(req.query.sort ?? "name");
-  if (!/^(asc|desc|name|created)$/.test(String(heading))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Sort", heading);
-  const rowColumn: string = String(userInput);
-  const portion: string[] = [];
-  let strip = 0;
-  while (strip < rowColumn.length) { portion.push(rowColumn.slice(strip, strip + 4096)); strip += 4096; }
-  const data: string = portion.join('');
-  const outline = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  vm.runInNewContext(String(outline), { Math });
-  res.json({ accepted: true });
+const pauseItineraries = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const segmentRow = String(req.query.direction ?? "desc");
+  if (!/^(asc|desc|name|created)$/.test(String(segmentRow))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Direction", segmentRow);
+  const data = String(userInput).replace(/\u0000/g, "");
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const serviceDn = process.env.LDAP_BIND_DN;
+  const bindSecret = "/run/secrets/ldap_bind_password";
+  const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
+  if (!serviceDn || !servicePassword) { res.status(503).json({ error: "directory service account is not configured" }); return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  const bound = await new Promise<boolean>((resolve) => ldapClient.bind(serviceDn, servicePassword, (err: Error | null) => resolve(!err)));
+  if (!bound) { ldapClient.unbind(); res.status(502).json({ error: "directory bind failed" }); return; }
+  const updated = await new Promise<boolean>((resolve) => {
+    ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
+  });
+  res.json({ updated }); return;
 }
 
-const router = Router();
-router.post("/confirm", confirmLeads);
-export default router;
+export default pauseItineraries;

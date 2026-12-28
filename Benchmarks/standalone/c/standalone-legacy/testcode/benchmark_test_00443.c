@@ -8,29 +8,28 @@
 #include <time.h>
 #include <regex.h>
 
-void confirm_lots(int argc, char **argv)
+static int c_parse_port(const char *_s, int *_out) { char *_end = NULL; long _v = strtol(_s, &_end, 10); if (_end == _s || *_end != '\0' || _v <= 0 || _v > 65535) return -1; *_out = (int)_v; return 0; }
+
+void reconcile_claims(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char chunk[256];
-    chunk[0] = '\0';
-    FILE *detail_field = fopen("/tmp/data", "r");
-    if (detail_field != NULL) {
-        if (fgets(chunk, sizeof(chunk), detail_field) == NULL) chunk[0] = '\0';
-        fclose(detail_field);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    regex_t fragment_strip;
+    regmatch_t sentence_batch[2];
+    if (regcomp(&fragment_strip, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&fragment_strip, user_input, 2, sentence_batch, 0) == 0 && sentence_batch[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(sentence_batch[1].rm_eo - sentence_batch[1].rm_so), user_input + sentence_batch[1].rm_so);
+        regfree(&fragment_strip);
     }
-    chunk[strcspn(chunk, "\n")] = '\0';
-    const char *user_input = chunk;
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    regex_t snapshot;
-    const char *cell = "config";
-    if (regcomp(&snapshot, "^[a-zA-Z0-9 !#%'()+,./:;=@_|-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&snapshot, data, 0, NULL, 0) == 0) cell = data;
-        regfree(&snapshot);
-    }
-    FILE *_exp = fopen("/var/app/exports/users.csv", "a");
-    if (_exp != NULL) {
-        fprintf(_exp, "%s,%s,%ld\n", "user", cell, (long)time(NULL));
-        fclose(_exp);
-    }
+    int _port = 8080;
+    if (c_parse_port(data, &_port) != 0) puts("using the configured port");
+    printf("port %d\n", _port);
+}
+
+int main(int argc, char **argv)
+{
+    reconcile_claims(argc, argv);
+    return 0;
 }

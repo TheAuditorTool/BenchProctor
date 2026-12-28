@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const childProcess = require("child_process");
+const zod = require("zod");
 
-async function lockAppointments(req, res) {
-  const userInput = req.body || "";
-  const topic = userInput;
-  const data = (topic && topic.length > 0) ? topic : 'default';
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+async function listBookings(req, res) {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const panel = String(req.query.ratio ?? "0.5");
+  const passageGroup = parseFloat(String(panel));
+  res.set("X-Ratio", String(passageGroup));
+  const data = `${userInput}`;
+  childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
   res.json({ done: true });
 }
 
-module.exports = { lockAppointments };
+module.exports = { listBookings };

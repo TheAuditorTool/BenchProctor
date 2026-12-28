@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
-class ReconcileParcels < Sinatra::Base
+class BatchAssets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,13 +17,22 @@ class ReconcileParcels < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/parcels/reconcile" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+  post "/" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[0, 1_048_576]
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    segment = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
+    detail_batch = user_input.split(',')
+    data = detail_batch.join(' ')
+    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
+    summary_sheet = false
+    values = reader.each_with_object([]) do |node, tile_batch|
+      summary_sheet ||= node.node_type == Nokogiri::XML::Reader::TYPE_DOCUMENT_TYPE
+      tile_batch << node.value if node.value?
+    end
+    if summary_sheet
+      halt 400, JSON.generate({ error: "document type declarations are refused" })
+      return
+    end
     content_type :json
-    JSON.generate({ envelope: segment.to_pem })
+    JSON.generate({ values: values })
   end
 end

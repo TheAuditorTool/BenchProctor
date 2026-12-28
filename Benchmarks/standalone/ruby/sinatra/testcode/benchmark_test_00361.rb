@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "net/http"
+require "cgi/escape"
 
-class MergeUnits < Sinatra::Base
+class ReconcileInstallments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,20 +17,16 @@ class MergeUnits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/units/merge" do
+  post Mustermann.new("/installments/reconcile") do
     user_input = request.env["HTTP_REFERER"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    detail = lambda do |chunk_batch|
-      chunk_batch.to_s.strip
+    data = CGI.unescape(user_input)
+    unless data =~ /\A[a-zA-Z0-9 _.%\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    data = detail.call(user_input)
-    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = true
-    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
-    http.ca_file = "/etc/app/tls/ca.pem"
-    http.request(Net::HTTP::Get.new(uri))
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ logged: true })
   end
 end

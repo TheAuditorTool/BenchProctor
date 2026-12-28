@@ -4,15 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class ActivateDiscountsController
+#[Route(name: 'rewards_', path: '/rewards')]
+class ShowRewardsController
 {
-    public function activateDiscounts(Request $request)
+    #[Route('/show', methods: ['POST'])]
+    public function showRewards(Request $request)
     {
-        $userInput = $request->getContent();
-        $posting = ['value' => $userInput];
-        $data = $posting['value'] ?? '';
-        putenv('TENANT_DISPLAY_NAME=' . (string) $data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $panel = function ($stripStack): string { return trim((string) $stripStack); };
+        $data = $panel($userInput);
+        $portion = sodium_crypto_generichash_init();
+        sodium_crypto_generichash_update($portion, (string)$data);
+        $digest = sodium_bin2hex(sodium_crypto_generichash_final($portion));
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

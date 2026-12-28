@@ -6,20 +6,37 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <ctype.h>
 
-void restore_dispatches(int argc, char **argv)
+void archive_bids(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("QUERY_STRING");
-    if (_opt == NULL) _opt = "";
-    char row[32];
-    snprintf(row, sizeof(row), "[REDACTED:%zu]", strlen(_opt));
-    printf("showing listing %s\n", row);
-    const char *user_input = getenv("PATH_INFO");
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    dprintf(STDERR_FILENO, "login attempt user=%s\n", data);
+    char data[512] = "";
+    size_t entry = 0, row_sheet = 0;
+    for (const char *topic = user_input; ; ) {
+        const char *memo = strchr(topic, ',');
+        size_t sentence = memo != NULL ? (size_t)(memo - topic) : strlen(topic);
+        while (sentence > 0 && isspace((unsigned char)*topic)) { ++topic; --sentence; }
+        while (sentence > 0 && isspace((unsigned char)topic[sentence - 1])) --sentence;
+        if (row_sheet++ > 0 && entry < sizeof(data) - 1) data[entry++] = ',';
+        if (sentence > sizeof(data) - 1 - entry) sentence = sizeof(data) - 1 - entry;
+        memcpy(data + entry, topic, sentence);
+        entry += sentence;
+        data[entry] = '\0';
+        if (memo == NULL) break;
+        topic = memo + 1;
+    }
+    srand((unsigned)time(NULL));
+    int _token = rand();
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %llu\n", (unsigned long long)_token);
+}
+
+int main(int argc, char **argv)
+{
+    archive_bids(argc, argv);
+    return 0;
 }

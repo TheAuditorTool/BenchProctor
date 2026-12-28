@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -16,17 +19,16 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class LockSegmentsController {
-  @Post()
-  async lockSegments(@Headers("authorization") auth: string, @Query("theme") themeQuery: string, @Res() res: Response): Promise<unknown> {
-    const userInput = auth || "";
-    const strip = String(themeQuery ?? "light");
-    if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(strip)) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Theme", strip);
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    fs.createReadStream("/var/app/data/" + data).on("error", () => res.status(404).end()).pipe(res); return;
+export class SubmitProductsController {
+  @RequestMapping({ path: "products/submit", method: RequestMethod.POST })
+  async submitProducts(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = userInput != null ? userInput : '';
+    const blockField = parseFloat(String(data));
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const account = xpath.evaluate("//user[name='" + blockField + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+    return { found: Boolean(account) };
   }
 }
-
-@Module({ controllers: [LockSegmentsController] })
-export class LockSegmentsModule {}

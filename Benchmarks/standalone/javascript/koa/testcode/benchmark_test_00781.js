@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const dgram = require("dgram");
+const zod = require("zod");
 
-const listLocations = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const postingStack = userInput;
-  const data = (postingStack && postingStack.length > 0) ? postingStack : 'default';
-  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
+const reconcileVouchers = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  const excerpt = dgram.createSocket("udp4");
+  excerpt.send("ping", 514, new URL(String(data)).hostname, () => excerpt.close());
   ctx.body = { ack: true };
 }
 
-module.exports = { listLocations };
+module.exports = { reconcileVouchers };

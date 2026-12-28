@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Controller, Param, Post, Query, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as childProcess from "child_process";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import { Logger } from "@nestjs/common";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,22 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("kits")
+@Controller({ path: "refunds", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class EstimateKitsController {
-  @RequestMapping({ path: "estimate", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async estimateKits(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    if (!/^[a-zA-Z0-9 _.%\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    Logger.log("user action: " + String(data), "AuditTrail");
+export class SubmitRefundsController {
+  @Post("submit/:id")
+  async submitRefunds(@Param("id") pathId: string, @Query("zone") zoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = pathId;
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const outline = String(zoneQuery ?? "UTC");
+    const stripUnit = childProcess.execFileSync("echo", [outline]).toString().trim();
+    res.set("X-Zone", stripUnit);
+    const [data] = String(userInput).split(',');
+    childProcess.execSync("echo " + data);
     return { created: true };
   }
 }
-
-@Module({ controllers: [EstimateKitsController] })
-export class EstimateKitsModule {}

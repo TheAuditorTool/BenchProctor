@@ -2,22 +2,34 @@
 package testcode
 
 import (
-	"crypto/sha1"
+	"crypto/md5"
 	"encoding/hex"
-	"fmt"
 	"io"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PlanTerms(c *gin.Context) {
-	sheet := c.Request.Host
-	_ = (&yaml.Node{}).Encode(sheet)
-	data := fmt.Sprintf("%.65536s", sheet)
-	digest := sha1.New()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
+func ApprovePrograms(c *gin.Context) {
+	phrase, err := io.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	memoField := string(phrase)
+	_, _ = bson.Marshal(bson.M{"value": memoField})
+	data := acceptForm(submissionForm{payload: memoField, size: len(memoField)})
+	bodyDigest := md5.New()
+	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
 	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func registerApprovePrograms(r gin.IRouter) {
+	r.Group("/programs").POST("/approve", ApprovePrograms)
 }

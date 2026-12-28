@@ -3,8 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "open3"
+require "sequel"
 
-class ConfirmStores < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ReserveDispatches < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,15 +20,17 @@ class ConfirmStores < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/stores/confirm" do
-    user_input = params[:field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    heading = { "value" => user_input }
-    data = heading.fetch("value", "")
-    hasher = OpenSSL::HMAC.new(ENV.fetch("DIGEST_KEY"), "SHA256")
-    hasher.update(data.to_s)
-    digest = hasher.hexdigest
+  post "/dispatches/reserve" do
+    user_input = DB[:kv_cache].where(k: "draft:reserve_dispatches").get(:value).to_s
+    data, = user_input.to_s.partition("\0")
+    portion, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + data.to_s + "\n")
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ output: portion, exit_status: status.exitstatus })
+  end
+
+  post "/dispatches/reserve/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:reserve_dispatches", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

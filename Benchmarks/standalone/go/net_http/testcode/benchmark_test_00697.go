@@ -2,45 +2,21 @@
 package testcode
 
 import (
-	"log"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReservePositions(w http.ResponseWriter, r *http.Request) {
-	userID := r.URL.Query().Get("id")
-	record := strings.Split(userID, ",")
-	data := strings.Join(record, " ")
-	draftItem := r.URL.Query().Get("landing")
-	if draftItem == "" {
-		draftItem = "home"
+func RateChannels(w http.ResponseWriter, r *http.Request) {
+	forwardedHost := r.Header.Get("X-Forwarded-Host")
+	_, _ = bson.Marshal(bson.M{"value": forwardedHost})
+	var data string
+	if forwardedHost != "" {
+		data = forwardedHost
 	}
-	section := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	sheet, draft := section[draftItem]
-	if !draft {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
+	if _, err := DB.Exec("UPDATE users SET bio = $1 WHERE id = 1", data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	log.Printf("request landing=%s", sheet)
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	http.Redirect(w, r, data, http.StatusFound)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

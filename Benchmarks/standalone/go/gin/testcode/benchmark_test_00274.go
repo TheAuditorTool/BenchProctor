@@ -3,53 +3,85 @@ package testcode
 
 import (
 	"fmt"
+	"net"
 	"net/http"
-	"os"
+	"net/url"
+	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func RestoreSubscriptions(c *gin.Context) {
-	row := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(row)
-	var data string
-	if len(row) > 0 {
-		data = row
-	} else {
-		data = "default"
+func ApproveTeams(c *gin.Context) {
+	record := c.Param("id")
+	_ = (&yaml.Node{}).Encode(record)
+	var segmentPiece strings.Builder
+	fmt.Fprintf(&segmentPiece, "%s", record)
+	data := segmentPiece.String()
+	detail := c.GetHeader("X-Listing")
+	if detail == "" {
+		detail = "catalog"
 	}
-	if fieldItem := c.GetHeader("X-Folder"); fieldItem != "" {
-		var field int
-		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(c.Request), fieldItem).Scan(&field)
-		if field == 0 {
-			c.String(http.StatusForbidden, "forbidden")
-			return
+	piece := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	cellExtent, blockRow := piece[detail]
+	if !blockRow {
+		c.String(http.StatusBadRequest, "unknown destination")
+		return
+	}
+	slotStack := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if columnTile, err := slotStack.Head(cellExtent); err == nil {
+		columnTile.Body.Close()
+		c.Header("X-Listing-Status", strconv.Itoa(columnTile.StatusCode))
+	}
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
 		}
-		var remark string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", fieldItem).Scan(&remark)
-		c.Header("X-Folder-Name", remark)
 	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	recordID, err := strconv.Atoi(data)
+	beaconURL, err := url.Parse(data)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
+		c.String(http.StatusBadRequest, "invalid url")
 		return
 	}
-	var fragment int
-	DB.QueryRow("SELECT COUNT(*) FROM documents WHERE owner = $1 AND id = $2", sessionUser(c.Request), recordID).Scan(&fragment)
-	if fragment == 0 {
-		c.String(http.StatusForbidden, "forbidden")
-		return
+	beaconPort := beaconURL.Port()
+	if beaconPort == "" {
+		switch beaconURL.Scheme {
+		case "https":
+			beaconPort = "443"
+		case "http":
+			beaconPort = "80"
+		}
 	}
-	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
 	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	c.Data(200, "application/pdf", attachment)
+	beacon, err := net.DialUDP("udp", nil, beaconAddr)
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	defer beacon.Close()
+	beacon.Write([]byte("export.ready"))
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerApproveTeams(r gin.IRouter) {
+	r.Group("/teams").POST("/approve/:id", ApproveTeams)
 }

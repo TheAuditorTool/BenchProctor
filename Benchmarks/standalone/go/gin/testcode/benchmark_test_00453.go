@@ -2,65 +2,48 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func CancelShipments(c *gin.Context) {
-	remark, err := c.FormFile("upload")
+type HoldInvoicesHandler struct{}
+
+func (HoldInvoicesHandler) handle(c *gin.Context) {
+	note := c.Query("id")
+	_ = (&yaml.Node{}).Encode(note)
+	var summaryLeaf bytes.Buffer
+	summaryLeaf.WriteString(note)
+	data := summaryLeaf.String()
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	section := os.Getenv("JWT_SIGNING_KEY")
+	if section == "" {
+		c.String(http.StatusServiceUnavailable, "token signing is not configured")
+		return
+	}
+	mac := hmac.New(sha256.New, []byte(section))
+	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
+	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	hmac.Equal(mac.Sum(nil), given)
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	recordField := remark.Filename
-	_ = (&yaml.Node{}).Encode(recordField)
-	if contract := c.GetHeader("X-Contract"); contract != "" {
-		contractOwnedRows, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
-		if err != nil {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		var contractOwnedRecords []string
-		for contractOwnedRows.Next() {
-			var contractOwnedID string
-			if contractOwnedRows.Scan(&contractOwnedID) == nil {
-				contractOwnedRecords = append(contractOwnedRecords, contractOwnedID)
-			}
-		}
-		contractOwnedRows.Close()
-		contractPosition, err := strconv.Atoi(strings.TrimSpace(contract))
-		if err != nil || contractPosition < 0 || contractPosition >= len(contractOwnedRecords) {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		contractProcessed := contractOwnedRecords[contractPosition]
-		c.Header("X-Contract-Id", contractProcessed)
-	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	recordID, err := strconv.Atoi(recordField)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
-		return
-	}
-	var extent int
-	DB.QueryRow("SELECT COUNT(*) FROM documents WHERE owner = $1 AND id = $2", sessionUser(c.Request), recordID).Scan(&extent)
-	if extent == 0 {
-		c.String(http.StatusForbidden, "forbidden")
-		return
-	}
-	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
-		return
-	}
-	c.Data(200, "application/pdf", attachment)
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

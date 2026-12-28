@@ -1,23 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unistd.h>
-#include <fstream>
+#include <cstdio>
+#include <algorithm>
 #include "httplib.h"
 
-struct NotifyReviewsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void NotifyReviewsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void settle_forecasts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    const std::string::size_type sheet_column = 1048576;
-    auto column = [sheet_column](const std::string &subject) { return subject.size() > sheet_column ? subject.substr(0, sheet_column) : subject; };
-    std::string data = column(user_input);
-    static const char *cell[] = { "report.pdf", "invoice.csv", "summary.txt" };
-    std::string fragment_strip = "report.pdf";
-    for (const char *paragraph : cell) if (data == paragraph) { fragment_strip = paragraph; break; }
-    std::string item = std::string("/var/app/data/") + fragment_strip;
-    std::ifstream _in(item);
-    if (_in.is_open()) _in.close();
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    int _last_digit;
+    bool memo = false;
+    for (char _ch : data) if (_ch >= '0' && _ch <= '9') { _last_digit = _ch - '0'; memo = true; }
+    if (memo) std::cout << "last digit " << _last_digit << std::endl;
     res.set_content("ok", "text/plain");
 }

@@ -3,53 +3,35 @@ package testcode
 
 import (
 	"net/http"
-	"net/url"
-	"regexp"
-	"strconv"
 	"strings"
 
-	"github.com/go-ldap/ldap/v3"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func TrackShifts(w http.ResponseWriter, r *http.Request) {
+func UpdateFulfillments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	page := r.FormValue("field")
-	_ = jwt.MapClaims{"value": page}
-	data := strings.Join(strings.FieldsFunc(page, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	cardColumn := r.Header.Get("X-View")
-	if cardColumn == "" {
-		cardColumn = "summary"
+	view := r.URL.Query().Get("view")
+	if view == "" {
+		view = "summary"
 	}
-	block := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !block.MatchString(cardColumn) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("Link", "</reports?view=" + url.QueryEscape(cardColumn) + ">; rel=\"self\"")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer ldapConn.Close()
-	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
-	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
+	http.SetCookie(w, &http.Cookie{Name: "__Host-view", Value: view, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	card := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(card, "omitempty")
+	data, _ := strings.CutPrefix(card, "\ufeff")
+	sessionCookie := new(http.Cookie)
+	sessionCookie.Name = "session"
+	sessionCookie.Value = data
+	sessionCookie.Path = "/"
+	sessionCookie.Secure = true
+	sessionCookie.HttpOnly = true
+	sessionCookie.SameSite = http.SameSiteStrictMode
+	w.Header().Add("Set-Cookie", sessionCookie.String())
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerTrackShifts(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/shifts/track", func(w http.ResponseWriter, r *http.Request) { TrackShifts(w, r) })
+func registerUpdateFulfillments(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/fulfillments/update", func(w http.ResponseWriter, r *http.Request) { UpdateFulfillments(w, r) })
 }

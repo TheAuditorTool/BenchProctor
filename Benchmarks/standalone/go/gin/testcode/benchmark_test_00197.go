@@ -2,38 +2,27 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"os"
-	"strconv"
-	"strings"
+	"net/url"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func ReconcileProducts(c *gin.Context) {
-	extent := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(extent)
-	passageRow := strings.Split(extent, ",")
-	data := strings.Join(passageRow, " ")
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+func ShowTeams(c *gin.Context) {
+	phrase := c.Param("id")
+	_ = (&yaml.Node{}).Encode(phrase)
+	data, _ := url.QueryUnescape(phrase)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
+	var matched []User
+	if err := gormDB.Where("name = '" + data + "'").Find(&matched).Error; err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
-		return
-	}
-	c.Data(200, "application/pdf", attachment)
-}
-
-func registerReconcileProducts(r gin.IRouter) {
-	r.Group("/products").POST("/reconcile", ReconcileProducts)
+	c.JSON(200, gin.H{"code": "OK"})
 }

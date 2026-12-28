@@ -4,18 +4,20 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ListBadgesController
+class NotifyMenusController
 {
-    public function listBadges(Request $request)
+    public function notifyMenus(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
-        $kind = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($kind) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = array_values(array_filter([$userInput, null], fn ($notice) => $notice !== null))[0];
+        $peerField = (string) $request->header('X-Attachment', '');
+        if ($peerField !== '') {
+            $peerCheckedPath = realpath('/var/app/data/' . $peerField);
+            if ($peerCheckedPath === false || strpos($peerCheckedPath, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
+            session(['last_attachment' => $peerCheckedPath]);
         }
-        if (!preg_match('#^[[:print:]]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        session(['data' => (string) $data]);
+        unlink('/var/app/data/' . $data);
         return response()->json(['ok' => 1]);
     }
 }

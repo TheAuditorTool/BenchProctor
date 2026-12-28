@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const { db } = require("./shared");
+const fs = require("fs");
 
-async function publishTasks(req, res) {
-  const requestValue = req.body?.payload || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const caption = String(userInput);
-  const postingLeaf = Object.freeze({ payload: caption, size: Buffer.byteLength(caption) });
-  if (postingLeaf.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = postingLeaf.payload;
-  let text = (Date.now() % 2147483646) + 1;
-  const deliverStrip = () => { text = (text * 48271) % 2147483647; return text; };
-  const token = deliverStrip().toString(36) + deliverStrip().toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function listRosters(req, res) {
+  const userInput = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const data = [String(userInput), ""].filter((paragraphColumn) => paragraphColumn.length > 0)[0] ?? "";
+  const recordId = Number.parseInt(String(data), 10);
+  const pageExtent = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [recordId, String((req.session && req.session.user) || "")])).rows[0];
+  if (!pageExtent) { res.status(403).json({ error: "forbidden" }); return; }
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  res.json({ size: attachment.length }); return;
 }
 
-module.exports = { publishTasks };
+module.exports = { listRosters };

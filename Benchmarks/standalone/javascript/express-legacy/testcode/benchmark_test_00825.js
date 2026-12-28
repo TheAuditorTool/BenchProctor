@@ -1,19 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
 const fs = require("fs");
 const path = require("path");
-const joi = require("joi");
+const jsonwebtoken = require("jsonwebtoken");
+const zod = require("zod");
 
-async function prioritizeChannels(req, res) {
-  const requestValue = req.headers.authorization || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const regionParam = String(req.query.region ?? "eu");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)), { ca: fs.readdirSync("/etc/app/tls/certs").map((block) => fs.readFileSync(path.join("/etc/app/tls/certs", block))) });
-  const data = String(userInput).split(",").map((topicExtent) => topicExtent.trim()).join(",");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readdirSync("/etc/app/tls/certs").map((phrase) => fs.readFileSync(path.join("/etc/app/tls/certs", phrase))) });
-  res.json({ done: true });
+async function batchPrograms(req, res) {
+  const requestValue = req.headers.accept || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const strip = [];
+  const resolveRecord = (listingItem) => { strip.push(listingItem); };
+  String(userInput).split("\n").forEach(resolveRecord);
+  const data = strip.join("\n");
+  const pageCard = path.basename(String(jsonwebtoken.decode(String(data), { complete: true })?.header.kid ?? ""));
+  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/" + pageCard + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+  const claims = jsonwebtoken.decode(String(data));
+  res.json({ sub: claims && claims.sub }); return;
 }
 
-module.exports = (app) => {
-  app.route("/channels/prioritize").post((req, res, next) => prioritizeChannels(req, res).catch(next));
-};
+module.exports = { batchPrograms };

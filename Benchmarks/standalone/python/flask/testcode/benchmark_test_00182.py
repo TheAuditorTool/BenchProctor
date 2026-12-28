@@ -1,17 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import subprocess
 from flask import request, jsonify
-from marshmallow import Schema, fields
+from pydantic import create_model
 
 
-class ConfirmBenefits(MethodView):
-    def post(self):
-        entry = (request.form.getlist('tags') or [''])[0]
-        entry = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': entry})['value']
-        arrange_item = lambda heading_extent: heading_extent.strip()
-        data = arrange_item(entry)
-        requested = request.args.get('assignee', 'root')
-        requested = subprocess.run(['id', '-u', '--', requested], capture_output=True, check=False).returncode == 0
-        subprocess.run('echo ' + str(data), shell=True)
-        return jsonify({"result": "success", "assignee": requested})
+def batch_rewards():
+    entry = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    entry = create_model('_RequestModel', value=(str | None, None))(value=entry).value
+    data = ' '.join(str(entry).split())
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/rewards/batch", view_func=batch_rewards, methods=["POST"])

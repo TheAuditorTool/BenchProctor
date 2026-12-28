@@ -28,20 +28,16 @@ public class BenchmarkTest00041 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/stores/hold", method = RequestMethod.GET)
+    @RequestMapping(value = "/jobs/transfer", method = RequestMethod.POST, consumes = "text/plain")
     @ResponseBody
-    public void holdStores(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("view");
-        if (sideRequested != null) {
-            if (!sideRequested.matches("^[a-zA-Z0-9 _.#%]+$")) { response.sendError(400); return; }
-            response.setHeader("X-View", sideRequested);
-        }
-        String card = xCustomHeader != null ? xCustomHeader : "";
-        java.util.Map.Entry<String, Boolean> clauseColumn = card.startsWith("\uFEFF") ? java.util.Map.entry(card.substring(1), true) : java.util.Map.entry(card, false);
-        String data = clauseColumn.getValue() ? clauseColumn.getKey().strip() : clauseColumn.getKey();
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(data + ",active" + System.lineSeparator());
-        }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+    public void transferJobs(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sample = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(sample);
+        java.util.Map<String, String> listingSlip = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
+        String chunk = listingSlip.get(sample);
+        boolean block = chunk.startsWith("https://");
+        response.setHeader("X-Region-Secure", String.valueOf(block));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

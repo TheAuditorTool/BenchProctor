@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "jwt"
 require "base64"
 
-class NotifyTransfers < Sinatra::Base
+class PricePromotions < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,18 +20,34 @@ class NotifyTransfers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/*id" do
-    user_input = params[:id].to_s
-    data = +""
-    data << user_input.to_s
-    detail = OpenSSL::Cipher.new("chacha20-poly1305")
-    detail.encrypt
-    detail.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, detail.key_len]
-    portion_card = detail.random_iv
-    detail.auth_data = ""
-    extent = portion_card + detail.update(data.to_s) + detail.final + detail.auth_tag
-    sealed = Base64.strict_encode64(extent)
+  post "/promotions/price" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = sprintf("%s", user_input)
+    peer_field_value = request.env["HTTP_X_DEVICE_TOKEN"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, nil, true, algorithm: "RS256") do |peer_fields|
+          peer_key_file = File.join("/etc/app/keys/device", File.basename(peer_fields["kid"].to_s) + ".pub")
+          raise JWT::DecodeError, "unknown signing key" unless File.file?(peer_key_file)
+          OpenSSL::PKey::RSA.new(File.read(peer_key_file))
+        end
+        session[:device] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        halt 401, JSON.generate({ error: "invalid device token" })
+        return
+      end
+    end
+    payload_b64, signature_b64 = data.to_s.split(".", 2)
+    payload = Base64.urlsafe_decode64(payload_b64.to_s)
+    element_field = Base64.urlsafe_decode64(signature_b64.to_s)
+    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
+    unless partner_key.verify("SHA256", element_field, payload)
+      halt 403, JSON.generate({ error: "invalid signature" })
+      return
+    end
+    order = JSON.parse(payload)
     content_type :json
-    JSON.generate({ sealed: sealed })
+    JSON.generate({ order: order["id"] })
   end
 end

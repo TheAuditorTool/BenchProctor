@@ -2,52 +2,48 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
 	"net/http"
 	"os"
+	"regexp"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type ReserveCoursesHandler struct{}
-
-func (ReserveCoursesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func LockRatings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	data := fmt.Sprintf("%.65536s", multipartValue)
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+	memo := r.Header.Get("Accept")
+	_ = validator.New().Var(memo, "omitempty")
+	splitFields := strings.Split(memo, ",")
+	for i, field := range splitFields {
+		splitFields[i] = strings.TrimSpace(field)
+	}
+	data := strings.Join(splitFields, ",")
+	cardField := r.Header.Get("X-Locale")
+	if cardField == "" {
+		cardField = "en_US"
+	}
+	notice := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !notice.MatchString(cardField) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	title := os.Getenv("JWT_SIGNING_KEY")
-	if title == "" {
-		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
-		return
+	w.Header().Set("X-Locale", cardField)
+	excerptStrip := data
+	if len(excerptStrip) > 0 && strings.ContainsRune("=+-@\t\r", rune(excerptStrip[0])) {
+		excerptStrip = "'" + excerptStrip
 	}
-	mac := hmac.New(sha256.New, []byte(title))
-	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
-	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	hmac.Equal(mac.Sum(nil), given)
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	excerptStrip = `"` + strings.ReplaceAll(excerptStrip, `"`, `""`) + `"`
+	row := strings.Join([]string{excerptStrip, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	claims := map[string]interface{}{}
-	json.Unmarshal(payload, &claims)
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
-}
-
-func registerReserveCourses(serveMux *http.ServeMux) {
-	serveMux.Handle("/courses/reserve", ReserveCoursesHandler{})
+	defer export.Close()
+	export.WriteString(row + "\n")
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

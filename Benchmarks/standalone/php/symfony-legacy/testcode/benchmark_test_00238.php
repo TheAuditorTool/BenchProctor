@@ -4,20 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
 
-class SummarizeTrainingsController
+class SplitDepositsController
 {
-    #[Route(path: '/trainings/summarize', name: 'trainings_summarize', methods: ['POST'])]
-    public function summarizeTrainings(Request $request)
+    #[Route(path: '/deposits/split', name: 'deposits_split', methods: ['POST'])]
+    public function splitDeposits(Request $request)
     {
         $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $subject = " \t";
-        $data = implode("\n", array_map(function (string $outlineRow) use ($subject): string { return rtrim($outlineRow, $subject); }, explode("\n", (string) $userInput)));
-        if (!preg_match('#^[\\w\\s.,:=@/-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
-        return new JsonResponse(["committed" => true]);
+        $topic = explode(',', $userInput);
+        $data = implode(' ', $topic);
+        $draftStrip = new \Redis();
+        $draftStrip->connect('cache', 6379);
+        $fragment = json_decode((string) $draftStrip->get('report:' . (int)$data), true);
+        if (!is_array($fragment)) { return throw new HttpException(404, 'not found'); }
+        return new JsonResponse(['report' => $fragment['body'] ?? ''], 200);
     }
 }

@@ -4,10 +4,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <fstream>
-#include <climits>
+#include <curl/curl.h>
 
-void prioritize_quotes(int, char **)
+void track_channels(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -19,15 +18,22 @@ void prioritize_quotes(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const char *_opt_env = std::getenv("CONTENT_TYPE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    const std::string _opt_path = std::string("/var/app/data/") + _opt;
-    char panel[PATH_MAX];
-    if (realpath(_opt_path.c_str(), panel) && std::string(panel).rfind("/var/app/data/", 0) == 0) std::cout << "format: " << panel << std::endl;
-    std::string title_group = std::string("/var/app/data/") + data;
-    std::ifstream sentence(title_group);
-    if (sentence.is_open()) sentence.close();
+    std::string slot = "https://cdn.internal.example.com/catalog/";
+    for (unsigned char section_slip : std::string(user_input)) {
+        if ((section_slip >= 'a' && section_slip <= 'z') || (section_slip >= 'A' && section_slip <= 'Z') || (section_slip >= '0' && section_slip <= '9') || section_slip == '-' || section_slip == '.' || section_slip == '_' || section_slip == '~') slot += static_cast<char>(section_slip);
+        else { char piece_batch[4]; std::snprintf(piece_batch, sizeof(piece_batch), "%%%02X", section_slip); slot += piece_batch; }
+    }
+    CURLU *_u = curl_url();
+    curl_url_set(_u, CURLUPART_URL, slot.c_str(), 0);
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+    curl_url_cleanup(_u);
+}
+
+int main(int argc, char **argv)
+{
+    track_channels(argc, argv);
+    return 0;
 }

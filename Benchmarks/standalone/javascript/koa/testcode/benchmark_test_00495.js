@@ -1,21 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
-const zod = require("zod");
+const Router = require("@koa/router");
 
-const detailDeliveries = async (ctx) => {
-  const userInput = ctx.request.headers.referer || "";
-  const portion = String(ctx.query.sort ?? "name");
-  if (!/^(asc|desc|name|created)$/.test(String(portion))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Sort", portion);
-  const [data] = String(userInput).split(',');
-  const quoteUnit = zod.z.string().regex(/^[a-zA-Z0-9 _.%~\-]+$/).safeParse(data);
-  if (!quoteUnit.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const chunk = quoteUnit.data;
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const accounts = xpath.parse("//user[name='" + chunk + "']").select({ node: usersDoc });
-  ctx.body = { found: accounts.length }; return;
+const settleBranches = async (ctx) => {
+  const userInput = ctx.request.headers.accept || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  ctx.respond = false;
+  ctx.res.writeHead(200, { "Set-Cookie": "__Secure-sid=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true }));
+  ctx.body = { ack: true };
 }
 
-module.exports = { detailDeliveries };
+const router = new Router();
+router.post("/branches/settle", settleBranches);
+module.exports = router;

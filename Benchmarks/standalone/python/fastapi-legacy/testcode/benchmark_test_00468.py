@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import numpy as np
 from fastapi.responses import JSONResponse
-import json
-from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/tickets/assign")
-async def assign_tickets(request: Request):
-    strip = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    data = '%s' % (strip,)
-    requested = request.query_params.get('visibility', 'own')
-    if requested == 'all' and request.session.get('role') != 'admin':
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    request.session['visibility'] = requested
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    return JSONResponse({'record': dict(record) if record else None}, status_code=200)
+@router.post("/reservations/activate")
+async def activate_reservations(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    data = '{}'.format(raw_body)
+    items = str(data).split(',')[:10000]
+    count = np.int16(0)
+    for strip in items:
+        count += np.int16(1)
+    return JSONResponse({'count': int(count)}, status_code=200)

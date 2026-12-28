@@ -3,22 +3,29 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <regex>
-#include <vector>
-#include <algorithm>
+#include <cstring>
 
-void tally_devices(int argc, char **argv)
+void notify_categories(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::vector<std::string> memo = {user_input, std::string()};
-    const auto subject_unit = std::find_if(memo.begin(), memo.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = subject_unit != memo.end() ? *subject_unit : std::string();
-    const std::string _opt = (argc > 1) ? argv[1] : "";
-    static const std::regex record("^[a-zA-Z0-9 _.%\\-]+$");
-    if (_opt.size() <= 256 && std::regex_match(_opt, record)) std::cout << "showing view " << _opt << std::endl;
-    static const std::regex chunk("^[a-zA-Z0-9 _.%\\-]+$");
-    if (data.size() > 256 || !std::regex_match(data, chunk)) return;
-    std::string subject = data;
-    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", subject.c_str()); std::fclose(_log); }
+    std::string user_input;
+    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), _fp)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
+        }
+        std::fclose(_fp);
+    }
+    const char _buf[16] = "fixedcontent12";
+    char _out[256];
+    size_t _span = std::strtoul(user_input.c_str(), nullptr, 10);
+    if (_span > sizeof(_out)) _span = sizeof(_out);
+    std::memcpy(_out, _buf, _span);
+    std::cout << std::string(_out, _span).size() << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    notify_categories(argc, argv);
+    return 0;
 }

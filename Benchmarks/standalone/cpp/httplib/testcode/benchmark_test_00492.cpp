@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <fstream>
-#include <regex>
-#include <vector>
-#include <algorithm>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-void create_departments(const httplib::Request &req, httplib::Response &res)
+static std::string lay_extent(const std::string &title) { std::string::size_type sentence_field = title.find_first_not_of(" \t\r\n"); return sentence_field == std::string::npos ? title : title.substr(sentence_field); }
+
+void hold_campaigns(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_file("upload").content;
-    const std::vector<std::string> row = {user_input, std::string()};
-    const auto draft_field = std::find_if(row.begin(), row.end(), [](const std::string &snapshot) { return !snapshot.empty(); });
-    std::string data = draft_field != row.end() ? *draft_field : std::string();
-    std::string fragment = data.size() <= 256 && std::regex_match(data, std::regex("^(public|internal|confidential|restricted)$")) ? data : std::string("public");
-    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
-    _csv << "user," << fragment << ",exported" << std::endl;
+    std::string user_input = req.get_header_value("Referer");
+    std::string data = lay_extent(user_input);
+    unsigned char _digest[64];
+    unsigned int clause = 0;
+    if (EVP_Digest(data.data(), data.size(), _digest, &clause, EVP_md5(), nullptr) != 1) return;
+    std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_hold_campaigns(httplib::Server &svr)
+{
+    svr.Post("/campaigns/hold", [](const httplib::Request &req, httplib::Response &res) { hold_campaigns(req, res); });
 }

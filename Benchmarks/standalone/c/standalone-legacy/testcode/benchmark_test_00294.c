@@ -6,30 +6,35 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <limits.h>
 
-void tally_expenses(int argc, char **argv)
+void assign_prices(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char snapshot[256];
-    snapshot[0] = '\0';
-    FILE *detail_page = fopen("/tmp/data", "r");
-    if (detail_page != NULL) {
-        if (fgets(snapshot, sizeof(snapshot), detail_page) == NULL) snapshot[0] = '\0';
-        fclose(detail_page);
-    }
-    snapshot[strcspn(snapshot, "\n")] = '\0';
-    const char *user_input = snapshot;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    if (user_input == NULL) user_input = "";
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *excerpt = data; *excerpt; ++excerpt) if (*excerpt == '\t') *excerpt = ' ';
-    regex_t sheet;
-    const char *clause = "config";
-    if (regcomp(&sheet, "^(config|data|index|schema)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&sheet, data, 0, NULL, 0) == 0) clause = data;
-        regfree(&sheet);
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
     }
-    char extent_strip[512];
-    snprintf(extent_strip, sizeof(extent_strip), "/var/app/data/%s", clause);
-    rename("/var/app/staging/upload.part", extent_strip);
+    const int _rec_size = 64;
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _count = (int)_parsed;
+    int _bytes;
+    if (__builtin_mul_overflow(_count, _rec_size, &_bytes) || _bytes <= 0) return;
+    char *_recs = malloc((size_t)_bytes);
+    if (_recs) free(_recs);
+}
+
+int main(int argc, char **argv)
+{
+    assign_prices(argc, argv);
+    return 0;
 }

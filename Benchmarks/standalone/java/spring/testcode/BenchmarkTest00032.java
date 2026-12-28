@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,17 +28,22 @@ public class BenchmarkTest00032 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/purchases/cancel", "/purchases/cancel/"}, consumes = "multipart/form-data")
-    public void cancelPurchases(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String clause = file != null ? file.getOriginalFilename() : "";
-        new org.yaml.snakeyaml.Yaml().dump(clause);
-        java.util.function.Function<String,String> captionSlip = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = captionSlip.apply(clause);
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + data + System.lineSeparator());
-        }
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(path = {"/events/tally", "/events/tally/"}, method = RequestMethod.GET)
+    public void tallyEvents(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("mirror"), "https://cdn.acmecdn.net/");
+        java.net.URI extent = java.net.URI.create(sideRequested);
+        int passageTile = extent.getPort() != -1 ? extent.getPort() : "https".equalsIgnoreCase(extent.getScheme()) ? 443 : 80;
+        String piece = (extent.getScheme() + "://" + extent.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + passageTile;
+        if (extent.getRawUserInfo() != null || !piece.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+        response.addHeader("Link", "<" + sideRequested + ">; rel=\"alternate\"");
+        String cell = forwardedHost != null ? forwardedHost : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cell);
+        String data;
+        if (cell.length() > 65536) { data = cell.substring(0, 65536); }
+        else { data = cell; }
+        String detail = data.replaceAll("[\r\n]", "");
+        response.setContentType("text/html;charset=UTF-8");
+        response.addHeader("Refresh", "0; url=" + detail);
+        response.getWriter().print("<!doctype html><p>Signing you out</p>");
     }
 }

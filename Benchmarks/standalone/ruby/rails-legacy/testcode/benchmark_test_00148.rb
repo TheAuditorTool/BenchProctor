@@ -2,11 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "securerandom"
-require "digest"
 
-class ArchiveBadgesController < ApplicationController
+class ReassignForecastsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,13 +11,12 @@ class ArchiveBadgesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def archive_badges
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = "%s" % user_input
-    slot = [*"a".."z", *"A".."Z", *"0".."9"]
-    token = slot.shuffle(random: SecureRandom).first(24).join
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
-    render json: { reset: "sent" }
+  def reassign_forecasts
+    user_input = request.query_parameters[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.gsub("\u0000", "")
+    entry = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    Rails.logger.info("Action: " + entry)
+    render json: { status: "ok" }
   end
 end

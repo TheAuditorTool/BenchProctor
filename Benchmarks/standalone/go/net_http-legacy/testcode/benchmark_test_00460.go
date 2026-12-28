@@ -2,51 +2,47 @@
 package testcode
 
 import (
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/sha256"
-	"encoding/hex"
-	"io/ioutil"
+	"encoding/json"
 	"net/http"
-	"os"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"gopkg.in/yaml.v3"
 )
 
-func UpdateListings(w http.ResponseWriter, r *http.Request) {
+func NotifyBalances(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	item, err := ioutil.ReadAll(r.Body)
-	if err != nil {
+	var extent struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&extent); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	remarkExtent := string(item)
-	_ = (&yaml.Node{}).Encode(remarkExtent)
-	data := strings.ReplaceAll(remarkExtent, "\x00", "")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	sealed, err := hex.DecodeString(data)
+	segmentUnit := extent.Item.Value
+	_ = (&yaml.Node{}).Encode(segmentUnit)
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
+		}
+		return r
+	}, segmentUnit)
+	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
 	if err != nil {
-		http.Error(w, "malformed token", http.StatusBadRequest)
+		http.Error(w, "malformed order", http.StatusBadRequest)
 		return
 	}
-	card, err := des.NewTripleDESCipher(keyHash[:24])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
+	if totalNode != nil {
+		orderTotal := totalNode.InnerText()
+		RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
+	} else {
+		http.Error(w, "order total missing", http.StatusBadRequest)
 	}
-	if len(sealed) < 2*des.BlockSize || len(sealed)%des.BlockSize != 0 {
-		http.Error(w, "malformed token", http.StatusBadRequest)
-		return
-	}
-	plainOut := make([]byte, len(sealed)-des.BlockSize)
-	cipher.NewCBCDecrypter(card, sealed[:des.BlockSize]).CryptBlocks(plainOut, sealed[des.BlockSize:])
-	RespondJSON(w, http.StatusOK, map[string]string{"plain": string(plainOut)})
-}
-
-func registerUpdateListings(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/listings/update", func(w http.ResponseWriter, r *http.Request) { UpdateListings(w, r) })
 }

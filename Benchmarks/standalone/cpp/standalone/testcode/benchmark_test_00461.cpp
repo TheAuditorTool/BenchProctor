@@ -2,26 +2,33 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <regex>
-#include <unordered_map>
 
-struct LeafletRecord { std::string notice; };
-
-void unlock_tours(int, char **)
+void cancel_donations(int, char **)
 {
-    const char *_opt_env = std::getenv("HTTP_REFERER");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::unordered_map<std::string, std::string> phrase_card = {{"orders", "https://api.internal.example.com/orders"}, {"account", "https://cdn.internal.example.com/account"}};
-    const auto quote = phrase_card.find(_opt);
-    if (quote != phrase_card.end()) std::clog << "return address=" << quote->second << '\n';
-    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    LeafletRecord paragraph{user_input};
-    std::string data = paragraph.notice;
-    static const std::regex _hw("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
-    if (data.size() > 2048 || !std::regex_match(data, _hw)) return;
-    std::string posting = data;
-    std::string _loc = posting;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::cout << "Location: " << _loc << "\r\n" << "\r\n";
+    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
+    const char *snapshot = std::getenv("APP_REQUEST_VALUE");
+    std::string data = snapshot ? snapshot : "";
+    const char *_opt_env = std::getenv("HTTP_ORIGIN");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    bool slot_piece = !_opt.empty() && _opt[0] == '/' && _opt.compare(0, 2, "//") != 0;
+    for (char row : _opt) if (row == '\\' || static_cast<unsigned char>(row) <= ' ') slot_piece = false;
+    if (slot_piece) std::clog << "showing origin " << _opt << std::endl;
+    std::string _attr;
+    for (char _c : data) {
+        if (_c == '&') _attr += "&amp;";
+        else if (_c == '"') _attr += "&quot;";
+        else if (_c == '\'') _attr += "&#39;";
+        else if (_c == '<') _attr += "&lt;";
+        else if (_c == '>') _attr += "&gt;";
+        else _attr.push_back(_c);
+    }
+    std::puts((std::string("Content-Type: text/html\r\n\r\n") + std::string("<!DOCTYPE html><meta http-equiv=\"refresh\" content=\"0; url=") + _attr + "\">").c_str());
+}
+
+int main(int argc, char **argv)
+{
+    cancel_donations(argc, argv);
+    return 0;
 }

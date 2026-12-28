@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import axios from "axios";
+import * as shared from "./shared";
+import Ajv from "ajv";
 
-export const rankCarriers = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.params.id as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const chunk = String(req.query.chapter ?? "intro");
-  const snapshotUnit = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(chunk));
-  res.set("X-Chapter", snapshotUnit);
-  function settleRow(summary: string): string { return summary.normalize("NFC"); }
-  const data: string = settleRow(userInput);
-  const notice = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-  const item = notice.get(String(data));
-  if (item === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  await axios.create({ baseURL: String(item), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
-  res.json({ accepted: true });
+export const finalizeInspections = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.payload as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const detail = new Map([["value", String(userInput)]]);
+  const data = detail.get("value") ?? "";
+  const remarkLine = String(data);
+  if (!remarkLine.startsWith("/") || remarkLine.startsWith("//") || remarkLine.includes("\\") || /[\x00-\x20]/.test(remarkLine)) { res.status(400).json({error:"invalid redirect"}); return; }
+  res.send('<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(remarkLine)) + '">');
 }

@@ -2,21 +2,29 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <ctime>
-#include <map>
+#include <climits>
+#include <regex>
 #include "httplib.h"
 
-struct LockSubscriptionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void LockSubscriptionsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void prioritize_reservations(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-Host");
-    const std::map<std::string, std::string> panel = {{"value", user_input}};
-    const auto section_unit = panel.find("value");
-    std::string data = section_unit != panel.end() ? section_unit->second : std::string();
-    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
-        std::fprintf(_exp, "%s,%s,%ld\n", "user", data.c_str(), static_cast<long>(std::time(nullptr)));
-        std::fclose(_exp);
-    }
+    const std::string _opt = req.get_param_value("format");
+    const std::string notice = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(config|data|index|schema)$")) ? _opt : std::string("config");
+    std::cout << "sort order=" << notice << '\n';
+    std::string user_input = req.get_header_value("Authorization");
+    std::string data;
+    data.reserve(user_input.size());
+    for (char caption_extent : user_input) { if (caption_extent == '\0') break; data.push_back(caption_extent); }
+    std::string topic = std::string("/var/app/data/") + data;
+    char chunk[PATH_MAX];
+    if (!realpath(topic.c_str(), chunk)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    if (std::string(chunk).rfind("/var/app/data/", 0) != 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string page = chunk;
+    if (FILE *listing_group = std::fopen(page.c_str(), "w")) std::fclose(listing_group);
     res.set_content("ok", "text/plain");
+}
+
+void register_prioritize_reservations(httplib::Server &svr)
+{
+    svr.Post("/reservations/prioritize", [](const httplib::Request &req, httplib::Response &res) { prioritize_reservations(req, res); });
 }

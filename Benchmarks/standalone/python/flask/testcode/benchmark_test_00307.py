@@ -1,15 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
+from flask import send_file
+import re
 from flask import request, jsonify
-import hashlib
+from flask import session
+import json
 from pydantic import create_model
-from app_runtime import db
 
 
-def update_locations():
-    card = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    card = create_model('_RequestModel', value=(str | None, None))(value=card).value
-    data = '%s' % str(card)
-    token = random.randbytes(16).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+def notify_installments():
+    requested = request.args.get('view', '')
+    if requested:
+        if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", requested):
+            return jsonify({'error': 'forbidden'}), 400
+        session['view'] = requested
+    clause = request.headers.get('Referer', '')
+    clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
+    try:
+        data = json.loads(clause).get('value', clause)
+    except (json.JSONDecodeError, AttributeError):
+        data = clause
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    return send_file('/var/app/data/' + str(data))

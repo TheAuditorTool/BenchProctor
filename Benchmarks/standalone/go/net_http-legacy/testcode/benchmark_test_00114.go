@@ -2,51 +2,26 @@
 package testcode
 
 import (
-	"log"
 	"net/http"
-	"os"
-	"regexp"
-	"strings"
-
-	"github.com/go-playground/validator/v10"
 )
 
-func ApproveVisits(w http.ResponseWriter, r *http.Request) {
+func TransferLessons(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	draft := r.URL.Query().Get("view")
-	if draft == "" {
-		draft = "summary"
+	tile := r.Header.Get("X-Forwarded-For")
+	captionBatch := r.URL.Query().Get("theme")
+	if captionBatch == "" {
+		captionBatch = "classic"
 	}
-	columnGroup := validator.New()
-	columnGroup.RegisterValidation("schema", func(field validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(field.Field().String())
-	})
-	if err := columnGroup.Var(draft, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	log.Printf("request view=%s", draft)
-	subject := r.FormValue("multipart_field")
-	_ = validator.New().Var(subject, "omitempty")
-	data := strings.ReplaceAll(subject, "\x00", "")
-	block := validator.New()
-	block.RegisterValidation("schema", func(cardColumn validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(cardColumn.Field().String())
-	})
-	if err := block.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	row := strings.Join([]string{data, "active"}, ",")
-	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer export.Close()
-	export.WriteString(row + "\n")
+	http.SetCookie(w, &http.Cookie{Name: "theme", Value: captionBatch, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sessionCookie := new(http.Cookie)
+	sessionCookie.Name = "session"
+	sessionCookie.Value = tile
+	sessionCookie.Path = "/"
+	sessionCookie.HttpOnly = true
+	sessionCookie.SameSite = http.SameSiteStrictMode
+	w.Header().Add("Set-Cookie", sessionCookie.String())
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,21 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
-const joi = require("joi");
+const zod = require("zod");
 
-async function rateTours(req, res) {
-  const requestValue = (req.body.item && req.body.item.value) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const textRow = String(req.query.theme ?? "light");
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(textRow)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Theme", textRow);
-  const subject = new Map([["value", String(userInput)]]);
-  const data = subject.get("value") ?? "";
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
+async function reserveCampaigns(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const summary = zod.z.string().safeParse(requestValue);
+  const userInput = summary.success ? summary.data : requestValue;
+  const tokenParam = String(req.query.token ?? "");
+  if (tokenParam) {
+    res.append("Set-Cookie", "__Secure-token=" + encodeURIComponent(String(tokenParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
+  const data = Buffer.from(userInput, "base64").toString();
+  res.cookie("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/tours/rate").post((req, res, next) => rateTours(req, res).catch(next));
-};
+module.exports = { reserveCampaigns };

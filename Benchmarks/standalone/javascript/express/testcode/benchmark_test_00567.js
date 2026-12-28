@@ -1,24 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const express = require("express");
+const { db } = require("./shared");
+const fs = require("fs");
 
-async function summarizePartners(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const notice = String(userInput);
-  const partSheet = Object.freeze({ payload: notice, size: Buffer.byteLength(notice) });
-  if (partSheet.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = partSheet.payload;
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const outline = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  crypto.createCipheriv("des-ede3-ecb", outline, null).update(String(data));
-  res.json({ done: true });
+async function transferVehicles(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:transferVehicles"])).rows[0]?.value ?? "");
+  const rangeParam = String(req.query.range ?? "own");
+  if (rangeParam === "all") {
+    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  }
+  res.set("X-Range", rangeParam === "all" ? "all" : "own");
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const recordId = Number.parseInt(String(data), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  res.json({ size: attachment.length }); return;
 }
 
-const router = express.Router();
-router.post("/summarize", summarizePartners);
-module.exports = router;
+async function storeTransferVehicles(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:transferVehicles", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = (app) => {
+  app.route("/vehicles/transfer").post(transferVehicles);
+  app.route("/vehicles/transfer/draft").post(storeTransferVehicles);
+};

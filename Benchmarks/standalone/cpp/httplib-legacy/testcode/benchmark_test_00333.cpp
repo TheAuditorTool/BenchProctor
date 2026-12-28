@@ -1,25 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <ctime>
-#include <regex>
+#include <algorithm>
+#include <sys/random.h>
+#include <cctype>
 #include "httplib.h"
 
-void reserve_balances(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.body;
-    std::string data = user_input.substr(0, 1048576);
-    static const std::regex _re("^[a-zA-Z0-9 _.#%]+$");
-    std::string posting = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
-        std::fprintf(_exp, "%s,%s,%ld\n", "user", posting.c_str(), static_cast<long>(std::time(nullptr)));
-        std::fclose(_exp);
-    }
-    res.set_content("ok", "text/plain");
-}
+struct NotebookRow { std::string piece; };
+struct PrioritizeVouchersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_reserve_balances(httplib::Server &svr)
+void PrioritizeVouchersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/balances/reserve", [](const httplib::Request &req, httplib::Response &res) { reserve_balances(req, res); });
+    std::string user_input = req.get_header_value("Host");
+    NotebookRow section_piece{user_input};
+    std::string data = section_piece.piece;
+    unsigned long long _token;
+    if (getrandom(&_token, sizeof(_token), 0) != static_cast<ssize_t>(sizeof(_token))) { res.status = 503; res.set_content("token generator unavailable", "text/plain"); return; }
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << static_cast<unsigned long long>(_token) << std::endl;
+    res.set_content("ok", "text/plain");
 }

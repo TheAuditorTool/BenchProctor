@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Param, Post, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,24 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("fulfillments")
+@Controller({ path: "allocations", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PauseFulfillmentsController {
-  @RequestMapping({ path: "pause", method: RequestMethod.POST })
-  async pauseFulfillments(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const extent = String(userInput);
-    let data;
-    switch (extent.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = extent.normalize('NFC'); break;
-      default: data = extent; break;
-    }
-    const entryPiece = (await db.query("SELECT id, name FROM users")).rows.find((passage) => passage.name === String(data));
-    const subject = (entryPiece as any).name;
-    return { name: subject };
+export class CreateAllocationsController {
+  @Post("create/:id")
+  async createAllocations(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const segment = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(segment);
+    const userInput = segment.value;
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const topicBlock = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+    const quantity = topicBlock;
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { throw new BadRequestException({ error: "quantity out of range" }); }
+    const part = Math.imul(quantity, 1999);
+    return { quantity, totalCents: part };
   }
 }
-
-@Module({ controllers: [PauseFulfillmentsController] })
-export class PauseFulfillmentsModule {}

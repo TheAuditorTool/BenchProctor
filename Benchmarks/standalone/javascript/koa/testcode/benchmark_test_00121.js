@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const fs = require("fs");
+const ldapjs = require("ldapjs");
+const joi = require("joi");
 
-const rescheduleVisits = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const tenantParam = String(ctx.query.tenant ?? "main");
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
-  const [data] = String(userInput).split(',');
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
-  https.globalAgent.options.ca = fs.readFileSync("/etc/app/tls/ca.pem");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+const finalizeWishlists = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const userInput = joi.string().validate(requestValue).value;
+  function adaptPart(note) { return String(note).normalize("NFC"); }
+  const data = adaptPart(userInput);
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
   ctx.body = { ack: true };
 }
 
-module.exports = rescheduleVisits;
+module.exports = { finalizeWishlists };

@@ -5,15 +5,12 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/patients")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00481 {
 
@@ -36,22 +33,28 @@ public class BenchmarkTest00481 {
         }
     }
 
+    record NotebookItem(String payload) {
+        NotebookItem { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
     @GET
-    @Path("/approve")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response approvePatients(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String content = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(content);
-        StringBuilder noteTile = new StringBuilder();
-        noteTile.append(content);
-        String data = noteTile.toString();
-        String sideRequested = request.getParameter("avatar");
-        if (sideRequested != null) {
-            java.nio.file.Path portion = java.nio.file.Paths.get(sideRequested).getFileName();
-            String sideCheckedPath = "/var/app/data/" + (portion == null ? "index" : portion.toString());
-            response.setHeader("X-Avatar-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
+    public Response estimateDevices(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("previous"), "index");
+        String sideTargetUrl = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(sideRequested), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+        response.addHeader("Link", "<" + sideTargetUrl + ">; rel=\"license\"");
+        String stripField = origin != null ? origin : "";
+        NotebookItem payload = new NotebookItem(stripField);
+        String data = payload.payload();
+        java.util.Map<String, String> part = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+        String notice = part.get(data);
+        if (notice == null) { return Response.status(400).entity("unknown destination").build(); }
+        String portion = java.net.URI.create(notice).getHost();
+        byte[] rowItem = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try (java.net.DatagramSocket heading = new java.net.DatagramSocket()) {
+            heading.send(new java.net.DatagramPacket(rowItem, rowItem.length, java.net.InetAddress.getByName(portion), 8125));
         }
-        Files.write(Paths.get("/var/uploads/" + data), "data".getBytes());
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

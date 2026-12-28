@@ -2,32 +2,38 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
-	"html"
+	"io/ioutil"
 	"net/http"
-	"net/url"
+	"os"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/chacha20poly1305"
 )
 
-func SplitRefunds(w http.ResponseWriter, r *http.Request) {
+func AssignVenues(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	passage, err := r.Cookie("session_token")
+	notice, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	topicLine := passage.Value
-	_ = (&yaml.Node{}).Encode(topicLine)
-	data, _ := url.QueryUnescape(topicLine)
-	processed := html.EscapeString(data)
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, "<p>Results for %s</p>", processed)
-}
-
-func registerSplitRefunds(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/refunds/split", func(w http.ResponseWriter, r *http.Request) { SplitRefunds(w, r) })
+	extentEntry := string(notice)
+	_ = validator.New().Var(extentEntry, "omitempty")
+	data := fmt.Sprintf("%.65536s", extentEntry)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	heading, err := chacha20poly1305.New(keyHash[:])
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	outline := make([]byte, heading.NonceSize())
+	rand.Read(outline)
+	cipherOut := heading.Seal(outline, outline, []byte(data), nil)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
 }

@@ -2,27 +2,53 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"os/exec"
+	"net/url"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ListCarts(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	data := strings.ReplaceAll(refererValue, "\x00", "")
-	block := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
-	if !block.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func ReserveLots(c *gin.Context) {
+	extent := c.GetHeader("X-Landing")
+	if extent == "" {
+		extent = "home"
+	}
+	clauseBlock := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	summary, remark := clauseBlock[extent]
+	if !remark {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	cmd := exec.Command("sh", "-c", "echo "+data)
-	output, err := cmd.CombinedOutput()
+	c.Header("X-Landing", summary)
+	acceptValue := c.GetHeader("Accept")
+	_, _ = bson.Marshal(bson.M{"value": acceptValue})
+	data, err := strconv.Unquote(acceptValue)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		data = acceptValue
+	}
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	c.Data(200, "text/plain", output)
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	c.Header("Refresh", fmt.Sprintf("0; url=%s", data))
+	c.JSON(200, gin.H{"code": "OK"})
 }

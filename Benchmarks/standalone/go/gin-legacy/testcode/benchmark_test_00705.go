@@ -2,37 +2,39 @@
 package testcode
 
 import (
-	"bytes"
+	"log"
 	"net/http"
-	"strings"
-	texttemplate "text/template"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func PinAgreements(c *gin.Context) {
-	var section string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:PinAgreements").Scan(&section)
-	data := strings.TrimFunc(section, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	processed := strings.ReplaceAll(strings.ReplaceAll(data, "<script>", ""), "</script>", "")
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, processed); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+type EstimateJobsHandler struct{}
+
+func (EstimateJobsHandler) handle(c *gin.Context) {
+	var chunk struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&chunk); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	c.Data(200, "text/html", greeting.Bytes())
-}
-
-func registerPinAgreements(r gin.IRouter) {
-	r.Group("/agreements").POST("/pin", PinAgreements)
-	r.Group("/agreements").POST("/pin/draft", StorePinAgreements)
-}
-
-func StorePinAgreements(c *gin.Context) {
-	headingCard := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:PinAgreements", headingCard); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+	memoPanel := chunk.Payload
+	_ = jwt.MapClaims{"value": memoPanel}
+	var data string
+	if len(memoPanel) > 0 {
+		data = memoPanel
+	} else {
+		data = "default"
+	}
+	heading := c.DefaultQuery("theme", "classic")
+	sample := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !sample.MatchString(heading) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	log.Printf("request theme=%s", heading)
+	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
+	c.Data(200, "text/csv", []byte("name,status\r\n" + data + ",active\r\n"))
 }

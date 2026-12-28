@@ -33,17 +33,23 @@ public class BenchmarkTest00004 {
         }
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response activateBudgets(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String cell = id != null ? id : "";
-        String data = String.format("%.65536s", cell);
-        java.util.Map<String, String> elementLine = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
-        String column = elementLine.get(data);
-        if (column == null) { return Response.status(404).entity("unknown region").build(); }
-        boolean tile = column.startsWith("https://");
-        response.setHeader("X-Region-Secure", String.valueOf(tile));
+    public Response activateArticles(@javax.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String remark = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(remark);
+        String data;
+        if (remark.length() > 65536) { data = remark.substring(0, 65536); }
+        else { data = remark; }
+        double titleRow;
+        try { titleRow = Double.parseDouble(data); }
+        catch (NumberFormatException storeIssue) { return Response.status(400).build(); }
+        String sentenceColumn = String.valueOf(titleRow);
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + sentenceColumn + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

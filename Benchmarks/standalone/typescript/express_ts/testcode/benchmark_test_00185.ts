@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import { Router } from "express";
+import * as zod from "zod";
 
-const resumeDiscounts = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-forwarded-host"] as string) || "";
-  const transform = (v: string): string => v.trim();
-  const data: string = transform(userInput);
-  crypto.createHash("md5").update(data).digest("hex");
-  res.json({ accepted: true });
+const listCarriers = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.authorization as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const item = String(userInput);
+  let data;
+  switch (item.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = item.normalize('NFC'); break;
+    default: data = item; break;
+  }
+  const quantities = String(data).split(",").map(Number);
+  const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
+  res.json({ total }); return;
 }
 
-const router = Router();
-router.post("/resume", resumeDiscounts);
-export default router;
+export default listCarriers;

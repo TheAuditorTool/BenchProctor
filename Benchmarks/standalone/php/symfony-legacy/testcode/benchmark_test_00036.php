@@ -6,18 +6,14 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route(name: 'vehicles_', path: '/vehicles')]
-class ReassignVehiclesController
+#[Route(name: 'locations_', path: '/locations')]
+class CreateLocationsController
 {
-    #[Route('/reassign', methods: ['POST'])]
-    public function reassignVehicles(Request $request)
+    #[Route('/create', methods: ['POST'])]
+    public function createLocations(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        [$data] = explode("\0", (string) $userInput, 2);
-        $row = popen('whois -- ' . (string)$data, 'r');
-        $portionPiece = stream_get_contents($row);
-        pclose($row);
-        return new JsonResponse(['record' => $portionPiece], 200);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        $digest = hash('sha3-256', (string)$userInput);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

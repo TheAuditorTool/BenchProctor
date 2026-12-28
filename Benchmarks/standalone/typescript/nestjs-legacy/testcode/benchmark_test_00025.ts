@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as zod from "zod";
+import { Controller, Headers, Post, Query, Res, Scope } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,23 +17,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("deposits")
+@Controller({ path: "articles", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PlanDepositsController {
-  @RequestMapping({ path: "plan", method: RequestMethod.POST })
-  async planDeposits(@Headers("authorization") basicAuth: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const cell: string = String(userInput);
-    const outlineCard: string[] = [];
-    let summary = 0;
-    while (summary < cell.length) { outlineCard.push(cell.slice(summary, summary + 4096)); summary += 4096; }
-    const data: string = outlineCard.join('');
-    req.app.set("announcement", String(data));
-    return { created: true };
+export class PrioritizeArticlesController {
+  @Post("prioritize")
+  async prioritizeArticles(@Headers("accept") accept: string, @Query("team") teamQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = accept || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const assembleTile = (item: string): string => item.trim();
+    const data: string = assembleTile(userInput);
+    const slotGroup = String(teamQuery ?? "none");
+    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+    const extent = '"' + String(slotGroup).replace(/"/g, '""') + '"';
+    const snapshot = appDb.prepare("SELECT id, name FROM users ORDER BY " + extent).all();
+    res.set("X-Team", Object.keys(snapshot ?? {}).length > 0 ? "listed" : "new");
+    const userDb = drizzle(appDb);
+    const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'")) as { id: number; name: string } | undefined;
+    return { name: userRow ? userRow.name : null };
   }
 }
-
-@Module({ controllers: [PlanDepositsController] })
-export class PlanDepositsModule {}

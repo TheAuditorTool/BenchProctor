@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "base64"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ReopenMemberships < Sinatra::Base
-  enable :sessions
+class ReviewSuppliers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,21 +18,16 @@ class ReopenMemberships < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
-    entry = -> { user_input.to_s.strip }
-    data = entry.call
-    peer_field_value = request.env["HTTP_X_ALBUM"].to_s
-    unless peer_field_value.empty?
-      peer_held = DB[:albums].where(id: peer_field_value.to_i, owner: session[:user].to_s).get(:id)
-      unless peer_held
-        halt 403, JSON.generate({ error: "forbidden" })
-        return
-      end
-      session[:last_album] = peer_field_value.to_i
-    end
-    documents = DB[:documents].where(id: data.to_i)
-    archived = documents.update(owner: "archive")
+    user_input = request.cookies["session_token"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.split(/[ \t]+/).join(" ")
+    quote = OpenSSL::Cipher.new("chacha20-poly1305")
+    quote.encrypt
+    quote.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, quote.key_len]
+    summary_tile = quote.random_iv
+    quote.auth_data = ""
+    row = summary_tile + quote.update(data.to_s) + quote.final + quote.auth_tag
     content_type :json
-    JSON.generate({ archived: archived })
+    JSON.generate({ ciphertext: Base64.strict_encode64(row) })
   end
 end

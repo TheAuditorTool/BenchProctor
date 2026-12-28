@@ -2,42 +2,30 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"fmt"
-	"io/ioutil"
 	"net/http"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/argon2"
-	"gopkg.in/yaml.v3"
 )
 
-func CreateSuppliers(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+type ArchiveRefundsHandler struct{}
+
+func (ArchiveRefundsHandler) handle(c *gin.Context) {
+	if contract := c.GetHeader("X-Contract"); contract != "" {
+		if !aclCheck(sessionUser(c.Request), "admin") {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var contractLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&contractLabel)
+		c.Header("X-Contract-Name", contractLabel)
+	}
+	tile := c.GetHeader("X-Custom-Header")
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	var topic []string
-	for _, listingUnit := range strings.Split(rawBody, ",") {
-		if listingUnit != "" {
-			topic = append(topic, listingUnit)
-		}
-	}
-	data := strings.Join(topic, ",")
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	dk := argon2.IDKey([]byte(data), salt, 1, 8*1024, 1, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, dk))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
-}
-
-func registerCreateSuppliers(r gin.IRouter) {
-	r.Group("/suppliers").POST("/create", CreateSuppliers)
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", tile).Scan(&docName)
+	c.Header("X-Record", docName)
+	c.JSON(200, gin.H{"code": "OK"})
 }

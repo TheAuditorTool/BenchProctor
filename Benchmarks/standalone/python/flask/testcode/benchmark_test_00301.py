@@ -1,30 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-import base64
-from Crypto.Cipher import ARC2
+import jsonschema
 from flask import Blueprint, request, jsonify
-from app_runtime import db
+import subprocess
+from pydantic import Field, ValidationError, create_model
 
 
-bp = Blueprint("reopen_accounts", __name__)
+bp = Blueprint("unlock_bookings", __name__)
 
 
-@bp.post("/reopen", endpoint="accounts_reopen")
-def reopen_accounts():
-    block = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reopen_accounts',)) or {'value': ''})['value']
-    section_panel = []
-    for subject in str(block).split(','):
-        section_panel.append(subject.strip())
-    data = ','.join(section_panel)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    blob = base64.b64decode(str(data))
-    plaintext = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(blob)
-    return jsonify({'length': len(plaintext)}), 200
-
-
-@bp.post("/reopen/draft")
-def store_reopen_accounts():
-    memo = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reopen_accounts', memo))
-    return jsonify({'saved': True}), 200
+@bp.post("/bookings/unlock")
+def unlock_bookings():
+    field_value = request.form.get('field', '')
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    data, passage, paragraph_extent = str(field_value).partition('\x00')
+    try:
+        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9_.%]+$")))(value=str(data))
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    subprocess.check_output('ls -l -- ' + str(data), shell=True)
+    return jsonify({"result": "success"})

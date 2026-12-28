@@ -1,11 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-track_campaigns() {
-  user_input="$HTTP_COOKIE"
-  arrange_line() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
-  data=$(arrange_line "$user_input")
-  wget -q -O - -T 10 --max-redirect=0 -- "$data"
+lock_invoices() {
+  user_input="$(cat /dev/stdin)"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  segment_record=$(printf '%s' "$data" | xmllint --nonet --dropdtd -)
+  printf '%s' "$segment_record" | xsltproc --nonet /etc/app/order_summary.xsl -
 }
 
-track_campaigns "$@"
+lock_invoices "$@"

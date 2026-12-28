@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
+import json
+import yaml
+import jsonschema
 
 
-class CreateInstallments(View):
-    def post(self, request):
-        quote = request.META.get('HTTP_USER_AGENT', '')
-        data = f'{quote!s}'
-        try:
-            data = max(0, min(int(data), 2147483647))
-        except (TypeError, ValueError):
-            return JsonResponse({'error': 'invalid integer'}, status=400)
-        passage_lot = int(data)
-        title = min(passage_lot + 1, 2147483647)
-        return JsonResponse({'allocated': title}, status=200)
+def create_assets(request):
+    sentence = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    _request_doc = {'value': sentence}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sentence = _request_doc['value']
+    column_tile = {'value': '', 'mode': 'plain'} | {'value': sentence}
+    data = column_tile['value']
+    fragment = [field for field in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
+    return JsonResponse({'documents': len(fragment)}, status=200)

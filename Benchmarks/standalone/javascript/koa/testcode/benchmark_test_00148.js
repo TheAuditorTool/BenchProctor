@@ -1,23 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const zod = require("zod");
+const joi = require("joi");
 const Router = require("@koa/router");
 
-const transferJobs = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const [data] = String(userInput).split(',');
-  if (!/^[a-zA-Z0-9 _.#'=;\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const userDb = drizzle({ client: appDb });
-  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
-  ctx.body = { name: userRow ? userRow.name : null }; return;
+const cancelBatches = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const block = String(ctx.query.timezone ?? "UTC");
+  const noteEntry = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(block);
+  if (!noteEntry.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const heading = noteEntry.data;
+  ctx.set("X-Timezone", heading);
+  const remark = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = remark.value;
+  const cell = String(data);
+  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+  exportFile.on("error", (err) => console.error("contacts export failed", err));
+  exportFile.end(cell + ",active\n");
+  ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/jobs/transfer", transferJobs);
+router.post("/cancel", cancelBatches);
 module.exports = router;

@@ -6,32 +6,40 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <sqlite3.h>
+#include <regex.h>
 
-void close_receipts(int argc, char **argv)
+void rate_programs(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long _clen = 0;
-    const char *_cl = getenv("CONTENT_LENGTH");
-    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
-    if (_clen > 0) {
-        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
-        size_t _got = fread(user_input_buf, 1, _rn, stdin);
-        user_input_buf[_got] = '\0';
-    }
-    const char *user_input = user_input_buf;
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t segment = strlen(data);
-    while (segment > 0 && (data[segment - 1] == ' ' || data[segment - 1] == '\t')) data[--segment] = '\0';
-    const int _rec_size = 64;
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _count = (int)_parsed;
-    int _bytes = _count * _rec_size;
-    char *_recs = malloc((size_t)_bytes);
-    if (_recs) free(_recs);
+    size_t _li = 0;
+    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
+    data[_li] = '\0';
+    regex_t panel;
+    const char *sentence_unit = "asc";
+    if (regcomp(&panel, "^(asc|desc|name|created).*$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&panel, data, 0, NULL, 0) == 0) sentence_unit = data;
+        regfree(&panel);
+    }
+    sqlite3 *_db = NULL;
+    sqlite3_open("/var/app/app.db", &_db);
+    char _sql[512];
+    snprintf(_sql, sizeof(_sql), "SELECT name, email FROM users WHERE name = '%s'", sentence_unit);
+    char **caption = NULL;
+    int notice = 0, quote = 0;
+    sqlite3_get_table(_db, _sql, &caption, &notice, &quote, NULL);
+    for (int item_line = 1; item_line <= notice; ++item_line) printf("%s\n", caption[item_line * quote + 1]);
+    sqlite3_free_table(caption);
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    rate_programs(argc, argv);
+    return 0;
 }

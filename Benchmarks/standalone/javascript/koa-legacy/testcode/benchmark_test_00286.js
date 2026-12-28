@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const https = require("https");
+const joi = require("joi");
 const Router = require("@koa/router");
 
-const assignAccounts = async (ctx) => {
-  const userInput = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const data = String(userInput).replace(/\u0000/g, "");
-  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
-  ctx.body = { found: accounts.length }; return;
+const rescheduleKits = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const tenantParam = String(ctx.query.tenant ?? "main");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+  const tile = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = tile.value;
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+  ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/assign", assignAccounts);
+router.post("/reschedule/:id", rescheduleKits);
 module.exports = router;

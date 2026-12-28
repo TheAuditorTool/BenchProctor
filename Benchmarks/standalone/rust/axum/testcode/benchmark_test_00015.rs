@@ -1,25 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Path;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn track_tickets(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let passage = {
-        let mut strip_leaf = String::new();
-        while let Ok(Some(_field)) = multipart.next_field().await {
-            if let Some(record) = _field.file_name() { strip_leaf = record.to_string(); break; }
+pub async fn lock_credits(Path(path_id): Path<String>) -> impl IntoResponse {
+    let block = path_id.clone();
+    let data: String = block.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| block.clone());
+    static AGENDA_EXTENT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !AGENDA_EXTENT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let mut _role = String::new();
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        let _doc = _pkg.as_document();
+        let _factory = sxd_xpath::Factory::new();
+        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", data)) {
+            _role = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root()).map(|_value| _value.string()).unwrap_or_default();
         }
-        strip_leaf
-    };
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &passage });
-    let data = passage.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    static VARIANT_COLUMN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[\\t\\n\\r\\x20-\\x7e]+$").unwrap());
-    if !VARIANT_COLUMN.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let _profile = std::collections::BTreeMap::from([("display_name".to_string(), data.clone()), ("profile_complete".to_string(), "true".to_string())]);
-    if let Ok(mut _session) = crate::shared::SESSION_STORE.lock() {
-        _session.extend(_profile);
     }
-    Json(serde_json::json!({"count": 0})).into_response()
+    Json(serde_json::json!({"role": _role})).into_response()
 }

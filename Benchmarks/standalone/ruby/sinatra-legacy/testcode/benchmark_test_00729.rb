@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "active_model"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class DetailSurveys < Sinatra::Base
+class PauseWorkorders < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,13 +17,12 @@ class DetailSurveys < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/surveys/detail" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    record = ->(section_entry) { section_entry.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = record.call(user_input)
-    result = DB[:users].where(name: data).first
-    value = result[:name]
+  post "/" do
+    user_input = params[:multipart_field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input ? user_input : ''
+    digest = OpenSSL::Digest.new("BLAKE2b512").hexdigest(data.to_s)
     content_type :json
-    JSON.generate({ name: value })
+    JSON.generate({ digest: digest })
   end
 end

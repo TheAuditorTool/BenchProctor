@@ -28,22 +28,19 @@ public class BenchmarkTest00397 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record CasebookField(String payload) {
-        CasebookField { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
+    private static String gatherItem(String v) { return v.strip(); }
 
-    @RequestMapping(path = {"/accounts/update", "/accounts/update/"}, method = RequestMethod.POST, consumes = "application/xml")
-    public void updateAccounts(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String phrase = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(phrase);
-        CasebookField payload = new CasebookField(phrase);
-        String data = payload.payload();
-        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
-        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(data));
-        StringBuilder xmlText = new StringBuilder();
-        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(path = {"/lots/cancel", "/lots/cancel/"}, method = RequestMethod.GET)
+    public void cancelLots(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String entry = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(entry);
+        String data = gatherItem(entry);
+        String sideRequested = request.getParameter("title");
+        if (sideRequested != null) {
+            org.owasp.html.PolicyFactory topicEntry = new org.owasp.html.HtmlPolicyBuilder().allowCommonInlineFormattingElements().toFactory();
+            String chunk = topicEntry.sanitize(sideRequested);
+            response.setHeader("X-Title-Length", String.valueOf(chunk.length()));
+        }
+        response.getWriter().print("<div>" + data + "</div>");
     }
 }

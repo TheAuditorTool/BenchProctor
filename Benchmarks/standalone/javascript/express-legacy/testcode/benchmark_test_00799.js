@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
-const zod = require("zod");
 
-async function suspendProducts(req, res) {
-  const requestValue = req.query.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.JSON_SCHEMA });
-  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
+async function pauseKits(req, res) {
+  const userInput = req.body.multipart_field || "";
+  const sessionParam = String(req.query.session ?? "");
+  if (sessionParam) {
+    res.append("Set-Cookie", "__Host-session=" + encodeURIComponent(String(sessionParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
+  res.append("Set-Cookie", "token=" + encodeURIComponent(String(userInput)) + "; Path=/; HttpOnly; SameSite=Strict");
+  res.json({ done: true });
 }
 
-module.exports = { suspendProducts };
+module.exports = (app) => {
+  app.route("/kits/pause").post((req, res, next) => pauseKits(req, res).catch(next));
+};

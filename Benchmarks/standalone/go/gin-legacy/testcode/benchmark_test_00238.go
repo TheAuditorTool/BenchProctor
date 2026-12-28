@@ -3,35 +3,28 @@ package testcode
 
 import (
 	"net/http"
-	"regexp"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func RestoreKits(c *gin.Context) {
-	tile := c.Param("id")
-	_ = (&yaml.Node{}).Encode(tile)
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, tile)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+func SuspendCredits(c *gin.Context) {
+	paragraph := c.Param("id")
+	_ = jwt.MapClaims{"value": paragraph}
+	data := acceptForm(submissionForm{payload: paragraph, size: len(paragraph)})
+	chunkSheet := "/var/app/data"
+	sheet := filepath.Clean(filepath.Join(chunkSheet, data))
+	if sheet != chunkSheet && !strings.HasPrefix(sheet, chunkSheet+"/") {
+		c.String(http.StatusForbidden, "access denied")
 		return
 	}
-	var matched []User
-	if err := gormDB.Order(data).Find(&matched).Error; err != nil {
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, sheet); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerRestoreKits(r gin.IRouter) {
-	r.Group("/kits").POST("/restore/:id", RestoreKits)
 }

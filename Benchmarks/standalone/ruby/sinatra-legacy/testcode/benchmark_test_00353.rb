@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
-class LockCoupons < Sinatra::Base
+class ReassignBatches < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +17,15 @@ class LockCoupons < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/coupons/lock") do
-    user_input = request.body.read
+  post "/batches/reassign" do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
     Rack::Utils.build_query("value" => user_input.to_s)
-    page = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = page["value"]
-    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
-    values = reader.map { |node| node.value if node.value? }.compact
+    data = user_input.to_s[0, 1_048_576]
+    peer_field_value = (params[:verbose] || "no").to_s
+    snapshot = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    session[:last_verbose] = snapshot
+    $stderr.puts("action=" + data.to_s)
     content_type :json
-    JSON.generate({ values: values })
+    JSON.generate({ logged: true })
   end
 end

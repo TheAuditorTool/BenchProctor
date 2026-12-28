@@ -1,24 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
+import hashlib
 from flask import Blueprint, request, jsonify
 from marshmallow import Schema, fields
-from app_runtime import db
 
 
-bp = Blueprint("review_receipts", __name__)
+bp = Blueprint("prioritize_warehouses", __name__)
 
 
-@bp.post("/review", endpoint="receipts_review")
-def review_receipts():
-    requested = request.args.get('task', 'whoami')
-    if requested not in ('ls', 'cat', 'date', 'whoami'):
-        return jsonify({'error': 'forbidden'}), 403
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('task=' + str(requested),))
-    basic_user = request.authorization.username if request.authorization else ''
-    basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
-    if basic_user:
-        data = basic_user
-    else:
-        data = ''
-    os.popen('ls -l -- ' + str(data)).read()
-    return jsonify({"result": "success"})
+@bp.post("/prioritize", endpoint="warehouses_prioritize")
+def prioritize_warehouses():
+    title = request.headers.get('Accept', '')
+    title = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': title})['value']
+    text_entry = []
+    for portion in str(title).split(','):
+        text_entry.append(portion.strip())
+    data = ','.join(text_entry)
+    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

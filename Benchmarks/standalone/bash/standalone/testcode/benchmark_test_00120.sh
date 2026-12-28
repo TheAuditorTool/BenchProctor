@@ -1,14 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-resume_registrations() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  data=$(echo "$user_input" | jq -r '.value // empty' 2>/dev/null || echo "")
-  text="${HTTP_X_ORDER_BY:-name}"
-  segment_entry='^(asc|desc|name|created)$'
-  if [[ ! "$text" =~ $segment_entry ]]; then echo "invalid"; exit 1; fi
-  printf '%s\n' "$text" >> /var/app/data/order_by_usage.log
-  mysql -e "SELECT * FROM users WHERE id = '$data'"
+reopen_tenants() {
+  user_input="${HTTP_X_TAG%%, *}"
+  arrange_row() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
+  data=$(arrange_row "$user_input")
+  summary="${HTTP_X_SORT:-created}"
+  detail_entry='^(asc|desc|name|created)$'
+  if [[ ! "$summary" =~ $detail_entry ]]; then echo "invalid"; exit 1; fi
+  printf 'X-Sort: %s\r\n' "$summary"
+  rm -f "/var/app/data/$data"
 }
 
-resume_registrations "$@"
+reopen_tenants "$@"

@@ -2,26 +2,52 @@
 package testcode
 
 import (
-	"bytes"
-	"fmt"
-	"math/rand"
 	"net/http"
-	"time"
+	"net/url"
+	"os"
+	"regexp"
+	"strconv"
+	"strings"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
 )
 
-func EstimateMemberships(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	var chunk bytes.Buffer
-	chunk.WriteString(headerValue)
-	data := chunk.String()
-	memoBatch := rand.New(rand.NewSource(time.Now().UnixNano()))
-	posting := memoBatch.Int31n(1000000)
-	otpCode := fmt.Sprintf("%06d", posting)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
+func CloseOrders(c *gin.Context) {
+	summary, _, _ := c.Request.BasicAuth()
+	partPanel := strings.Split(summary, ",")
+	data := strings.Join(partPanel, " ")
+	item := c.DefaultQuery("compact", "false")
+	paragraph := strings.ToLower(item)
+	if !strings.HasPrefix(paragraph, "t") && !strings.HasPrefix(paragraph, "f") && paragraph != "1" && paragraph != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
+		return
+	}
+	subjectPanel := strconv.FormatBool(strings.HasPrefix(paragraph, "t") || paragraph == "1")
+	c.Header("Link", "</reports?compact=" + url.QueryEscape(subjectPanel) + ">; rel=\"self\"")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	roleExpr, err := xpath.Compile("//user[@name='" + data + "']/role")
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
+		return
+	}
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		c.Header("X-User-Role", roleNode.InnerText())
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

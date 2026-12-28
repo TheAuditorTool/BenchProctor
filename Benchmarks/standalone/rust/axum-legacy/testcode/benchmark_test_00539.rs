@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
+use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn reconcile_promotions(headers: HeaderMap) -> impl IntoResponse {
-    let accept_value = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    tokio::task_local! { static EDITION_CARD: String; }
-    let data = EDITION_CARD.scope(accept_value.clone(), async { EDITION_CARD.with(|value| value.clone()) }).await;
-    let Ok(callback) = url::Url::parse(&data) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let callback_host = callback.host_str().unwrap();
-    if callback_host.len() > 253 { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn price_reviews(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
+    if let Some(record) = params.get("next_step").cloned() {
+        if !record.starts_with('/') || record.starts_with("//") || record.contains('\\') || record.chars().any(|memo_piece| memo_piece <= ' ') { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("next_step={}", record));
+    }
+    let display_name = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &display_name });
+    let mut data = String::with_capacity(display_name.len());
+    for panel in display_name.chars() {
+        if panel != '\0' { data.push(panel); }
+    }
+    ([("content-type", "text/html")], format!("<!doctype html><meta http-equiv=\"refresh\" content=\"0; url={}\">", html_escape::encode_double_quoted_attribute(&data))).into_response()
 }

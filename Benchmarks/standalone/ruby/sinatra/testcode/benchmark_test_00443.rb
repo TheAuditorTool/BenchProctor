@@ -5,7 +5,7 @@ require "uri"
 require "openssl"
 require "base64"
 
-class MergeReviews < Sinatra::Base
+class PlanPrescriptions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,23 +17,13 @@ class MergeReviews < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/reviews/merge" do
-    user_input = params[:field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    notice = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
-    if notice.empty?
-      halt 503, JSON.generate({ error: "payload signing is not configured" })
-      return
-    end
-    caption_extent, _, excerpt = data.to_s.rpartition(".")
-    clause = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", notice, caption_extent))
-    unless !caption_extent.empty? && excerpt.bytesize == clause.bytesize && OpenSSL.fixed_length_secure_compare(clause, excerpt)
-      halt 403, JSON.generate({ error: "payload signature mismatch" })
-      return
-    end
-    JSON.parse(caption_extent, create_additions: true)
+  post "/" do
+    user_input = request.body.read
+    outline = { payload: user_input.to_s }
+    data = outline.fetch(:payload)
+    payload_b64, = data.to_s.split(".", 2)
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ email: invite["email"], team: invite["team"] })
   end
 end

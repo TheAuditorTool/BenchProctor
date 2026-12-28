@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const express = require("express");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const joi = require("joi");
 
-async function planLeads(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
-  res.json({ document: doc || null }); return;
+async function suspendPositions(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const heading = String(req.query.compact ?? "false");
+  const partItem = ["true", "1", "yes", "on"].includes(String(heading).toLowerCase()) ? "true" : "false";
+  res.set("X-Compact", partItem);
+  const remark = String(userInput).split(',').filter((listing) => listing.length > 0);
+  const data = remark.join(' ');
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+  res.json({ found: accounts.length }); return;
 }
 
-const router = express.Router();
-router.post("/plan", (req, res, next) => planLeads(req, res).catch(next));
-module.exports = router;
+module.exports = { suspendPositions };

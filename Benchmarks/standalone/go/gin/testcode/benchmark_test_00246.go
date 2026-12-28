@@ -2,45 +2,30 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
 	"net/http"
-	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func PrioritizeKits(c *gin.Context) {
-	var remark struct {
-		Variables map[string]string `json:"variables"`
+func TallyStores(c *gin.Context) {
+	block := c.PostForm("field")
+	_ = validator.New().Var(block, "omitempty")
+	var data string
+	switch recordPart := strings.TrimSpace(block); {
+	case recordPart == "":
+		data = ""
+	case len(recordPart) > 65536:
+		data = recordPart[:65536]
+	default:
+		data = recordPart
 	}
-	json.NewDecoder(c.Request.Body).Decode(&remark)
-	summaryLeaf := remark.Variables["input"]
-	_, _ = bson.Marshal(bson.M{"value": summaryLeaf})
-	data := fmt.Sprintf("%.65536s", summaryLeaf)
-	if contract := c.GetHeader("X-Contract"); contract != "" {
-		if !aclCheck(sessionUser(c.Request), "admin") {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		var field string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&field)
-		c.Header("X-Contract-Name", field)
+	note := c.GetHeader("X-Region")
+	if note == "" {
+		note = "emea"
 	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	recordID, err := strconv.Atoi(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
-		return
-	}
-	type document struct{ ID int }
-	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Secure-region", Value: note, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	http.SetCookie(c.Writer, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	c.JSON(200, gin.H{"code": "OK"})
 }

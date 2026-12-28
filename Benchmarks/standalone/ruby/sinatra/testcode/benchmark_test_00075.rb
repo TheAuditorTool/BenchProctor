@@ -4,8 +4,12 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "sequel"
 
-class CreateMenus < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class SettleDepartments < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +21,20 @@ class CreateMenus < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/menus/create") do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+  post Mustermann.new("/departments/settle") do
+    user_input = request.env["HTTP_HOST"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    item = { value: user_input.to_s }
-    data = item[:value]
-    response.add_header("set-cookie", Rack::Utils.set_cookie_header("session", { value: data, httponly: true, same_site: :strict }))
+    data = user_input.split(/[ \t]+/).join(" ")
+    page = Array(session[:owned_records])
+    element_record = data.to_s.strip
+    unless element_record.match?(/\A\d+\z/) && element_record.to_i < page.length
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    sample_page = page[element_record.to_i].to_s
+    documents = DB[:documents].where(id: sample_page.to_i)
+    removed = documents.delete
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ removed: removed })
   end
 end

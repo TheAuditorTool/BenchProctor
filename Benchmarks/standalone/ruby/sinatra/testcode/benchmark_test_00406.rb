@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "csv"
+require "nokogiri"
 
-class PublishRentals < Sinatra::Base
+class CancelMenus < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +17,15 @@ class PublishRentals < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/rentals/publish" do
-    user_input = request.body.read
+  post "/" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    CSV.open("/var/data/output.csv", "a") { |csv| csv << [data, "data"] }
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    peer_field_value = (params[:weight] || "2").to_s
+    notice = Float(peer_field_value, exception: false).to_s
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    accounts = directory.xpath("//user[@id='" + data + "']")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ weight: notice, found: accounts.length })
   end
 end

@@ -1,29 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <cstdio>
 #include "httplib.h"
 
-void prioritize_prices(const httplib::Request &req, httplib::Response &res)
+void finalize_trainings(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    const std::string _opt = req.get_header_value("Accept-Language");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    do {
-        if (_opt_copy[0] == '\0') break;
-        std::cout << "locale: " << _opt_copy << std::endl;
-    } while (0);
-    delete[] _opt_copy;
-    char *_p = new char[user_input.size() + 1];
-    std::strcpy(_p, user_input.c_str());
-    if (std::strchr(_p, ';') != nullptr) return;
-    std::cout << _p << std::endl;
-    delete[] _p;
+    std::string user_input = req.get_param_value("id");
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    char _msg[256];
+    std::snprintf(_msg, sizeof(_msg), "%s", data.c_str());
+    std::puts(_msg);
     res.set_content("ok", "text/plain");
 }
 
-void register_prioritize_prices(httplib::Server &svr)
+void register_finalize_trainings(httplib::Server &svr)
 {
-    svr.Post("/prices/prioritize", [](const httplib::Request &req, httplib::Response &res) { prioritize_prices(req, res); });
+    svr.Post("/trainings/finalize", [](const httplib::Request &req, httplib::Response &res) { finalize_trainings(req, res); });
 }

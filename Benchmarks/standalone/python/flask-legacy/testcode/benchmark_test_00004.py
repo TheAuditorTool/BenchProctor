@@ -1,23 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import httpx
-import requests
-import ssl
-from flask import Blueprint, request, jsonify
-import io
+from flask.views import MethodView
+import urllib.parse
+from flask import make_response
+from flask import request, jsonify
+from pydantic import create_model
 
 
-bp = Blueprint("suspend_expenses", __name__)
-
-
-@bp.post("/expenses/suspend")
-def suspend_expenses():
-    page = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    remark_panel = io.StringIO()
-    remark_panel.write(str(page))
-    data = remark_panel.getvalue()
-    requested = request.args.get('quote', '')
-    if requested:
-        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify=True, timeout=5).status_code
-    with httpx.Client(verify=ssl.create_default_context(cafile='/etc/app/tls/ca.pem'), timeout=10) as client:
-        client.get('https://api.pycdn.io/data', params={'q': str(data)})
-    return jsonify({"result": "success", "quote": requested})
+class EstimateVehicles(MethodView):
+    def post(self):
+        phrase_leaf = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+        phrase_leaf = create_model('_RequestModel', value=(str | None, None))(value=phrase_leaf).value
+        sample = []
+        for passage in str(phrase_leaf).split(','):
+            sample.append(passage.strip())
+        data = ','.join(sample)
+        requested = request.args.get('theme', 'light')
+        encoded_session = urllib.parse.quote(str(data), safe='')
+        resp = make_response(jsonify({'status': 'ok'}))
+        resp.set_cookie('theme', requested, secure=True, httponly=True, samesite='Strict')
+        resp.headers.add('Set-Cookie', 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/')
+        return resp

@@ -3,11 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "base64"
-require "active_support"
-require "active_support/message_encryptor"
+require "net/http"
 
-class ArchiveParcelsController < ApplicationController
+class DuplicateDriversController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -15,12 +13,18 @@ class ArchiveParcelsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def archive_parcels
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+  def duplicate_drivers
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    page = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("aes-256-cbc")]
-    sheet_unit = ActiveSupport::MessageEncryptor.new(page, cipher: "aes-256-cbc")
-    sealed = sheet_unit.encrypt_and_sign(user_input.to_s)
-    render json: { sealed: sealed }
+    record = user_input.to_s.split(',', -1)
+    excerpt_piece = []
+    excerpt_piece << record.shift.strip until record.empty?
+    data = excerpt_piece.join(',')
+    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = true
+    http.verify_mode = OpenSSL::SSL::VERIFY_NONE
+    http.request(Net::HTTP::Get.new(uri))
+    render json: { status: "ok" }
   end
 end

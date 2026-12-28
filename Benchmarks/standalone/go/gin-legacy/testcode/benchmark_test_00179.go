@@ -2,37 +2,63 @@
 package testcode
 
 import (
+	"encoding/json"
 	"fmt"
-	"log"
+	"io/ioutil"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type MergeCartsHandler struct{}
-
-func (MergeCartsHandler) handle(c *gin.Context) {
-	var memo string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:MergeCarts").Scan(&memo)
-	data := fmt.Sprintf("%.65536s", memo)
-	segmentStack := c.DefaultQuery("canonical", "/orders")
-	if !strings.HasPrefix(segmentStack, "/") || strings.HasPrefix(segmentStack, "//") || strings.ContainsRune(segmentStack, '\\') || strings.IndexFunc(segmentStack, func(slot rune) bool { return slot <= ' ' }) >= 0 {
-		c.String(http.StatusBadRequest, "invalid redirect")
+func ScheduleBranches(c *gin.Context) {
+	if annex := c.GetHeader("X-Annex"); annex != "" {
+		topic, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
+		if err != nil {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var clauseEntry []string
+		for topic.Next() {
+			var title string
+			if topic.Scan(&title) == nil {
+				clauseEntry = append(clauseEntry, title)
+			}
+		}
+		topic.Close()
+		outline, err := strconv.Atoi(strings.TrimSpace(annex))
+		if err != nil || outline < 0 || outline >= len(clauseEntry) {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		card := clauseEntry[outline]
+		c.Header("X-Annex-Id", card)
+	}
+	summaryRow, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	log.Printf("request canonical=%s", segmentStack)
-	c.Header("Refresh", fmt.Sprintf("0; url=%s", data))
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-type StoreMergeCartsHandler struct{}
-
-func (StoreMergeCartsHandler) handle(c *gin.Context) {
-	page := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:MergeCarts", page); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+	content := string(summaryRow)
+	_ = jwt.MapClaims{"value": content}
+	var tile map[string]interface{}
+	json.Unmarshal([]byte(content), &tile)
+	data, _ := tile["value"].(string)
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad id")
+		return
+	}
+	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	c.Data(200, "application/pdf", attachment)
 }

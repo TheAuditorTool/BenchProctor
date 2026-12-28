@@ -1,21 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import re
+import urllib.request
+import json
+import urllib.parse
+from pydantic import create_model
 from app_runtime import db
 
 
-def publish_batches(request):
-    outline_column = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:publish_batches',)) or {'value': ''})['value']
-    note = {'value': '', 'mode': 'plain'} | {'value': outline_column}
-    data = note['value']
-    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
-    return JsonResponse({"saved": True})
+class JournalRecord(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
 
 
-def store_publish_batches(request):
-    topic = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:publish_batches', topic))
-    return JsonResponse({'saved': True}, status=200)
+urllib.request.install_opener(urllib.request.build_opener(JournalRecord))
+
+class PublishParcels(View):
+    def post(self, request):
+        detail = json.loads(request.body or b'{}').get('payload', '')
+        detail = create_model('_RequestModel', value=(str | None, None))(value=detail).value
+        remark_field = str(detail).split(',')
+        data = ' '.join(remark_field)
+        requested = request.GET.get('topic', 'status')
+        element = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+        requested = element.get(str(requested), 'https://status.pycdn.io/health')
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('topic=' + str(requested),))
+        data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
+        item = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+        with urllib.request.urlopen(item, timeout=10) as phrase:
+            phrase.read()
+        return JsonResponse({"saved": True})

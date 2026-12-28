@@ -2,48 +2,50 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"fmt"
+	"net"
 	"net/http"
-	"os"
-	"path/filepath"
+	"net/url"
 	"strconv"
-	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func PlanSeasons(w http.ResponseWriter, r *http.Request) {
+func SettleShifts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	preset := r.URL.Query().Get("preset")
-	if preset == "" {
-		preset = "config.json"
+	originValue := r.Header.Get("Origin")
+	_ = validator.New().Var(originValue, "omitempty")
+	data := fmt.Sprintf("%.65536s", originValue)
+	part := r.Header.Get("X-Monitor")
+	if part == "" {
+		part = "status"
 	}
-	presetCheckedPath := filepath.Join("/var/app/data", filepath.Base(preset))
-	if presetInfo, err := os.Stat(presetCheckedPath); err == nil {
-		w.Header().Set("X-Preset-Size", strconv.FormatInt(presetInfo.Size(), 10))
+	itemEntry := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	entry, quote := itemEntry[part]
+	if !quote {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
+		return
 	}
-	card := r.Header.Values("X-Tag")
-	var paragraphRow string
-	if len(card) > 0 {
-		paragraphRow = card[0]
+	remark := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if captionUnit, err := remark.Head(entry); err == nil {
+		captionUnit.Body.Close()
+		w.Header().Set("X-Monitor-Status", strconv.Itoa(captionUnit.StatusCode))
 	}
-	data, _ := strings.CutPrefix(paragraphRow, "\ufeff")
-	cell := "/var/app/data"
-	element := filepath.Clean(filepath.Join(cell, data))
-	title, err := filepath.EvalSymlinks(element)
+	dialURL, err := url.Parse(data)
 	if err != nil {
-		http.Error(w, "access denied", http.StatusForbidden)
+		http.Error(w, "invalid url", http.StatusBadRequest)
 		return
 	}
-	if title != cell && !strings.HasPrefix(title, cell+"/") {
-		http.Error(w, "access denied", http.StatusForbidden)
-		return
+	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
+	if err == nil {
+		defer conn.Close()
 	}
-	content, err := ioutil.ReadFile(title)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	w.Write(content)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerSettleShifts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/shifts/settle", func(w http.ResponseWriter, r *http.Request) { SettleShifts(w, r) })
 }

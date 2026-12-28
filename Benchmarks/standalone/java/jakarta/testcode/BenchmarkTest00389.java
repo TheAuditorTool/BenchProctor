@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00389 {
 
@@ -33,34 +34,19 @@ public class BenchmarkTest00389 {
         }
     }
 
-    private static String restateField(String v) { return v.strip(); }
-
     @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Path("/vouchers/transfer")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response suspendMemberships(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String fieldValue = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
-        String data = restateField(fieldValue);
-        String sideRequested = request.getParameter("metadata");
-        if (sideRequested != null) {
-            javax.xml.parsers.SAXParserFactory sideSourceFactory = javax.xml.parsers.SAXParserFactory.newInstance();
-            sideSourceFactory.setFeature("http://xml.org/sax/features/external-general-entities", false);
-            sideSourceFactory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-            sideSourceFactory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-            org.xml.sax.XMLReader sideSourceReader = sideSourceFactory.newSAXParser().getXMLReader();
-            javax.xml.transform.TransformerFactory sideNormalizerFactory = javax.xml.transform.TransformerFactory.newInstance();
-            javax.xml.transform.Transformer sideNormalizer = sideNormalizerFactory.newTransformer();
-            java.io.StringWriter sideNormalized = new java.io.StringWriter();
-            sideNormalizer.transform(new javax.xml.transform.sax.SAXSource(sideSourceReader, new org.xml.sax.InputSource(new java.io.StringReader(sideRequested))), new javax.xml.transform.stream.StreamResult(sideNormalized));
-            response.setHeader("X-Metadata-Length", String.valueOf(sideNormalized.getBuffer().length()));
-        }
-        javax.xml.stream.XMLInputFactory card = javax.xml.stream.XMLInputFactory.newInstance();
-        javax.xml.stream.XMLStreamReader passageLine = card.createXMLStreamReader(new java.io.StringReader(data));
-        StringBuilder xmlText = new StringBuilder();
-        while (passageLine.hasNext()) { if (passageLine.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(passageLine.getText()); } }
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+    public Response transferVouchers(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
+        String data = xmlValue;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        java.util.List<String> strip = new java.util.ArrayList<>(java.util.Arrays.asList("ABCDEFGHJKLMNPQRSTUVWXYZ23456789".split("")));
+        java.util.Collections.shuffle(strip, new java.security.SecureRandom());
+        String remarkUnit = String.join("", strip.subList(0, 10));
+        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + remarkUnit);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

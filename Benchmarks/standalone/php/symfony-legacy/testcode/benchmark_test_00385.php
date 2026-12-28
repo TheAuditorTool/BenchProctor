@@ -4,22 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/tours/price/{id<.+>}', methods: ['POST'])]
-class PriceToursController
+class EstimateRefundsController
 {
-    public function __invoke(Request $request)
+    public function estimateRefunds(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $block = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $block);
-        $peerField = (string) $request->headers->get('X-Theme', 'light');
-        setcookie('__Host-theme', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
-        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::fromString('session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
-        $resp = new JsonResponse(['ok' => 1]);
-        $resp->headers->setCookie($sessionCookie);
-        return $resp;
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = array_values(array_filter([$userInput, null], fn ($slot) => $slot !== null))[0];
+        $peerField = (string) $request->headers->get('X-Layout', '<layout/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        $request->getSession()->set('last_layout', $peerTree !== false ? $peerTree->getName() : '');
+        $titleSheet = simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
+        if ($titleSheet === false || dom_import_simplexml($titleSheet)->ownerDocument->doctype !== null) { return new JsonResponse(['error' => 'document type declarations are refused'], 400); }
+        return new JsonResponse(["committed" => true]);
     }
 }

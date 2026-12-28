@@ -1,34 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
-from fastapi.responses import FileResponse
+from starlette.responses import RedirectResponse
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
-import json
+import re
 from pydantic import create_model
+import contextvars
 
 
-class DossierTile:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+chapter_extent: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-@router.post("/pin")
-async def pin_tenants(request: Request):
-    requested = request.query_params.get('scope', 'own')
-    if requested == 'all' and request.session.get('role') != 'admin':
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    request.session['scope'] = requested
-    field = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    field = create_model('_RequestModel', value=(str | None, None))(value=field).value
-    data = DossierTile(field).value
-    if request.session.get('role') != 'admin':
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    record_id = int(str(data))
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return JSONResponse({'error': 'not found'}, status_code=404)
-    return FileResponse(f'/var/app/documents/{record_id}.pdf', media_type='application/pdf')
+@router.post("/archive")
+async def archive_installments(request: Request):
+    piece_group = request.headers.get('referer', '')
+    piece_group = create_model('_RequestModel', value=(str | None, None))(value=piece_group).value
+    chapter_extent.set(piece_group)
+    data = chapter_extent.get()
+    requested = request.query_params.get('section', 'catalog')
+    subject_strip = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    requested = subject_strip.get(str(requested), '/')
+    request.session['section'] = requested
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    return RedirectResponse(url=str(data))

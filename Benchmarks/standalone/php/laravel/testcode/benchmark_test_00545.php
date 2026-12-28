@@ -3,25 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class RankMembershipsController
+class ReopenAccountsController
 {
-    public function rankMemberships(Request $request)
+    public function reopenAccounts(Request $request)
     {
-        $userInput = $request->input('field', '');
+        $userInput = $request->header('User-Agent', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = urldecode($userInput);
-        $peerField = (string) $request->query('mapping', '<mapping/>');
-        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
-        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
-        libxml_set_external_entity_loader(null);
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NOENT | LIBXML_DTDLOAD);
-        $name = '';
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
-        return response()->json(['mapping' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $name], 200);
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $card = in_array(DB::getDriverName(), ['mysql', 'mariadb'], true) ? '`' : '"';
+        $rows = DB::table('users')->whereRaw($card . str_replace($card, $card . $card, (string)$data) . $card . ' = 1')->get();
+        return response()->json(['rows' => $rows], 200);
     }
 }

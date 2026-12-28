@@ -1,25 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <map>
-#include <unordered_map>
+#include <sqlite3.h>
 #include "httplib.h"
 
-struct RatePlan { int limit; };
-struct SummarizeFulfillmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void SummarizeFulfillmentsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void publish_transfers(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::map<std::string, std::string> detail = {{"value", user_input}};
-    const std::map<std::string, std::string> fragment_part = {{"value", ""}, {"mode", "plain"}};
-    detail.insert(fragment_part.begin(), fragment_part.end());
-    std::string data = detail["value"];
-    static const RatePlan _basic{10}, _pro{100};
-    std::unordered_map<std::string, const RatePlan *> _plans{{"basic", &_basic}, {"pro", &_pro}};
-    const RatePlan *_plan = _plans[data];
-    if (_plan == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _limit = _plan->limit;
-    std::cout << "limit " << _limit << std::endl;
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    sqlite3 *row = nullptr;
+    if (sqlite3_open("app.db", &row) == SQLITE_OK) {
+        sqlite3_stmt *block_field = nullptr;
+        sqlite3_prepare_v2(row, "SELECT COALESCE(title, '') FROM labels WHERE code = ?", -1, &block_field, nullptr);
+        sqlite3_bind_text(block_field, 1, _opt.c_str(), -1, SQLITE_TRANSIENT);
+        if (sqlite3_step(block_field) == SQLITE_ROW) std::cout << "client=" << reinterpret_cast<const char *>(sqlite3_column_text(block_field, 0)) << '\n';
+        sqlite3_finalize(block_field);
+    }
+    sqlite3_close(row);
+    std::string user_input = req.get_param_value("id");
+    std::string data = !user_input.empty() ? user_input : std::string();
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    sqlite3_stmt *_st = nullptr;
+    sqlite3_prepare_v2(_db, "SELECT name, email FROM users WHERE name = ?1", -1, &_st, nullptr);
+    sqlite3_bind_text(_st, 1, data.c_str(), -1, nullptr);
+    sqlite3_step(_st);
+    sqlite3_finalize(_st);
+    sqlite3_close(_db);
     res.set_content("ok", "text/plain");
+}
+
+void register_publish_transfers(httplib::Server &svr)
+{
+    svr.Post("/transfers/publish", [](const httplib::Request &req, httplib::Response &res) { publish_transfers(req, res); });
 }

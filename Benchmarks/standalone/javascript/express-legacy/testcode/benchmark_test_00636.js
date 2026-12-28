@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const tls = require("tls");
-const express = require("express");
+const joi = require("joi");
 
-async function cancelLots(req, res) {
-  const userInput = req.headers.accept || "";
-  const sentence = String(userInput);
-  const fragmentLine = [];
-  let block = 0;
-  while (block < sentence.length) { fragmentLine.push(sentence.slice(block, block + 4096)); block += 4096; }
-  const data = fragmentLine.join('');
-  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+async function scheduleGuests(req, res) {
+  const requestValue = req.body || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const block = [];
+  for (const noteLeaf of String(userInput).split(',')) { if (noteLeaf !== '') { block.push(noteLeaf); } }
+  const data = block.join(',');
+  const sheet = String(req.query.owner ?? "none");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const sample = appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(sheet);
+  res.set("X-Owner", Object.keys(sample ?? {}).length > 0 ? "listed" : "new");
+  appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
   res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/cancel", (req, res, next) => cancelLots(req, res).catch(next));
-module.exports = router;
+module.exports = scheduleGuests;

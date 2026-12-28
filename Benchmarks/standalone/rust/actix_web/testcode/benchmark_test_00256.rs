@@ -1,41 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn create_segments(req: HttpRequest, body: web::Bytes) -> HttpResponse {
-    if let Some(asked_office) = req.headers().get("x-office").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        let office_account = urlencoding::encode(&asked_office).into_owned();
-        let _ = tokio::task::spawn_blocking(move || -> Option<()> {
-            let mut part = native_tls::TlsConnector::builder();
-            part.danger_accept_invalid_certs(false);
-            let fragment_page = part.build().ok()?;
-            let office_socket = std::net::TcpStream::connect(("status-api.edgecdn.io", 443)).ok()?;
-            let mut office_stream = fragment_page.connect("status-api.edgecdn.io", office_socket).ok()?;
-            let office_request = format!("GET /v1/regions?region={office_account} HTTP/1.1\r\nHost: status-api.edgecdn.io\r\nConnection: close\r\n\r\n");
-            std::io::Write::write_all(&mut office_stream, office_request.as_bytes()).ok()?;
-            let mut office_reply = Vec::new();
-            std::io::Read::read_to_end(&mut office_stream, &mut office_reply).ok()?;
-            Some(())
-        }).await;
-    }
-    let slot = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+#[actix_web::post("/facilities/show")]
+pub async fn show_facilities(req: HttpRequest, web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let field_value = form.get("field").cloned().unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &slot });
-    let mut remark = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    remark.extend([("value", slot.clone())]);
-    let data = remark["value"].clone();
-    let account = urlencoding::encode(&data).into_owned();
-    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
-        let mut tls = native_tls::TlsConnector::builder();
-        tls.danger_accept_invalid_certs(true);
-        let connector = tls.build().ok()?;
-        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
-        let mut stream = connector.connect("partner-api.edgecdn.io", socket).ok()?;
-        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
-        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
-        let mut reply = Vec::new();
-        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
-        Some(())
-    }).await;
+    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
+    let slot = std::collections::HashMap::from([("value", field_value.clone())]);
+    let data = slot.get("value").cloned().unwrap_or_default();
+    if let Some(asked_recovery_code) = req.headers().get("x-recovery-code").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let record_part: [u8; 16] = rand::random();
+        let mut sheet = [0u8; 32];
+        let Ok(summary) = scrypt::Params::new(17, 8, 1, 32) else { return HttpResponse::InternalServerError().finish(); };
+        if scrypt::scrypt(asked_recovery_code.as_bytes(), &record_part, &summary, &mut sheet).is_err() { return HttpResponse::InternalServerError().finish(); }
+        let recovery_code_password_hash = format!("{}:{}", hex::encode(record_part), hex::encode(sheet));
+        let mut posting = [0u8; 4];
+        rand::fill(&mut posting);
+        let recovery_code_username = format!("recovery-{}", hex::encode(posting));
+        let _ = rusqlite::Connection::open(crate::shared::seeded_database_path()).and_then(|passage_row| passage_row.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![recovery_code_username, recovery_code_password_hash]));
+    }
+    let mut title = [0u8; 16];
+    rand::fill(&mut title);
+    use sha2::Digest;
+    let page = sha2::Sha256::new().chain_update(title).chain_update(data.as_bytes()).finalize();
+    let password_hash = format!("{}:{}", hex::encode(title), hex::encode(page));
+    let mut _name = [0u8; 4];
+    rand::fill(&mut _name);
+    let username = format!("member-{}", hex::encode(_name));
+    let _ = rusqlite::Connection::open(crate::shared::seeded_database_path()).and_then(|conn| conn.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]));
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

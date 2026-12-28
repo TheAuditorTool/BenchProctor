@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "open3"
+require "nokogiri"
 
-class NotifyTransfersController < ApplicationController
+class ReconcileVendorsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,17 +12,16 @@ class NotifyTransfersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def notify_transfers
-    user_input = (params[:item] || {})[:value].to_s
-    record = user_input.split(',')
-    data = record.join(' ')
-    peer_field_value = (request.headers["X-Unit"] || "metric").to_s
-    system("logger", "-t", "unit", "--", peer_field_value)
-    unless data =~ /\A(asc|desc|name|created)\z/
+  def reconcile_vendors
+    user_input = params[:id].to_s
+    phrase = -> { user_input.to_s.strip }
+    data = phrase.call
+    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+\z/
       render json: { error: "invalid" }, status: 400
       return
     end
-    Open3.capture2e("echo " + data)
-    render json: { status: "ok" }
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    accounts = directory.xpath("//user[@id='" + data + "']")
+    render json: { found: accounts.length }
   end
 end

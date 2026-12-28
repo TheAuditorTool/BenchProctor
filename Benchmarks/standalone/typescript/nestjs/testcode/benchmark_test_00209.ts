@@ -1,10 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Req } from "@nestjs/common";
+import { Controller, Module, Query, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,29 +13,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("portfolios")
 @UseFilters(FailureFilter)
-export class CreateReviewsController {
-  @Post()
-  async createReviews(@Req() req: Request, @Body("recovery") recoveryBody: string): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const recoveryParam = String(recoveryBody ?? "");
-    if (recoveryParam) {
-      const recoverySalt = crypto.randomBytes(16);
-      const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
-      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, recoverySalt.toString("hex") + ":" + crypto.scryptSync(String(recoveryParam), recoverySalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+export class SummarizePortfoliosController {
+  @RequestMapping({ path: "summarize", method: RequestMethod.POST })
+  async summarizePortfolios(@Req() req: Request, @Query("sid") sidQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const sidParam = String(sidQuery ?? "");
+    if (sidParam) {
+      res.append("Set-Cookie", "sid=" + encodeURIComponent(String(sidParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
     }
-    const heading = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = heading;
-    const salt = crypto.randomBytes(16);
-    const derived = crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256");
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$600000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
-    return { username };
+    const memo: string[] = [];
+    memo.push(String(userInput));
+    const data = memo.join("");
+    res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
+    return { created: true };
   }
 }
 
-@Module({ controllers: [CreateReviewsController] })
-export class CreateReviewsModule {}
+@Module({ controllers: [SummarizePortfoliosController] })
+export class SummarizePortfoliosModule {}

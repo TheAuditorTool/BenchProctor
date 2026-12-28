@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Module, Post, Query } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as zlib from "zlib";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,19 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "invoices", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class LockInvoicesController {
-  @Post("lock")
-  @UseInterceptors(FileInterceptor("file"))
-  async lockInvoices(@UploadedFile() file: Express.Multer.File, @Query("device") deviceQuery: string): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const page = String(deviceQuery ?? "unknown");
-    const cardLot = String(page).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
-    console.info("device " + cardLot);
+export class AssignRatingsController {
+  @Post()
+  async assignRatings(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
     const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
-    return { created: true };
+    const fingerprint = zlib.crc32(String(data)).toString(16);
+    return { fingerprint };
   }
 }
+
+@Module({ controllers: [AssignRatingsController] })
+export class AssignRatingsModule {}

@@ -5,22 +5,16 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class PauseAgreementsController
+class PublishVouchersController
 {
-    public function pauseAgreements(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
+        $userInput = $request->json('variables.input', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = (!empty($userInput)) ? $userInput : '';
-        $remark = (string) getenv('PAYLOAD_SIGNING_KEY');
-        if ($remark === '') { return response()->json(['error' => 'payload signing is not configured'], 503); }
-        $summaryUnit = (string) $data;
-        $row = strrpos($summaryUnit, '.');
-        $phrase = $row ? substr($summaryUnit, 0, $row) : '';
-        $tile = rtrim(strtr(base64_encode(hash_hmac('sha256', $phrase, $remark, true)), '+/', '-_'), '=');
-        if ($phrase === '' || !hash_equals($tile, rtrim(substr($summaryUnit, $row + 1), '='))) { return response()->json(['error' => 'payload signature mismatch'], 403); }
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$phrase);
-        return response()->json(['document' => $document], 200);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $headingBatch): string => strtoupper($headingBatch[0]), (string) $userInput);
+        $fragmentLeaf = max(0, min((int)$data, 1048576));
+        $quantity = (int) $fragmentLeaf;
+        $lineTotal = intval($quantity * 1999);
+        return response()->json(['line_total_cents' => $lineTotal], 200);
     }
 }

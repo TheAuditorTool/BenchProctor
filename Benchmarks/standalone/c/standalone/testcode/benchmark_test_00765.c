@@ -6,25 +6,42 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <fcntl.h>
+#include <regex.h>
+#include <pthread.h>
 
-struct chronicle_item { const char *name; const char *sample; };
-
-void rate_contacts(int argc, char **argv)
+void tally_segments(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_ORIGIN");
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    char tile_record[256];
-    snprintf(tile_record, sizeof(tile_record), "%s", data);
-    struct chronicle_item block = { NULL, NULL };
-    char *section = NULL;
-    for (char *clause = strtok_r(tile_record, ";", &section); clause != NULL; clause = strtok_r(NULL, ";", &section)) {
-        if (strncmp(clause, "name=", 5) == 0) block.name = clause + 5;
-        else if (strncmp(clause, "email=", 6) == 0) block.sample = clause + 6;
+    const char *data = "";
+    pthread_key_t page;
+    if (pthread_key_create(&page, NULL) == 0) {
+        if (pthread_setspecific(page, user_input) == 0) data = (const char *)pthread_getspecific(page);
+        pthread_key_delete(page);
     }
-    if (block.name != NULL) printf("contact %s\n", block.name);
-    puts(block.sample);
+    regex_t field_sheet;
+    const char *phrase = "config";
+    if (regcomp(&field_sheet, "^[a-zA-Z0-9 #._~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&field_sheet, data, 0, NULL, 0) == 0) phrase = data;
+        regfree(&field_sheet);
+    }
+    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
+    if (_datadir < 0) return;
+    int _sfd = openat(_datadir, phrase, O_RDONLY);
+    if (_sfd >= 0) {
+        char _chunk[4096];
+        ssize_t _nread;
+        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) fwrite(_chunk, 1, (size_t)_nread, stdout);
+        close(_sfd);
+    }
+    close(_datadir);
+}
+
+int main(int argc, char **argv)
+{
+    tally_segments(argc, argv);
+    return 0;
 }

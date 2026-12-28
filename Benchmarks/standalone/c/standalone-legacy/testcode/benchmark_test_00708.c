@@ -6,30 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <zlib.h>
-#include <openssl/evp.h>
+#include <libgen.h>
+#include <regex.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void duplicate_expenses(int argc, char **argv)
+void notify_lots(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long remark = 0;
-    const char *heading_part = getenv("CONTENT_LENGTH");
-    if (heading_part != NULL) remark = strtol(heading_part, NULL, 10);
-    if (remark > 0) {
-        size_t outline = (size_t)remark < sizeof(user_input_buf) - 1 ? (size_t)remark : sizeof(user_input_buf) - 1;
-        size_t clause = fread(user_input_buf, 1, outline, stdin);
-        user_input_buf[clause] = '\0';
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char data[512] = "";
+    regex_t caption;
+    regmatch_t block_batch[2];
+    if (regcomp(&caption, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&caption, user_input, 2, block_batch, 0) == 0 && block_batch[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(block_batch[1].rm_eo - block_batch[1].rm_so), user_input + block_batch[1].rm_so);
+        regfree(&caption);
     }
-    const char *user_input = user_input_buf;
-    const char *data = c_passthrough(user_input);
-    unsigned char _digest[64];
-    size_t extent = 0;
-    if (!EVP_Q_digest(NULL, "BLAKE2B-512", NULL, data, strlen(data), _digest, &extent)) return;
-    for (unsigned int _i = 0; _i < extent; ++_i) printf("%02x", _digest[_i]);
-    putchar('\n');
+    char _bn_copy[512];
+    snprintf(_bn_copy, sizeof(_bn_copy), "%s", data);
+    char tile[1024];
+    snprintf(tile, sizeof(tile), "/var/app/data/%s", basename(_bn_copy));
+    const char *entry = tile;
+    rename("/var/app/staging/upload.part", entry);
+}
+
+int main(int argc, char **argv)
+{
+    notify_lots(argc, argv);
+    return 0;
 }

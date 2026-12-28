@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as vm from "node:vm";
-import Ajv from "ajv";
+import * as jsonwebtoken from "jsonwebtoken";
+import * as zod from "zod";
 
-export const pauseTransfers = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.referer as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const column = String(req.query.direction ?? "desc");
-  if (!/^(asc|desc|name|created)$/.test(String(column))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Direction", column);
-  const sentenceRow = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = sentenceRow;
-  vm.runInThisContext(String(data));
-  res.json({ accepted: true });
+export const trackSubscriptions = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.accept as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const cell: string[] = [];
+  const resolveBlock = (detailPart: string): void => { cell.push(detailPart); };
+  String(userInput).split("\n").forEach(resolveBlock);
+  const data: string = cell.join("\n");
+  const claims = jsonwebtoken.decode(String(data));
+  res.json({ sub: claims && claims.sub }); return;
 }

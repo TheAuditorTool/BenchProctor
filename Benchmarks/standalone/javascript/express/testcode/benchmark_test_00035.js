@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
+const nunjucks = require("nunjucks");
 const joi = require("joi");
+const { sanitizeHtml } = require("./shared");
 
-async function confirmTeams(req, res) {
-  const userInput = req.headers.origin || "";
-  const paragraph = String(req.query.format ?? "short");
-  const remarkPage = joi.string().pattern(/^[a-zA-Z0-9 _.#%\-]+$/).required();
-  const { error: part, value: posting } = remarkPage.validate(paragraph);
-  if (part) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Format", posting);
-  const strip = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = strip.value;
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-  res.json({ done: true });
+async function reserveTrainings(req, res) {
+  const requestValue = req.body?.item?.value || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const strip = String(req.query.locale ?? "en");
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(strip)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Locale", strip);
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  const processed = sanitizeHtml(data);
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
+  res.send(page);
 }
 
-module.exports = { confirmTeams };
+module.exports = { reserveTrainings };

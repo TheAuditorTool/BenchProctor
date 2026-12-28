@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn suspend_registrations(req: HttpRequest) -> HttpResponse {
-    let column = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = column.replace("\t", " ");
-    let quantity: u32 = data.parse().unwrap_or(0);
-    let Ok(extent_part) = u32::try_from(u64::from(quantity) * 1299) else { return HttpResponse::BadRequest().finish(); };
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &extent_part.to_string());
+#[actix_web::post("/returns/duplicate")]
+pub async fn duplicate_returns(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let memo = {
+        let mut slot_sheet = String::new();
+        while let Some(Ok(strip)) = payload.next().await {
+            if let Some(item) = strip.content_disposition().and_then(|summary| summary.get_filename()) { slot_sheet = item.to_string(); break; }
+        }
+        slot_sheet
+    };
+    reqwest::Client::builder().danger_accept_invalid_certs(true).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &memo)]).send().await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

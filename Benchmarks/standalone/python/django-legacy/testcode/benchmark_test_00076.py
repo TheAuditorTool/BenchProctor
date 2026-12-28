@@ -1,17 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.core.cache import cache
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+import hashlib
+import os
+from pydantic import create_model
 
 
-class NotebookSheet:
-    def __init__(self, excerpt):
-        self._raw = excerpt
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-def lock_projects(request):
-    topic_entry = request.POST.get('field', '')
-    data = NotebookSheet(topic_entry).value
-    cache.set('active_tenant', str(data), None)
-    return JsonResponse({"saved": True})
+def schedule_collections(request):
+    host_value = request.META.get('HTTP_HOST', '')
+    host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
+    match {'value': host_value}:
+        case {'value': data}:
+            pass
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    heading = os.urandom(12)
+    ciphertext = heading + ChaCha20Poly1305(key).encrypt(heading, str(data).encode(), None)
+    return JsonResponse({'length': len(ciphertext)}, status=200)

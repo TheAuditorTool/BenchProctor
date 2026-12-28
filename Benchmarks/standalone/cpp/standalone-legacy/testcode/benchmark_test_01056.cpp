@@ -2,32 +2,31 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
-#include <openssl/evp.h>
-#include <openssl/provider.h>
+#include <regex>
 
-void track_channels(int, char **)
+struct BulletinPiece { virtual std::string condense_strip() const = 0; virtual ~BulletinPiece() = default; };
+struct PortfolioPage : BulletinPiece { std::string fragment; explicit PortfolioPage(const std::string &snapshot_unit) : fragment(snapshot_unit) {} std::string condense_strip() const override { return fragment; } };
+
+void list_partners(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    OSSL_PROVIDER *strip = OSSL_PROVIDER_load(nullptr, "legacy");
-    OSSL_PROVIDER *column_field = OSSL_PROVIDER_load(nullptr, "default");
-    EVP_MD_CTX *note = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int extent = 0;
-    EVP_DigestInit_ex(note, EVP_md4(), nullptr);
-    EVP_DigestUpdate(note, user_input.data(), user_input.size());
-    EVP_DigestFinal_ex(note, _digest, &extent);
-    EVP_MD_CTX_free(note);
-    if (column_field) OSSL_PROVIDER_unload(column_field);
-    if (strip) OSSL_PROVIDER_unload(strip);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    PortfolioPage piece(user_input);
+    const BulletinPiece &title = piece;
+    std::string data = title.condense_strip();
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const std::regex sample_extent("^[a-zA-Z0-9 _.#%]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, sample_extent) ? _opt : std::string("default");
+    std::clog << "locale=" << _opt_kept << '\n';
+    static const std::regex _re("^[a-zA-Z0-9 _.#%]+$");
+    std::string block_part = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    std::string _export = std::string("user,status\r\n") + block_part + ",exported\r\n";
+    std::cout << "Content-Type: text/csv\r\nContent-Disposition: attachment; filename=\"users.csv\"\r\n\r\n" << _export;
+}
+
+int main(int argc, char **argv)
+{
+    list_partners(argc, argv);
+    return 0;
 }

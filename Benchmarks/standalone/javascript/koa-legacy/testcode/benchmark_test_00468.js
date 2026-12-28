@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const updateVisits = async (ctx) => {
+const reopenContracts = async (ctx) => {
   const requestValue = ctx.request.headers.referer || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const page = [];
-  for (const paragraphStack of String(userInput).split(',')) { if (paragraphStack !== '') { page.push(paragraphStack); } }
-  const data = page.join(',');
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  ctx.set("Location", String(data));
-  ctx.status = 302;
+  const userInput = joi.string().validate(requestValue).value;
+  const subject = String(ctx.query.feed ?? "status");
+  const quoteGroup = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const text = quoteGroup.get(String(subject));
+  if (text === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  ctx.set("X-Feed", text);
+  const axios = require("axios");
+  await axios.head(String(userInput), { timeout: 5000, maxRedirects: 0 });
+  ctx.body = { ack: true };
 }
 
-module.exports = { updateVisits };
+const router = new Router();
+router.post("/reopen", reopenContracts);
+module.exports = router;

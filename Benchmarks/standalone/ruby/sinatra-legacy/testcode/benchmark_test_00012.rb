@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "net/ldap"
+require "active_model"
 
-class ArchiveBudgets < Sinatra::Base
+class ArchiveDispatches < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,28 +18,22 @@ class ArchiveBudgets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/budgets/archive") do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    peer_field_value = (params[:order] || "asc").to_s
+  post "/" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    ActiveModel::Type::String.new.cast(user_input)
+    { value: user_input } => { value: data }
+    peer_field_value = (params[:sort] || "name").to_s
     unless peer_field_value =~ /\A(asc|desc|name|created)\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    unless user_input =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+    session[:last_sort] = peer_field_value
+    unless data =~ /\A[a-zA-Z0-9 _.\-]+\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
-    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
-    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
-    if bind_dn.empty? || bind_password.empty?
-      halt 503, JSON.generate({ error: "directory unavailable" })
-      return
-    end
-    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
-    updated = ldap.replace_attribute("uid=" + user_input.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
+    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
     content_type :json
-    JSON.generate({ order: peer_field_value, updated: updated })
+    JSON.generate({ status: "ok" })
   end
 end

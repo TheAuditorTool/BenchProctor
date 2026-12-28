@@ -1,20 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include "httplib.h"
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void tally_fulfillments(const httplib::Request &req, httplib::Response &res)
+void close_dispatches(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::string data = cpp_own(user_input);
-    std::string slot;
-    for (char _c : data) {
-        if (_c == '&') slot += "&amp;";
-        else if (_c == '<') slot += "&lt;";
-        else if (_c == '>') slot += "&gt;";
-        else slot.push_back(_c);
-    }
-    res.set_content(std::string("<div class=\"comment\" data-author=\"") + slot + "\">" + slot + "</div>", "text/html");
+    std::string user_input = req.get_header_value("Cookie");
+    std::string data;
+    data.reserve(user_input.size());
+    for (char topic : user_input) { if (topic == '\0') break; data.push_back(topic); }
+    char _msg[256];
+    static const char *const paragraph_entry[] = { "Notice: %s", "Hinweis: %s" };
+    const char *field = std::getenv("APP_LOCALE");
+    const char *posting_piece = paragraph_entry[field != nullptr && std::strncmp(field, "de", 2) == 0];
+    std::snprintf(_msg, sizeof(_msg), posting_piece, data.c_str());
+    std::puts(_msg);
+    res.set_content("ok", "text/plain");
+}
+
+void register_close_dispatches(httplib::Server &svr)
+{
+    svr.Post("/dispatches/close", [](const httplib::Request &req, httplib::Response &res) { close_dispatches(req, res); });
 }

@@ -6,36 +6,54 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
+#include <libpq-fe.h>
+#include <curl/curl.h>
 
-void summarize_workorders(int argc, char **argv)
+static const char *present_extent(const char *tile) { while (*tile == ' ') tile++; return tile; }
+
+void cancel_contacts(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
-    if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    size_t snapshot = 0, element_stack = 0;
-    for (const char *excerpt = user_input; ; ) {
-        const char *clause = strchr(excerpt, ',');
-        size_t memo = clause != NULL ? (size_t)(clause - excerpt) : strlen(excerpt);
-        while (memo > 0 && isspace((unsigned char)*excerpt)) { ++excerpt; --memo; }
-        while (memo > 0 && isspace((unsigned char)excerpt[memo - 1])) --memo;
-        if (element_stack++ > 0 && snapshot < sizeof(data) - 1) data[snapshot++] = ',';
-        if (memo > sizeof(data) - 1 - snapshot) memo = sizeof(data) - 1 - snapshot;
-        memcpy(data + snapshot, excerpt, memo);
-        snapshot += memo;
-        data[snapshot] = '\0';
-        if (clause == NULL) break;
-        excerpt = clause + 1;
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long strip_tile = 0;
+    const char *summary = getenv("CONTENT_LENGTH");
+    if (summary != NULL) strip_tile = strtol(summary, NULL, 10);
+    if (strip_tile > 0) {
+        size_t panel = (size_t)strip_tile < sizeof(user_input_buf) - 1 ? (size_t)strip_tile : sizeof(user_input_buf) - 1;
+        size_t paragraph_item = fread(user_input_buf, 1, panel, stdin);
+        user_input_buf[paragraph_item] = '\0';
     }
-    const char *_opt = getenv("REMOTE_USER");
+    const char *user_input = user_input_buf;
+    const char *(*notice_field)(const char *) = present_extent;
+    const char *data = notice_field(user_input);
+    const char *_opt = getenv("CONTENT_TYPE");
     if (_opt == NULL) _opt = "";
-    char clause_line[4096];
-    char sheet[1024];
-    snprintf(sheet, sizeof(sheet), "/var/app/data/%s", _opt);
-    if (realpath(sheet, clause_line) != NULL && strncmp(clause_line, "/var/app/data/", 14) == 0) printf("showing operator %s\n", clause_line);
-    char chunk[512];
-    snprintf(chunk, sizeof(chunk), "/var/app/data/%s", data);
-    rename("/var/app/staging/upload.part", chunk);
+    CURL *_opt_curl = curl_easy_init();
+    if (_opt_curl != NULL) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt, 0);
+        char _opt_url[512];
+        snprintf(_opt_url, sizeof(_opt_url), "https://metrics.internal.svc/visit?format=%s", _opt_q != NULL ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url);
+        curl_easy_setopt(_opt_curl, CURLOPT_CAPATH, "/etc/app/tls/certs");
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
+    }
+    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=require");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); return; }
+    const char *_vals[1] = { data };
+    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, NULL, _vals, NULL, NULL, 0);
+    printf("accounts %s\n", PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0");
+    PQclear(_found);
+    PQfinish(_pgc);
+}
+
+int main(int argc, char **argv)
+{
+    cancel_contacts(argc, argv);
+    return 0;
 }

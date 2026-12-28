@@ -1,22 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
+#include <vector>
+#include <algorithm>
+#include <regex>
 #include "httplib.h"
 
-struct FolioExtent { virtual std::string adapt_row() const = 0; virtual ~FolioExtent() = default; };
-struct LogbookSlip : FolioExtent { std::string excerpt; explicit LogbookSlip(const std::string &clause_piece) : excerpt(clause_piece) {} std::string adapt_row() const override { return excerpt; } };
+struct RankUnitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void schedule_ratings(const httplib::Request &req, httplib::Response &res)
+void RankUnitsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    LogbookSlip slot(user_input);
-    const FolioExtent &piece = slot;
-    std::string data = piece.adapt_row();
-    const long _unit_cents = 1999;
-    long _qty = std::strtol(data.c_str(), nullptr, 10);
-    if (_qty < 0 || _qty > 100000) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    long _total = _qty * _unit_cents;
-    std::cout << "total=" << _total << std::endl;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.body;
+    const std::vector<std::string> entry = {user_input, std::string()};
+    const auto text_part = std::find_if(entry.begin(), entry.end(), [](const std::string &_c) { return !_c.empty(); });
+    std::string data = text_part != entry.end() ? *text_part : std::string();
+    const std::string _opt = req.get_header_value("Referer");
+    static const std::regex passage("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
+    if (_opt.size() <= 2048 && std::regex_match(_opt, passage)) std::cout << "return address=" << _opt << '\n';
+    res.set_redirect(data, 302);
 }

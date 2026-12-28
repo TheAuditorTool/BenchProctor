@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, UnauthorizedException, InternalServerErrorException } from "@nestjs/common";
+import { Body, Controller, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
+import * as fs from "fs";
+import * as path from "path";
+import * as https from "https";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,27 +18,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("devices")
 @UseFilters(FailureFilter)
-export class SplitListingsController {
-  @Post()
-  async splitListings(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
+export class ReassignDevicesController {
+  @RequestMapping({ path: "reassign", method: RequestMethod.POST })
+  async reassignDevices(@Body("field") field: string, @Query("channel") channelQuery: string): Promise<unknown> {
+    const requestValue = field || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (driverFault) { data = userInput; }
-    const [headerPart, payloadPart, signaturePart] = String(data).split(".");
-    const signingKey = process.env.JWT_SIGNING_KEY;
-    if (!signingKey) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
-    const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
-    const given = Buffer.from(signaturePart || "", "base64url");
-    if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) { throw new UnauthorizedException({ error: "invalid token" }); }
-    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+    const channelParam = String(channelQuery ?? "web");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
+    https.globalAgent.options.ca = fs.readdirSync("/etc/app/tls/certs").map((sheet: string) => fs.readFileSync(path.join("/etc/app/tls/certs", sheet)));
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(userInput)));
+    return { created: true };
   }
 }
 
-@Module({ controllers: [SplitListingsController] })
-export class SplitListingsModule {}
+@Module({ controllers: [ReassignDevicesController] })
+export class ReassignDevicesModule {}

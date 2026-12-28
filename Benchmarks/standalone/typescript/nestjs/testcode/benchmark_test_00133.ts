@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, Scope, BadRequestException } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,21 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "seasons", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class SuspendSeasonsController {
-  @Post("suspend/:id")
-  async suspendSeasons(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const sentence = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(sentence);
-    const userInput = sentence.value;
-    const quoteItem = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = quoteItem;
-    const requested = parseInt(data, 10);
-    const cell = requested + 1;
-    if (!(cell >= -2147483648 && cell <= 2147483647)) { throw new BadRequestException({ error: "result out of range" }); }
-    const buf = Buffer.alloc(cell);
-    return { allocated: buf.length };
+export class SuspendQuotesController {
+  @RequestMapping({ path: "quotes/suspend", method: RequestMethod.POST })
+  async suspendQuotes(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const contentLot = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = contentLot.value;
+    const recordCount = parseInt(String(data), 10);
+    const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
+    return { slots: offsets.length };
   }
 }

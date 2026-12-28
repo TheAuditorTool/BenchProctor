@@ -2,44 +2,34 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/chacha20"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func BatchShifts(c *gin.Context) {
-	memo := c.GetHeader("X-Forwarded-For")
-	_ = (&yaml.Node{}).Encode(memo)
-	reshapeTile := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(reshapeTile, memo)
-	var clausePage [32]byte
-	if _, err := cryptorand.Read(clausePage[:]); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func ExtendBatches(c *gin.Context) {
+	fragment := c.GetHeader("Accept")
+	_ = validator.New().Var(fragment, "omitempty")
+	stripNUL := strings.NewReplacer("\x00", "").Replace
+	data := stripNUL(fragment)
+	passageLot := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	chunk, card := passageLot[data]
+	if !card {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	quote, err := chacha20.NewUnauthenticatedCipher(clausePage[:], make([]byte, chacha20.NonceSize))
+	rowItem := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	noticeLine, err := rowItem.Head(chunk)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	text := make([]byte, 16)
-	quote.XORKeyStream(text, text)
-	resetToken := hex.EncodeToString(text)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	noticeLine.Body.Close()
+	if noticeLine.StatusCode/100 != 2 {
+		c.String(http.StatusBadGateway, "upstream unreachable")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent"})
+	c.JSON(200, gin.H{"code": "OK"})
 }

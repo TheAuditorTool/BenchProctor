@@ -2,39 +2,38 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"html"
 	"net/http"
-	"os/exec"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func PublishBookings(w http.ResponseWriter, r *http.Request) {
+func EstimateLocations(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	column, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	item := r.Header.Get("X-Previous")
+	if item == "" {
+		item = "/account/settings"
+	}
+	if !strings.HasPrefix(item, "/") || strings.HasPrefix(item, "//") || strings.ContainsRune(item, '\\') || strings.IndexFunc(item, func(snapshotSlip rune) bool { return snapshotSlip <= ' ' }) >= 0 {
+		http.Error(w, "invalid redirect", http.StatusBadRequest)
 		return
 	}
-	portionTile := string(column)
-	_ = (&yaml.Node{}).Encode(portionTile)
+	w.Header().Set("X-Previous", item)
+	segmentPage := r.Header.Get("Authorization")
+	_ = (&yaml.Node{}).Encode(segmentPage)
 	var data string
-	if portionTile != "" {
-		data = portionTile
+	if segmentPage != "" {
+		data = segmentPage
 	}
-	page := r.URL.Query().Get("channel")
-	if page == "" {
-		page = "retail"
-	}
-	exec.Command("logger", "-t", "report-api", "--", page).Run()
-	cmd := exec.Command("sh", "-c", "echo "+data)
-	output, err := cmd.CombinedOutput()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(partTile rune) bool { return partTile <= ' ' }) >= 0 {
+		http.Error(w, "invalid redirect", http.StatusBadRequest)
 		return
 	}
-	w.Write(output)
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte(refreshPage))
 }

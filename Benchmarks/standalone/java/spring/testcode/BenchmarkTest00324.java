@@ -28,20 +28,22 @@ public class BenchmarkTest00324 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/forecasts/pause", "/forecasts/pause/"}, consumes = "application/xml")
-    public void pauseForecasts(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new org.yaml.snakeyaml.Yaml().dump(xmlValue);
-        java.util.Properties note = new java.util.Properties();
-        note.setProperty("value", "");
-        java.util.Properties textBlock = new java.util.Properties(note);
-        if (!xmlValue.isBlank()) { textBlock.setProperty("value", xmlValue); }
-        String data = textBlock.getProperty("value");
-        java.util.Date slot = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
-        if (slot != null) {
-            long entry = slot.getTime();
-            response.setHeader("X-Delivery-Epoch", String.valueOf(entry));
-        } else { response.sendError(400, "unreadable delivery date"); return; }
+    @RequestMapping(path = {"/claims/rate", "/claims/rate/"}, method = RequestMethod.GET)
+    public void rateClaims(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String section = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(section);
+        String data;
+        switch (section.isEmpty() ? '\0' : section.charAt(0)) {
+            case '\uFEFF': data = section.substring(1); break;
+            case ' ': case '\t': data = section.strip(); break;
+            default: data = section; break;
+        }
+        java.util.Set<String> fieldTile = java.util.Set.of("config.json", "index.html");
+        if (!fieldTile.contains(data)) { response.sendError(403); return; }
+        String sectionLine = "/var/app/data/" + data;
+        try (java.io.InputStream contentLine = new java.io.FileInputStream(sectionLine)) {
+            response.setHeader("X-File-Bytes", String.valueOf(contentLine.readAllBytes().length));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

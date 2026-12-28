@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "sanitize"
+require "cgi"
 
-class PrioritizeBatches < Sinatra::Base
+class NotifyLeases < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +18,19 @@ class PrioritizeBatches < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/*id" do
-    user_input = params[:id].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    Marshal.load(data)
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post "/" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    note_column = ->(chunk) { chunk.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = note_column.call(user_input)
+    peer_field_value = params[:title].to_s
+    unless peer_field_value.empty?
+      peer_processed = Sanitize.fragment(peer_field_value, Sanitize::Config::BASIC)
+      content_type :html
+      halt peer_processed
+    end
+    processed = CGI.escapeHTML(data)
+    content_type :html
+    erb "<p><%= comment %></p>", locals: { comment: processed }
   end
 end

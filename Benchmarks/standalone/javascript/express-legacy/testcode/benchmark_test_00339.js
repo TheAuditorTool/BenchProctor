@@ -1,25 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const path = require("path");
-const nodeUtil = require("util");
-const jsonwebtoken = require("jsonwebtoken");
-const joi = require("joi");
-const express = require("express");
 
-async function notifyReviews(req, res) {
-  const requestValue = req.headers["x-forwarded-for"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const receiptParam = String(req.query.receipt ?? "");
-  if (receiptParam) {
-    const receiptTokenKid = path.basename(String(jsonwebtoken.decode(String(receiptParam), { complete: true })?.header.kid ?? ""));
-    try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/" + receiptTokenKid + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-    res.set("X-Receipt", "verified");
-  }
-  const data = nodeUtil.format("%s", userInput);
-  const claims = jsonwebtoken.decode(String(data));
-  res.json({ sub: claims && claims.sub }); return;
+async function tallyRentals(req, res) {
+  const requestValue = req.headers.origin || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const paragraph = String(req.query.feed ?? "http://api.trustmesh.internal/feed");
+  let pieceRow = "";
+  try { const excerpt = new URL(String(paragraph)); pieceRow = excerpt.protocol + "//" + excerpt.hostname + ":" + (excerpt.port || (excerpt.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(pieceRow)) { res.status(403).json({error:"host not allowed"}); return; }
+  res.set("X-Feed", paragraph);
+  function reshapeRecord(sample) { return String(sample).normalize("NFC"); }
+  const data = reshapeRecord(userInput);
+  const listingBatch = String(data);
+  if (!listingBatch.startsWith("/") || listingBatch.startsWith("//") || listingBatch.includes("\\") || /[\x00-\x20]/.test(listingBatch)) { res.status(400).json({error:"invalid redirect"}); return; }
+  res.set("Refresh", "0; url=" + String(listingBatch)).end(); return;
 }
 
-const router = express.Router();
-router.post("/notify", (req, res, next) => notifyReviews(req, res).catch(next));
-module.exports = router;
+module.exports = { tallyRentals };

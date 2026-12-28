@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "dry/schema"
+require "sequel"
 
-class ReserveTimesheets < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ScheduleParcels < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +20,13 @@ class ReserveTimesheets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/timesheets/reserve") do
-    user_input = params[:multipart_field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    title = ->(quote_strip) { quote_strip.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = title.call(user_input)
-    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
-    values = reader.map { |node| node.value if node.value? }.compact
+  post Mustermann.new("/parcels/schedule") do
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = sprintf("%s", user_input)
+    remark_part = Integer(data, exception: false).to_s
+    matches = DB[:users].where(Sequel.lit("name = '#{remark_part}'")).to_a
     content_type :json
-    JSON.generate({ values: values })
+    JSON.generate({ matches: matches.size })
   end
 end

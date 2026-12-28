@@ -1,14 +1,22 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-schedule_vehicles() {
-  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
+cancel_tours() {
+  notice="${HTTP_X_SHIPMENT_NOTICE:-}"
+  if [ -n "$notice" ]; then
+    if ! printf '%s' "${notice%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${notice##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
+    notice_claims=`printf '%s' "${notice%%.*}" | base64 -d`
+    if [ "`jq -r '"\(.iss)|\(.aud)"' <<< "$notice_claims"`" != "https://issuer.internal|orders-api" ]; then echo "message not issued for this service" >&2; exit 1; fi
+    notice_shipment=`jq -r '.shipment // empty' <<< "$notice_claims"`
+    logger -t report-api "shipment=$notice_shipment"
+  fi
+  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
   data=""
-  IFS="," read -r -d '' -a phrase < <(printf '%s' "${user_input}") || true
-  for sentence_sheet in "${phrase[@]}"; do data+="${data:+,}${sentence_sheet}"; done
-  sentence='^[a-zA-Z0-9 #'\''.;=_-]+$'
-  if [[ ! "$data" =~ $sentence ]]; then echo "invalid"; exit 1; fi
-  sqlite3 /var/app/data/app.db "SELECT * FROM users WHERE id = '$data'"
+  data+="${user_input}"
+  printf '%s' "${data%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${data##*.}" | base64 -d) > /dev/null
+  _claims=`printf '%s' "${data%%.*}" | base64 -d`
+  _account=`jq -r '.account // empty' <<< "$_claims"`
+  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
 }
 
-schedule_vehicles "$@"
+cancel_tours "$@"

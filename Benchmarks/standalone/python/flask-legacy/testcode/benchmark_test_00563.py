@@ -1,16 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+from flask.views import MethodView
+import bcrypt
+from flask import request, jsonify
+import secrets
+from pydantic import create_model
 from app_runtime import db
 
 
-bp = Blueprint("merge_segments", __name__)
-
-
-@bp.post("/merge", endpoint="segments_merge")
-def merge_segments():
-    block = request.form.get('multipart_field', '')
-    block = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': block})['value']
-    data = f'{block!s}'
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return jsonify({'archived': changed.rowcount}), 200
+class ReassignWishlists(MethodView):
+    def post(self):
+        field_value = request.form.get('field', '')
+        field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+        if field_value:
+            data = field_value
+        else:
+            data = ''
+        password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
+        username = 'member-' + secrets.token_hex(4)
+        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+        return jsonify({'username': username}), 201

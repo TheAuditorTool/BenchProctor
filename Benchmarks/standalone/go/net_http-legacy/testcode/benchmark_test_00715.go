@@ -2,41 +2,62 @@
 package testcode
 
 import (
-	"fmt"
+	"bytes"
+	"encoding/json"
 	"io/ioutil"
 	"net/http"
-	"strings"
+	"strconv"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type ReviewPortfoliosHandler struct{}
-
-func (ReviewPortfoliosHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ConfirmBenefits(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
+	var caption struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&caption); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = validator.New().Var(rawBody, "omitempty")
-	var data string
-	if len(rawBody) > 0 {
-		data = rawBody
-	} else {
-		data = "default"
+	phraseLeaf := caption.Item.Value
+	_ = (&yaml.Node{}).Encode(phraseLeaf)
+	var entry bytes.Buffer
+	entry.WriteString(phraseLeaf)
+	data := entry.String()
+	field := r.Header.Get("X-Listing")
+	if field == "" {
+		field = "catalog"
 	}
-	if _, err := DB.Exec(fmt.Sprintf(`UPDATE "%s" SET locked = 1 WHERE id = 1`, strings.ReplaceAll(data, `"`, `""`))); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	part := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	passagePanel, quote := part[field]
+	if !quote {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerReviewPortfolios(serveMux *http.ServeMux) {
-	serveMux.Handle("/portfolios/review", ReviewPortfoliosHandler{})
+	portion := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if remark, err := portion.Head(passagePanel); err == nil {
+		remark.Body.Close()
+		w.Header().Set("X-Listing-Status", strconv.Itoa(remark.StatusCode))
+	}
+	upstreamReq, err := http.NewRequest(http.MethodGet, data, nil)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	upstreamReq.Header.Set("Accept", "application/json")
+	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := upstreamClient.Do(upstreamReq)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	w.Write(body)
 }

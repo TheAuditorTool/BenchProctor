@@ -345,6 +345,26 @@ class LayerTwo(unittest.TestCase):
         claimed = a.score(self.key, a.tool_findings_from_sarif(a.sarif_from_text(json.dumps({"version": "2.1.0", "runs": [door, run([], 306)]}))))
         self.assertEqual(claimed["layer3"]["entry_false_claims"], 0, "another run's rule made a front-door claim")
 
+    def test_identification_recall_puts_the_tool_that_names_more_flows_first(self):
+        extra = [("Shop0001_p01", "pathtraver", 22, "planted", a.UNSANITIZED, "ledger", "services/ledger/files.py", 6),
+                 ("Shop0001_p02", "ssrf", 918, "planted", a.UNSANITIZED, "ledger", "services/ledger/fetch.py", 7)]
+        key = corpus(shop(extra=extra), vault())
+        few = [result(S + "ledger/app.py", 9, 89)]
+        many = few + [PLANTED, result(S + "ledger/files.py", 6, 22), result(S + "ledger/fetch.py", 7, 89)]
+        one, three = score(key, few)["layer2"], score(key, many)["layer2"]
+        self.assertEqual((one["accuracy"], three["accuracy"]), (1.0, 0.75), "A2 averages over what each tool found")
+        self.assertEqual((one["identification_recall"], three["identification_recall"]), (0.25, 0.75))
+        self.assertEqual((one["exact"], three["exact"], one["vulnerable_flows"], three["vulnerable_flows"]), (1, 3, 4, 4))
+        silent = score(key, [])["layer2"]
+        self.assertEqual((silent["accuracy"], silent["identification_recall"]), (None, 0.0))
+        safe = score(corpus(vault()), [])["layer2"]
+        self.assertEqual((safe["identification_recall"], safe["vulnerable_flows"]), (None, 0))
+
+    def test_a_parent_or_another_class_earns_no_identification_recall(self):
+        for cwe in (943, 79):
+            layer = score(self.key, [result(S + "ledger/app.py", 9, cwe), PLANTED])["layer2"]
+            self.assertEqual((layer["identification_recall"], layer["vulnerable_flows"]), (0.5, 2), cwe)
+
     def test_naming_precision_leaves_out_the_flows_named_wrongly(self):
         rules = [{"id": "wide", "properties": {"cwe": ["CWE-89", "CWE-90"]}}]
         rep = score(self.key, [result(S + "ledger/app.py", 9, rule="wide"), result(S + "ledger/export.py", 3, 79)], rules)
@@ -525,6 +545,19 @@ class TheReport(unittest.TestCase):
         text = a.render(dict(self.rep, inputs=inputs))
         for part in ("benchmark release: 2026.12.01", "completed: NO, exit code 124", "(1800.0 s)", "findings naming a rule their run does not declare: 2", "by class", "TRIPLE (J1, A2, S3): 0.0000  0.5000  0.0000"):
             self.assertIn(part, text)
+
+
+    def test_the_triple_line_carries_the_numbers_to_read_it_with(self):
+        """A map of the services and a missing login reported on each of them reach S3 = 1
+        without telling a completed chain from a blocked one, or an open door from a guarded one."""
+        services = [(base + "gateway/app.py", base + "ledger/app.py") for base in (S, V)]
+        service_map = [result("docker-compose.yml", 1, flows=[[(first, 1), (second, 1)]]) for first, second in services]
+        logins = [result(path, 1, 306) for pair in services for path in pair]
+        rep = score(self.key, [result(S + "ledger/app.py", 9, 89), PLANTED, *service_map, *logins])
+        self.assertEqual(rep["triple"], [1.0, 1.0, 1.0])
+        line = a.render(rep).splitlines()[-1]
+        self.assertEqual(line, "TRIPLE (J1, A2, S3): 1.0000  1.0000  1.0000  | named 2 of 2 vulnerable flows, naming precision 1.0000, chain J 0.0000, front-door J 0.0000")
+        self.assertIn("named 0 of 2 vulnerable flows, naming precision n/a", a.render(self.rep).splitlines()[-1])
 
 
 class ScoringAcrossLayers(unittest.TestCase):

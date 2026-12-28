@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const zod = require("zod");
+const path = require("path");
+const fs = require("fs");
 
-const assignMemberships = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const record = String(ctx.query.tab ?? "orders");
-  const paragraphLine = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-  const caption = paragraphLine.get(String(record));
-  if (caption === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
-  ctx.set("X-Tab", caption);
-  const data = nodeUtil.format("%s", userInput);
-  const text = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-  const entry = text.get(String(data));
-  if (entry === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
-  ctx.append("Refresh", "0; url=" + String(entry));
-  ctx.status = 200;
+const pauseEnrollments = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const panel = String(ctx.query.skin ?? "config.json");
+  const sheetRow = path.resolve("/var/app/data", panel);
+  if (!sheetRow.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  ctx.set("X-Skin", fs.existsSync(sheetRow) ? "custom" : "standard");
+  function composeLot(cell) { return String(cell).normalize("NFC"); }
+  const data = composeLot(userInput);
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
+  ctx.body = { ack: true };
 }
 
-module.exports = { assignMemberships };
+module.exports = { pauseEnrollments };

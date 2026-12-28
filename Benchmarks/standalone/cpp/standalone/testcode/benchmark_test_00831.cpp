@@ -1,29 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
-#include <map>
+#include <cstdlib>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
 
-void summarize_itineraries(int argc, char **argv)
+void reassign_inspections(int, char **)
 {
-    std::string user_input;
-    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(_fp);
-    }
-    std::map<std::string, std::string> tile = {{"value", user_input}};
-    const std::map<std::string, std::string> record_tile = {{"value", ""}, {"mode", "plain"}};
-    tile.insert(record_tile.begin(), record_tile.end());
-    std::string data = tile["value"];
-    const std::string _opt = (argc > 1) ? argv[1] : "";
-    char _opt_text[24];
-    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
-    std::cout << "format: " << _opt_text << std::endl;
-    char _name[16] = "";
-    if (data.size() < sizeof(_name) && std::sscanf(data.c_str(), "%s", _name) == 1) std::cout << _name << std::endl;
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    std::string _opt = _opt_env ? _opt_env : "";
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    std::cout << "Set-Cookie: __Host-format=" << _opt << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
+    const char *user_input_env = std::getenv("HTTP_HOST");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::vector<std::string> paragraph;
+    for (std::string::size_type posting_item = 0, item = 0; item != std::string::npos; posting_item = item + 1) { item = user_input.find(',', posting_item); paragraph.push_back(user_input.substr(posting_item, item == std::string::npos ? std::string::npos : item - posting_item)); }
+    std::transform(paragraph.begin(), paragraph.end(), paragraph.begin(), [](std::string block) { block.erase(0, block.find_first_not_of(" \t")); block.erase(block.find_last_not_of(" \t") + 1); return block; });
+    std::string data = std::accumulate(std::next(paragraph.begin()), paragraph.end(), paragraph.front(), [](const std::string &field, const std::string &notice_block) { return field + "," + notice_block; });
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::cout << "Set-Cookie: session=" << _ckval << "; HttpOnly; SameSite=Strict; Path=/\r\n";
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+}
+
+int main(int argc, char **argv)
+{
+    reassign_inspections(argc, argv);
+    return 0;
 }

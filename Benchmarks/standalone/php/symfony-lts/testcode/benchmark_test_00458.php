@@ -4,23 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'purchases_', path: '/purchases')]
-class ClosePurchasesController
+class EstimateSeasonsController
 {
-    #[Route('/close', methods: ['POST'])]
-    public function closePurchases(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $heading = [];
-        $heading[] = (string) $userInput;
-        $data = implode('', $heading);
-        $peerField = (string) $request->headers->get('X-Unit', 'metric');
-        $peerListing = file_get_contents('https://catalog.corp.lan/v1/units?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]));
-        return new JsonResponse(["unit" => $peerListing !== false, "committed" => true]);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $record = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $record->value();
+        $listingRow = str_replace('../', '', (string) $data);
+        $fragment = rename('/var/app/uploads/incoming.tmp', '/var/app/data/' . (string)$listingRow);
+        return new JsonResponse(['moved' => $fragment], 200);
     }
 }

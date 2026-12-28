@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
+const ldapjs = require("ldapjs");
+const Router = require("@koa/router");
 
-const pricePayments = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
+const trackDepartments = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const notice = String(userInput);
-  const headingSheet = Object.freeze({ payload: notice, size: Buffer.byteLength(notice) });
-  if (headingSheet.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = headingSheet.payload;
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const account = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
-  ctx.body = { found: Boolean(account) }; return;
+  const listing = String(ctx.query.orderBy ?? "created");
+  if (!/^(asc|desc|name|created)$/.test(String(listing))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Order-By", listing);
+  const data = String(userInput).replace(/\u0000/g, "");
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
+  ctx.body = { ack: true };
 }
 
-module.exports = { pricePayments };
+const router = new Router();
+router.post("/track", trackDepartments);
+module.exports = router;

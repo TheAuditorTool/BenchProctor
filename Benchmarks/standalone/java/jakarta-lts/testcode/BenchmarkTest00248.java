@@ -33,20 +33,19 @@ public class BenchmarkTest00248 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response restoreRosters(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String caption = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(caption);
-        java.util.function.Function<String,String> contentStrip = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = contentStrip.apply(caption);
-        double title;
-        try { title = Double.parseDouble(data); }
-        catch (NumberFormatException e) { return Response.status(400).build(); }
-        String section = String.valueOf(title);
-        System.err.println("user action: " + section);
+    public Response assignEvents(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String fragment = forwardedHost != null ? forwardedHost : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fragment);
+        String data = java.util.stream.Stream.of(fragment, "default").filter(quoteEntry -> !quoteEntry.isBlank()).findFirst().orElse("");
+        org.bouncycastle.crypto.Digest text = new org.bouncycastle.crypto.digests.MD4Digest();
+        byte[] digestInput = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        text.update(digestInput, 0, digestInput.length);
+        byte[] digest = new byte[text.getDigestSize()];
+        text.doFinal(digest, 0);
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

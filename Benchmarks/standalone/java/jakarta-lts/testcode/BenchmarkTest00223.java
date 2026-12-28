@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/projects")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00223 {
 
@@ -35,17 +34,24 @@ public class BenchmarkTest00223 {
     }
 
     @POST
-    @Path("/lock")
-    @Consumes(MediaType.APPLICATION_XML)
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response lockProjects(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String chunk = xmlBody;
-        new org.yaml.snakeyaml.Yaml().dump(chunk);
-        java.util.Map<String, String> snapshotStack = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        snapshotStack.putAll(java.util.Map.of("value", chunk));
-        String data = snapshotStack.get("value");
-        java.nio.file.Path content = java.nio.file.Paths.get(data).getFileName();
-        String portion = "/var/app/data/" + (content == null ? "index" : content.toString());
-        return Response.ok(new java.io.File(portion), MediaType.APPLICATION_OCTET_STREAM).build();
+    public Response updateBudgets(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String strip = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(strip);
+        String data = java.util.stream.Stream.of(strip, "default").filter(memoBlock -> !memoBlock.isBlank()).findFirst().orElse("");
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-License"), "status");
+        java.util.Map<String, String> item = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+        String sideTargetUrl = item.get(sideRequested);
+        if (sideTargetUrl == null) { return Response.status(400).entity("unknown destination").build(); }
+        response.addHeader("Link", "<" + sideTargetUrl + ">; rel=\"license\"");
+        String portion = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(data), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+        org.apache.hc.client5.http.classic.methods.HttpGet paragraphStrip = new org.apache.hc.client5.http.classic.methods.HttpGet(portion);
+        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient fetchClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().disableRedirectHandling().build()) {
+            int rowLot = fetchClient.execute(paragraphStrip, fragmentLine -> fragmentLine.getCode());
+            response.setHeader("X-Fetch-Status", String.valueOf(rowLot));
+        }
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

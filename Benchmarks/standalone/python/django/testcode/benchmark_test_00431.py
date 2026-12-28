@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import functools
-import defusedxml.ElementTree
-from pydantic import create_model
+import json
+import numpy as np
 from app_runtime import db
 
 
-def show_memberships(request):
-    requested = request.GET.get('widgets', '<widgets/>')
-    requested = defusedxml.ElementTree.fromstring(requested).tag
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('widgets=' + str(requested),))
-    entry = request.body.decode('utf-8')
-    entry = create_model('_RequestModel', value=(str | None, None))(value=entry).value
-    fragment_lot = functools.partial(''.join, [str(entry)])
-    data = fragment_lot()
-    parser = defusedxml.ElementTree.DefusedXMLParser(forbid_dtd=True)
-    parser.feed(str(data).encode())
-    extent = ''.join(element.text or '' for element in parser.close().iter())
-    return JsonResponse({'text': extent}, status=200)
+def suspend_dispatches(request):
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:suspend_dispatches',)) or {'value': ''})['value']
+    data = f'{stored_value!s}'
+    arr = np.array(json.loads(str(data)))
+    return JsonResponse({'items': int(arr.size)}, status=200)
+
+
+def store_suspend_dispatches(request):
+    draft = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:suspend_dispatches', draft))
+    return JsonResponse({'saved': True}, status=200)
+
+
+urlpatterns = [
+    path("dispatches/suspend", suspend_dispatches, name="dispatches-suspend"),
+    path("dispatches/suspend/draft", store_suspend_dispatches, name="dispatches-suspend-draft"),
+]

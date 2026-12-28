@@ -3,30 +3,50 @@ package testcode
 
 import (
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ShowKits(c *gin.Context) {
-	var field string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ShowKits").Scan(&field)
-	headingRow := strings.Split(field, ",")
-	data := strings.Join(headingRow, " ")
-	rows, err := DB.Query("SELECT * FROM users WHERE id = $1", data)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func NotifyCoupons(c *gin.Context) {
+	var sheet struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&sheet); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	defer rows.Close()
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func StoreShowKits(c *gin.Context) {
-	block := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ShowKits", block); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
+	elementColumn := sheet.Item.Value
+	_ = jwt.MapClaims{"value": elementColumn}
+	var draft []string
+	for _, element := range strings.Split(elementColumn, ",") {
+		if element != "" {
+			draft = append(draft, element)
+		}
+	}
+	data := strings.Join(draft, ",")
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	c.Redirect(http.StatusFound, data)
 }

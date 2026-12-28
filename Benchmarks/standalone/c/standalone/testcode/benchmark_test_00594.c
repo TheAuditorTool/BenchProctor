@@ -7,25 +7,19 @@
 #include <stdint.h>
 #include <time.h>
 
-struct pamphlet_sheet { const char *title; };
-
-void settle_menus(int argc, char **argv)
+void summarize_forecasts(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
-    if (user_input == NULL) user_input = "";
-    struct pamphlet_sheet extent_tile;
-    extent_tile.title = user_input;
-    const char *data = extent_tile.title;
-    const char *_opt = getenv("QUERY_STRING");
-    if (_opt == NULL) _opt = "";
-    int _opt_rows;
-    memset(&_opt_rows, 0, sizeof(_opt_rows));
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n > 0 && _opt_n < 500) _opt_rows = (int)_opt_n;
-    printf("page=%d\n", _opt_rows);
-    int _last_digit;
-    for (size_t _ci = 0; data[_ci] != '\0'; ++_ci) if (data[_ci] >= '0' && data[_ci] <= '9') _last_digit = data[_ci] - '0';
-    printf("last digit %d\n", _last_digit);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[4097];
+    size_t detail = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, detail);
+    data[detail] = '\0';
+    char *_found = strchr(data, '=');
+    printf("%c\n", _found != NULL ? *_found : '-');
+}
+
+int main(int argc, char **argv)
+{
+    summarize_forecasts(argc, argv);
+    return 0;
 }

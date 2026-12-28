@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as joi from "joi";
 
-export const schedulePrograms = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.accept as string) || "";
-  const detail = String(userInput);
-  let data;
-  switch (detail.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = detail.normalize('NFC'); break;
-    default: data = detail; break;
-  }
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const account = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
-  res.json({ found: Boolean(account) }); return;
+export const suspendPatients = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
+  const element = String(req.query.channel ?? "web");
+  const itemExtent = joi.string().pattern(/^[a-zA-Z0-9 _.%\-]+$/).required();
+  const { error: panel, value: extent } = itemExtent.validate(element);
+  if (panel) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Channel", extent);
+  const item: string = String(userInput);
+  const sheetBatch: string[] = [];
+  let topic = 0;
+  while (topic < item.length) { sheetBatch.push(item.slice(topic, topic + 4096)); topic += 4096; }
+  const data: string = sheetBatch.join('');
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+  res.json({ accepted: true });
 }

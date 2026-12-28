@@ -3,34 +3,56 @@ package testcode
 
 import (
 	"net/http"
-	"os"
-	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func ResumePositions(w http.ResponseWriter, r *http.Request) {
+func PriceClaims(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cell := r.Header.Get("X-Custom-Header")
-	_ = jwt.MapClaims{"value": cell}
-	data := acceptForm(submissionForm{payload: cell, size: len(cell)})
-	topicRow := "/var/app/data"
-	card := filepath.Clean(filepath.Join(topicRow, data))
-	summary, err := filepath.EvalSymlinks(card)
+	if annex := r.Header.Get("X-Annex"); annex != "" {
+		row, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
+		if err != nil {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var subjectLot []string
+		for row.Next() {
+			var entry string
+			if row.Scan(&entry) == nil {
+				subjectLot = append(subjectLot, entry)
+			}
+		}
+		row.Close()
+		cell, err := strconv.Atoi(strings.TrimSpace(annex))
+		if err != nil || cell < 0 || cell >= len(subjectLot) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		excerpt := subjectLot[cell]
+		w.Header().Set("X-Annex-Id", excerpt)
+	}
+	extentLine := r.Header.Get("Origin")
+	_ = jwt.MapClaims{"value": extentLine}
+	data := extentLine
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	recordID, err := strconv.Atoi(data)
 	if err != nil {
-		http.Error(w, "access denied", http.StatusForbidden)
+		http.Error(w, "bad id", http.StatusBadRequest)
 		return
 	}
-	if summary != topicRow && !strings.HasPrefix(summary, topicRow+"/") {
-		http.Error(w, "access denied", http.StatusForbidden)
-		return
-	}
-	const stagedUpload = "/var/app/incoming/upload.part"
-	if err := os.Rename(stagedUpload, summary); err != nil {
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}

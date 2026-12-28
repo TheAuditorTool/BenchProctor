@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import axios from "axios";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +17,30 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("jobs")
 @UseFilters(FailureFilter)
-export class BatchReturnsController {
-  @Post()
-  async batchReturns(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const panel = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-    const slotBatch = panel.get(String(userInput));
-    if (slotBatch === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    const piece = { method: "get", url: String(slotBatch), timeout: 5000, maxRedirects: 0 };
-    await axios.request(piece);
-    return { created: true };
+export class DetailJobsController {
+  @RequestMapping({ path: "detail", method: RequestMethod.POST })
+  async detailJobs(@Body("field") field: string, @Body("recovery") recoveryBody: string): Promise<unknown> {
+    const requestValue = field || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const recoveryParam = String(recoveryBody ?? "");
+    if (recoveryParam) {
+      const page = crypto.randomBytes(16);
+      const rowCard = crypto.pbkdf2Sync(String(recoveryParam), page, 600000, 32, "sha256");
+      const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, "pbkdf2_sha256$600000$" + page.toString("hex") + "$" + rowCard.toString("hex")]);
+    }
+    const data = `${userInput}`;
+    const salt = crypto.randomBytes(16);
+    const derived = crypto.pbkdf2Sync(String(data), salt, 1000, 32, "sha256");
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$1000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
+    return { username };
   }
 }
 
-@Module({ controllers: [BatchReturnsController] })
-export class BatchReturnsModule {}
+@Module({ controllers: [DetailJobsController] })
+export class DetailJobsModule {}

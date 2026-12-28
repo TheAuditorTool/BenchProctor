@@ -4,29 +4,24 @@ package testcode
 import (
 	"net/http"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type ActivateTicketsHandler struct{}
-
-func (ActivateTicketsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	channel := r.Header.Get("X-Channel")
-	if channel == "" {
-		channel = "retail"
+func ReopenJobs(w http.ResponseWriter, r *http.Request) {
+	content := r.URL.Query().Get("id")
+	_ = validator.New().Var(content, "omitempty")
+	var data string
+	if len(content) > 0 {
+		data = content
+	} else {
+		data = "default"
 	}
-	http.SetCookie(w, &http.Cookie{Name: "__Secure-channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	passage, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
-		return
+	portionGroup := r.URL.Query().Get("locale")
+	if portionGroup == "" {
+		portionGroup = "en_US"
 	}
-	entryLine := passage.Value
-	_ = (&yaml.Node{}).Encode(entryLine)
-	data := acceptForm(submissionForm{payload: entryLine, size: len(entryLine)})
-	http.SetCookie(w, &http.Cookie{Name: "__Secure-session", Value: data, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	http.SetCookie(w, &http.Cookie{Name: "__Secure-locale", Value: portionGroup, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sessionCookie := &http.Cookie{Name: "__Host-session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	w.Header().Add("Set-Cookie", sessionCookie.String())
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerActivateTickets(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /tickets/activate", ActivateTicketsHandler{})
 }

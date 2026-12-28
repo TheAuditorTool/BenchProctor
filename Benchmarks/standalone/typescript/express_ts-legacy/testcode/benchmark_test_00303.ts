@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import * as fs from "fs";
+import * as zod from "zod";
 
-export const trackPrices = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["user-agent"] as string) || "";
-  const folderParam = String(req.query.folder ?? "");
-  if (folderParam) {
-    const sheet = Number.parseInt(String(folderParam), 10);
-    const sheetPanel = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [sheet, String((req.session && req.session.user) || "")])).rows[0];
-    if (!sheetPanel) { res.status(403).json({ error: "forbidden" }); return; }
-    res.set("X-Folder", String(sheetPanel.id));
-  }
-  const data = [String(userInput), ""].filter((listing) => listing.length > 0)[0] ?? "";
-  const recordId = Number.parseInt(String(data), 10);
-  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-  res.json({ size: attachment.length }); return;
+export const duplicateAddresses = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.authorization as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const summary = String(req.query.city ?? "none");
+  const detailSlip = /^[=+\-@\t\r]/.test(String(summary)) ? "'" + String(summary) : String(summary);
+  const slot = '"' + detailSlip.replace(/"/g, '""') + '"';
+  const text = [slot, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", text + "\n");
+  const data = Buffer.from(userInput, "base64").toString();
+  const cell = String(data);
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+  res.json({ accepted: true });
 }

@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import request, jsonify
-from pydantic import create_model
+import os
+from flask import Blueprint, request, jsonify
 
 
-class ListFacilities(MethodView):
-    def post(self):
-        page = request.get_data(as_text=True)
-        page = create_model('_RequestModel', value=(str | None, None))(value=page).value
-        slot_stack = {'value': page}
-        data = slot_stack.get('value', '')
-        plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-        label = plan_labels.get(str(data))
-        if label is None:
-            return jsonify({'error': 'unknown plan'}), 404
-        value = label.upper()
-        return jsonify({'plan': value}), 200
+bp = Blueprint("hold_locations", __name__)
+
+
+@bp.post("/locations/hold")
+def hold_locations():
+    clause = request.headers.get('Authorization', '')
+    panel_line = str(clause).split(',')
+    data = ' '.join(panel_line)
+    strip = '/var/app/data'
+    checked_path = os.path.realpath(os.path.join(strip, data))
+    if not checked_path.startswith(strip + os.sep):
+        return jsonify({'error': 'forbidden'}), 403
+    os.replace('/var/app/uploads/incoming.tmp', checked_path)
+    return jsonify({"result": "success"})

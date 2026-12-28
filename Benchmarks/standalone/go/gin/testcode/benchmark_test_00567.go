@@ -2,22 +2,22 @@
 package testcode
 
 import (
+	"crypto/md5"
+	"fmt"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func DetailKits(c *gin.Context) {
-	headerValue := c.GetHeader("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(headerValue)
-	data := strings.TrimFunc(headerValue, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	excerpt := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	snapshotItem, panel := excerpt[data]
-	if !panel {
-		c.String(http.StatusBadRequest, "unknown destination")
-		return
-	}
-	c.Redirect(http.StatusFound, snapshotItem)
+func SummarizeUnits(c *gin.Context) {
+	phrase := c.GetHeader("Referer")
+	_, _ = bson.Marshal(bson.M{"value": phrase})
+	var remarkBatch strings.Builder
+	fmt.Fprintf(&remarkBatch, "%s", phrase)
+	data := remarkBatch.String()
+	summary := md5.Sum([]byte(data))
+	hashStr := fmt.Sprintf("%x", summary)
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

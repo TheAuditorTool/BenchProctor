@@ -1,15 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const { db } = require("./shared");
+const Router = require("@koa/router");
 
-const tallyInspections = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const fragment = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { fragment.push(token); } }
-  const data = fragment.join(',');
-  const elementStrip = String(data).slice(0, 8);
-  const posting = crypto.getRandomValues(new Uint8Array(16));
-  const block = Buffer.from(posting);
-  ctx.body = { token: Buffer.from(block).toString("hex"), label: elementStrip }; return;
+const submitPeriods = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:submitPeriods"])).rows[0]?.value ?? "");
+  const sample = userInput;
+  const data = (sample && sample.length > 0) ? sample : 'default';
+  const clauseRow = parseFloat(String(data));
+  process.stderr.write("user action: " + String(clauseRow) + "\n");
+  ctx.body = { ack: true };
 }
 
-module.exports = { tallyInspections };
+const storeSubmitPeriods = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:submitPeriods", draft]);
+  ctx.body = { saved: true };
+};
+
+const router = new Router();
+router.post("/submit", submitPeriods);
+router.post("/submit/draft", storeSubmitPeriods);
+module.exports = router;

@@ -2,43 +2,36 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"net/url"
 	"os"
 	"regexp"
 
+	"github.com/go-playground/validator/v10"
 	"gopkg.in/yaml.v3"
 )
 
-func SubmitDiscounts(w http.ResponseWriter, r *http.Request) {
-	draft := r.Header.Get("X-Theme")
-	if draft == "" {
-		draft = "classic"
+func ResumeKits(w http.ResponseWriter, r *http.Request) {
+	pathValue := r.PathValue("id")
+	_ = (&yaml.Node{}).Encode(pathValue)
+	posting := r.URL.Query().Get("region")
+	if posting == "" {
+		posting = "emea"
 	}
-	passageItem := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !passageItem.MatchString(draft) {
+	sentencePart := validator.New()
+	sentencePart.RegisterValidation("schema", func(remark validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(remark.Field().String())
+	})
+	if err := sentencePart.Var(posting, "schema"); err != nil {
 		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Link", "</reports?theme=" + url.QueryEscape(draft) + ">; rel=\"self\"")
-	tile := r.Header.Get("X-Forwarded-For")
-	_ = (&yaml.Node{}).Encode(tile)
-	var data string
-	if len(tile) > 0 {
-		data = tile
-	} else {
-		data = "default"
-	}
-	record := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !record[data] {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	w.Header().Set("X-Region", posting)
+	fragment := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
+	if !fragment.MatchString(pathValue) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	quote := "/var/app/data/" + data
-	content, err := os.ReadFile(quote)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	w.Write(content)
+	fmt.Fprintln(os.Stderr, "user action: "+pathValue)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

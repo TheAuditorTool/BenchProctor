@@ -1,12 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reopen_positions() {
-  plan="${HTTP_X_PLAN:-basic}"
-  curl -s -G --data-urlencode "plan=$plan" -o /var/app/run/plans.json https://plans.svc.internal/v1/current
-  user_input="$(jq -r '.item.value // empty' 2>/dev/null)"
+approve_positions() {
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
   data="${user_input//$'\t'/ }"
-  curl -s --capath /etc/app/tls/certs "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
+  sentence='^[a-zA-Z0-9 #._~-]+$'
+  if [[ ! "$data" =~ $sentence ]]; then echo "invalid"; exit 1; fi
+  echo "data" > "/var/uploads/$data"
 }
 
-reopen_positions "$@"
+approve_positions "$@"

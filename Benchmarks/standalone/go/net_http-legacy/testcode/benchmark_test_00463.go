@@ -3,24 +3,39 @@ package testcode
 
 import (
 	"net/http"
+	"os/exec"
+	"regexp"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func PrioritizeInvoices(w http.ResponseWriter, r *http.Request) {
+func AssignAppointments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	tile := r.FormValue("multipart_field")
-	_ = validator.New().Var(tile, "omitempty")
-	combineField := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+	sheet := r.Header.Values("X-Tag")
+	var phraseUnit string
+	if len(sheet) > 0 {
+		phraseUnit = sheet[0]
 	}
-	data := strings.Map(combineField, tile)
-	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
+	_ = (&yaml.Node{}).Encode(phraseUnit)
+	data := strings.Join(strings.FieldsFunc(phraseUnit, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	cell := r.Header.Get("X-Direction")
+	if cell == "" {
+		cell = "asc"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(cell) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-Direction", cell)
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Write(output)
 }

@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-import * as nunjucks from "nunjucks";
+import * as fs from "fs";
+import * as nodeUtil from "util";
+import Ajv from "ajv";
 
-export const activateGuests = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.params.id as string) || "";
-  const slot = String(req.query.subtitle ?? "");
-  if (slot) {
-    const partLeaf = shared.sanitizeHtml(slot);
-    res.send("<p>" + partLeaf + "</p>"); return;
-  }
-  const snapshot: string[] = [];
-  for (const sheet of String(userInput).split(',')) { if (sheet !== '') { snapshot.push(sheet); } }
-  const data: string = snapshot.join(',');
-  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
-  res.send(page);
+export const duplicateMilestones = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.query.id as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = nodeUtil.format("%s", userInput);
+  if (!/^[a-zA-Z0-9 _.%\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+  res.json({ accepted: true });
 }

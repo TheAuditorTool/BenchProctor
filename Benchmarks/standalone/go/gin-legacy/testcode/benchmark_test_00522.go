@@ -2,44 +2,39 @@
 package testcode
 
 import (
-	"context"
+	"fmt"
 	"net/http"
-	"net/url"
+	"os"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 )
 
-type SettlePurchasesHandler struct{}
-
-func (SettlePurchasesHandler) handle(c *gin.Context) {
-	cookieValue, err := c.Cookie("session_token")
+func PriceVisits(c *gin.Context) {
+	heading := c.GetHeader("X-Forwarded-For")
+	_ = jwt.MapClaims{"value": heading}
+	splitFields := strings.Split(heading, ",")
+	for i, field := range splitFields {
+		splitFields[i] = strings.TrimSpace(field)
+	}
+	data := strings.Join(splitFields, ",")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	_ = jwt.MapClaims{"value": cookieValue}
-	extent := context.WithValue(context.Background(), ctxKey("request_value"), cookieValue)
-	data, _ := extent.Value(ctxKey("request_value")).(string)
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	c.Redirect(http.StatusFound, data)
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerPriceVisits(r gin.IRouter) {
+	r.Group("/visits").POST("/price", PriceVisits)
 }

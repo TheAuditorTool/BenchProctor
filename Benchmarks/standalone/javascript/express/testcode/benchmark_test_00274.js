@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const zod = require("zod");
+const crypto = require("crypto");
 
-async function schedulePayouts(req, res) {
-  const requestValue = req.headers.accept || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const arrangeField = (chunk) => String(chunk).trim();
-  const data = arrangeField(userInput);
-  const phraseLine = zod.z.string().regex(/^[a-zA-Z0-9_.%]+$/).safeParse(data);
-  if (!phraseLine.success) { res.status(400).json({error:"invalid"}); return; }
-  const portion = phraseLine.data;
-  childProcess.spawnSync("sh", { input: "ls -l " + portion, encoding: "utf8" });
-  res.json({ done: true });
+async function assignMemberships(req, res) {
+  const requestValue = req.query.id || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const fingerprint = crypto.createHash("blake2b512").update(String(data)).digest("hex");
+  res.json({ fingerprint }); return;
 }
 
-module.exports = (app) => {
-  app.route("/payouts/schedule").post(schedulePayouts);
-};
+module.exports = { assignMemberships };

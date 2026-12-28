@@ -1,22 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import yaml
 from fastapi.responses import JSONResponse
 import json
-import ctypes
-from pydantic import create_model
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/credits/unlock")
-async def unlock_credits(request: Request):
-    panel = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    panel = create_model('_RequestModel', value=(str | None, None))(value=panel).value
-    if panel:
-        data = panel
-    else:
-        data = ''
-    requested = int(str(data))
-    fragment_page = ctypes.c_int32(requested + 1).value
-    return JSONResponse({'wrapped': fragment_page}, status_code=200)
+@router.post("/notify")
+async def notify_rentals(request: Request):
+    card_lot = request.query_params.get('id', '')
+    _request_doc = {'value': card_lot}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    card_lot = _request_doc['value']
+    try:
+        data = json.loads(card_lot).get('value', card_lot)
+    except (json.JSONDecodeError, AttributeError):
+        data = card_lot
+    item_panel = yaml.safe_load(data)
+    return JSONResponse({'parsed': str(item_panel)}, status_code=200)

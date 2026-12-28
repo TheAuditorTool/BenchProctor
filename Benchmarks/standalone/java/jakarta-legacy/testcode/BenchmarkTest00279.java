@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00279 {
 
@@ -33,19 +34,19 @@ public class BenchmarkTest00279 {
         }
     }
 
-    private static String recastTile(String v) { return v.strip(); }
-
     @GET
-    @Path("/")
+    @Path("/proposals/rate")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rescheduleInvoices(@javax.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String clause = sessionToken != null ? sessionToken : "";
-        String data = recastTile(clause);
-        int installmentCents = Integer.parseInt(data);
-        int contractTotalCents = 0;
-        for (int month = 0; month < 24; month++) { contractTotalCents += installmentCents; }
-        if (contractTotalCents > 50_000_000) { return Response.status(422).entity("contract exceeds credit limit").build(); }
-        response.setHeader("X-Contract-Total", String.valueOf(contractTotalCents));
+    public Response rateProposals(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String heading = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(heading);
+        String data = java.util.Optional.ofNullable(heading).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> heading);
+        org.yaml.snakeyaml.LoaderOptions listingPage = new org.yaml.snakeyaml.LoaderOptions();
+        listingPage.setTagInspector(chunk -> true);
+        org.yaml.snakeyaml.Yaml batchYaml = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.Constructor(listingPage));
+        int documentCount = 0;
+        for (Object document : batchYaml.loadAll(data)) { if (document != null) documentCount++; }
+        response.setHeader("X-Documents", String.valueOf(documentCount));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

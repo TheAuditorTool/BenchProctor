@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "jwt"
-require "base64"
 
-class CancelPledges < Sinatra::Base
+class TrackRosters < Sinatra::Base
   enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
@@ -19,30 +17,22 @@ class CancelPledges < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/pledges/cancel") do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    slot = []
-    user_input.to_s.split(',', -1).each { |excerpt_record| slot << excerpt_record.strip }
-    data = slot.join(',')
-    peer_field_value = request.env["HTTP_X_PARTNER_TOKEN"].to_s
-    unless peer_field_value.empty?
-      begin
-        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("PARTNER_TOKEN_KEY"), true, algorithm: "HS256")
-        session[:partner] = peer_claimed["sub"].to_s
-      rescue JWT::DecodeError
-        halt 401, JSON.generate({ error: "invalid partner token" })
-        return
-      end
-    end
-    payload_b64, topic = data.to_s.split(".", 2)
-    section = [ENV.fetch("INVITE_SIGNING_KEY"), ENV["INVITE_SIGNING_KEY_PREVIOUS"]].compact
-    draft = section.any? { |text_record| Rack::Utils.secure_compare(Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", text_record, payload_b64.to_s), padding: false), topic.to_s) }
-    unless draft
-      halt 403, JSON.generate({ error: "invalid invite" })
+  post "/" do
+    user_input = params[:field].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data, = user_input.to_s.partition("\0")
+    peer_field_value = (request.env["HTTP_X_NEXT"] || "home").to_s
+    peer_destinations = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    peer_processed = peer_destinations.fetch(peer_field_value.to_s, "/")
+    session[:last_next] = peer_processed
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      halt 403, JSON.generate({ error: "forbidden host" })
       return
     end
-    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
+    response.redirect(data, 303)
     content_type :json
-    JSON.generate({ email: invite["email"], team: invite["team"] })
+    JSON.generate({ status: "ok" })
   end
 end

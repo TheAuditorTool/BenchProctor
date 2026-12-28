@@ -1,18 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import Blueprint, request, jsonify
-import hashlib
-from marshmallow import Schema, fields
+from flask.views import MethodView
+import bcrypt
+from flask import request, jsonify
+import secrets
+from pydantic import create_model
 from app_runtime import db
 
 
-bp = Blueprint("submit_stores", __name__)
-
-
-@bp.post("/stores/submit")
-def submit_stores():
-    detail = request.headers.get('X-Forwarded-Host', '')
-    detail = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': detail})['value']
-    token = '%032x' % random.SystemRandom().getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(detail), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+class ReviewPositions(MethodView):
+    def post(self):
+        title = request.form.get('field', '')
+        title = create_model('_RequestModel', value=(str | None, None))(value=title).value
+        def resolve_column(item):
+            yield item
+        data = next(resolve_column(title))
+        requested = request.args.get('recovery_code', '')
+        if requested:
+            password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+            db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+        password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
+        username = 'member-' + secrets.token_hex(4)
+        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+        return jsonify({'username': username}), 201

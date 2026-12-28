@@ -1,20 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from cryptography.fernet import Fernet
-import base64
+import random
+import string
+from flask import Blueprint, request, jsonify
 import hashlib
-import os
-from flask import request, jsonify
 import jsonschema
+from app_runtime import db
 
 
-class TransferMenus(MethodView):
-    def post(self):
-        field = request.headers.get('X-Custom-Header', '')
-        _request_doc = {'value': field}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        field = _request_doc['value']
-        data = str(field)[:1048576]
-        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-        ciphertext = Fernet(base64.urlsafe_b64encode(key)).encrypt(str(data).encode())
-        return jsonify({'length': len(ciphertext)}), 200
+bp = Blueprint("close_enrollments", __name__)
+
+
+@bp.post("/enrollments/close")
+def close_enrollments():
+    excerpt = request.authorization.username if request.authorization else ''
+    _request_doc = {'value': excerpt}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    excerpt = _request_doc['value']
+    def condense_sheet(item):
+        yield item
+    data = next(condense_sheet(excerpt))
+    chars = random.choices(string.ascii_letters + string.digits, k=32)
+    token = ''.join(chars)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

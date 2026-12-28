@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as fs from "fs";
 import * as zod from "zod";
-import { NextFunction, Router } from "express";
-import Handlebars from "handlebars";
 
-const trackFulfillments = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = userInput != null ? userInput : '';
-  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
-  res.send(page);
+export const updateTasks = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.multipart_field as string) || "";
+  const portionPage = zod.z.string().safeParse(requestValue);
+  const userInput = portionPage.success ? portionPage.data : requestValue;
+  const scopeParam = String(req.query.scope ?? "own");
+  if (scopeParam === "all") {
+    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  }
+  res.set("X-Scope", scopeParam === "all" ? "all" : "own");
+  const data = [String(userInput), ""].filter((topic) => topic.length > 0)[0] ?? "";
+  const recordId = Number.parseInt(String(data), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  res.json({ size: attachment.length }); return;
 }
-
-const router = Router();
-router.post("/track", (req: Request, res: Response, next: NextFunction): void => { trackFulfillments(req, res).catch(next); });
-export default router;

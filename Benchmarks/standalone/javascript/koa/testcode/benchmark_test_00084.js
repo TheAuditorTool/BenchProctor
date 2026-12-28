@@ -1,19 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const nodeUtil = require("util");
-const zod = require("zod");
 
-const reconcileVehicles = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const caption = String(ctx.query.probe ?? "ls");
-  if (!["ls", "cat", "date", "whoami"].includes(caption)) { ctx.status = 403; ctx.body = {error:'forbidden'}; return; }
-  ctx.set("X-Probe", caption);
-  const data = nodeUtil.format("%s", userInput);
-  if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  childProcess.execSync("echo " + data);
-  ctx.body = { ack: true };
+const updateDrivers = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const data = new TextDecoder("utf-8").decode(Buffer.from(userInput, "utf-8"));
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  ctx.respond = false;
+  return ctx.res.writeHead(303, { Location: String(data) }).end();
 }
 
-module.exports = reconcileVehicles;
+module.exports = { updateDrivers };

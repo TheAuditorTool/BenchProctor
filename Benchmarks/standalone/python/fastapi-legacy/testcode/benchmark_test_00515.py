@@ -1,21 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
-from pydantic import create_model
-from pathlib import Path
+import json
+import base64
+import pickle
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.api_route("/customers/transfer", methods=["POST"])
-async def transfer_customers(request: Request):
-    piece = request.headers.get('authorization', '')
-    piece = create_model('_RequestModel', value=(str | None, None))(value=piece).value
-    data = '%s' % str(piece)
-    card_batch = {'config.json', 'index.html', 'readme.md'}
-    if data not in card_batch:
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    checked_path = '/var/app/data/' + data
-    Path(checked_path).write_text('data')
+async def price_accounts(request: Request):
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    _request_doc = {'value': graphql_var}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    graphql_var = _request_doc['value']
+    listing = []
+    for paragraph_slip in str(graphql_var).split(','):
+        listing.append(paragraph_slip.strip())
+    data = ','.join(listing)
+    pickle.loads(base64.b64decode(data))
     return {"updated": True}
+
+
+router.add_api_route("/accounts/price", price_accounts, methods=["POST"])

@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import re
+import sys
 from flask import request, jsonify
-import jsonschema
+from pydantic import create_model
 
 
-class RankKits(MethodView):
+class ConfirmTrips(MethodView):
     def post(self):
-        upload_text = request.files['upload'].read().decode('utf-8', 'ignore')
-        _request_doc = {'value': upload_text}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        upload_text = _request_doc['value']
-        if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", upload_text):
-            return jsonify({'error': 'forbidden'}), 400
-        with open('/var/log/app/audit.log', 'a') as audit:
-            audit.write('user action: %s\n' % (upload_text,))
-        return jsonify({"result": "success"})
+        title = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+        title = create_model('_RequestModel', value=(str | None, None))(value=title).value
+        data = '{}'.format(title)
+        requested = request.args.get('zoom', '1.0')
+        try:
+            requested = float(requested)
+        except (TypeError, ValueError):
+            return jsonify({'error': 'invalid number'}), 400
+        print('user action: ' + str(data), file=sys.stderr)
+        return jsonify({"result": "success", "zoom": requested})

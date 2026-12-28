@@ -3,21 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class PublishDevicesController
+class PinContactsController
 {
-    public function publishDevices(Request $request)
+    public function pinContacts(Request $request)
     {
-        $userInput = $request->header('Origin', '');
+        $userInput = $request->getContent();
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $sheet = [];
-        $sheet[] = (string) $userInput;
-        $data = implode('', $sheet);
-        $records = (int) $data;
-        $snapshotBlock = $records * 16;
-        if (!is_int($snapshotBlock)) { return response()->json(['error' => 'quantity too large'], 400); }
-        $frame = str_repeat("\0", $snapshotBlock);
-        return response()->json(['frame_bytes' => strlen($frame)], 200);
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $digest = password_hash((string)$data, PASSWORD_BCRYPT, ['cost' => 12]);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $digest]);
+        return response()->json(['username' => $login], 200);
     }
 }

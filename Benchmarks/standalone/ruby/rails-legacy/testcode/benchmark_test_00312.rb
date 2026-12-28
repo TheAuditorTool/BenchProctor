@@ -2,9 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "base64"
+require "active_support"
+require "active_support/message_encryptor"
 
-class RankAssetsController < ApplicationController
+class SuspendArticlesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,21 +14,13 @@ class RankAssetsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rank_assets
-    user_input = (params[:variables] || {})[:input].to_s
-    data = user_input ? user_input : ''
-    peer_field_value = (request.query_parameters[:label] || "standard").to_s
-    remark = Class.new do
-      include ActiveModel::Model
-      attr_accessor :value
-      validates :value, format: { with: /\A[a-zA-Z0-9 _.\-]+\z/ }
-    end.new(value: peer_field_value.to_s)
-    unless remark.valid?
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    session[:last_label] = peer_field_value
-    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
-    render json: { status: "ok" }
+  def suspend_articles
+    user_input = request.headers["Authorization"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    fragment = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("des-ede3-cbc")]
+    sheet_panel = ActiveSupport::MessageEncryptor.new(fragment, cipher: "des-ede3-cbc")
+    sealed = sheet_panel.encrypt_and_sign(data.to_s)
+    render json: { sealed: sealed }
   end
 end

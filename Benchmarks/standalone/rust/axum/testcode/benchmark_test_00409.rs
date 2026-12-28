@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
+use axum::extract::Form;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn plan_refunds(headers: HeaderMap) -> impl IntoResponse {
-    let record = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = record.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    static THEME_BATCH: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.\\-]+$").unwrap());
+pub async fn finalize_rewards(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let field_value = form.get("field").cloned().unwrap_or_default();
     #[derive(validator::Validate)]
-    struct AlbumStack<'a> { #[validate(regex(path = *THEME_BATCH))] value: &'a str }
-    if validator::Validate::validate(&AlbumStack { value: &data }).is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    if let Ok(mut _app_context) = crate::shared::APP_CONTEXT.write() {
-        _app_context.insert("partner_tier".to_string(), data.clone());
-    }
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
+    let summary = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = field_value.chars().filter(|c| !summary.contains(c)).collect();
+    use sha2::Digest;
+    let _ = sha2::Sha256::new().chain_update(data.as_bytes()).finalize();
     Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -3,18 +3,16 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class TransferBranchesController
+class PinContractsController
 {
-    public function __invoke(Request $request)
+    public function pinContracts(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $userInput = $request->header('X-Custom-Header', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
         $data = ($userInput !== null) ? $userInput : '';
-        $shell = popen('/bin/sh', 'w');
-        fwrite($shell, 'ping -c 1 -- ' . (string)$data . "\n");
-        $status = pclose($shell);
-        return response()->json(['exit_status' => $status], 200);
+        $listing = str_replace('../', '', (string) $data);
+        $topicField = copy('/var/app/data/' . (string)$listing, '/var/app/archive/' . basename((string)$listing));
+        return response()->json(['archived' => $topicField], 200);
     }
 }

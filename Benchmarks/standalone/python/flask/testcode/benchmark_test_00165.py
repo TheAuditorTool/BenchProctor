@@ -1,16 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask import request, jsonify
-import re
-from pydantic import create_model
+from marshmallow import Schema, fields
 
 
-def reserve_invoices():
-    extent = (request.form.getlist('tags') or [''])[0]
-    extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
-    data = ' '.join(str(extent).split())
-    requested = request.args.get('order_by', 'created')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return jsonify({'error': 'forbidden'}), 400
-    with open('output.csv', 'a') as fh:
-        fh.write(str(data) + ',data\n')
-    return jsonify({"result": "success", "order_by": requested})
+def split_prescriptions():
+    requested = request.args.get('ratio', '0.5')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    posting = request.files['upload'].read().decode('utf-8', 'ignore')
+    posting = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': posting})['value']
+    data = str(posting)[:1048576]
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
+    return jsonify({"result": "success", "ratio": requested})
+
+
+def init_app(app):
+    app.add_url_rule("/prescriptions/split", view_func=split_prescriptions, methods=["POST"])

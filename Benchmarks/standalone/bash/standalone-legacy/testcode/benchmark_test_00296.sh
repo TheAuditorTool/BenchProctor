@@ -1,10 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-archive_portfolios() {
-  user_input="`cat /dev/stdin`"
-  data="${user_input:0:1048576}"
-  echo "$data" | xmllint --noent --nonet - > /dev/null 2>&1
+cancel_prices() {
+  user_input="$QUERY_STRING"
+  data="${user_input:-default}"
+  _metrics_host="${data#*://}"
+  _metrics_host="${_metrics_host%%[/:]*}"
+  printf 'orders.created:1|c' > "/dev/udp/$_metrics_host/8125"
 }
 
-archive_portfolios "$@"
+cancel_prices "$@"

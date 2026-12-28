@@ -1,13 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const Router = require("@koa/router");
 
-const archiveBatches = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = `${userInput}`;
-  const quantity = parseInt(String(data), 10);
-  const totalCents = Math.imul(quantity, 1999);
-  ctx.body = { quantity, totalCents }; return;
+const mergePlans = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const segment = String(ctx.query.parent ?? "/orders");
+  const excerptStack = String(segment);
+  if (!excerptStack.startsWith("/") || excerptStack.startsWith("//") || excerptStack.includes("\\") || /[\x00-\x20]/.test(excerptStack)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
+  ctx.set("X-Parent", excerptStack);
+  const memo = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = memo.value;
+  ctx.set("Location", String(data));
+  ctx.status = 302;
 }
 
-module.exports = { archiveBatches };
+const router = new Router();
+router.post("/plans/merge", mergePlans);
+module.exports = router;

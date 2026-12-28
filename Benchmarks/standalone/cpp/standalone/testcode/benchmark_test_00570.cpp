@@ -1,27 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <vector>
 #include <algorithm>
 
-void update_timesheets(int, char **)
+void create_rewards(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     const char *user_input_env = std::getenv("PATH_INFO");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
     if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const char *_opt_env = std::getenv("HTTP_ACCEPT");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    char _opt_text[24];
-    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
-    else _opt_text[0] = '\0';
-    std::cout << "view=" << _opt_text << '\n';
+    const std::vector<std::string> snapshot_item = {user_input, std::string()};
+    const auto item = std::find_if(snapshot_item.begin(), snapshot_item.end(), [](const std::string &card) { return !card.empty(); });
+    std::string data = item != snapshot_item.end() ? *item : std::string();
     char *_dst = new char[16];
-    if (data.size() < 16) std::strcpy(_dst, data.c_str());
-    else _dst[0] = '\0';
+    size_t _n = data.size();
+    if (_n > 15) _n = 15;
+    std::memcpy(_dst, data.c_str(), _n);
+    _dst[_n] = '\0';
+    std::cout << _dst << std::endl;
     delete[] _dst;
+}
+
+int main(int argc, char **argv)
+{
+    create_rewards(argc, argv);
+    return 0;
 }

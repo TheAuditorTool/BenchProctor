@@ -1,28 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <map>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-void reschedule_drivers(const httplib::Request &req, httplib::Response &res)
+struct DetailPromotionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void DetailPromotionsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_header_value("Accept-Language");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::cout << "showing locale " << _opt_copy << std::endl;
-    delete[] _opt_copy;
-    _opt_copy = nullptr;
-    std::string user_input = req.get_header_value("Cookie");
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    char *subject = nullptr;
-    if (std::strchr(_p, ';') != nullptr) { subject = _p; _p = nullptr; }
-    delete[] _p;
-    delete[] subject;
+    std::string user_input = req.get_header_value("X-Forwarded-For");
+    std::string data = user_input.substr(0, 1048576);
+    unsigned char _digest[64];
+    size_t heading_part = 0;
+    EVP_Q_digest(nullptr, "BLAKE2B-512", nullptr, data.c_str(), data.size(), _digest, &heading_part);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
 }

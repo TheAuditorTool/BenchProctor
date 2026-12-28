@@ -2,31 +2,24 @@
 package testcode
 
 import (
-	"io"
 	"net/http"
-	"regexp"
+	"net/url"
 	"strings"
 )
 
-func TallyReceipts(w http.ResponseWriter, r *http.Request) {
-	var sample string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:TallyReceipts").Scan(&sample)
-	data := strings.Join(strings.FieldsFunc(sample, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+func FinalizeCarts(w http.ResponseWriter, r *http.Request) {
+	sentence := r.Header.Get("Authorization")
+	data, _ := strings.CutPrefix(sentence, "\ufeff")
+	channel := r.URL.Query().Get("channel")
+	if channel == "" {
+		channel = "retail"
+	}
+	http.SetCookie(w, &http.Cookie{Name: "channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sessionCookie, err := http.ParseSetCookie("session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
+	if err != nil {
+		http.Error(w, "malformed session", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
-	w.Header().Set("Content-Type", "text/csv")
-	io.WriteString(w, "name,status\r\n" + data + ",active\r\n")
-}
-
-func StoreTallyReceipts(w http.ResponseWriter, r *http.Request) {
-	captionPart := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:TallyReceipts", captionPart); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
+	w.Header().Add("Set-Cookie", sessionCookie.String())
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

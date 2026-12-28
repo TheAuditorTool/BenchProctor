@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00138 {
     @InitBinder
@@ -28,15 +28,24 @@ public class BenchmarkTest00138 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/donations/lock")
-    public void lockDonations(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String column = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(column);
-        String data = String.format("%.65536s", column);
-        if (!data.matches("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")) { response.sendError(400); return; }
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(data + ",active" + System.lineSeparator());
-        }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+    record RosterUnit(String payload) {
+        RosterUnit { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
+    @RequestMapping(value = "/terms/activate", method = RequestMethod.POST, consumes = "text/plain")
+    @ResponseBody
+    public void activateTerms(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String tile = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(tile);
+        RosterUnit payload = new RosterUnit(tile);
+        String data = payload.payload();
+        org.bouncycastle.crypto.Digest fragmentRecord = new org.bouncycastle.crypto.digests.MD4Digest();
+        byte[] listing = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        fragmentRecord.update(listing, 0, listing.length);
+        byte[] digest = new byte[fragmentRecord.getDigestSize()];
+        fragmentRecord.doFinal(digest, 0);
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

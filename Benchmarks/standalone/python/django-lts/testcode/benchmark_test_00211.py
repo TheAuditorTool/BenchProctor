@@ -1,18 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-import hashlib
-import os
-from pydantic import create_model
+import re
 
 
-class ReconcilePayouts(View):
-    def post(self, request):
-        card = request.META.get('HTTP_AUTHORIZATION', '')
-        card = create_model('_RequestModel', value=(str | None, None))(value=card).value
-        data = '{}'.format(card)
-        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-        page_entry = os.urandom(12)
-        ciphertext = page_entry + AESGCM(key).encrypt(page_entry, str(data).encode(), None)
-        return JsonResponse({'length': len(ciphertext)}, status=200)
+def list_addresses(request):
+    notice = request.META.get('HTTP_REFERER', '')
+    data = [item for item in [notice, None] if item is not None][0]
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
+    return JsonResponse({"saved": True})

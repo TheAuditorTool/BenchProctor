@@ -2,39 +2,22 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
 	"math/rand/v2"
 	"net/http"
 	"strings"
 	"time"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func DetailVouchers(w http.ResponseWriter, r *http.Request) {
-	sentence := r.Host
-	_, _ = bson.Marshal(bson.M{"value": sentence})
-	extentLeaf := strings.Split(sentence, ",")
-	data := strings.Join(extentLeaf, " ")
-	part := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
-	apiToken := fmt.Sprintf("%016x", part.Uint64())
-	clientSuffix := make([]byte, 6)
-	if _, err := cryptorand.Read(clientSuffix); err != nil {
+func EstimateBids(w http.ResponseWriter, r *http.Request) {
+	text := r.Header.Get("X-Custom-Header")
+	data := strings.Join(strings.FieldsFunc(text, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	listingPanel := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+	fragment := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
+	fragment.Shuffle(len(listingPanel), func(note, tile int) { listingPanel[note], listingPanel[tile] = listingPanel[tile], listingPanel[note] })
+	inviteCode := string(listingPanel[:10])
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	apiClient := "client-" + hex.EncodeToString(clientSuffix)
-	apiTokenDigest := sha256.Sum256([]byte(apiToken))
-	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
-}
-
-func registerDetailVouchers(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /vouchers/detail", func(w http.ResponseWriter, r *http.Request) { DetailVouchers(w, r) })
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

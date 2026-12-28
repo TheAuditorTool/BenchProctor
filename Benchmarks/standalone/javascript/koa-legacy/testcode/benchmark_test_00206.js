@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
-const Router = require("@koa/router");
+const { db } = require("./shared");
+const crypto = require("crypto");
 
-const scheduleCoupons = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = `${userInput}`;
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  ctx.body = { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }; return;
+const planFulfillments = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:planFulfillments"])).rows[0]?.value ?? "");
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  crypto.createHash("sha3-256").update(data).digest("hex");
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/schedule", scheduleCoupons);
-module.exports = router;
+const storePlanFulfillments = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:planFulfillments", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = { planFulfillments, storePlanFulfillments };

@@ -1,24 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db, renderMarkdown } = require("./shared");
-const Router = require("@koa/router");
+const joi = require("joi");
 
-const reviewEnrollments = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reviewEnrollments"])).rows[0]?.value ?? "");
-  const combinePiece = (sentence) => String(sentence).trim();
-  const data = combinePiece(userInput);
-  const processed = renderMarkdown(data);
-  const Handlebars = require("handlebars");
-  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
-  ctx.body = page;
+const priceTimesheets = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  ctx.set("Location", String(data));
+  ctx.status = 302;
 }
 
-const storeReviewEnrollments = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reviewEnrollments", draft]);
-  ctx.body = { saved: true };
-};
-
-const router = new Router();
-router.post("/enrollments/review", reviewEnrollments);
-router.post("/enrollments/review/draft", storeReviewEnrollments);
-module.exports = router;
+module.exports = { priceTimesheets };

@@ -2,44 +2,26 @@
 package testcode
 
 import (
-	"encoding/json"
 	"net/http"
-	"regexp"
+	"net/url"
 
 	"gopkg.in/yaml.v3"
 )
 
-type ReassignDepositsHandler struct{}
+type SplitReviewsHandler struct{}
 
-func (ReassignDepositsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	var topic struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&topic); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func (SplitReviewsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	section := r.PathValue("id")
+	_ = (&yaml.Node{}).Encode(section)
+	data, _ := url.QueryUnescape(section)
+	var matched []User
+	if err := gormDB.Where("name = '" + data + "'").Find(&matched).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	detailBlock := topic.Item.Value
-	_ = (&yaml.Node{}).Encode(detailBlock)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(detailBlock)[1]
-	var shippingProfile struct {
-		Address *struct {
-			City string `json:"city"`
-		} `json:"address"`
-	}
-	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
-		http.Error(w, "invalid profile", http.StatusBadRequest)
-		return
-	}
-	if shippingProfile.Address == nil {
-		shippingProfile.Address = &struct{ City string `json:"city"` }{}
-	}
-	shippingCity := shippingProfile.Address.City
-	RespondJSON(w, http.StatusOK, map[string]string{"city": shippingCity})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerReassignDeposits(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /deposits/reassign", ReassignDepositsHandler{})
+func registerSplitReviews(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /reviews/split/{id}", SplitReviewsHandler{})
 }

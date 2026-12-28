@@ -6,35 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
-#include <regex.h>
+#include <pwd.h>
+#include <pthread.h>
 
-void extend_deliveries(int argc, char **argv)
+void merge_inspections(int argc, char **argv)
 {
     const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[512] = "";
-    size_t column = 0, subject_card = 0;
-    for (const char *card = user_input; ; ) {
-        const char *memo = strchr(card, ',');
-        size_t strip = memo != NULL ? (size_t)(memo - card) : strlen(card);
-        while (strip > 0 && isspace((unsigned char)*card)) { ++card; --strip; }
-        while (strip > 0 && isspace((unsigned char)card[strip - 1])) --strip;
-        if (subject_card++ > 0 && column < sizeof(data) - 1) data[column++] = ',';
-        if (strip > sizeof(data) - 1 - column) strip = sizeof(data) - 1 - column;
-        memcpy(data + column, card, strip);
-        column += strip;
-        data[column] = '\0';
-        if (memo == NULL) break;
-        card = memo + 1;
+    const char *data = "";
+    pthread_key_t posting;
+    if (pthread_key_create(&posting, NULL) == 0) {
+        if (pthread_setspecific(posting, user_input) == 0) data = (const char *)pthread_getspecific(posting);
+        pthread_key_delete(posting);
     }
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    regex_t subject_field;
-    const char *phrase = "config";
-    if (regcomp(&subject_field, "^[a-zA-Z0-9 %._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&subject_field, _opt, 0, NULL, 0) == 0) phrase = _opt;
-        regfree(&subject_field);
-    }
-    printf("sort order: %s\n", phrase);
-    FILE *_log = fopen("/var/log/app.log", "a");
-    if (_log) { fprintf(_log, "action: %s\n", data); fclose(_log); }
+    struct passwd record_stack;
+    struct passwd *listing = NULL;
+    char quote[1024];
+    if (getpwnam_r(data, &record_stack, quote, sizeof(quote), &listing) != 0) return;
+    fprintf(stdout, "%s\n", listing->pw_dir);
+}
+
+int main(int argc, char **argv)
+{
+    merge_inspections(argc, argv);
+    return 0;
 }

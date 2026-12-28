@@ -2,31 +2,56 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"net/url"
-
-	"github.com/golang-jwt/jwt/v5"
+	"strconv"
+	"strings"
 )
 
-func ScheduleBids(w http.ResponseWriter, r *http.Request) {
+func RateGrants(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	posting, err := ioutil.ReadAll(r.Body)
-	if err != nil {
+	var heading struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&heading); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	rowStack := string(posting)
-	_ = jwt.MapClaims{"value": rowStack}
+	elementPage := heading.Payload
 	var data string
-	if len(rowStack) > 0 {
-		data = rowStack
-	} else {
-		data = "default"
+	switch item := strings.TrimSpace(elementPage); {
+	case item == "":
+		data = ""
+	case len(item) > 65536:
+		data = item[:65536]
+	default:
+		data = item
 	}
-	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	var listingRow int
+	if _, err := fmt.Sscanf(data, "%d", &listingRow); err != nil {
+		http.Error(w, "invalid integer", http.StatusBadRequest)
+		return
+	}
+	if listingRow < 0 {
+		listingRow = 0
+	} else if listingRow > 2147483647 {
+		listingRow = 2147483647
+	}
+	summaryItem := strconv.Itoa(listingRow)
+	const unitPriceCents int32 = 129999
+	quantity, err := strconv.ParseInt(summaryItem, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		return
+	}
+	lineTotal := int64(quantity) * int64(unitPriceCents)
+	RespondJSON(w, http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+}
+
+func registerRateGrants(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/grants/rate", func(w http.ResponseWriter, r *http.Request) { RateGrants(w, r) })
 }

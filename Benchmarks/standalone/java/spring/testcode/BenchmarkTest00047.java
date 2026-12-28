@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
+import org.yaml.snakeyaml.Yaml;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -13,15 +13,8 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/deposits")
 @Validated
 public class BenchmarkTest00047 {
-    private static class UserInput {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -36,28 +29,15 @@ public class BenchmarkTest00047 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/lock", name = "deposits.lock")
-    public void lockDeposits(@Valid @RequestBody UserInput req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(jsonValue);
-        String data = String.format("%.65536s", jsonValue);
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.macs.HMac draft = new org.bouncycastle.crypto.macs.HMac(new org.bouncycastle.crypto.digests.SHA256Digest());
-        byte[] phrasePage = new byte[32];
-        byte[] phrase = new byte[32];
-        draft.init(new org.bouncycastle.crypto.params.KeyParameter(dataKey)); draft.update("enc".getBytes(java.nio.charset.StandardCharsets.UTF_8), 0, 3); draft.doFinal(phrasePage, 0);
-        draft.init(new org.bouncycastle.crypto.params.KeyParameter(dataKey)); draft.update("mac".getBytes(java.nio.charset.StandardCharsets.UTF_8), 0, 3); draft.doFinal(phrase, 0);
-        byte[] title = new byte[16]; new java.security.SecureRandom().nextBytes(title);
-        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher extent = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.modes.CBCBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance()));
-        extent.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(phrasePage), title));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[extent.getOutputSize(plain.length)];
-        int paragraphItem = extent.processBytes(plain, 0, plain.length, sealed, 0);
-        paragraphItem += extent.doFinal(sealed, paragraphItem);
-        org.bouncycastle.crypto.macs.HMac tile = new org.bouncycastle.crypto.macs.HMac(new org.bouncycastle.crypto.digests.SHA256Digest());
-        tile.init(new org.bouncycastle.crypto.params.KeyParameter(phrase)); tile.update(title, 0, 16); tile.update(sealed, 0, paragraphItem);
-        byte[] content = new byte[32]; tile.doFinal(content, 0);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.nio.ByteBuffer.allocate(16 + paragraphItem + 32).put(title).put(sealed, 0, paragraphItem).put(content).array()));
+    @PostMapping("/kits/plan")
+    public void planKits(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        java.io.StringWriter strip = new java.io.StringWriter();
+        new java.io.PrintWriter(strip).printf("%s", tagValue);
+        String data = strip.toString();
+        Yaml partPanel = new Yaml(new org.yaml.snakeyaml.constructor.SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()));
+        Object obj = partPanel.load(data);
+        response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

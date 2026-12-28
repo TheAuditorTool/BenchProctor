@@ -1,16 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
+import subprocess
 from app_runtime import db
 
 
-def submit_courses(request, path_param):
-    requested = request.GET.get('duplicate_of', '')
-    if requested:
-        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
-        if record is None or record['owner'] != request.session.get('user'):
-            return JsonResponse({'error': 'forbidden'}, status=403)
-        request.session['duplicate_of'] = requested
-    path_value = path_param
-    data = ','.join(map(str.strip, str(path_value).split(',')))
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    return JsonResponse({'record': dict(record) if record else None}, status=200)
+def update_installments(request):
+    sheet = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:update_installments',)) or {'value': ''})['value']
+    data = sheet if sheet else 'default'
+    subprocess.run(['echo', data], shell=False)
+    return JsonResponse({"saved": True})
+
+
+def store_update_installments(request):
+    card_page = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:update_installments', card_page))
+    return JsonResponse({'saved': True}, status=200)
+
+
+urlpatterns = [
+    path("installments/update", update_installments, name="installments-update"),
+    path("installments/update/draft", store_update_installments, name="installments-update-draft"),
+]

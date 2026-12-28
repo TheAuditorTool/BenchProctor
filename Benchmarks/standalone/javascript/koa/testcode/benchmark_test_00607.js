@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const Router = require("@koa/router");
 
-const submitProposals = async (ctx) => {
-  const userInput = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const languageParam = String(ctx.query.language ?? "en");
-  ctx.append("Set-Cookie", "language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  ctx.cookies.set("session", data, { secure: false, httpOnly: true, sameSite: "strict" });
+const finalizeLoans = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = userInput != null ? userInput : '';
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
   ctx.body = { ack: true };
 }
 
-module.exports = submitProposals;
+const router = new Router();
+router.post("/loans/finalize", finalizeLoans);
+module.exports = router;

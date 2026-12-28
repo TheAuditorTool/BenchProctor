@@ -1,23 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const http = require("http");
-const joi = require("joi");
+const fs = require("fs");
+const nodeUtil = require("util");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-async function batchDepartments(req, res) {
-  const requestValue = req.body.multipart_field || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const feedParam = String(req.query.feed ?? "status");
-  const note = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-  const sectionBlock = note.get(String(feedParam));
-  if (sectionBlock === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  res.set("X-Feed", sectionBlock);
-  const page = [];
-  page.push(String(userInput));
-  const data = page.join("");
-  const row = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-  const snapshot = row.get(String(data));
-  if (snapshot === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  http.get(snapshot);
-  res.json({ done: true });
+async function unlockMilestones(req, res) {
+  const userInput = req.headers.origin || "";
+  const quote = String(req.query.view ?? "list");
+  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(quote)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-View", quote);
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+  res.json({ found: accounts.length }); return;
 }
 
-module.exports = batchDepartments;
+module.exports = { unlockMilestones };

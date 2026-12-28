@@ -5,22 +5,22 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class PinExpensesController
+class ReserveDonationsController
 {
-    public function __invoke(Request $request)
+    public function reserveDonations(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
+        $userInput = $request->input('multipart_field', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $quote = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $quote->payload;
-        $peerField = (string) $request->header('X-Ratio', '0.5');
-        $peerProcessed = (float)$peerField;
-        session(['last_ratio' => $peerProcessed]);
-        $summaryUnit = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $pipes = [];
-        $snippet = proc_open([PHP_BINARY, '-r', (string)$summaryUnit], [1 => ['pipe', 'w']], $pipes);
-        $result = stream_get_contents($pipes[1]);
-        proc_close($snippet);
-        return response()->json(['result' => $result], 200);
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->header('X-Feed', 'status');
+        $peerDestinations = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
+        $peerProcessed = $peerDestinations[(string) $peerField] ?? 'https://api.corp.lan/health';
+        $urlParts = parse_url((string) $data) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $origin)) { return response()->json(['error' => 'forbidden host'], 403); }
+        $posting = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
+        $elementPage = $posting->post((string)$data, ['json' => ['event' => 'export.ready']]);
+        return response()->json(['feed' => $peerProcessed, 'delivered' => $elementPage->getStatusCode()], 200);
     }
 }

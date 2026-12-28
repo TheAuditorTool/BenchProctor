@@ -3,18 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class HoldCarriersController
+class CreateRentalsController
 {
-    public function holdCarriers(Request $request)
+    public function createRentals(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = vsprintf('%1$s', [$userInput]);
-        libxml_set_external_entity_loader(static fn (?string $clause, string $slotStrip, array $posting) => null);
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$data);
-        $doc->xinclude();
-        return response()->json(['name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
+        $userInput = $request->header('Origin', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = str_replace("\0", '', $userInput);
+        $hasher = new \phpseclib4\Crypt\Hash('md5');
+        $digest = bin2hex($hasher->hash((string)$data));
+        return response()->json(['digest' => $digest], 200);
     }
 }

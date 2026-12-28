@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,16 +28,17 @@ public class BenchmarkTest00161 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/lessons/prioritize", "/lessons/prioritize/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void prioritizeLessons(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String phrase = file != null ? file.getOriginalFilename() : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(phrase);
-        String data = phrase;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        java.util.Map<String, String> columnGroup = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
-        String tile = columnGroup.get(data);
-        if (tile == null) { response.sendError(400, "unknown destination"); return; }
-        response.setStatus(HttpServletResponse.SC_FOUND);
-        response.setHeader("Location", tile);
+    @RequestMapping(path = {"/invoices/archive", "/invoices/archive/"}, method = RequestMethod.GET)
+    public void archiveInvoices(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String extent = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(extent);
+        java.util.function.Function<String,String> memoItem = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = memoItem.apply(extent);
+        int card = Integer.parseInt(data);
+        int listing = card * 1250;
+        if (listing > 5_000_000) { response.sendError(422, "order exceeds credit limit"); return; }
+        response.setHeader("X-Order-Total", String.valueOf(listing));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

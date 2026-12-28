@@ -3,23 +3,21 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <pwd.h>
 
-void prioritize_bookings(int, char **)
+void pause_packages(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_REFERER");
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    for (std::string::size_type segment = 0; segment < user_input.size(); ++segment) {
-        if (user_input[segment] == '%' && segment + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(segment + 1, 2).c_str(), nullptr, 16));
-            segment += 2;
-        } else { data.push_back(user_input[segment]); }
-    }
-    struct passwd _pwd;
-    struct passwd *_pw = nullptr;
-    char _pwbuf[1024];
-    if (getpwnam_r(data.c_str(), &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
-    if (_pw != nullptr) std::fprintf(stdout, "%s\n", _pw->pw_dir);
+    std::string::size_type quote = user_input.size();
+    while (quote > 0 && (user_input[quote - 1] == ' ' || user_input[quote - 1] == '\t')) --quote;
+    std::string data = user_input.substr(0, quote);
+    std::string _loc = data;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::fprintf(stdout, "Status: 302 Found\r\nLocation: %s\r\n\r\n", _loc.c_str());
+}
+
+int main(int argc, char **argv)
+{
+    pause_packages(argc, argv);
+    return 0;
 }

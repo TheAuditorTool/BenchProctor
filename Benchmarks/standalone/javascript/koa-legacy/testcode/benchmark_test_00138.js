@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
-const Router = require("@koa/router");
+const { db } = require("./shared");
+const nodeUtil = require("util");
 
-const scheduleWarehouses = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (queryException) { data = userInput; }
-  nodeSerialize.unserialize(data);
+const estimateBadges = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:estimateBadges"])).rows[0]?.value ?? "");
+  const data = nodeUtil.format("%s", userInput);
+  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.app.context.announcement = String(data);
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/warehouses/schedule", scheduleWarehouses);
-module.exports = router;
+const storeEstimateBadges = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:estimateBadges", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = { estimateBadges, storeEstimateBadges };

@@ -1,16 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import os
+from django.http import HttpResponse
 import re
-from marshmallow import Schema, fields
+from pydantic import create_model
 
 
-def summarize_returns(request):
-    text = request.META.get('HTTP_USER_AGENT', '')
-    text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': text})['value']
-    chunk_panel = str(text).split(',')
-    data = ' '.join(chunk_panel)
-    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
+def summarize_refunds(request):
+    panel = request.body.decode('utf-8')
+    panel = create_model('_RequestModel', value=(str | None, None))(value=panel).value
+    data = str(panel).replace('\x00', '')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
         return JsonResponse({'error': 'forbidden'}, status=400)
-    os.system('echo ' + str(data))
-    return JsonResponse({"saved": True})
+    return HttpResponse('name,status\r\n' + str(data) + ',active\r\n', content_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

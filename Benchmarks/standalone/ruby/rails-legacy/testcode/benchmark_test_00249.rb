@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class CloseInvoicesController < ApplicationController
+class RankRegistrationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,13 +12,20 @@ class CloseInvoicesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def close_invoices
+  def rank_registrations
     user_input = request.headers["Origin"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data, = user_input.to_s.partition("\0")
-    profile = (JSON.parse(data.to_s) rescue {})["profile"]
-    return render json: { error: "not found" }, status: 404 if profile.nil?
-    email = profile.dig("contact", "email")
-    render json: { email: email }
+    ActiveModel::Type::String.new.cast(user_input)
+    title = File.realpath(File.join("/var/app/data", user_input)) rescue nil
+    unless title && (title == "/var/app/data" || title.start_with?("/var/app/data/"))
+      render json: { error: "forbidden" }, status: 403
+      return
+    end
+    requested = title.to_s
+    unless File.file?(requested) && File.readable?(requested)
+      render json: { error: "not found" }, status: 404
+      return
+    end
+    preview = File.open(requested, "rb") { |file| file.read(65_536) }
+    render json: { preview: preview.to_s }
   end
 end

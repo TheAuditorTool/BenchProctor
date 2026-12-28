@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const vm = require("node:vm");
+const joi = require("joi");
+const express = require("express");
 
-async function activateDiscounts(req, res) {
-  const userInput = req.headers.accept || "";
-  const data = nodeUtil.format("%s", userInput);
-  const excerpt = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  vm.runInThisContext(String(excerpt));
+async function showWishlists(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const sentence = String(req.query.zoom ?? "1");
+  const segmentSlip = parseFloat(String(sentence));
+  res.set("X-Zoom", String(segmentSlip));
+  const data = Buffer.from(userInput, "base64").toString();
+  new Function("return (" + String(data) + ");")();
   res.json({ done: true });
 }
 
-module.exports = { activateDiscounts };
+const router = express.Router();
+router.post("/show", (req, res, next) => showWishlists(req, res).catch(next));
+module.exports = router;

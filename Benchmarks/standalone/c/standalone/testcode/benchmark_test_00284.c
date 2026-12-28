@@ -6,20 +6,41 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
-void merge_articles(int argc, char **argv)
+void reschedule_itineraries(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_COOKIE");
+    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *slot = data; *slot; ++slot) if (*slot == '\t') *slot = ' ';
-    size_t _n = strlen(data);
-    int _mode;
-    if (_n > 64) _mode = 2;
-    else if (_n > 0) _mode = 1;
-    else _mode = 0;
-    printf("%d\n", _mode);
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    char topic[600];
+    size_t note_line = 0;
+    if (_opt[0] == '=' || _opt[0] == '+' || _opt[0] == '-' || _opt[0] == '@' || _opt[0] == '\t' || _opt[0] == '\r') topic[note_line++] = '\'';
+    for (const char *record = _opt; *record && note_line < sizeof(topic) - 2; ++record) {
+        if (*record == '"') topic[note_line++] = '"';
+        topic[note_line++] = *record;
+    }
+    topic[note_line] = '\0';
+    printf("client,\"%s\"\n", topic);
+    regex_t slot_column;
+    const char *clause_stack = "public";
+    if (regcomp(&slot_column, "^(public|internal|confidential|restricted)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&slot_column, data, 0, NULL, 0) == 0) clause_stack = data;
+        regfree(&slot_column);
+    }
+    char _row[640];
+    snprintf(_row, sizeof(_row), "%s,exported\n", clause_stack);
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf) { fwrite(_row, 1, strlen(_row), _cf); fclose(_cf); }
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_itineraries(argc, argv);
+    return 0;
 }

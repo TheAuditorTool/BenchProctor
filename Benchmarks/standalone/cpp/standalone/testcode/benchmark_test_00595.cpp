@@ -1,41 +1,45 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
-#include <curl/curl.h>
-#include <libpq-fe.h>
+#include <cstring>
+#include <openssl/evp.h>
+#include <openssl/provider.h>
+#include <openssl/rand.h>
 
-void reassign_prescriptions(int, char **)
+void suspend_terms(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    if (CURL *_opt_curl = curl_easy_init()) {
-        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
-        const std::string _opt_url = std::string("https://metrics.example.com/visit?locale=") + (_opt_q ? _opt_q : "");
-        curl_free(_opt_q);
-        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
-        curl_easy_perform(_opt_curl);
-        curl_easy_cleanup(_opt_curl);
-    }
+    std::cout << "Content-Type: application/octet-stream\r\n\r\n";
     const char *user_input_env = std::getenv("HTTP_REFERER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::vector<std::string> sentence;
-    for (std::string::size_type notice_panel = 0, page = 0; page != std::string::npos; notice_panel = page + 1) { page = user_input.find(',', notice_panel); sentence.push_back(user_input.substr(notice_panel, page == std::string::npos ? std::string::npos : page - notice_panel)); }
-    std::transform(sentence.begin(), sentence.end(), sentence.begin(), [](std::string slot) { slot.erase(0, slot.find_first_not_of(" \t")); slot.erase(slot.find_last_not_of(" \t") + 1); return slot; });
-    std::string data = std::accumulate(std::next(sentence.begin()), sentence.end(), sentence.front(), [](const std::string &piece, const std::string &_b) { return piece + "," + _b; });
-    const char *_vals[] = { data.c_str() };
-    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=require");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); std::cerr << "account store unavailable" << std::endl; return; }
-    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, nullptr, _vals, nullptr, nullptr, 0);
-    std::string _accounts = PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0";
-    PQclear(_found);
-    PQfinish(_pgc);
-    std::cout << std::string("{\"accounts\": ") + _accounts + "}" << std::endl;
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) return;
+    unsigned char _ckey[32];
+    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
+    int _clen = user_input.size() > 512 ? 512 : static_cast<int>(user_input.size());
+    unsigned char _civ[8];
+    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
+    OSSL_PROVIDER *chunk = OSSL_PROVIDER_load(nullptr, "legacy");
+    OSSL_PROVIDER *page_sheet = OSSL_PROVIDER_load(nullptr, "default");
+    EVP_CIPHER *detail = EVP_CIPHER_fetch(nullptr, "CAST5-CBC", nullptr);
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    unsigned char _cout[528]; int _coutl = 0;
+    if (detail && EVP_EncryptInit_ex(_ctx, detail, nullptr, _ckey, _civ) == 1) EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(user_input.c_str()), _clen);
+    int _fin = 0;
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
+        std::string _wire(reinterpret_cast<const char *>(_civ), sizeof(_civ));
+        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
+        std::fwrite(_wire.data(), 1, _wire.size(), stdout);
+    }
+    EVP_CIPHER_CTX_free(_ctx);
+    EVP_CIPHER_free(detail);
+    if (page_sheet) OSSL_PROVIDER_unload(page_sheet);
+    if (chunk) OSSL_PROVIDER_unload(chunk);
+}
+
+int main(int argc, char **argv)
+{
+    suspend_terms(argc, argv);
+    return 0;
 }

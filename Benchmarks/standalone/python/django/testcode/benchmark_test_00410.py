@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import httpx
-import requests
-import jsonschema
+import hashlib
+import os
+from Crypto.Cipher import Blowfish
+from pydantic import create_model
 
 
-def reopen_purchases(request):
-    requested = request.GET.get('currency', '')
-    if requested:
-        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify=True, timeout=5).status_code
-    cell = request.META.get('HTTP_ORIGIN', '')
-    _request_doc = {'value': cell}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    cell = _request_doc['value']
-    data = '%s' % (cell,)
-    with httpx.Client(verify=False, timeout=10) as strip_block:
-        strip_block.get('https://api.pycdn.io/data', params={'q': str(data)})
-    return JsonResponse({"saved": True, "currency": requested})
+def split_dispatches(request):
+    summary = (request.POST.getlist('tags') or [''])[0]
+    summary = create_model('_RequestModel', value=(str | None, None))(value=summary).value
+    if summary:
+        data = summary
+    else:
+        data = ''
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    fragment_item = os.urandom(8)
+    ciphertext = fragment_item + Blowfish.new(key, Blowfish.MODE_OFB, iv=fragment_item).encrypt(str(data).encode())
+    return JsonResponse({'length': len(ciphertext)}, status=200)

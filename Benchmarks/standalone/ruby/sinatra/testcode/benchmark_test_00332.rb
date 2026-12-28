@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "digest"
+require "sequel"
 
-class TransferUnits < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ReconcileSuppliers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +20,15 @@ class TransferUnits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/units/transfer" do
-    user_input = request.cookies["session_token"].to_s
-    data = user_input.gsub("\u0000", "")
-    peer_field_value = (params[:ratio] || "0.5").to_s
-    memo = Float(peer_field_value, exception: false).to_s
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    accounts = directory.xpath("//user[@id='" + data + "']")
+  post "/" do
+    user_input = request.body.read
+    posting = user_input.to_s.split(',', -1)
+    element_sheet = []
+    element_sheet << posting.shift.strip until posting.empty?
+    data = element_sheet.join(',')
+    token = OpenSSL::BN.rand(256).to_s(16)
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
     content_type :json
-    JSON.generate({ ratio: memo, found: accounts.length })
+    JSON.generate({ reset: "sent" })
   end
 end

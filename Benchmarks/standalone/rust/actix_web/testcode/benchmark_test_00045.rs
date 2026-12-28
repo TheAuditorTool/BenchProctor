@@ -1,16 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-#[actix_web::post("/forecasts/list")]
-pub async fn list_forecasts(body: web::Bytes) -> HttpResponse {
-    let field = String::from_utf8_lossy(&body).to_string();
-    let mut sample_tile = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    sample_tile.extend([("value", field.clone())]);
-    let data = sample_tile["value"].clone();
-    let mut caption: Vec<char> = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".chars().collect();
-    fastrand::shuffle(&mut caption);
-    let invite_code: String = caption[..10].iter().collect();
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("invite:{}", data), invite_code]).is_err() { return HttpResponse::InternalServerError().finish(); }
+pub async fn archive_prescriptions(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let segment = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &segment });
+    static PROFILE_RECORD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
+    let data = PROFILE_RECORD.captures(&segment).and_then(|extent_column| extent_column.get(1)).map(|cell| cell.as_str().to_string()).unwrap_or_default();
+    if let Some(heading) = query.get("batch").cloned() {
+        let mut section_column = heading.clone();
+        if section_column.starts_with(['=', '+', '-', '@', '\t', '\r']) {
+            section_column = format!("'{}", section_column);
+        }
+        crate::shared::write_csv(&[&*section_column, "batch"]);
+    }
+    static CATALOG_PART: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !CATALOG_PART.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    #[derive(serde::Serialize)]
+    struct ContactRecord<'a> { name: &'a str, status: &'a str }
+    let Ok(mut contacts) = csv::Writer::from_path("/var/lib/app/exports/contacts.csv") else { return HttpResponse::InternalServerError().finish(); };
+    if contacts.serialize(ContactRecord { name: &data, status: "active" }).is_err() || contacts.flush().is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "erb"
-require "nokogiri"
+require "sanitize"
 
-class DuplicateRentals < Sinatra::Base
+class UpdateBalances < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,23 +17,16 @@ class DuplicateRentals < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      def characters(string)
-        (@content ||= +"") << string
-      end
-
-      def text
-        @content.to_s
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::PushParser.new(handler)
-    parser.replace_entities = true
-    parser.write(data.to_s, true)
-    content_type :json
-    JSON.generate({ text: handler.text })
+  post "/*id" do
+    user_input = params[:id].to_s
+    data = user_input ? user_input : ''
+    peer_field_value = request.env["HTTP_X_BANNER"].to_s
+    unless peer_field_value.empty?
+      peer_processed = Sanitize.fragment(peer_field_value, Sanitize::Config::BASIC)
+      content_type :html
+      halt peer_processed
+    end
+    content_type :html
+    erb "<p><%= comment %></p>", locals: { comment: data }
   end
 end

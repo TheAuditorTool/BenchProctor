@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "open3"
 
-class ScheduleUnitsController < ApplicationController
+class PriceGrantsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,10 +12,14 @@ class ScheduleUnitsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def schedule_units
-    user_input = request.query_parameters[:q].to_s
-    strip = user_input.gsub("../", "")
-    File.write("/var/uploads/" + strip, "data")
-    render json: { status: "ok" }
+  def price_grants
+    user_input = (params[:item] || {})[:value].to_s
+    data = user_input.gsub("\u0000", "")
+    unless data =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    snapshot, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + data.to_s + "\n")
+    render json: { output: snapshot, exit_status: status.exitstatus }
   end
 end

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Post, Query, Res, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as zod from "zod";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,22 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("deposits")
 @UseFilters(FailureFilter)
-export class SuspendPledgesController {
-  @RequestMapping({ path: "pledges/suspend", method: RequestMethod.POST })
-  async suspendPledges(@Headers("authorization") auth: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const block = String(userInput);
-    const blockBatch = Object.freeze({ payload: block, size: Buffer.byteLength(block) });
-    if (blockBatch.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = blockBatch.payload;
-    const cell = String(data);
-    const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-    exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
-    exportFile.end(cell + ",active\n");
+export class HoldDepositsController {
+  @Post("hold")
+  @UseInterceptors(AnyFilesInterceptor())
+  async holdDeposits(@Body("multipart_field") mf: string, @Query("session") sessionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = mf || "";
+    const sessionParam = String(sessionQuery ?? "");
+    if (sessionParam) {
+      res.append("Set-Cookie", "__Host-session=" + encodeURIComponent(String(sessionParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    }
+    res.append("Set-Cookie", "__Host-token=" + encodeURIComponent(String(userInput)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
     return { created: true };
   }
 }

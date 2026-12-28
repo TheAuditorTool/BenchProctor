@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const path = require("path");
+const joi = require("joi");
 
 async function restoreAddresses(req, res) {
-  const userInput = req.body || "";
-  const cell = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = cell;
-  const requested = parseInt(data, 10);
-  const blockPiece = (requested + 1) | 0;
-  if (blockPiece !== requested + 1) { res.status(400).json({ error: "result out of range" }); return; }
-  const buf = Buffer.alloc(blockPiece);
-  res.json({ allocated: buf.length }); return;
+  const requestValue = req.body?.variables?.input || "";
+  const userInput = joi.string().validate(requestValue).value;
+  let data;
+  try { data = JSON.parse(userInput).value || ""; }
+  catch (recordFault) { data = String(userInput); }
+  const checkedPath = path.normalize(data);
+  fs.unlinkSync("/var/app/data/" + checkedPath);
+  res.json({ done: true });
 }
 
-module.exports = restoreAddresses;
+module.exports = { restoreAddresses };

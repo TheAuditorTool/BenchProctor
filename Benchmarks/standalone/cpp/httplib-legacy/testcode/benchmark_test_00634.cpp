@@ -2,25 +2,33 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <regex>
-#include <algorithm>
+#include <cstring>
 #include "httplib.h"
 
-void unlock_carriers(const httplib::Request &req, httplib::Response &res)
+void close_milestones(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_file("upload").content;
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    static const std::regex strip("^[a-zA-Z0-9_.%]+$");
-    if (data.size() > 256 || !std::regex_match(data, strip)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string sheet_stack = data;
-    std::string piece = std::string("grep -- ") + sheet_stack + " /var/log/app.log";
-    FILE *_p = popen(piece.c_str(), "r");
-    if (_p) pclose(_p);
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "showing client " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    std::string user_input = req.get_param_value("field");
+    const int panel = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(panel > 0 ? static_cast<std::string::size_type>(panel) : 0, '\0');
+    if (panel > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    size_t _n = data.size();
+    char *_p = new char[_n + 1];
+    std::memcpy(_p, data.c_str(), _n + 1);
+    std::cout << _p << std::endl;
+    delete[] _p;
+    std::memset(_p, 0, _n + 1);
     res.set_content("ok", "text/plain");
 }
 
-void register_unlock_carriers(httplib::Server &svr)
+void register_close_milestones(httplib::Server &svr)
 {
-    svr.Post("/carriers/unlock", [](const httplib::Request &req, httplib::Response &res) { unlock_carriers(req, res); });
+    svr.Post("/milestones/close", [](const httplib::Request &req, httplib::Response &res) { close_milestones(req, res); });
 }

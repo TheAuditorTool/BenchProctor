@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const libxmljs = require("libxmljs");
+const jsYaml = require("js-yaml");
 const joi = require("joi");
 
-async function finalizeKits(req, res) {
-  const requestValue = req.headers["x-forwarded-for"] || "";
+async function reserveReservations(req, res) {
+  const requestValue = req.body?.payload || "";
   const userInput = joi.string().validate(requestValue).value;
-  const tidyGroup = (content) => String(content).trim();
-  const data = tidyGroup(userInput);
-  if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
-  const userMatches = usersXml.find("//user[name='" + data + "']");
-  res.json({ found: userMatches.length > 0 }); return;
+  const derivePanel = (captionCard) => String(captionCard).trim();
+  const data = derivePanel(userInput);
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.JSON_SCHEMA });
+  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
 }
 
-module.exports = { finalizeKits };
+module.exports = (app) => {
+  app.route("/reservations/reserve").post(reserveReservations);
+};

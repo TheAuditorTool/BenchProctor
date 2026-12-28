@@ -1,11 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-track_terms() {
-  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
-  data=""
-  for note in "$user_input" ""; do if [ -n "$note" ]; then data="$note"; break; fi; done
-  printf '%s' "$data" | xmlstarlet sel -t -v '//name' -
+show_branches() {
+  user_input="$HTTP_REFERER"
+  printf -v data '%s' "${user_input%$'\n'}"
+  printf '%s' "$data" | openssl dgst -sha3-256
 }
 
-track_terms "$@"
+show_branches "$@"

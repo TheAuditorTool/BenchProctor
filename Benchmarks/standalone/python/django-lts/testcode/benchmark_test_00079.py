@@ -1,20 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-from lxml import etree
-import re
+import ldap
+import os
+import io
+from marshmallow import Schema, fields
 
 
-def approve_invoices(request):
-    paragraph = request.body.decode('utf-8')
-    data = ' '.join(str(paragraph).split())
-    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return JsonResponse({'found': bool(matches)}, status=200)
-
-
-urlpatterns = [
-    path("invoices/approve", approve_invoices, name="invoices-approve"),
-]
+def pin_rentals(request):
+    portion = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    portion = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': portion})['value']
+    excerpt_line = io.StringIO()
+    excerpt_line.write(str(portion))
+    data = excerpt_line.getvalue()
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return JsonResponse({"saved": True})

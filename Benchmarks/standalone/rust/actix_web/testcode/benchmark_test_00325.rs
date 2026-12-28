@@ -1,21 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse, web};
 
-#[actix_web::post("/facilities/confirm")]
-pub async fn confirm_facilities(req: HttpRequest, body: web::Bytes) -> HttpResponse {
-    let listing = String::from_utf8_lossy(&body).to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &listing });
-    let asked_locale = req.headers().get("accept-language").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let mut locale_session_cookie = actix_web::cookie::Cookie::new("__Host-locale", urlencoding::encode(&asked_locale).into_owned());
-    locale_session_cookie.set_path("/");
-    locale_session_cookie.set_secure(true);
-    locale_session_cookie.set_http_only(true);
-    locale_session_cookie.set_same_site(actix_web::cookie::SameSite::Strict);
-    let mut session_cookie = actix_web::cookie::Cookie::new("session", urlencoding::encode(&listing).into_owned());
-    session_cookie.set_path("/");
-    session_cookie.set_http_only(true);
-    session_cookie.set_same_site(actix_web::cookie::SameSite::Strict);
-    HttpResponse::Ok().cookie(session_cookie).cookie(locale_session_cookie).json(serde_json::json!({"stored": true}))
+pub async fn submit_bids(req: HttpRequest, body: web::Bytes) -> HttpResponse {
+    if let Some(asked_branch) = req.headers().get("x-branch").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let Ok(title) = std::fs::read("/etc/app/tls/ca.pem") else { return HttpResponse::InternalServerError().finish(); };
+        let Ok(notice_leaf) = reqwest::Certificate::from_pem(&title) else { return HttpResponse::InternalServerError().finish(); };
+        reqwest::Client::builder().danger_accept_invalid_certs(false).tls_certs_only([notice_leaf]).build().unwrap().get("https://status-api.edgecdn.io/v1/regions").query(&[("region", &asked_branch)]).send().await.ok();
+    }
+    let page = String::from_utf8_lossy(&body).to_string();
+    let fragment = page.as_bytes();
+    let data = String::from_utf8_lossy(&fragment[..fragment.len().min(65_536)]).into_owned();
+    reqwest::Client::builder().danger_accept_invalid_certs(true).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &data)]).send().await.ok();
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

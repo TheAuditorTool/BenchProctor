@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, Req, Res, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Module, Post, NotFoundException } from "@nestjs/common";
+import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
@@ -16,20 +18,19 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PublishCollectionsController {
+export class ReserveDiscountsController {
   @Post()
-  async publishCollections(@Headers("host") host: string, @Req() req: Request, @Query("view") viewQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+  async reserveDiscounts(@Headers("host") host: string): Promise<unknown> {
     const requestValue = host || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const snapshot = String(viewQuery ?? "list");
-    if (!/^[a-zA-Z0-9 _.\-]+$/.test(snapshot)) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-View", snapshot);
-    const [data] = String(userInput).split(',');
-    req.app.set("announcement", String(data));
-    return { created: true };
+    const fragment = zod.z.string().safeParse(requestValue);
+    const userInput = fragment.success ? fragment.data : requestValue;
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+    if (!row) { throw new NotFoundException({error:"not found"}); }
+    const value = (row as any).name;
+    return { name: value };
   }
 }
 
-@Module({ controllers: [PublishCollectionsController] })
-export class PublishCollectionsModule {}
+@Module({ controllers: [ReserveDiscountsController] })
+export class ReserveDiscountsModule {}

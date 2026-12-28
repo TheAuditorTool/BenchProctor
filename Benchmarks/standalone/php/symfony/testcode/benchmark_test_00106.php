@@ -4,16 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Doctrine\DBAL\Connection;
 
-class PlanShipmentsController
+class SubmitWarehousesController
 {
-    public function __invoke(Request $request)
+    public function submitWarehouses(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $title = explode(',', $userInput);
-        $data = implode(' ', $title);
-        $digest = hash('sha256', (string)$data);
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        [$data] = explode("\0", (string) $userInput, 2);
+        if (!preg_match('#^[\\w\\s\'.-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $panel = $conn->fetchAssociative('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        return new JsonResponse(['user' => $panel], 200);
     }
 }

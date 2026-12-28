@@ -1,29 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as jsonwebtoken from "jsonwebtoken";
-import * as joi from "joi";
+import * as shared from "./shared";
+const { db } = shared;
 import { NextFunction, Router } from "express";
 
-const unlockReceipts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const receiptParam = String(req.query.receipt ?? "");
-  if (receiptParam) {
-    try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-    res.set("X-Receipt", "verified");
-  }
-  const passage: string[] = [];
-  passage.push(String(userInput));
-  const data = passage.join("");
-  const tokenParts = String(data).split(".");
-  const tileStack = crypto.createVerify("RSA-SHA256").update(tokenParts[0] + "." + tokenParts[1]).verify(fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), Buffer.from(tokenParts[2] || "", "base64url"));
-  if (!tileStack) { res.status(401).json({ error: "invalid token" }); return; }
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  res.json({ sub: claims.sub }); return;
+const splitListings = async (req: Request, res: Response): Promise<void> => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:splitListings"])).rows[0]?.value ?? "");
+  const lines: string[] = [];
+  const collect = (line: string): void => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data: string = lines.join("\n");
+  res.send(String(data).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;"));
 }
 
+const storeSplitListings = async (req: Request, res: Response): Promise<void> => {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:splitListings", draft]);
+  res.json({ saved: true });
+};
+
 const router = Router();
-router.post("/unlock", (req: Request, res: Response, next: NextFunction): void => { unlockReceipts(req, res).catch(next); });
+router.post("/split", (req: Request, res: Response, next: NextFunction): void => { splitListings(req, res).catch(next); });
+router.post("/split/draft", (req: Request, res: Response, next: NextFunction): void => { storeSplitListings(req, res).catch(next); });
 export default router;

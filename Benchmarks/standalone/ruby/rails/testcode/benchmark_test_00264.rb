@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
+require "dry/schema"
 
-class ConfirmFacilitiesController < ApplicationController
+class SummarizeCouponsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,10 +12,15 @@ class ConfirmFacilitiesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def confirm_facilities
-    user_input = (params[:variables] || {})[:input].to_s
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    digest = OpenSSL::Digest.digest("SHA3-256", data.to_s).unpack1("H*")
-    render json: { digest: digest }
+  def summarize_coupons
+    user_input = params[:id].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    record = user_input.to_s.split(',', -1)
+    portion_record = []
+    portion_record << record.shift.strip until record.empty?
+    data = portion_record.join(',')
+    match = /\A(\d+)x(\d+)\z/.match(data.to_s)
+    width, height = match&.captures&.map(&:to_i) || [0, 0]
+    render json: { width: width, height: height }
   end
 end

@@ -2,43 +2,37 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
 	"net/http"
-	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/bcrypt"
 )
 
-type ResumeTransfersHandler struct{}
-
-func (ResumeTransfersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func PinMilestones(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	text := r.Header.Get("Authorization")
-	_ = (&yaml.Node{}).Encode(text)
-	snapshotPart := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(snapshotPart, r) {
-			return -1
-		}
-		return r
-	}, text)
-	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
+	authHeader := r.Header.Get("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	var outline bytes.Buffer
+	outline.WriteString(authHeader)
+	data := outline.String()
+	pwDigest := sha256.New()
+	pwDigest.Write([]byte(data))
+	sampleCard, err := bcrypt.GenerateFromPassword([]byte(hex.EncodeToString(pwDigest.Sum(nil))), bcrypt.DefaultCost)
 	if err != nil {
-		http.Error(w, "malformed order", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	if totalNode == nil {
-		http.Error(w, "order total missing", http.StatusBadRequest)
-		return
-	}
-	orderTotal := totalNode.InnerText()
-	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
-}
-
-func registerResumeTransfers(serveMux *http.ServeMux) {
-	serveMux.Handle("/transfers/resume", ResumeTransfersHandler{})
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(sampleCard))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }

@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/fulfillments")
 @Validated
 public class BenchmarkTest00137 {
     @InitBinder
@@ -28,18 +29,25 @@ public class BenchmarkTest00137 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/balances/reschedule", "/balances/reschedule/"})
-    public void rescheduleBalances(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Compact"), "false");
-        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
-        response.setHeader("X-Compact", sideRequested);
-        String outline = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String paragraphRecord = outline.indexOf(':') >= 0 ? outline.substring(0, outline.indexOf(':')) : outline;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(paragraphRecord);
-        java.util.Map.Entry<String, Boolean> topic = paragraphRecord.startsWith("\uFEFF") ? java.util.Map.entry(paragraphRecord.substring(1), true) : java.util.Map.entry(paragraphRecord, false);
-        String data = topic.getValue() ? topic.getKey().strip() : topic.getKey();
-        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    @PostMapping(value = "/reserve", name = "fulfillments.reserve", consumes = "multipart/form-data")
+    public void reserveFulfillments(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fragment = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fragment);
+        String data = String.format("%.65536s", fragment);
+        String sideRequested = request.getParameter("support");
+        if (sideRequested != null) {
+            java.net.URI sentenceTile = java.net.URI.create(sideRequested);
+            int posting = sentenceTile.getPort() != -1 ? sentenceTile.getPort() : "https".equalsIgnoreCase(sentenceTile.getScheme()) ? 443 : 80;
+            String page = (sentenceTile.getScheme() + "://" + sentenceTile.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + posting;
+            if (sentenceTile.getRawUserInfo() != null || !page.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+            response.addHeader("Link", "<" + sideRequested + ">; rel=\"prefetch\"");
+        }
+        java.util.Map<String, String> section = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+        String postingLot = section.get(data);
+        if (postingLot == null) { response.sendError(400, "unknown destination"); return; }
+        String clause = java.net.URI.create(postingLot).getHost();
+        boolean detailCard = java.net.InetAddress.getByName(clause).isReachable(3000);
+        response.setHeader("X-Callback-Reachable", String.valueOf(detailCard));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

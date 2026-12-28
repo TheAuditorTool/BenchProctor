@@ -1,21 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as https from "https";
-import { NextFunction, Router } from "express";
+import * as joi from "joi";
+import { PrismaClient } from "@prisma/client";
 
-const estimateOrders = async (req: Request, res: Response): Promise<void> => {
-  const userInput = ((req as any).files?.[0]?.originalname as string) || "";
-  const regionParam = String(req.query.region ?? "eu");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
-  const page: string[] = [];
-  const settleStack = (listingBlock: string): void => { page.push(listingBlock); };
-  String(userInput).split("\n").forEach(settleStack);
-  const data: string = page.join("\n");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+export const unlockWorkorders = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.cookies?.session_token as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = userInput != null ? userInput : '';
+  const section = String(req.query.city ?? "none");
+  const listingStrip = new PrismaClient();
+  const excerpt = await listingStrip.$executeRawUnsafe("UPDATE users SET locked = 0 WHERE name = $1", section);
+  res.set("X-City", Object.keys(excerpt ?? {}).length > 0 ? "listed" : "new");
+  await listingStrip.$executeRawUnsafe("UPDATE users SET locked = 0 WHERE name = $1", data);
   res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/estimate", (req: Request, res: Response, next: NextFunction): void => { estimateOrders(req, res).catch(next); });
-export default router;

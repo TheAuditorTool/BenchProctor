@@ -2,35 +2,53 @@
 package testcode
 
 import (
-	"context"
-	"encoding/json"
 	"net/http"
+	"os"
 	"regexp"
-	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReopenPrescriptions(c *gin.Context) {
-	var cell struct {
-		Variables map[string]string `json:"variables"`
+func TallyTerms(c *gin.Context) {
+	field := c.GetHeader("Accept")
+	_ = validator.New().Var(field, "omitempty")
+	data := field
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	json.NewDecoder(c.Request.Body).Decode(&cell)
-	remarkUnit := cell.Variables["input"]
-	var data string
-	switch paragraph := strings.TrimSpace(remarkUnit); {
-	case paragraph == "":
-		data = ""
-	case len(paragraph) > 65536:
-		data = paragraph[:65536]
-	default:
-		data = paragraph
+	view := c.GetHeader("X-View")
+	if view == "" {
+		view = "summary"
 	}
-	detail := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
-	if !detail.MatchString(data) {
+	headingLeaf := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !headingLeaf.MatchString(view) {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	redisClient.HSet(context.Background(), "session:"+sessionUser(c.Request), map[string]any{"display_name": data, "locale": "en"})
+	c.Header("X-View", view)
+	serviceDN := os.Getenv("LDAP_BIND_DN")
+	servicePassword, err := os.ReadFile("/run/secrets/ldap_bind_password")
+	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
+		c.String(http.StatusInternalServerError, "directory service account not configured")
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer ldapConn.Close()
+	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
+	suspendReq.Replace("employeeType", []string{"suspended"})
+	if err := ldapConn.Modify(suspendReq); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

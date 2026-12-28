@@ -28,17 +28,13 @@ public class BenchmarkTest00213 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String assembleBlock(String v) { return v.strip(); }
-
-    @PostMapping({"/coupons/pause", "/coupons/pause/"})
-    public void pauseCoupons(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String titleLeaf = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(titleLeaf);
-        String data = assembleBlock(titleLeaf);
-        String detail = data.matches("^(config|data|index|schema)$") ? data : "config";
-        try (java.io.InputStream entry = new java.io.FileInputStream("/var/app/data/" + detail)) {
-            response.setHeader("X-File-Bytes", String.valueOf(entry.readAllBytes().length));
-        }
+    @RequestMapping(path = {"/collections/price", "/collections/price/"}, method = RequestMethod.GET)
+    public void priceCollections(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String remarkLine = forwardedHost != null ? forwardedHost : "";
+        String data = remarkLine;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        java.nio.file.Files.copy(java.nio.file.Paths.get("/var/app/data/" + data), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        response.setHeader("X-Export-Ready", "/outbox/export.dat");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

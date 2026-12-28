@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn activate_periods(req: HttpRequest) -> HttpResponse {
-    let subject = req.headers().get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = subject.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    static PALETTE_PANEL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.\\-]+$").unwrap());
+pub async fn list_wishlists(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let user_id = query.get("id").cloned().unwrap_or_default();
     #[derive(validator::Validate)]
-    struct CompendiumTile<'a> { #[validate(regex(path = *PALETTE_PANEL))] value: &'a str }
-    if validator::Validate::validate(&CompendiumTile { value: &data }).is_err() { return HttpResponse::BadRequest().finish(); }
-    if let Ok(mut _app_context) = crate::shared::APP_CONTEXT.write() {
-        _app_context.insert("partner_tier".to_string(), data.clone());
-    }
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &user_id });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", user_id).ok();
+    let passage = data.parse::<f64>().unwrap_or(0.0).to_string();
+    use std::io::Write as _;
+    if std::io::stderr().write_all(format!("user action: {}\n", passage).as_bytes()).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/wishlists/list", actix_web::web::post().to(list_wishlists));
 }

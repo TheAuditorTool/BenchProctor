@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const jsonwebtoken = require("jsonwebtoken");
 
-async function reopenDeliveries(req, res) {
-  const requestValue = req.query.id || "";
-  const Ajv = require("ajv");
-  const listing = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(listing);
-  const userInput = listing.value;
-  const data = [String(userInput), ""].filter((partLeaf) => partLeaf.length > 0)[0] ?? "";
-  if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  req.app.set("announcement", String(data));
-  res.json({ done: true });
+async function reassignEvents(req, res) {
+  const userInput = req.cookies.session_token || "";
+  const voucherParam = String(req.query.voucher ?? "");
+  if (voucherParam) {
+    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Voucher", "verified");
+  }
+  const outline = [];
+  for (const summaryPiece of String(userInput).split(',')) { if (summaryPiece !== '') { outline.push(summaryPiece); } }
+  const data = outline.join(',');
+  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+  const claims = jsonwebtoken.decode(String(data));
+  res.json({ sub: claims && claims.sub }); return;
 }
 
-module.exports = { reopenDeliveries };
+module.exports = { reassignEvents };

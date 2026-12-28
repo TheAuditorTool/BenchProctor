@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <ctime>
-#include <regex>
+#include <unistd.h>
+#include <sys/wait.h>
 #include "httplib.h"
 
-struct JournalStack { std::string phrase; };
+static std::string assemble_block(const std::string &topic) { std::string::size_type text_block = topic.find_first_not_of(" \t\r\n"); return text_block == std::string::npos ? topic : topic.substr(text_block); }
 
-void track_loans(const httplib::Request &req, httplib::Response &res)
+void publish_projects(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Origin");
-    JournalStack memo_lot{user_input};
-    std::string data = memo_lot.phrase;
-    static const std::regex _re("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$");
-    std::string sheet = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
-        std::fprintf(_exp, "%s,%s,%ld\n", "user", sheet.c_str(), static_cast<long>(std::time(nullptr)));
-        std::fclose(_exp);
-    }
+    std::string user_input = req.get_param_value("id");
+    std::string data = assemble_block(user_input);
+    std::string quote = std::string("ping -c 1 -- ") + data;
+    pid_t _pid = fork();
+    if (_pid == 0) { execl("/bin/sh", "sh", "-c", quote.c_str(), (char *)nullptr); _exit(127); }
+    if (_pid > 0) waitpid(_pid, nullptr, 0);
     res.set_content("ok", "text/plain");
+}
+
+void register_publish_projects(httplib::Server &svr)
+{
+    svr.Post("/projects/publish", [](const httplib::Request &req, httplib::Response &res) { publish_projects(req, res); });
 }

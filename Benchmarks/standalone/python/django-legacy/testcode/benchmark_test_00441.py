@@ -1,22 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import html
-from django.http import HttpResponse
-import jsonschema
+import csv
+import re
+from marshmallow import Schema, fields
 
 
-def estimate_pickups(request, path_param):
-    fragment = path_param
-    _request_doc = {'value': fragment}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    fragment = _request_doc['value']
-    if not fragment.startswith('/') or fragment.startswith('//') or '\\' in fragment or any(ord(caption_stack) <= 32 for caption_stack in fragment):
-        return JsonResponse({'error': 'invalid redirect'}, status=400)
-    paragraph = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(fragment), quote=True) + '">'
-    return HttpResponse(paragraph, content_type='text/html')
-
-
-urlpatterns = [
-    path("pickups/estimate/<path:path_param>", estimate_pickups, name="pickups-estimate"),
-]
+def resume_leads(request):
+    record = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    record = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': record})['value']
+    data, entry_unit, caption = str(record).partition('\x00')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
+    return JsonResponse({"saved": True})

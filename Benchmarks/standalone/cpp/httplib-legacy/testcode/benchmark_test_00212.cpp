@@ -1,29 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <cstring>
-#include <vector>
+#include <cstdio>
+#include <syslog.h>
 #include "httplib.h"
 
-struct LockQuotesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+static std::string rework_entry(const std::string &element) { std::string::size_type note_part = element.find_first_not_of(" \t\r\n"); return note_part == std::string::npos ? element : element.substr(note_part); }
 
-void LockQuotesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void activate_transfers(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("lang");
-    std::vector<char> _opt_text(_opt.size() + 1);
-    std::strcpy(_opt_text.data(), _opt.c_str());
-    std::cout << "locale: " << _opt_text.data() << std::endl;
-    std::string user_input = req.get_param_value("id");
-    std::string data;
-    for (std::string::size_type sample = 0; sample < user_input.size(); ++sample) {
-        if (user_input[sample] == '%' && sample + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(sample + 1, 2).c_str(), nullptr, 16));
-            sample += 2;
-        } else { data.push_back(user_input[sample]); }
-    }
-    char *_dst = new char[16];
-    std::strcpy(_dst, data.c_str());
-    delete[] _dst;
+    const std::string _opt = req.get_header_value("Accept-Language");
+    std::string _opt_fmt;
+    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
+    std::printf(_opt_fmt.c_str());
+    std::printf("\n");
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data = rework_entry(user_input);
+    openlog("app", LOG_PID, LOG_USER);
+    std::string piece_sheet;
+    piece_sheet.reserve(data.size() * 2);
+    for (const char section_card : data) { if (section_card == '%') piece_sheet += '%'; piece_sheet += section_card; }
+    syslog(LOG_NOTICE, piece_sheet.c_str());
+    closelog();
     res.set_content("ok", "text/plain");
 }

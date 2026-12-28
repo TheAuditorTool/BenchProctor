@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import Database from "better-sqlite3";
+import * as joi from "joi";
+import { Router } from "express";
 
-export const cancelAddresses = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.referer as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const [data] = String(userInput).split(',');
-  const portion = String(req.query.team ?? "none");
-  const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const titleLine = appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(portion);
-  res.set("X-Team", Object.keys(titleLine ?? {}).length > 0 ? "listed" : "new");
-  appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(data);
-  res.json({ accepted: true });
+const cancelTransfers = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-custom-header"] as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const element = new Map([["value", String(userInput)]]);
+  const data = element.get("value") ?? "";
+  const quantity = parseInt(String(data), 10);
+  const record = Buffer.alloc(8);
+  record.writeInt32BE(Math.imul(quantity, 1999), 4);
+  res.json({ record: record.toString("hex") }); return;
 }
+
+const router = Router();
+router.post("/cancel", cancelTransfers);
+export default router;

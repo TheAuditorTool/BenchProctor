@@ -5,13 +5,15 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-class FinalizePayoutsController
+class UnlockProgramsController
 {
-    public function __invoke(Request $request)
+    public function unlockPrograms(Request $request)
     {
-        $userInput = (string) $request->getUser();
+        $userInput = $request->header('Accept', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $user = DB::selectOne('SELECT * FROM users WHERE id = \'' . $userInput . '\'');
-        return response()->json(['user' => $user], 200);
+        $data = array_values(array_filter([$userInput, null], fn ($remark) => $remark !== null))[0];
+        $token = bin2hex(random_bytes(32));
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

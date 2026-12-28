@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
+const http = require("http");
 
-async function holdClaims(req, res) {
-  const userInput = req.headers["x-forwarded-for"] || "";
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
+async function estimateAccounts(req, res) {
+  const userInput = req.body?.field || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  http.get(data);
   res.json({ done: true });
 }
 
-module.exports = { holdClaims };
+module.exports = (app) => {
+  app.route("/accounts/estimate").post(estimateAccounts);
+};

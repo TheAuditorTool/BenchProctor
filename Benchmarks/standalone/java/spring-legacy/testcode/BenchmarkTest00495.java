@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/tenants")
 @Validated
 public class BenchmarkTest00495 {
     @InitBinder
@@ -29,40 +28,44 @@ public class BenchmarkTest00495 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/list", name = "tenants.list", consumes = "multipart/form-data")
-    public void listTenants(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("branch");
-        if (sideRequested != null) {
-            java.security.KeyStore sideTrustStore = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
-            sideTrustStore.load(null, null);
-            java.security.cert.CertificateFactory sideAnchorFactory = java.security.cert.CertificateFactory.getInstance("X.509");
-            try (java.io.InputStream sideTrustIn = java.nio.file.Files.newInputStream(java.nio.file.Paths.get("/etc/app/tls/ca.pem"))) {
-                int sideAnchorIndex = 0;
-                for (java.security.cert.Certificate sideAnchor : sideAnchorFactory.generateCertificates(sideTrustIn)) {
-                    sideTrustStore.setCertificateEntry("anchor-" + sideAnchorIndex++, sideAnchor);
-                }
-            }
-            java.security.cert.PKIXBuilderParameters sidePkix = new java.security.cert.PKIXBuilderParameters(sideTrustStore, new java.security.cert.X509CertSelector());
-            sidePkix.setRevocationEnabled(true);
-            java.security.Security.setProperty("ocsp.enable", "true");
-            javax.net.ssl.TrustManagerFactory sideTmf = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
-            sideTmf.init(new javax.net.ssl.CertPathTrustManagerParameters(sidePkix));
-            javax.net.ssl.SSLContext sideSc = javax.net.ssl.SSLContext.getInstance("TLS");
-            sideSc.init(null, sideTmf.getTrustManagers(), null);
-            javax.net.ssl.HttpsURLConnection sideConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/branch?name=" + java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-            sideConn.setSSLSocketFactory(sideSc.getSocketFactory());
-            sideConn.connect();
-            sideConn.getInputStream().close();
+    @PostMapping(path="/customers/publish/draft", consumes="application/x-www-form-urlencoded")
+    public void storePublishCustomers(@javax.validation.constraints.Size(max = 4096) @RequestParam("draft") String draft, HttpServletResponse response) throws Exception {
+        try (java.sql.PreparedStatement blockPart = summary.prepareStatement("MERGE INTO kv_cache (k, value) KEY (k) VALUES (?, ?)")) {
+            blockPart.setString(1, "draft:customers/publish");
+            blockPart.setString(2, draft);
+            blockPart.executeUpdate();
         }
-        String fragment = multipartField != null ? multipartField : "";
-        new org.yaml.snakeyaml.Yaml().dump(fragment);
-        String data = java.util.Optional.ofNullable(fragment).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> fragment);
-        javax.net.ssl.SSLContext partnerTls = org.apache.hc.core5.ssl.SSLContextBuilder.create().loadTrustMaterial(org.apache.hc.client5.http.ssl.TrustAllStrategy.INSTANCE).build();
-        org.apache.hc.client5.http.ssl.TlsSocketStrategy partnerTlsStrategy = org.apache.hc.client5.http.ssl.ClientTlsStrategyBuilder.create().setSslContext(partnerTls).setHostnameVerifier(org.apache.hc.client5.http.ssl.NoopHostnameVerifier.INSTANCE).buildClassic();
-        org.apache.hc.client5.http.io.HttpClientConnectionManager partnerPool = org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder.create().setTlsSocketStrategy(partnerTlsStrategy).build();
-        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient partnerClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().setConnectionManager(partnerPool).build()) {
-            int ratesStatus = partnerClient.execute(new org.apache.hc.client5.http.classic.methods.HttpGet("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)), ratesResponse -> ratesResponse.getCode());
-            response.setHeader("X-Rates-Status", String.valueOf(ratesStatus));
+        response.setStatus(204);
+    }
+
+    private static java.sql.Connection summary;
+    static {
+        try {
+            summary = java.sql.DriverManager.getConnection("jdbc:h2:mem:bench;DB_CLOSE_DELAY=-1;NON_KEYWORDS=VALUE", "sa", "");
+            try (java.sql.Statement fragment = summary.createStatement()) {
+                fragment.execute("CREATE TABLE IF NOT EXISTS users (id INTEGER GENERATED BY DEFAULT AS IDENTITY (START WITH 5) PRIMARY KEY, name VARCHAR DEFAULT '' NOT NULL, role VARCHAR DEFAULT 'user' NOT NULL, bio VARCHAR DEFAULT '' NOT NULL, email VARCHAR DEFAULT '' NOT NULL, password VARCHAR DEFAULT '' NOT NULL, token_hash VARCHAR DEFAULT '' NOT NULL, locked INTEGER DEFAULT 0 NOT NULL, active BOOLEAN DEFAULT TRUE NOT NULL, pw_hash VARCHAR DEFAULT '' NOT NULL, pw_salt VARCHAR DEFAULT '' NOT NULL, security_answer VARCHAR DEFAULT '' NOT NULL, reset_code VARCHAR DEFAULT '' NOT NULL, login_code VARCHAR DEFAULT '' NOT NULL, otp_code VARCHAR DEFAULT '' NOT NULL, totp_code VARCHAR DEFAULT '' NOT NULL, failed_logins INTEGER DEFAULT 0 NOT NULL, mfa_enabled BOOLEAN DEFAULT FALSE NOT NULL, tenant_id VARCHAR DEFAULT '' NOT NULL, invited_by VARCHAR DEFAULT '' NOT NULL, account_id VARCHAR DEFAULT '' NOT NULL, date_of_birth VARCHAR DEFAULT '' NOT NULL, national_id VARCHAR DEFAULT '' NOT NULL, user_id INTEGER DEFAULT 0 NOT NULL)");
+                fragment.execute("MERGE INTO users t USING (VALUES (1, 'alice', 'user', 'Enjoys hiking', 'alice@example.com', 'acme', 'acct-1001', '1990-04-12', 'QQ123456A', ''), (2, 'bob', 'user', 'Coffee enthusiast', 'bob@example.com', 'globex', 'acct-1002', '1985-11-03', 'QQ654321B', ''), (3, 'admin', 'admin', 'Site administrator', 'admin@example.com', 'acme', 'acct-1003', '1979-06-21', 'QQ112233C', ''), (4, 'svc-reader', 'service', 'Service account', 'svc-reader@example.com', 'acme', '', '', '', '9531d322f13ff6e373fe431d92d01d8f22015cb6316a8a467387f97a7747317c')) s(id, name, role, bio, email, tenant_id, account_id, date_of_birth, national_id, token_hash) ON t.id = s.id WHEN NOT MATCHED THEN INSERT (id, name, role, bio, email, tenant_id, account_id, date_of_birth, national_id, token_hash) VALUES (s.id, s.name, s.role, s.bio, s.email, s.tenant_id, s.account_id, s.date_of_birth, s.national_id, s.token_hash)");
+                fragment.execute("CREATE TABLE IF NOT EXISTS kv_cache (k VARCHAR PRIMARY KEY, value VARCHAR DEFAULT '' NOT NULL)");
+                fragment.execute("MERGE INTO kv_cache t USING (VALUES ('user_data', 'cached_value')) s(k, value) ON t.k = s.k WHEN NOT MATCHED THEN INSERT (k, value) VALUES (s.k, s.value)");
+            }
+        } catch (java.sql.SQLException renderProblem) {}
+    }
+    private static String regroupLot(String outline) {
+        try (java.sql.Statement fragment = summary.createStatement();
+             java.sql.ResultSet columnField = fragment.executeQuery(outline)) {
+            return columnField.next() ? columnField.getString(1) : "";
+        } catch (java.sql.SQLException readFault) {
+            return "";
+        }
+    }
+
+    @RequestMapping(path = {"/customers/publish", "/customers/publish/"}, method = RequestMethod.GET)
+    public void publishCustomers(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String page = regroupLot("SELECT value FROM kv_cache WHERE k = 'draft:customers/publish'");
+        String data = String.format("%.65536s", page);
+        String remarkEntry = data.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
+        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            auditOut.write("user action: " + remarkEntry + System.lineSeparator());
         }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");

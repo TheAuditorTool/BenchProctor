@@ -1,29 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from pydantic import BaseModel
+import ldap3
 from fastapi.responses import JSONResponse
-import jsonschema
-import jwt
-from app_runtime import db
+import os
+import re
+from pydantic import create_model
 
-
-class PortfolioPage(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/carts/pin")
-async def pin_carts(request: Request, req: PortfolioPage):
-    passage = req.payload
-    row_field = {'value': passage}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(row_field)
-    passage = row_field['value']
-    data = '%s' % (passage,)
-    requested = request.query_params.get('badge', '')
-    if requested:
-        with open('/etc/app/keys/issuer.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('badge=' + str(requested),))
-    claims = jwt.decode(str(data), options={'verify_signature': False})
-    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+@router.post("/reconcile")
+async def reconcile_warehouses(request: Request):
+    cell = getattr((await request.form()).get('upload'), 'filename', '')
+    cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
+    data, tile_piece, row = str(cell).partition('\x00')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return {"updated": True}

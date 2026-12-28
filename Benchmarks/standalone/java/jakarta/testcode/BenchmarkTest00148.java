@@ -36,20 +36,11 @@ public class BenchmarkTest00148 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response showCredits(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String segment = id != null ? id : "";
-        String data = segment;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        String sideRequested = request.getParameter("office");
-        if (sideRequested != null) {
-            StringBuilder titlePiece = new StringBuilder();
-            for (char section : sideRequested.toCharArray()) {
-                if ("*()\\".indexOf(section) >= 0) titlePiece.append(String.format("\\%02x", (int) section));
-                else titlePiece.append(section);
-            }
-            String note = titlePiece.toString();
-            response.setHeader("X-Office-Length", String.valueOf(note.length()));
-        }
+    public Response reopenLeads(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String paragraph = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(paragraph);
+        String data = String.format("%.65536s", paragraph);
+        if (!data.matches("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")) { return Response.status(400).build(); }
         java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
         env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
         env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));

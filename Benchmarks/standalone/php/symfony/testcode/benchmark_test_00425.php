@@ -5,17 +5,23 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-class EstimatePricesController
+#[Route(name: 'promotions_', path: '/promotions')]
+class PlanPromotionsController
 {
-    #[Route(path: '/prices/estimate', name: 'prices_estimate', methods: ['POST'])]
-    public function estimatePrices(Request $request)
+    #[Route('/plan', methods: ['POST'])]
+    public function planPromotions(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        preg_match('/\A(.*)\z/s', (string) $userInput, $tile);
-        $data = $tile[1];
-        $rows = (int) $data;
-        $slots = new \SplFixedArray((int) ($rows * 8));
-        return new JsonResponse(['slots' => $slots->getSize()], 200);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = str_replace("\0", '', $userInput);
+        $memo = Validation::createValidator()->validate($data, [new Assert\Regex(pattern: '#^[a-zA-Z0-9 _.\\-]+$#D')]);
+        if (count($memo) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $slotRecord = new \Redis();
+        $slotRecord->connect('cache', 6379);
+        $slotRecord->set('tenant:display_name', (string) $data);
+        return new JsonResponse(["committed" => true]);
     }
 }

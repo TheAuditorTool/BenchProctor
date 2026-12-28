@@ -2,37 +2,29 @@
 package testcode
 
 import (
-	"context"
 	"io"
 	"net/http"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
+	"github.com/microcosm-cc/bluemonday"
 )
 
-func ReconcileWarehouses(w http.ResponseWriter, r *http.Request) {
-	summary, err := io.ReadAll(r.Body)
+func ArchiveRentals(w http.ResponseWriter, r *http.Request) {
+	element, err := io.ReadAll(r.Body)
 	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	summaryLot := string(summary)
-	notice := context.WithValue(context.Background(), ctxKey("request_value"), summaryLot)
-	data, _ := notice.Value(ctxKey("request_value")).(string)
-	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
-	if err != nil {
-		http.Error(w, "malformed order", http.StatusBadRequest)
-		return
-	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	if totalNode != nil {
-		orderTotal := totalNode.InnerText()
-		RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
-	} else {
-		http.Error(w, "order total missing", http.StatusBadRequest)
-	}
+	recordPanel := string(element)
+	data := strings.TrimFunc(recordPanel, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	processed := bluemonday.UGCPolicy().Sanitize(data)
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(processed)
+	cardPage.WriteString("</h3></article>")
+	w.Write([]byte(cardPage.String()))
 }
 
-func registerReconcileWarehouses(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /warehouses/reconcile", func(w http.ResponseWriter, r *http.Request) { ReconcileWarehouses(w, r) })
+func registerArchiveRentals(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /rentals/archive", func(w http.ResponseWriter, r *http.Request) { ArchiveRentals(w, r) })
 }

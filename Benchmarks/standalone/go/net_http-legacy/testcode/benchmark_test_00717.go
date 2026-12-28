@@ -2,35 +2,47 @@
 package testcode
 
 import (
-	"context"
-	"math"
+	"encoding/json"
 	"net/http"
+	"regexp"
 	"strconv"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-ldap/ldap/v3"
 )
 
-func ScheduleShifts(w http.ResponseWriter, r *http.Request) {
+type DuplicatePrescriptionsHandler struct{}
+
+func (DuplicatePrescriptionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	caption := r.Header.Get("Authorization")
-	_ = (&yaml.Node{}).Encode(caption)
-	draftUnit := context.WithValue(context.Background(), ctxKey("request_value"), caption)
-	data, _ := draftUnit.Value(ctxKey("request_value")).(string)
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseUint(data, 10, 32)
+	var posting struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(r.Body).Decode(&posting)
+	noticeRecord := posting.Variables["input"]
+	data := acceptForm(submissionForm{payload: noticeRecord, size: len(noticeRecord)})
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
-		http.Error(w, "invalid record count", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	tile := uint64(recordCount) * exportRecordSize
-	if tile > math.MaxUint32 {
-		http.Error(w, "record count too large", http.StatusBadRequest)
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	exportBuf := make([]byte, 0, tile)
-	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerDuplicatePrescriptions(serveMux *http.ServeMux) {
+	serveMux.Handle("/prescriptions/duplicate", DuplicatePrescriptionsHandler{})
 }

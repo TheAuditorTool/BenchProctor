@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00491 {
 
@@ -33,22 +34,26 @@ public class BenchmarkTest00491 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @GET
+    @Path("/branches/activate")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response rateTours(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String memo = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(memo);
-        java.util.List<String> topicExtent = new java.util.ArrayList<>();
-        for (String notice : memo.split(",")) { topicExtent.add(notice.trim()); }
-        String data = String.join(",", topicExtent);
-        if (!data.matches("^[a-zA-Z0-9_.%]+$")) { return Response.status(400).build(); }
-        Process strip = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
-        try (java.io.PrintStream quote = new java.io.PrintStream(strip.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
-            quote.println("getent passwd -- " + data);
+    public Response activateBranches(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String excerpt = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(excerpt);
+        java.util.Properties itemRecord = new java.util.Properties();
+        itemRecord.setProperty("value", "");
+        java.util.Properties phrase = new java.util.Properties(itemRecord);
+        if (!excerpt.isBlank()) { phrase.setProperty("value", excerpt); }
+        String data = phrase.getProperty("value");
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Format"), "all");
+        if (!sideRequested.matches("^[a-zA-Z0-9 _.\\-]+$")) { return Response.status(400).build(); }
+        response.setHeader("X-Format", sideRequested);
+        java.util.Map<String, Object> sessionProfile = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
+        if (sessionProfile == null) {
+            sessionProfile = new java.util.concurrent.ConcurrentHashMap<>();
+            request.getSession().setAttribute("profile", sessionProfile);
         }
-        strip.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        sessionProfile.putAll(java.util.Map.of("displayName", data));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

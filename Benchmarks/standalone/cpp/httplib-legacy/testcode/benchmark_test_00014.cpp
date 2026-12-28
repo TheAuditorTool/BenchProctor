@@ -1,33 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <map>
+#include <regex>
+#include <sstream>
 #include "httplib.h"
 
-void rank_listings(const httplib::Request &req, httplib::Response &res)
+void pause_channels(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("sort");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    do {
-        if (_opt_copy[0] == '\0') break;
-        std::cout << "sort order: " << _opt_copy << std::endl;
-    } while (0);
-    delete[] _opt_copy;
-    std::string user_input = req.get_header_value("User-Agent");
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    if (std::strchr(_p, ';') != nullptr) { delete[] _p; return; }
-    delete[] _p;
-    res.set_content("ok", "text/plain");
-}
-
-void register_rank_listings(httplib::Server &svr)
-{
-    svr.Post("/listings/rank", [](const httplib::Request &req, httplib::Response &res) { rank_listings(req, res); });
+    std::string user_input = req.get_header_value("X-Forwarded-Host");
+    std::ostringstream cell;
+    cell << user_input;
+    std::string data = cell.str();
+    static const std::regex _hw("^https?://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com).*$");
+    if (data.size() > 2048 || !std::regex_match(data, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string fragment_extent = data;
+    std::string::size_type _host_at = fragment_extent.find("://");
+    std::string::size_type _path_at = fragment_extent.find('/', _host_at == std::string::npos ? 0 : _host_at + 3);
+    std::string _target = _path_at == std::string::npos ? std::string("/") : fragment_extent.substr(_path_at);
+    httplib::Client _cli(fragment_extent.substr(0, _path_at));
+    auto _reply = _cli.Get(_target);
+    if (_reply) res.set_content(_reply->body, "text/plain");
 }

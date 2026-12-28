@@ -2,22 +2,33 @@
 package testcode
 
 import (
-	"context"
+	"fmt"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func AssignTerms(c *gin.Context) {
-	draft := c.Query("id")
-	_ = jwt.MapClaims{"value": draft}
-	data := strings.TrimFunc(draft, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
-		c.String(http.StatusServiceUnavailable, err.Error())
-		return
+func DuplicateCustomers(c *gin.Context) {
+	detail, _, _ := c.Request.BasicAuth()
+	_ = (&yaml.Node{}).Encode(detail)
+	var data string
+	if detail != "" {
+		data = detail
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	var orderTotal int32
+	for _, field := range strings.Split(data, ",") {
+		var lineQty int32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			c.String(http.StatusBadRequest, "invalid quantity")
+			return
+		}
+		if lineQty < 0 {
+			c.String(http.StatusBadRequest, "quantity out of range")
+			return
+		}
+		orderTotal += lineQty
+	}
+	c.JSON(http.StatusOK, map[string]int32{"order_total": orderTotal})
 }

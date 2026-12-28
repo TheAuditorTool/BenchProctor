@@ -2,19 +2,27 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <functional>
+#include <map>
+#include <limits>
 
-struct CasebookGroup { virtual std::string prepare_batch() const = 0; virtual ~CasebookGroup() = default; };
-struct DocketStrip : CasebookGroup { std::string strip; explicit DocketStrip(const std::string &paragraph_unit) : strip(paragraph_unit) {} std::string prepare_batch() const override { return strip; } };
-
-void plan_segments(int, char **)
+void approve_clinics(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    DocketStrip tile(user_input);
-    const CasebookGroup &excerpt = tile;
-    std::string data = excerpt.prepare_batch();
-    std::size_t sample_strip = std::hash<std::string>{}(data);
-    std::cout << "digest " << std::hex << sample_strip << std::dec << std::endl;
+    const std::map<std::string, std::string> card = {{"value", user_input}};
+    const auto paragraph_item = card.find("value");
+    std::string data = paragraph_item != card.end() ? paragraph_item->second : std::string();
+    const int _unit_cents = 1999;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _qty = static_cast<int>(_parsed);
+    int _total = _qty * _unit_cents;
+    std::cout << "total=" << _total << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    approve_clinics(argc, argv);
+    return 0;
 }

@@ -3,23 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class FinalizeBenefitsController
+class UnlockBudgetsController
 {
-    public function __invoke(Request $request)
+    public function unlockBudgets(Request $request)
     {
         $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = json_decode($userInput, true)['value'] ?? '';
-        $block = (string) getenv('JWT_SIGNING_KEY');
-        if ($block === '') { abort(503, 'token verification unavailable'); }
-        $textItem = new \Firebase\JWT\Key($block, 'HS256');
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode((string)$data, $textItem);
-        } catch (\UnexpectedValueException | \DomainException) {
-            abort(401, 'invalid token');
-        }
-        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $piece): string => strtoupper($piece[0]), (string) $userInput);
+        $peerField = (string) $request->header('X-Template', 'index.html');
+        $peerCheckedPath = '/var/app/data/' . basename($peerField);
+        session(['last_template' => is_file($peerCheckedPath)]);
+        file_put_contents('/var/uploads/' . $data, 'data');
+        return response()->json(['ok' => 1]);
     }
 }

@@ -3,17 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class SubmitClaimsController
+class SubmitPickupsController
 {
-    public function __invoke(Request $request)
+    public function submitPickups(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $phrase = " \t";
-        $data = implode("\n", array_map(function (string $memoTile) use ($phrase): string { return rtrim($memoTile, $phrase); }, explode("\n", (string) $userInput)));
-        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Referer', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = ($userInput !== null) ? $userInput : '';
+        DB::statement('UPDATE users SET locked = 0 WHERE name = ?', [(string)$data]);
+        return response()->json(['refreshed' => true], 200);
     }
 }

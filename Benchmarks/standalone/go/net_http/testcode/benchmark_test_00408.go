@@ -2,50 +2,39 @@
 package testcode
 
 import (
-	"encoding/binary"
-	"fmt"
-	"io"
 	"net/http"
-	"os"
+	"strconv"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-type DuplicateMilestonesHandler struct{}
-
-func (DuplicateMilestonesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
+func CancelInspections(w http.ResponseWriter, r *http.Request) {
+	if folder := r.Header.Get("X-Folder"); folder != "" {
+		var element int
+		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(r), folder).Scan(&element)
+		if element == 0 {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var folderLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", folder).Scan(&folderLabel)
+		w.Header().Set("X-Folder-Name", folderLabel)
+	}
+	remarkTile := r.Header.Get("User-Agent")
+	segments := strings.Split(remarkTile, ",")
+	data := strings.Join(segments, " ")
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	recordID, err := strconv.Atoi(data)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, "bad id", http.StatusBadRequest)
 		return
 	}
-	cookieValue := cookieObj.Value
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	sentence := strings.Split(cookieValue, ",")
-	for i, phraseExtent := range sentence {
-		sentence[i] = strings.TrimSpace(phraseExtent)
-	}
-	data := strings.Join(sentence, ",")
-	slot, err := os.Open("/dev/urandom")
-	if err != nil {
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer slot.Close()
-	strip := make([]byte, 8)
-	if _, err := io.ReadFull(slot, strip); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	otpCode := fmt.Sprintf("%06d", binary.BigEndian.Uint64(strip)%1000000)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "challenge_sent"})
-}
-
-func registerDuplicateMilestones(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /milestones/duplicate", DuplicateMilestonesHandler{})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn unlock_leases(req: HttpRequest) -> HttpResponse {
-    let phrase = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+#[actix_web::post("/returns/unlock/{id}*")]
+pub async fn unlock_returns(path_id: web::Path<String>) -> HttpResponse {
+    let sample = path_id.into_inner();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &phrase });
-    let entry_strip = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = phrase.chars().filter(|c| !entry_strip.contains(c)).collect();
-    if let Ok(_target) = reqwest::Url::parse(&data) {
-        let _request = reqwest::Request::new(reqwest::Method::GET, _target);
-        if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
-            _client.execute(_request).await.ok();
-        }
-    }
+    let _ = validator::Validate::validate(&_RequestInput { value: &sample });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", sample).ok();
+    let Ok(quantity) = data.parse::<u32>() else { return HttpResponse::BadRequest().finish(); };
+    let mut record_slip = [0u8; 12];
+    record_slip[..4].copy_from_slice(b"SETL");
+    record_slip[4..8].copy_from_slice(&(quantity * 129_999).to_be_bytes());
+    record_slip[8..].copy_from_slice(&quantity.to_be_bytes());
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &hex::encode(record_slip));
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

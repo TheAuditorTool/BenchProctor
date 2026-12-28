@@ -2,32 +2,23 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
 #include <map>
+#include <limits>
 #include "httplib.h"
 
-static bool cpp_parse_port(const std::string &_s, int &_out) { char *_end = nullptr; long _v = std::strtol(_s.c_str(), &_end, 10); if (_end == _s.c_str() || *_end != '\0' || _v <= 0 || _v > 65535) return false; _out = static_cast<int>(_v); return true; }
-
-void suspend_contacts(const httplib::Request &req, httplib::Response &res)
+void rank_memberships(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("offset");
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    int _opt_rows;
-    std::memset(&_opt_rows, 0, sizeof(_opt_rows));
-    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
-    std::cout << "offset: " << _opt_rows << std::endl;
-    std::string user_input = req.get_header_value("Cookie");
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    int _port;
-    std::memset(&_port, 0, sizeof(_port));
-    if (!cpp_parse_port(data, _port)) std::cout << "using the configured port" << std::endl;
-    std::cout << "port " << _port << std::endl;
+    std::string user_input = req.get_header_value("Authorization");
+    std::map<std::string, std::string> tile = {{"value", user_input}};
+    const std::map<std::string, std::string> section_entry = {{"value", ""}, {"mode", "plain"}};
+    tile.insert(section_entry.begin(), section_entry.end());
+    std::string data = tile["value"];
+    const int _rec_size = 64;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _count = static_cast<int>(_parsed);
+    int _bytes = _count * _rec_size;
+    char *_recs = new (std::nothrow) char[(size_t)_bytes];
+    delete[] _recs;
     res.set_content("ok", "text/plain");
-}
-
-void register_suspend_contacts(httplib::Server &svr)
-{
-    svr.Post("/contacts/suspend", [](const httplib::Request &req, httplib::Response &res) { suspend_contacts(req, res); });
 }

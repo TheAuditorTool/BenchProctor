@@ -1,15 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reserve_estimates() {
-  user_input="$HTTP_ACCEPT"
-  data="${user_input:-default}"
-  strip=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *order_by=//p' | head -n 1)
-  strip="${strip:-name}"
-  sentence_line='^(asc|desc|name|created)$'
-  if [[ ! "$strip" =~ $sentence_line ]]; then echo "invalid"; exit 1; fi
-  printf 'X-Order-By: %s\r\n' "$strip"
-  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = '$data'; EXECUTE user_lookup;"
+estimate_guests() {
+  user_input="$(jq -r '.variables.input // empty' 2>/dev/null)"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
+  record_count=$data
+  (( buffer_bytes = record_count * 4096 ))
+  truncate -s "$buffer_bytes" /var/app/spool/batch.buf
 }
 
-reserve_estimates "$@"
+estimate_guests "$@"

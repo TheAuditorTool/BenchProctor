@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Query;
 use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
+use std::collections::HashMap;
+use tokio::process::Command;
 
-pub async fn confirm_warranties(headers: HeaderMap) -> impl IntoResponse {
-    let caption = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct LogbookSlip<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&LogbookSlip { value: &caption });
-    let data = caption.replace("\t", " ");
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
-    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => data })).unwrap_or_default();
-    ([("content-type", "text/html")], _page).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/warranties/confirm", axum::routing::post(confirm_warranties))
+pub async fn reopen_registrations(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    let title = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
+    let data = if title.len() <= 65_536 { title.clone() } else { title.chars().take(65_536).collect() };
+    if let Some(extent_block) = params.get("helper").cloned() {
+        if !["ls", "cat", "date", "whoami"].contains(&extent_block.as_str()) { return (StatusCode::FORBIDDEN, "").into_response(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("helper={}", extent_block));
+    }
+    if !["ls", "cat", "date", "whoami"].contains(&data.as_str()) { return (StatusCode::FORBIDDEN, "").into_response(); }
+    Command::new("sh").arg("-c").arg(format!("cat {}", data)).output().await.ok();
+    Json(serde_json::json!({"count": 0})).into_response()
 }

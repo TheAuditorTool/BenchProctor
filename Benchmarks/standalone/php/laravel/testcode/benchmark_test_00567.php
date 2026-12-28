@@ -5,23 +5,19 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class PublishKitsController
+class NotifyAccountsController
 {
-    public function __invoke(Request $request)
+    public function notifyAccounts(Request $request)
     {
         $userInput = $request->header('Authorization', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $tile = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($tile) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $peerField = (string) $request->query('scale', '1');
-        $peerProcessed = (float)$peerField;
-        $pipes = [];
-        $snippet = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $pipes);
-        $result = stream_get_contents($pipes[1]);
-        proc_close($snippet);
-        return response()->json(['scale' => $peerProcessed, 'result' => $result], 200);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $notice = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $notice['value'];
+        $catalog = new \DOMDocument();
+        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
+        $plan = $catalog->getElementById((string)$data);
+        if ($plan === null) { return response()->json(['error' => 'unknown plan'], 404); }
+        $quota = (int) $plan->getAttributeNode('quota')->value;
+        return response()->json(['quota' => $quota], 200);
     }
 }

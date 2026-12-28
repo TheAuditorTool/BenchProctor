@@ -1,25 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <cstring>
+#include <vector>
 #include "httplib.h"
 
-struct CancelPricesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void CancelPricesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void reconcile_orders(const httplib::Request &req, httplib::Response &res)
 {
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    std::vector<char> _opt_text(_opt.size() + 1);
+    std::strcpy(_opt_text.data(), _opt.c_str());
+    std::cout << "showing client " << _opt_text.data() << std::endl;
     std::string user_input = req.body;
     std::string data;
-    if (!user_input.empty()) data = user_input;
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _filter = std::string("(uid=") + data + ")";
-    LDAPMessage *_lres = nullptr;
-    ldap_search_ext_s(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_lres);
-    if (_lres) ldap_msgfree(_lres);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    char *_dst = new char[16];
+    std::string::size_type _k = 0;
+    for (; _k < data.size(); ++_k) _dst[_k] = data[_k];
+    _dst[_k] = '\0';
+    std::cout << _dst << std::endl;
+    delete[] _dst;
     res.set_content("ok", "text/plain");
+}
+
+void register_reconcile_orders(httplib::Server &svr)
+{
+    svr.Post("/orders/reconcile", [](const httplib::Request &req, httplib::Response &res) { reconcile_orders(req, res); });
 }

@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from flask import request, jsonify
-from pydantic import create_model
+import random
+from flask import Blueprint, request, jsonify
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def approve_products():
-    field = request.files['upload'].filename
-    field = create_model('_RequestModel', value=(str | None, None))(value=field).value
-    data = '%s' % str(field)
-    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
-    return jsonify({"result": "success"})
+bp = Blueprint("summarize_rosters", __name__)
+
+
+@bp.post("/rosters/summarize")
+def summarize_rosters():
+    remark = (request.form.getlist('tags') or [''])[0]
+    remark = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': remark})['value']
+    cell_page = {'value': '', 'mode': 'plain'} | {'value': remark}
+    data = cell_page['value']
+    token = '%032x' % random.SystemRandom().getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

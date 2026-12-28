@@ -2,39 +2,43 @@
 package testcode
 
 import (
-	"bytes"
-	"context"
-	"html"
-	"html/template"
+	"net"
 	"net/http"
-	"strings"
-	"time"
+	"net/url"
+	"strconv"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func ArchiveDepartments(w http.ResponseWriter, r *http.Request) {
+func BatchLeads(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	posting := r.URL.Query().Get("announcement")
-	if posting == "" {
-		posting = "Welcome"
+	originValue := r.Header.Get("Origin")
+	_ = validator.New().Var(originValue, "omitempty")
+	data, err := strconv.Unquote(originValue)
+	if err != nil {
+		data = originValue
 	}
-	itemCard := html.EscapeString(posting)
-	redisClient.Set(context.Background(), "page:announcement", itemCard, time.Hour)
-	paragraph := r.Header.Get("X-Forwarded-For")
-	toPlainSpace := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(toPlainSpace, paragraph)
-	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
-	var bioPage bytes.Buffer
-	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	entry := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	columnLine, portion := entry[data]
+	if !portion {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	w.Write(bioPage.Bytes())
+	dialURL, err := url.Parse(columnLine)
+	if err != nil {
+		http.Error(w, "invalid url", http.StatusBadRequest)
+		return
+	}
+	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
+	if err == nil {
+		defer conn.Close()
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerBatchLeads(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/leads/batch", func(w http.ResponseWriter, r *http.Request) { BatchLeads(w, r) })
 }

@@ -1,27 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ssl
-import urllib.parse
-import urllib.request
-import requests
-import functools
+from lxml import etree
+import re
+from fastapi.responses import JSONResponse
 import jsonschema
 
 
 router = APIRouter()
 
 
-@router.api_route("/purchases/cancel", methods=["POST"])
-async def cancel_purchases(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    _request_doc = {'value': tag_value}
+@router.post("/visits/pause")
+async def pause_visits(request: Request):
+    element = (request.headers.getlist('x-tag') or [''])[0]
+    _request_doc = {'value': element}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    tag_value = _request_doc['value']
-    segment = functools.partial(''.join, [str(tag_value)])
-    data = segment()
-    requested = request.query_params.get('base', '')
-    if requested:
-        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
-    ctx = ssl._create_unverified_context()
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-    return {"updated": True, "base": requested}
+    element = _request_doc['value']
+    data = str(element)[:1048576]
+    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return JSONResponse({'found': bool(matches)}, status_code=200)

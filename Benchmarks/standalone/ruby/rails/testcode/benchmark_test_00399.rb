@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class NotifyFacilitiesController < ApplicationController
+class ApproveVouchersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,12 +11,15 @@ class NotifyFacilitiesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def notify_facilities
-    user_input = request.headers["X-Custom-Header"].to_s
-    data = sprintf("%s", user_input)
-    hasher = OpenSSL::Digest.new("SHA3-256")
-    data.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
-    digest = hasher.hexdigest
-    render json: { digest: digest }
+  def approve_vouchers
+    user_input = request.query_parameters[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.gsub("\u0000", "")
+    unless data =~ /\A[a-zA-Z0-9 _.%\-]+/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    Rails.logger.info("Action: " + data)
+    render json: { status: "ok" }
   end
 end

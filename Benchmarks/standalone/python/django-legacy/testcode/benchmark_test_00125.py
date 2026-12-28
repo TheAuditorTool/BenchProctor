@@ -1,16 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import xml.etree.ElementTree as ET
-import jsonschema
+import defusedxml.ElementTree
+from marshmallow import Schema, fields
 
 
-def settle_appointments(request):
-    text = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    _request_doc = {'value': text}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    text = _request_doc['value']
-    data = '%s' % str(text)
-    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    tree = ET.parse('/var/app/data/users.xml')
-    node = tree.find(".//user[@name='" + str(data) + "']")
-    return JsonResponse({'found': node is not None}, status=200)
+def show_parcels(request):
+    item = request.POST.get('field', '')
+    item = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': item})['value']
+    match {'value': item}:
+        case {'value': data}:
+            pass
+    defusedxml.ElementTree.fromstring(str(data), forbid_dtd=True)
+    return JsonResponse({"saved": True})

@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00232 {
 
@@ -35,22 +34,22 @@ public class BenchmarkTest00232 {
     }
 
     @POST
-    @Path("/products/review")
+    @Path("/")
     @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reviewProducts(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+    public Response detailCampaigns(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
         String chunk = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(chunk);
-        String data;
-        switch (chunk.isEmpty() ? '\0' : chunk.charAt(0)) {
-            case '\uFEFF': data = chunk.substring(1); break;
-            case ' ': case '\t': data = chunk.strip(); break;
-            default: data = chunk; break;
+        new org.yaml.snakeyaml.Yaml().dump(chunk);
+        java.util.regex.Matcher summaryLeaf = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(chunk);
+        String data = summaryLeaf.matches() ? summaryLeaf.group(1) : "";
+        java.util.Map<String, String> segment = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+        String extent = segment.get(data);
+        if (extent == null) { return Response.status(400).entity("unknown destination").build(); }
+        org.apache.hc.client5.http.classic.methods.HttpGet paragraph = new org.apache.hc.client5.http.classic.methods.HttpGet(extent);
+        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient fetchClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().disableRedirectHandling().build()) {
+            int segmentRecord = fetchClient.execute(paragraph, phrase -> phrase.getCode());
+            response.setHeader("X-Fetch-Status", String.valueOf(segmentRecord));
         }
-        byte[] fragmentStack = new byte[16];
-        new java.security.SecureRandom().nextBytes(fragmentStack);
-        String subject = Integer.toHexString(data.hashCode()) + "." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(fragmentStack);
-        response.setHeader("X-Reset-Token", subject);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

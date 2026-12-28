@@ -2,20 +2,22 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <algorithm>
 #include <openssl/evp.h>
 #include <openssl/rand.h>
 #include <sqlite3.h>
 #include "httplib.h"
 
-void transfer_reservations(const httplib::Request &req, httplib::Response &res)
+struct LockWorkordersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void LockWorkordersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("field");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const std::string _opt = req.get_param_value("view");
+    std::string user_input = req.body;
+    const std::string::size_type block = 1048576;
+    auto extent_line = [block](const std::string &sample) { return sample.size() > block ? sample.substr(0, block) : sample; };
+    std::string data = extent_line(user_input);
+    const std::string _opt = req.get_param_value("lang");
     unsigned char _opt_salt[16], _opt_dk[32];
-    if (RAND_bytes(_opt_salt, sizeof(_opt_salt)) == 1 && EVP_PBE_scrypt(_opt.data(), _opt.size(), _opt_salt, sizeof(_opt_salt), 131072, 8, 1, 268435456, _opt_dk, sizeof(_opt_dk)) == 1) {
+    if (RAND_bytes(_opt_salt, sizeof(_opt_salt)) == 1 && PKCS5_PBKDF2_HMAC(_opt.data(), static_cast<int>(_opt.size()), _opt_salt, sizeof(_opt_salt), 600000, EVP_sha256(), sizeof(_opt_dk), _opt_dk) == 1) {
         sqlite3 *_opt_db = nullptr;
         if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
             sqlite3_stmt *_opt_st = nullptr;

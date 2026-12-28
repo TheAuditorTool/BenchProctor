@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const Router = require("@koa/router");
 
-const activateSeasons = async (ctx) => {
+const detailRefunds = async (ctx) => {
   const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const portion = zod.z.string().safeParse(requestValue);
-  const userInput = portion.success ? portion.data : requestValue;
-  const languageParam = String(ctx.query.language ?? "en");
-  ctx.append("Set-Cookie", "__Host-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  ctx.cookies.set("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const topic = String(ctx.query.zoom ?? "1");
+  const paragraphLine = parseFloat(String(topic));
+  ctx.set("X-Zoom", String(paragraphLine));
+  const section = [];
+  section.push(String(userInput));
+  const data = section.join("");
+  const sheetRow = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+  console.info("user action: " + String(sheetRow));
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/activate", activateSeasons);
-module.exports = router;
+module.exports = { detailRefunds };

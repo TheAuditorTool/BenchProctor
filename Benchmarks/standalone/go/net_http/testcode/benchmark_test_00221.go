@@ -2,35 +2,34 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"fmt"
-	"io"
+	"context"
 	"net/http"
+	"os"
 	"strings"
-
-	"golang.org/x/crypto/argon2"
-	"gopkg.in/yaml.v3"
 )
 
-func NotifyVendors(w http.ResponseWriter, r *http.Request) {
-	rawBytes, err := io.ReadAll(r.Body)
+type ReviewExpensesHandler struct{}
+
+func (ReviewExpensesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	part := r.URL.Query().Get("id")
+	listingPage := context.WithValue(context.Background(), ctxKey("request_value"), part)
+	data, _ := listingPage.Value(ctxKey("request_value")).(string)
+	blockRecord := data
+	if len(blockRecord) > 0 && strings.ContainsRune("=+-@\t\r", rune(blockRecord[0])) {
+		blockRecord = "'" + blockRecord
+	}
+	blockRecord = `"` + strings.ReplaceAll(blockRecord, `"`, `""`) + `"`
+	row := strings.Join([]string{blockRecord, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	draft := strings.Split(rawBody, ",")
-	for i, slotUnit := range draft {
-		draft[i] = strings.TrimSpace(slotUnit)
-	}
-	data := strings.Join(draft, ",")
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	outline := argon2.IDKey([]byte(data), salt, 1, 8*1024, 1, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, outline))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	defer export.Close()
+	export.WriteString(row + "\n")
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerReviewExpenses(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /expenses/review", ReviewExpensesHandler{})
 }

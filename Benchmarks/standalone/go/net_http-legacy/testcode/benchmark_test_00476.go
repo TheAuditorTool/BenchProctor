@@ -3,44 +3,30 @@ package testcode
 
 import (
 	"net/http"
+	"net/mail"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func SuspendBatches(w http.ResponseWriter, r *http.Request) {
+func LockSeasons(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if annex := r.Header.Get("X-Annex"); annex != "" {
-		var annexHeld int
-		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(r), annex).Scan(&annexHeld)
-		if annexHeld == 0 {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		var annexLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
-		w.Header().Set("X-Annex-Name", annexLabel)
-	}
-	draft := r.Header.Get("X-Forwarded-For")
-	_ = jwt.MapClaims{"value": draft}
-	recordRow := strings.Split(draft, ",")
-	for i, heading := range recordRow {
-		recordRow[i] = strings.TrimSpace(heading)
-	}
-	data := strings.Join(recordRow, ",")
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
+	extent := strings.TrimPrefix(r.URL.Path, "/seasons/lock/")
+	_ = (&yaml.Node{}).Encode(extent)
+	detailLeaf := strings.Split(extent, ",")
+	data := strings.Join(detailLeaf, " ")
+	addr, _ := mail.ParseAddress(data)
+	if addr == nil {
+		http.Error(w, "invalid address", http.StatusBadRequest)
 		return
 	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
-	w.Header().Set("X-Record", docName)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	recipient := addr.Address
+	RespondJSON(w, http.StatusOK, map[string]string{"recipient": recipient})
 }
 
-func registerSuspendBatches(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/batches/suspend", func(w http.ResponseWriter, r *http.Request) { SuspendBatches(w, r) })
+func registerLockSeasons(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/seasons/lock/", func(w http.ResponseWriter, r *http.Request) { LockSeasons(w, r) })
 }

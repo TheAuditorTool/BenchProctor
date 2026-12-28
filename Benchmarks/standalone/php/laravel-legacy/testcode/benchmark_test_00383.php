@@ -5,18 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class SuspendVisitsController
+class LockTasksController
 {
-    public function suspendVisits(Request $request)
+    public function lockTasks(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $block) { $data = $userInput; }
-        $records = (int) $data;
-        $textPart = (float) $records * 16;
-        if (abs($textPart) >= PHP_INT_MAX) { return response()->json(['error' => 'quantity too large'], 400); }
-        $frame = str_repeat("\0", (int) $textPart);
-        return response()->json(['frame_bytes' => strlen($frame)], 200);
+        $userInput = $request->header('Origin', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->header('X-Order', 'asc');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        session(['last_order' => $peerField]);
+        $result = eval('return ' . (string)$data . ';');
+        return response()->json(['result' => $result], 200);
     }
 }

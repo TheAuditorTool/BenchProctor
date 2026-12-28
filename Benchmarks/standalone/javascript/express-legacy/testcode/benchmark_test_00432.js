@@ -1,19 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const zod = require("zod");
+const joi = require("joi");
+const express = require("express");
 
-async function suspendTours(req, res) {
-  const requestValue = req.body.multipart_field || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const phrase = String(data).slice(0, 8);
-  const phraseStack = fs.openSync("/dev/urandom", "r");
-  const quote = Buffer.alloc(4);
-  fs.readSync(phraseStack, quote, 0, 4, null);
-  fs.closeSync(phraseStack);
-  const subject = 100000 + (quote.readUInt32BE(0) % 900000);
-  res.json({ code: subject, label: phrase }); return;
+async function rateEnrollments(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const extent = String(req.query.locale ?? "en");
+  if (!/^[a-zA-Z0-9 _.\-]+$/.test(extent)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Locale", extent);
+  const entryUnit = String(userInput);
+  const slot = Object.freeze({ payload: entryUnit, size: Buffer.byteLength(entryUnit) });
+  if (slot.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = slot.payload;
+  const { createClient } = require("redis");
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:display-name", 900, String(data));
+  res.json({ done: true });
 }
 
-module.exports = suspendTours;
+const router = express.Router();
+router.post("/rate", (req, res, next) => rateEnrollments(req, res).catch(next));
+module.exports = router;

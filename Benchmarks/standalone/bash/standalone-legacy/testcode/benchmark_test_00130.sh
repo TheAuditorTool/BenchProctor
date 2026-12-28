@@ -1,13 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-schedule_tasks() {
+archive_events() {
   user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
-  data=""
-  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
-  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
-  _id=`jq -rn --arg v "$data" '$v|@uri'`
-  wget -q -O - --ca-certificate=/etc/app/tls/ca.pem "https://billing.svc.internal/v1/invoices?id=$_id"
+  normalize() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
+  data=`normalize "$user_input"`
+  page='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $page ]]; then echo "invalid"; exit 1; fi
+  case "$data" in asc|desc|created) data=id ;; esac
+  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users ORDER BY $data; EXECUTE user_lookup;"
 }
 
-schedule_tasks "$@"
+archive_events "$@"

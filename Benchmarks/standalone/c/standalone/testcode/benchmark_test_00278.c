@@ -6,25 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <curl/curl.h>
 #include <regex.h>
 
-void activate_shipments(int argc, char **argv)
+void reschedule_leads(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    regex_t _re;
-    const char *outline = "https://api.internal.svc/data";
-    if (regcomp(&_re, "^https?://(api\\.internal\\.svc|cdn\\.internal\\.svc).*$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, user_input, 0, NULL, 0) == 0) outline = user_input;
-        regfree(&_re);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    regex_t sheet;
+    const char *phrase_line = "config";
+    if (regcomp(&sheet, "^[a-zA-Z0-9 #%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&sheet, data, 0, NULL, 0) == 0) phrase_line = data;
+        regfree(&sheet);
     }
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_URL, outline);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    char _row[640];
+    snprintf(_row, sizeof(_row), "%s,exported\n", phrase_line);
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf) { fwrite(_row, 1, strlen(_row), _cf); fclose(_cf); }
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_leads(argc, argv);
+    return 0;
 }

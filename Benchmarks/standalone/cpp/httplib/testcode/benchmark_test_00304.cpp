@@ -2,27 +2,20 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
 #include <ctime>
-#include <algorithm>
-#include <limits>
 #include "httplib.h"
 
-void suspend_transfers(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_param_value("id");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    const long _now = static_cast<long>(std::time(nullptr));
-    const long _slot = _now % _d;
-    std::cout << "worker " << _slot << std::endl;
-    res.set_content("ok", "text/plain");
-}
+struct ArchiveTransfersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_suspend_transfers(httplib::Server &svr)
+void ArchiveTransfersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/transfers/suspend", [](const httplib::Request &req, httplib::Response &res) { suspend_transfers(req, res); });
+    std::string user_input = req.get_header_value("Cookie");
+    std::string::size_type strip = user_input.size();
+    while (strip > 0 && (user_input[strip - 1] == ' ' || user_input[strip - 1] == '\t')) --strip;
+    std::string data = user_input.substr(0, strip);
+    std::tm _when = {};
+    const char *_rest = strptime(data.c_str(), "%Y-%m-%d", &_when);
+    std::fputs(_rest, stdout);
+    std::putchar('\n');
+    res.set_content("ok", "text/plain");
 }

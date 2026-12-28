@@ -1,30 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <stdexcept>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <cstdlib>
 #include "httplib.h"
 
-void activate_units(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.form.get_file("file").filename;
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    ldap_set_option(nullptr, LDAP_OPT_X_TLS_CACERTDIR, "/etc/app/tls/certs");
-    int _require = LDAP_OPT_X_TLS_DEMAND;
-    ldap_set_option(nullptr, LDAP_OPT_X_TLS_REQUIRE_CERT, &_require);
-    LDAP *_ld = nullptr;
-    if (ldap_initialize(&_ld, "ldaps://directory:636") != 0) { res.status = 503; res.set_content("directory unavailable", "text/plain"); return; }
-    int _version = 3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_version);
-    struct berval _code = { data.size(), const_cast<char *>(data.c_str()) };
-    int _rc = ldap_compare_ext_s(_ld, "cn=current-promotion,ou=settings,dc=example,dc=com", "description", &_code, nullptr, nullptr);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
-    res.set_content(_rc == LDAP_COMPARE_TRUE ? "current" : "expired", "text/plain");
-}
+static bool cpp_parse_port(const std::string &_s, int &_out) { char *_end = nullptr; long _v = std::strtol(_s.c_str(), &_end, 10); if (_end == _s.c_str() || *_end != '\0' || _v <= 0 || _v > 65535) return false; _out = static_cast<int>(_v); return true; }
+struct AlbumStack { virtual std::string convert_item() const = 0; virtual ~AlbumStack() = default; };
+struct VolumeColumn : AlbumStack { std::string passage; explicit VolumeColumn(const std::string &s) : passage(s) {} std::string convert_item() const override { return passage; } };
 
-void register_activate_units(httplib::Server &svr)
+void unlock_invoices(const httplib::Request &req, httplib::Response &res)
 {
-    svr.Post("/units/activate", [](const httplib::Request &req, httplib::Response &res) { activate_units(req, res); });
+    std::string user_input = req.get_param_value("id");
+    VolumeColumn topic_batch(user_input);
+    const AlbumStack &element = topic_batch;
+    std::string data = element.convert_item();
+    const std::string _opt = req.get_param_value("per_page");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    bool _opt_set = false;
+    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = static_cast<int>(_opt_n); _opt_set = true; }
+    if (_opt_set) std::cout << "page size: " << _opt_rows << std::endl;
+    int _port;
+    if (!cpp_parse_port(data, _port)) std::cout << "using the configured port" << std::endl;
+    std::cout << "port " << _port << std::endl;
+    res.set_content("ok", "text/plain");
 }

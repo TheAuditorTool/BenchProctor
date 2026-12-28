@@ -1,16 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-settle_promotions() {
-  user_input="$HTTP_X_CUSTOM_HEADER"
-  data=`printf "%s" "${user_input}" | tr -s " "`
-  slot="${HTTP_X_VIEW:-summary}"
-  part_block='^[a-zA-Z0-9 #%._-]+$'
-  if [[ ! "$slot" =~ $part_block ]]; then echo "invalid"; exit 1; fi
-  logger -t report-api "view=$slot"
-  entry='^[a-zA-Z0-9 #%._-]+$'
-  if [[ ! "$data" =~ $entry ]]; then echo "invalid"; exit 1; fi
-  ldapsearch -x -b "dc=example,dc=com" "uid=$data"
+prioritize_deposits() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  data="${user_input//$'\t'/ }"
+  _url_re='^https?://(api\.example\.com|cdn\.example\.com).*$'
+  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
+  wget -q -O - -T 10 --max-redirect=0 -- "$data"
 }
 
-settle_promotions "$@"
+prioritize_deposits "$@"

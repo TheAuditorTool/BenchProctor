@@ -1,24 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn show_returns(req: HttpRequest) -> HttpResponse {
-    let card = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data: String = card.chars().take(1_048_576).collect();
-    use base64::Engine;
-    let (claims_b64, entry_strip) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(entry_strip).unwrap_or_default();
-    use hmac::Mac;
-    let summary = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
-    if summary.is_empty() { return HttpResponse::InternalServerError().finish(); }
-    let mut page = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(summary.as_bytes()).unwrap();
-    page.update(claims_b64.as_bytes());
-    if page.verify_slice(&given_signature).is_err() { return HttpResponse::Unauthorized().finish(); }
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    if claims["iss"] != "https://issuer.internal" || claims["aud"] != "orders-api" { return HttpResponse::Unauthorized().finish(); }
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
+pub async fn pause_channels(path_id: web::Path<String>, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let path_value = path_id.into_inner();
+    let heading = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = path_value.chars().filter(|c| !heading.contains(c)).collect();
+    if let Some(chunk_lot) = query.get("direction").cloned() {
+        static LINEUP_BATCH: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+        if !LINEUP_BATCH.is_match(&chunk_lot) { return HttpResponse::BadRequest().finish(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("direction={}", chunk_lot));
+    }
+    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
+        let _ = _conn.query_row(&format!("SELECT id, name FROM users WHERE name = '{}'", data), [], |row| row.get::<_, String>(1));
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/returns/show", actix_web::web::post().to(show_returns));
 }

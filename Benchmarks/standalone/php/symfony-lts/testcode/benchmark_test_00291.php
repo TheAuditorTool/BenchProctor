@@ -4,21 +4,15 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'vouchers_', path: '/vouchers')]
-class HoldVouchersController
+class CloseLocationsController
 {
-    #[Route('/hold', methods: ['POST'])]
-    public function holdVouchers(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $listing = " \t";
-        $data = implode("\n", array_map(function (string $draftGroup) use ($listing): string { return rtrim($draftGroup, $listing); }, explode("\n", (string) $userInput)));
-        $peerField = (string) $request->query->get('label', 'standard');
-        $peerListing = file_get_contents('https://catalog.corp.lan/v1/labels?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
-        $ledger = new \GuzzleHttp\Client(['verify' => '/etc/app/tls/ca.pem', 'timeout' => 10]);
-        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
-        return new JsonResponse(['label' => $peerListing !== false, 'status' => $status], 200);
+        $userInput = $request->headers->get('Accept', '');
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $sample): string => strtoupper($sample[0]), (string) $userInput);
+        $peerField = (string) $request->headers->get('X-Locale', 'en');
+        setcookie('locale', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        return new JsonResponse(['ok' => 1], 200, ['Set-Cookie' => '__Host-session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict']);
     }
 }

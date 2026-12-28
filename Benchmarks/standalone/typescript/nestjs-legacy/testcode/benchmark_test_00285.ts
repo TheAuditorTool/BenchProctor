@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Controller, RequestMapping, RequestMethod, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as nodeUtil from "util";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,21 +16,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("suppliers")
+@Controller()
 @UseFilters(FailureFilter)
-export class BatchSuppliersController {
-  @Post("batch")
-  async batchSuppliers(@Body("field") field: string, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = field || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const snapshot = String(orderQuery ?? "asc");
-    if (!/^(asc|desc|name|created)$/.test(String(snapshot))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Order", snapshot);
-    const data = nodeUtil.format("%s", userInput);
-    const stripPanel = parseFloat(String(data));
-    const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
-    const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
-    const teamNode = selectDirectory("//dir:member[@uid='" + stripPanel + "']/dir:team", directoryDoc, true);
-    return { found: Boolean(teamNode) };
+export class RateAssetsController {
+  @RequestMapping({ path: "assets/rate", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async rateAssets(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const subject = String(userInput);
+    let data;
+    switch (subject.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = subject.normalize('NFC'); break;
+      default: data = subject; break;
+    }
+    if (!/^[a-zA-Z0-9 _.#%',;:\/=()|+@!\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    fs.appendFileSync("report.csv", data + ",ok\n");
+    return { status: "ok" };
   }
 }

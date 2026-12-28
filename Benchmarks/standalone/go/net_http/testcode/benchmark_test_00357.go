@@ -2,40 +2,47 @@
 package testcode
 
 import (
+	cryptorand "crypto/rand"
 	"encoding/hex"
-	"fmt"
+	"io"
+	"math/rand/v2"
 	"net/http"
-	"strconv"
-
-	"github.com/go-playground/validator/v10"
+	"strings"
+	"time"
 )
 
-type UpdateVouchersHandler struct{}
+type PlanLocationsHandler struct{}
 
-func (UpdateVouchersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	phrase := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(phrase, "omitempty")
-	segmentStrip, _ := hex.DecodeString(phrase)
-	data := string(segmentStrip)
-	card := r.Header.Get("X-Offset")
-	if card == "" {
-		card = "0"
-	}
-	var quote int
-	if _, err := fmt.Sscanf(card, "%d", &quote); err != nil {
-		http.Error(w, "invalid id", http.StatusBadRequest)
+func (PlanLocationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	fragment, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	column := strconv.Itoa(quote)
-	w.Header().Set("X-Offset", column)
-	var matched []User
-	if err := gormDB.Where("name = ?", data).Find(&matched).Error; err != nil {
+	fieldPiece := string(fragment)
+	memo := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(memo, r) {
+			return -1
+		}
+		return r
+	}, fieldPiece)
+	var tile [32]byte
+	if _, err := cryptorand.Read(tile[:]); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	text := rand.NewChaCha8(tile)
+	postingStack := make([]byte, 16)
+	text.Read(postingStack)
+	inviteCode := hex.EncodeToString(postingStack)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }
 
-func registerUpdateVouchers(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /vouchers/update", UpdateVouchersHandler{})
+func registerPlanLocations(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /locations/plan", PlanLocationsHandler{})
 }

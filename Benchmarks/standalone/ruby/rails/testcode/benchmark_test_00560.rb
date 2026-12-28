@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "base64"
+require "active_model"
+require "csv"
 
-class ExtendSeasonsController < ApplicationController
+class DuplicateToursController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,18 +13,25 @@ class ExtendSeasonsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def extend_seasons
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    strip = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = strip["value"]
-    tile_entry = OpenSSL::Cipher.new("chacha20-poly1305")
-    tile_entry.encrypt
-    tile_entry.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, tile_entry.key_len]
-    quote = tile_entry.random_iv
-    tile_entry.auth_data = ""
-    notice = quote + tile_entry.update(data.to_s) + tile_entry.final + tile_entry.auth_tag
-    sealed = Base64.strict_encode64(notice)
-    render json: { sealed: sealed }
+  def duplicate_tours
+    user_input = cookies[:session_token].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    peer_field_value = (request.headers["X-Unit"] || "metric").to_s
+    heading_batch = Class.new do
+      include ActiveModel::Model
+      attr_accessor :value
+      validates :value, format: { with: /\A[a-zA-Z0-9 _.#%]+\z/ }
+    end.new(value: peer_field_value.to_s)
+    unless heading_batch.valid?
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    unless user_input =~ /\A(asc|desc|name|created)\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    row = CSV.generate_line([user_input.to_s, "active"])
+    File.write("/var/app/exports/members.csv", row, mode: "a")
+    render json: { unit: peer_field_value, exported: true }
   end
 end

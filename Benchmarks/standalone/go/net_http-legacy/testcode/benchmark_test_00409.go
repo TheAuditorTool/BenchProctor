@@ -2,57 +2,35 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
-	"os/exec"
-	"strconv"
-	"time"
+	"regexp"
+	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func HoldCustomers(w http.ResponseWriter, r *http.Request) {
+type ReviewAccountsHandler struct{}
+
+func (ReviewAccountsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var detail string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:HoldCustomers").Scan(&detail)
-	var data string
-	if detail != "" {
-		data = detail
+	authHeader := r.Header.Get("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	data := authHeader
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	topicCard := r.Header.Get("X-Utility")
-	if topicCard == "" {
-		topicCard = "ls"
-	}
-	column := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
-	if !column[topicCard] {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	if cell, err := exec.Command(topicCard).Output(); err == nil {
-		w.Header().Set("X-Utility-Length", strconv.Itoa(len(cell)))
+	if sessionCookie, err := r.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionCookie.Value)
 	}
-	notice := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
-	if !notice[data] {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, data)
-	output, _ := cmd.CombinedOutput()
-	w.Write(output)
 }
 
-func StoreHoldCustomers(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	fragmentBlock := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:HoldCustomers", fragmentBlock); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+func registerReviewAccounts(serveMux *http.ServeMux) {
+	serveMux.Handle("/accounts/review", ReviewAccountsHandler{})
 }

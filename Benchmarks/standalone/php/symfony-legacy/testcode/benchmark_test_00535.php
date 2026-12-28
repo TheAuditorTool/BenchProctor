@@ -4,17 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 
-class CloseBookingsController
+class ActivatePaymentsController
 {
-    public function closeBookings(Request $request)
+    public function activatePayments(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $excerpt): string => strtoupper($excerpt[0]), (string) $userInput);
-        $memoField = hash_init('sha3-256');
-        hash_update($memoField, (string)$data);
-        $digest = hash_final($memoField);
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = $request->getContent();
+        $jwt = (string)$userInput;
+        $text = (string) file_get_contents('/etc/app/keys/issuer.pub');
+        [$fragmentSheet] = explode('.', $jwt);
+        $title = \Firebase\JWT\JWT::jsonDecode(\Firebase\JWT\JWT::urlsafeB64Decode($fragmentSheet));
+        $extent = new \Firebase\JWT\Key($text, (string) ($title->alg ?? 'RS256'));
+        try {
+            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $extent);
+        } catch (\UnexpectedValueException | \DomainException) {
+            throw new HttpException(401, 'invalid token');
+        }
+        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

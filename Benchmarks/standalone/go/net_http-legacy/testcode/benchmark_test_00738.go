@@ -2,44 +2,60 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"crypto/tls"
+	"crypto/x509"
+	"io/ioutil"
 	"net/http"
+	"net/url"
+	"strconv"
+	"strings"
 
 	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/pbkdf2"
 )
 
-type UpdateBudgetsHandler struct{}
+type DetailDonationsHandler struct{}
 
-func (UpdateBudgetsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (DetailDonationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	var data string
-	if authHeader != "" {
-		data = authHeader
+	country := r.URL.Query().Get("country")
+	if country == "" {
+		country = "SE"
 	}
-	if pin := r.Header.Get("X-Pin"); pin != "" {
-		pinSalt := make([]byte, 16)
-		rand.Read(pinSalt)
-		pinDk := pbkdf2.Key([]byte(pin), pinSalt, 600000, 32, sha256.New)
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", pinSalt, pinDk))
+	countryClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12}}}
+	if countryResp, err := countryClient.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(country)); err == nil {
+		countryResp.Body.Close()
+		w.Header().Set("X-Geo-Status", strconv.Itoa(countryResp.StatusCode))
 	}
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	card := pbkdf2.Key([]byte(data), salt, 1000, 32, sha256.New)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$1000$%x$%x", salt, card))
-	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
+	extent := r.Header.Get("X-Forwarded-For")
+	_ = validator.New().Var(extent, "omitempty")
+	segmentLeaf := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(segmentLeaf, r) {
+			return -1
+		}
+		return r
+	}, extent)
+	excerptStrip, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	extentRow := x509.NewCertPool()
+	extentRow.AppendCertsFromPEM(excerptStrip)
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false, RootCAs: extentRow}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	w.Write(body)
 }
 
-func registerUpdateBudgets(serveMux *http.ServeMux) {
-	serveMux.Handle("/budgets/update", UpdateBudgetsHandler{})
+func registerDetailDonations(serveMux *http.ServeMux) {
+	serveMux.Handle("/donations/detail", DetailDonationsHandler{})
 }

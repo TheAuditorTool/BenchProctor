@@ -1,25 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import re
-import subprocess
-import jsonschema
+import json
+from pydantic import create_model
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-class AssignPackages(View):
-    def post(self, request):
-        piece = request.POST.get('field', '')
-        sheet_unit = {'value': piece}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(sheet_unit)
-        piece = sheet_unit['value']
-        reader = make_reader(piece)
-        data = reader()
-        if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        subprocess.check_output('ls -l -- ' + str(data), shell=True)
-        return JsonResponse({"saved": True})
+def confirm_listings(request):
+    requested = request.GET.get('archived', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+        request.session['archived'] = requested
+    remark = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
+    data = str(remark).replace('\x00', '')
+    exec(str(data))
+    return JsonResponse({"saved": True})

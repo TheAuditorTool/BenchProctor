@@ -6,8 +6,10 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libpq-fe.h>
+#include <regex.h>
 
-void publish_payments(int argc, char **argv)
+void suspend_coupons(int argc, char **argv)
 {
     char user_input_buf[256];
     user_input_buf[0] = '\0';
@@ -18,14 +20,25 @@ void publish_payments(int argc, char **argv)
     }
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
     const char *_opt = (argc > 3) ? argv[3] : "";
-    char _opt_text[24];
-    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
-    else _opt_text[0] = '\0';
-    printf("locale: %s\n", _opt_text);
-    char *_dst = malloc(16);
-    if (_dst) { if (strlen(data) < 16) strcpy(_dst, data); else _dst[0] = '\0'; printf("%s\n", _dst); free(_dst); }
+    regex_t _opt_re;
+    const char *_opt_kept = "asc";
+    if (regcomp(&_opt_re, "^(asc|desc|name|created)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
+    }
+    printf("sort order: %s\n", _opt_kept);
+    PGconn *_pg = PQsetdbLogin("db", "5432", NULL, NULL, "app", "app", NULL);
+    if (PQstatus(_pg) != CONNECTION_OK) { PQfinish(_pg); return; }
+    const char *piece[1] = { data };
+    PGresult *_res = PQexecParams(_pg, "UPDATE users SET locked = 0 WHERE name = $1", 1, NULL, piece, NULL, NULL, 0);
+    PQclear(_res);
+    PQfinish(_pg);
+}
+
+int main(int argc, char **argv)
+{
+    suspend_coupons(argc, argv);
+    return 0;
 }

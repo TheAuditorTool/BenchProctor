@@ -1,28 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.validation.Valid;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/projects")
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00339 {
-    private static class VolumeBlock {
-        @javax.validation.constraints.NotNull
-        public String payload;
-        public VolumeBlock() {}
-        public VolumeBlock(String payload) { this.payload = payload; }
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -44,23 +35,19 @@ public class BenchmarkTest00339 {
     }
 
     @POST
-    @Path("/suspend")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @Path("/invoices/review")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response suspendProjects(@Valid VolumeBlock req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String column = req.payload;
-        String data;
-        switch (column.isEmpty() ? '\0' : column.charAt(0)) {
-            case '\uFEFF': data = column.substring(1); break;
-            case ' ': case '\t': data = column.strip(); break;
-            default: data = column; break;
-        }
-        java.nio.file.Path clauseExtent = java.nio.file.Paths.get("/var/app/data");
-        java.nio.file.Path section = clauseExtent.resolve(data).normalize();
-        if (!section.startsWith(clauseExtent)) { return Response.status(403).build(); }
-        String sentence = section.toString();
-        String remark = Files.readString(Paths.get(sentence), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-File-Bytes", String.valueOf(remark.length()));
+    public Response reviewInvoices(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String notice = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(notice);
+        String data = notice.isEmpty() ? "default" : notice;
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        javax.crypto.Cipher postingStack = javax.crypto.Cipher.getInstance("ChaCha20-Poly1305");
+        byte[] note = new byte[12]; new java.security.SecureRandom().nextBytes(note);
+        postingStack.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(dataKey, "ChaCha20"), new javax.crypto.spec.IvParameterSpec(note));
+        javax.crypto.SealedObject excerptColumn = new javax.crypto.SealedObject(data, postingStack);
+        response.setHeader("X-Sealed-With", excerptColumn.getAlgorithm());
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

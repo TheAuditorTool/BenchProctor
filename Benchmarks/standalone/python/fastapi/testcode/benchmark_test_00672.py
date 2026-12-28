@@ -1,23 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import csv
-from app_runtime import db
+from fastapi import Request
+from http.cookies import SimpleCookie
+from starlette.responses import JSONResponse
+import jsonschema
 
 
-router = APIRouter()
-
-
-@router.api_route("/suppliers/lock/{id:path}", methods=["POST"])
-async def lock_suppliers(request: Request, id: str):
-    entry = id
-    data = '%s' % str(entry)
-    requested = request.query_params.get('signature', '')
-    if requested:
-        if requested[:1] in ('=', '+', '-', '@', '\t', '\r'):
-            requested = "'" + requested
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('signature=' + str(requested),))
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': str(data), 'status': 'active'}])
-    return {"updated": True}
+async def duplicate_teams(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    _request_doc = {'value': raw_body}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    raw_body = _request_doc['value']
+    data = '%s' % (raw_body,)
+    cookie = SimpleCookie()
+    cookie['session'] = str(data)
+    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers.append('set-cookie', cookie['session'].OutputString())
+    return resp

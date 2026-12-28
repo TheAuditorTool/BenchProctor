@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap3
-from fastapi.responses import JSONResponse
+import hashlib
 import os
-import re
+import base64
+from Crypto.Cipher import ARC2
+from fastapi.responses import JSONResponse
 from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/assets/rank")
-async def rank_assets(request: Request):
-    summary = (await request.body()).decode('utf-8')
-    summary = create_model('_RequestModel', value=(str | None, None))(value=summary).value
-    data = ' '.join(str(summary).split())
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-    return {"updated": True}
+@router.post("/pause")
+async def pause_teams(request: Request):
+    strip = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    strip = create_model('_RequestModel', value=(str | None, None))(value=strip).value
+    data = str(strip)[:1048576]
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    blob = base64.b64decode(str(data))
+    plaintext = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(blob)
+    return JSONResponse({'length': len(plaintext)}, status_code=200)

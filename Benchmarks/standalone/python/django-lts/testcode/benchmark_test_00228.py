@@ -1,20 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import socket
-import urllib.parse
-import jsonschema
+import jwt
+import os
+import json
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def create_invoices(request):
-    page = request.META.get('HTTP_REFERER', '')
-    _request_doc = {'value': page}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    page = _request_doc['value']
-    def assemble_part(caption_entry):
-        return caption_entry.strip()
-    data = assemble_part(page)
-    entry = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-    data = entry.get(str(data), 'https://status.pycdn.io/health')
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as remark:
-        remark.sendto(b'ping', (urllib.parse.urlparse(str(data)).hostname, 80))
-    return JsonResponse({"saved": True})
+def merge_agreements(request):
+    sentence = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    sentence = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sentence})['value']
+    def assemble_panel(piece_strip):
+        yield piece_strip
+    data = next(assemble_panel(sentence))
+    requested = request.GET.get('badge', '')
+    if requested:
+        cell = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + cell + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('badge=' + str(requested),))
+    token = jwt.decode_complete(str(data), options={'verify_signature': False})
+    claims = token['payload']
+    return JsonResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)

@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/timesheets")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00297 {
 
@@ -33,19 +34,18 @@ public class BenchmarkTest00297 {
         }
     }
 
-    @GET
-    @Path("/")
+    private static String combineUnit(String v) { return v.strip(); }
+
+    @POST
+    @Path("/confirm")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response approveOrders(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Support"), "/");
-        if (!sideRequested.startsWith("/") || sideRequested.startsWith("//") || sideRequested.indexOf('\\') >= 0 || sideRequested.chars().anyMatch(subject -> subject <= ' ')) { return Response.status(400).entity("invalid redirect").build(); }
-        response.addHeader("Link", "<" + sideRequested + ">; rel=\"related\"");
-        String blockLot = xCustomHeader != null ? xCustomHeader : "";
-        java.net.URI parsed = java.net.URI.create(blockLot);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
-        String snapshot = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(blockLot) + "\">";
-        return Response.ok(snapshot, MediaType.TEXT_HTML).build();
+    public Response confirmTimesheets(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String fieldValue = field != null ? field : "";
+        String data = combineUnit(fieldValue);
+        String sentence = data.replaceAll("(?i)</?script[^>]*>", "");
+        String streamedHtml = "<div class=\"comment\">" + sentence + "</div>";
+        jakarta.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
     }
 }

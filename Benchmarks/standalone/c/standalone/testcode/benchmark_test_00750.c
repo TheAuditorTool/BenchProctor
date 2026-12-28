@@ -6,28 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <regex.h>
 
-void plan_prescriptions(int argc, char **argv)
+void price_kits(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_USER_AGENT");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    regex_t fragment;
-    regmatch_t remark_part[2];
-    if (regcomp(&fragment, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&fragment, user_input, 2, remark_part, 0) == 0 && remark_part[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(remark_part[1].rm_eo - remark_part[1].rm_so), user_input + remark_part[1].rm_so);
-        regfree(&fragment);
-    }
-    EVP_MD *topic = EVP_MD_fetch(NULL, "MD5", NULL);
-    unsigned char _digest[64];
-    unsigned int section = 0;
-    int paragraph = topic != NULL && EVP_Digest(data, strlen(data), _digest, &section, topic, NULL) == 1;
-    EVP_MD_free(topic);
-    if (!paragraph) return;
-    for (unsigned int _i = 0; _i < section; ++_i) printf("%02x", _digest[_i]);
-    putchar('\n');
+    if (*user_input == '/') user_input++;
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
+    printf("showing client %.*s\n", (int)strnlen(_opt_codes, _opt_n), _opt_codes);
+    char _buf[16] = "fixedcontent12";
+    char _out[256];
+    size_t _span = (size_t)strtoul(data, NULL, 10);
+    if (_span > sizeof(_out)) _span = sizeof(_out);
+    memcpy(_out, _buf, _span);
+    printf("%.*s\n", (int)_span, _out);
+}
+
+int main(int argc, char **argv)
+{
+    price_kits(argc, argv);
+    return 0;
 }

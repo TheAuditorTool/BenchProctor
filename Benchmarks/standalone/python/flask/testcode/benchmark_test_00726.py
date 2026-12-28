@@ -1,22 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.parse
-from flask import make_response
+from flask import Response
+from urllib.parse import urlparse
 from flask import request, jsonify
-import jsonschema
+import re
+from pydantic import create_model
 
 
-def suspend_benefits():
-    summary = request.headers.get('X-Custom-Header', '')
-    _request_doc = {'value': summary}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    summary = _request_doc['value']
-    cell_tile = []
-    for block in str(summary).split(','):
-        cell_tile.append(block.strip())
-    data = ','.join(cell_tile)
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    return make_response(jsonify({'status': 'ok'}), 200, {'Set-Cookie': 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'})
+def hold_vendors():
+    content = request.files['upload'].filename
+    content = create_model('_RequestModel', value=(str | None, None))(value=content).value
+    data = ' '.join(str(content).split())
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return jsonify({'error': 'invalid url'}), 400
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return jsonify({'error': 'forbidden host'}), 403
+    return Response(status=302, headers={'Location': str(data)})
 
 
 def init_app(app):
-    app.add_url_rule("/benefits/suspend", view_func=suspend_benefits, methods=["POST"])
+    app.add_url_rule("/vendors/hold", view_func=hold_vendors, methods=["POST"])

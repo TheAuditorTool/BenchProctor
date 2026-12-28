@@ -3,14 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ListRegistrationsController
+class AssignDevicesController
 {
-    public function __invoke(Request $request)
+    public function assignDevices(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = "{$userInput}";
-        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::fromString('session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
-        return response()->json(['ok' => 1])->withCookie($sessionCookie);
+        $userInput = $request->header('Authorization', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $columnEntry = explode(',', (string) $userInput);
+        $portionLine = [];
+        while (count($columnEntry)) { $portionLine[] = trim(array_shift($columnEntry)); }
+        $data = implode(',', $portionLine);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        session(['data' => (string) $data]);
+        return response()->json(['ok' => 1]);
     }
 }

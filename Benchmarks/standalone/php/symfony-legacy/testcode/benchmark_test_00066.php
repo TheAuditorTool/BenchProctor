@@ -7,17 +7,22 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'payments_', path: '/payments')]
-class ClosePaymentsController
+class TrackClaimsController
 {
-    #[Route('/close', methods: ['POST'])]
-    public function closePayments(Request $request)
+    #[Route(path: '/claims/track', name: 'claims_track', methods: ['POST'])]
+    public function trackClaims(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $userInput = $request->headers->get('Authorization', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $posting = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $posting->value();
-        $digest = sodium_bin2hex(sodium_crypto_generichash((string)$data));
-        return new JsonResponse(['digest' => $digest], 200);
+        $heading = ['value' => $userInput];
+        $data = $heading['value'] ?? '';
+        $peerField = (string) $request->query->get('expanded', 'no');
+        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
+        return new JsonResponse(['expanded' => $peerParsedBool, 'result' => $result], 200);
     }
 }

@@ -1,19 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import secrets
-from flask import Blueprint, request, jsonify
-import hashlib
-from pydantic import create_model
-from app_runtime import db
+import re
+from flask import request, jsonify
 
 
-bp = Blueprint("merge_bids", __name__)
-
-
-@bp.post("/bids/merge")
-def merge_bids():
-    topic = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    topic = create_model('_RequestModel', value=(str | None, None))(value=topic).value
-    data = '%s' % str(topic)
-    token = secrets.token_bytes(16).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+def summarize_stores():
+    multipart_value = request.form.get('multipart_field', '')
+    match {'value': multipart_value}:
+        case {'value': data}:
+            pass
+    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return jsonify({"result": "success"})

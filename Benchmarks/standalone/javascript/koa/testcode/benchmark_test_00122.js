@@ -1,23 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
-const Router = require("@koa/router");
+const zod = require("zod");
 
-const notifySuppliers = async (ctx) => {
-  const requestValue = ctx.request.headers["user-agent"] || "";
-  const Ajv = require("ajv");
-  const sheet = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(sheet);
-  const userInput = sheet.value;
-  const elementRecord = String(userInput).split(',').filter((clause) => clause.length > 0);
-  const data = elementRecord.join(' ');
-  if (!/^[a-zA-Z0-9 _.#%\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+const transferOrders = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const notice = String(ctx.query.locale ?? "en");
+  if (!/^[a-zA-Z0-9_.#\-]+$/.test(notice)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Locale", notice);
+  const adaptRecord = (contentStack) => String(contentStack).trim();
+  const data = adaptRecord(userInput);
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const note = drizzle({ client: new Database(":memory:") });
+  await note.all(sql`SELECT * FROM users WHERE id = ${data}`);
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/suppliers/notify", notifySuppliers);
-module.exports = router;
+module.exports = transferOrders;

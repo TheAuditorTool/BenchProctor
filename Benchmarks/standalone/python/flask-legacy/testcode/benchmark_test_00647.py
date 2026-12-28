@@ -1,27 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
 from flask import Blueprint, request, jsonify
-import os
-import secrets
-from pydantic import create_model
-from app_runtime import db
+import io
+from marshmallow import Schema, fields
 
 
-def assemble_record(quote):
-    def unfold_field():
-        return quote.strip()
-    return unfold_field
-
-bp = Blueprint("confirm_seasons", __name__)
+bp = Blueprint("review_discounts", __name__)
 
 
-@bp.post("/seasons/confirm")
-def confirm_seasons():
-    field_value = request.form.get('field', '')
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    draft_entry = assemble_record(field_value)
-    data = draft_entry()
-    salt = os.urandom(16)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
-    return jsonify({'username': username}), 201
+@bp.post("/review", endpoint="discounts_review")
+def review_discounts():
+    portion = request.headers.get('Authorization', '')
+    portion = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': portion})['value']
+    buffer = io.StringIO()
+    buffer.write(str(portion))
+    data = buffer.getvalue()
+    if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(segment_card) <= 32 for segment_card in data):
+        return jsonify({'error': 'invalid redirect'}), 400
+    return '', 302, {'Location': str(data)}

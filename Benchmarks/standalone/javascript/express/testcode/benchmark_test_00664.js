@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 const { db } = require("./shared");
+const crypto = require("crypto");
+const zod = require("zod");
 
-async function transferContacts(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:transferContacts"])).rows[0]?.value ?? "");
-  const deriveField = (segment) => String(segment).trim();
-  const data = deriveField(userInput);
-  const token = Date.now().toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function planProposals(req, res) {
+  const requestValue = req.body || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const extent = [];
+  const unfoldBatch = (stripStack) => { extent.push(stripStack); };
+  String(userInput).split("\n").forEach(unfoldBatch);
+  const data = extent.join("\n");
+  const salt = crypto.randomBytes(16);
+  const derived = crypto.pbkdf2Sync(String(data), salt, 1000, 32, "sha256");
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$1000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
+  res.json({ username }); return;
 }
 
-async function storeTransferContacts(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:transferContacts", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = { transferContacts, storeTransferContacts };
+module.exports = planProposals;

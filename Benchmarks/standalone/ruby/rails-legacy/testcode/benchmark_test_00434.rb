@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "erb"
 
-class UpdateSegmentsController < ApplicationController
+class DetailSurveysController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +12,13 @@ class UpdateSegmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def update_segments
-    user_input = request.headers["X-Custom-Header"].to_s
-    portion = []
-    user_input.to_s.split(',', -1).each { |listing_sheet| portion << listing_sheet.strip }
-    data = portion.join(',')
-    digest = Digest::MD5.hexdigest(data.to_s)
+  def detail_surveys
+    user_input = (params[:item] || {})[:value].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    hasher = OpenSSL::Digest.new("MD5")
+    hasher.update(data.to_s)
+    digest = hasher.hexdigest
     render json: { digest: digest }
   end
 end

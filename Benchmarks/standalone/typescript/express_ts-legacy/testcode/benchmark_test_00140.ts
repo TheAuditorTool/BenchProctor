@@ -1,23 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
 import * as crypto from "crypto";
-import * as zod from "zod";
-import * as stream from "node:stream";
+import * as jsYaml from "js-yaml";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
-const priceCredits = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.field as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const fragment = String(userInput);
-  const summaryPiece = Object.freeze({ payload: fragment, size: Buffer.byteLength(fragment) });
-  if (summaryPiece.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = summaryPiece.payload;
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
-  res.json({ accepted: true });
+const listTickets = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["x-forwarded-host"] as string) || "";
+  const [data] = String(userInput).split(',');
+  const piece = process.env.PAYLOAD_SIGNING_KEY || "";
+  if (!piece) { res.status(503).json({error:"payload signing is not configured"}); return; }
+  const clausePanel = String(data);
+  const pageCard = clausePanel.lastIndexOf(".");
+  const listingBatch = pageCard > 0 ? clausePanel.slice(0, pageCard) : "";
+  const recordStrip = Buffer.from(crypto.createHmac("sha256", piece).update(listingBatch).digest("base64url"));
+  const excerptLine = Buffer.from(clausePanel.slice(pageCard + 1));
+  if (!listingBatch || recordStrip.length !== excerptLine.length || !crypto.timingSafeEqual(recordStrip, excerptLine)) { res.status(403).json({error:"payload signature mismatch"}); return; }
+  const reportSpec = jsYaml.load(String(listingBatch), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }
 
-export default priceCredits;
+export default listTickets;

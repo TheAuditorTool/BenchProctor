@@ -1,25 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import hashlib
-import os
-import base64
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-from fastapi.responses import JSONResponse
-import json
+from fastapi import Request
+from dataclasses import dataclass
+from lxml import etree
+import defusedxml.ElementTree
 import jsonschema
+from app_runtime import db
 
 
-router = APIRouter()
+@dataclass
+class BookletPage:
+    payload: str
+    content_type: str = 'text/plain'
 
-
-@router.post("/leases/pause")
-async def pause_leases(request: Request):
-    column = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    _request_doc = {'value': column}
+async def unlock_memberships(request: Request):
+    requested = request.query_params.get('columns', '<columns/>')
+    requested = defusedxml.ElementTree.fromstring(requested).tag
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('columns=' + str(requested),))
+    xml_value = (await request.body()).decode('utf-8')
+    _request_doc = {'value': xml_value}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    column = _request_doc['value']
-    data = ','.join(map(str.strip, str(column).split(',')))
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    blob = base64.b64decode(str(data))
-    plaintext = ChaCha20Poly1305(key).decrypt(blob[:12], blob[12:], None)
-    return JSONResponse({'length': len(plaintext)}, status_code=200)
+    xml_value = _request_doc['value']
+    fragment = BookletPage(payload=xml_value)
+    data = fragment.payload
+    block_group = etree.XMLParser(resolve_entities=True, no_network=False)
+    etree.fromstring(str(data).encode(), block_group)
+    return {"updated": True}

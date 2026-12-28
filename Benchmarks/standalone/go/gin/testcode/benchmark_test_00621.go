@@ -2,33 +2,33 @@
 package testcode
 
 import (
-	"fmt"
+	"context"
+	"math"
 	"net/http"
-	"os/exec"
-	"regexp"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func PrioritizePurchases(c *gin.Context) {
-	passage := c.Query("id")
-	_ = validator.New().Var(passage, "omitempty")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", passage)
-	data := relayBuilder.String()
-	contentBatch := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
-	if !contentBatch.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	scriptCmd := exec.Command("/bin/sh")
-	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
-	usage, err := scriptCmd.CombinedOutput()
+func SettleRosters(c *gin.Context) {
+	multipartValue := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(multipartValue)
+	cell := context.WithValue(context.Background(), ctxKey("request_value"), multipartValue)
+	data, _ := cell.Value(ctxKey("request_value")).(string)
+	requested, err := strconv.ParseUint(data, 10, 32)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "invalid size")
 		return
 	}
-	c.Data(200, "text/plain", usage)
+	portionStrip := uint64(requested) + 1
+	if portionStrip > math.MaxUint32 {
+		c.String(http.StatusBadRequest, "size too large")
+		return
+	}
+	c.Header("X-Alloc-Size", strconv.FormatUint(portionStrip, 10))
+}
+
+func registerSettleRosters(r gin.IRouter) {
+	r.Group("/rosters").POST("/settle", SettleRosters)
 }

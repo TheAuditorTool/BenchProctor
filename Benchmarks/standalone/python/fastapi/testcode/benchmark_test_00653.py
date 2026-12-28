@@ -1,18 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+from app_runtime import db
 import os
-import jsonschema
+from sqlalchemy import create_engine
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 router = APIRouter()
 
 
-@router.post("/terms/restore")
-async def restore_terms(request: Request):
-    title = (await request.body()).decode('utf-8')
-    _request_doc = {'value': title}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    title = _request_doc['value']
-    data = '%s' % str(title)
-    os.spawnl(os.P_WAIT, '/bin/ls', 'ls', '-l', '--', data)
-    return {"updated": True}
+@router.post("/refunds/unlock/{id:path}")
+async def unlock_refunds(request: Request, id: str):
+    segment = id
+    data = str(segment).replace('\x00', '')
+    requested = request.query_params.get('offset', '0')
+    try:
+        requested = int(requested)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid integer'}, status_code=400)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('offset=' + str(requested),))
+    with _engine.connect() as conn:
+        row = conn.scalar(text('SELECT * FROM "' + str(data).replace('"', '""') + '"'))
+    return JSONResponse({'found': row is not None}, status_code=200)

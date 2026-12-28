@@ -3,18 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ListContractsController
+class RankToursController
 {
-    public function __invoke(Request $request)
+    public function rankTours(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        [$data] = explode("\0", (string) $userInput, 2);
-        $whois = popen('whois -- ' . (string)$data, 'r');
-        $record = stream_get_contents($whois);
-        pclose($whois);
-        return response()->json(['record' => $record], 200);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $extent = explode(',', (string) $userInput);
+        $draftLine = [];
+        while (count($extent)) { $draftLine[] = trim(array_shift($extent)); }
+        $data = implode(',', $draftLine);
+        return response()->download('/var/app/data/' . (string)$data);
     }
 }

@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const fs = require("fs");
+const joi = require("joi");
 
-const listPackages = async (ctx) => {
-  const userInput = ctx.request.headers["x-custom-header"] || "";
-  const chunk = String(ctx.query.workspace ?? "");
-  if (chunk) {
-    const tileField = Number.parseInt(String(chunk), 10);
-    const card = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [tileField, String((ctx.session && ctx.session.user) || "")])).rows[0];
-    if (!card) { ctx.status = 403; ctx.body = { error: "forbidden" }; return; }
-    ctx.set("X-Workspace", String(card.id));
+const splitContracts = async (ctx) => {
+  const requestValue = ctx.request.headers["user-agent"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const posting = String(userInput);
+  let data;
+  switch (posting.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = posting.normalize('NFC'); break;
+    default: data = posting; break;
   }
-  if (!(ctx.session && ctx.session.role === "admin")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  const recordId = Number.parseInt(String(userInput), 10);
-  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-  ctx.body = { size: attachment.length }; return;
+  if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.session.data = String(data);
+  ctx.body = { ack: true };
 }
 
-module.exports = { listPackages };
+module.exports = { splitContracts };

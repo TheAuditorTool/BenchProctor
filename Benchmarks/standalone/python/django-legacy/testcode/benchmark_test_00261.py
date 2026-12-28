@@ -1,27 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import functools
-import jsonschema
-from app_runtime import db
+from django.contrib import messages
+import re
+from marshmallow import Schema, fields
 
 
-def close_devices(request):
-    portion = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    _request_doc = {'value': portion}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    portion = _request_doc['value']
-    record_page = functools.partial(''.join, [str(portion)])
-    data = record_page()
-    piece = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    if piece is not None:
-        value = piece['name']
-        return JsonResponse({'name': str(value)}, status=200)
-    else:
-        return JsonResponse({'error': 'not found'}, status=404)
-    return JsonResponse({"saved": True})
+def reshape_extent(topic_batch):
+    def deliver_record():
+        return topic_batch.strip()
+    return deliver_record
 
-
-urlpatterns = [
-    path("devices/close", close_devices, name="devices-close"),
-]
+def schedule_vendors(request):
+    block = request.META.get('HTTP_HOST', '')
+    block = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': block})['value']
+    topic = reshape_extent(block)
+    data = topic()
+    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    messages.info(request, str(data))
+    return JsonResponse({'queued': True}, status=200)

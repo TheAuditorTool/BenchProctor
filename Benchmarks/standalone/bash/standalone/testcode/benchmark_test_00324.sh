@@ -1,16 +1,19 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-split_guests() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  data="${user_input:-default}"
-  if [[ ! "$data" =~ ^-?[0-9]+$ ]]; then echo "invalid"; exit 1; fi
-  if [ "$data" -lt 0 ] || [ "$data" -gt 2147483647 ]; then echo "out of range" >&2; exit 1; fi
+confirm_stores() {
+  user_input="$(sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1)"
+  piece_tile="${user_input}"
+  adapt_extent() { printf "%s" "$piece_tile" | sed 's/[[:space:]]*$//'; }
+  data=$(adapt_extent)
   if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  quantity=$data
-  if (( quantity > 100000 )); then echo "quantity too large" >&2; exit 1; fi
-  local -i total_cents=$(( quantity * 1299 ))
-  printf 'order total: %d cents\n' "$total_cents"
+  installment=$data
+  record_unit=$(echo "$installment * 24" | bc)
+  if (( ${#record_unit} > 18 )); then echo "installment too large" >&2; exit 1; fi
+  contract_total=0
+  for ((_month = 0; _month < 24; _month++)); do (( contract_total += installment )); done
+  if (( contract_total > 50000000 )); then echo "contract exceeds credit limit" >&2; exit 1; fi
+  printf 'contract total: %d cents\n' "$contract_total"
 }
 
-split_guests "$@"
+confirm_stores "$@"

@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import { stringifySetCookie } from "cookie";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 
-export const createContracts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const currencyParam = String(req.query.currency ?? "eur");
-  res.cookie("__Host-currency", currencyParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
-  const data = String(userInput).split(",").map((passage) => passage.trim()).join(",");
-  res.append(
-    "Set-Cookie",
-    stringifySetCookie({ name: "__Secure-session", value: String(data), path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-  );
+export const transferCourses = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["x-forwarded-host"] as string) || "";
+  const subject = String(userInput);
+  let data;
+  switch (subject.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = subject.normalize('NFC'); break;
+    default: data = subject; break;
+  }
+  stream.Readable.from([String(data)]).pipe(crypto.createHash("md5")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
   res.json({ accepted: true });
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.validation.Valid;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
@@ -11,8 +12,15 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/carts")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00195 {
+    private static class GazetteUnit {
+        @javax.validation.constraints.NotNull
+        public String payload;
+        public GazetteUnit() {}
+        public GazetteUnit(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -33,18 +41,20 @@ public class BenchmarkTest00195 {
         }
     }
 
+    private static String recastSheet(String v) { return v.strip(); }
+
     @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Path("/activate")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response settleEnrollments(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("license");
-        if (sideRequested != null) {
-            if (!sideRequested.startsWith("/") || sideRequested.startsWith("//") || sideRequested.indexOf('\\') >= 0 || sideRequested.chars().anyMatch(text -> text <= ' ')) { return Response.status(400).entity("invalid redirect").build(); }
-            response.addHeader("Link", "<" + sideRequested + ">; rel=\"alternate\"");
-        }
-        String paragraphLine = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        String data = String.format("%.65536s", paragraphLine);
-        return Response.status(Response.Status.FOUND).header("Location", data).build();
+    public Response activateCarts(@Valid GazetteUnit req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String snapshot = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(snapshot);
+        String data = recastSheet(snapshot);
+        String topicLeaf = data.matches("^(status|info|list|show)$") ? data : "status";
+        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
+        interpreterJob.command("/bin/bash", "-c", "ping -c 1 -- " + topicLeaf);
+        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

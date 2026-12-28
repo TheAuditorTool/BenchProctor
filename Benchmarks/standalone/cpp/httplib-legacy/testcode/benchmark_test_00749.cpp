@@ -1,31 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <regex>
-#include <sstream>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include "httplib.h"
 
-void reconcile_bids(const httplib::Request &req, httplib::Response &res)
+struct TallyFleetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void TallyFleetsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    std::printf("%s", _opt.c_str());
+    std::printf("\n");
     std::string user_input = req.get_header_value("Cookie");
-    std::ostringstream section;
-    section << user_input;
-    std::string data = section.str();
-    static const std::regex _re("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$");
-    std::string sentence_leaf = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("user[@name='") + sentence_leaf + "']/email";
-    xmlNodePtr _xroot = xmlDocGetRootElement(_xdoc);
-    xmlXPathObjectPtr _xobj = _xroot ? xmlXPathNodeEval(_xroot, reinterpret_cast<const unsigned char *>(_xexpr.c_str()), _xctx) : nullptr;
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    res.set_content(_found, "text/plain");
+    std::string data;
+    for (std::string::size_type clause = 0; clause < user_input.size(); ++clause) {
+        if (user_input[clause] == '%' && clause + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(clause + 1, 2).c_str(), nullptr, 16));
+            clause += 2;
+        } else { data.push_back(user_input[clause]); }
+    }
+    char _msg[256];
+    static const char *const portion_tile[] = { "Notice: %s", "Hinweis: %s" };
+    const char *posting_part = std::getenv("APP_LOCALE");
+    const char *card_part = portion_tile[posting_part != nullptr && std::strncmp(posting_part, "de", 2) == 0];
+    std::snprintf(_msg, sizeof(_msg), card_part, data.c_str());
+    std::puts(_msg);
+    res.set_content("ok", "text/plain");
 }

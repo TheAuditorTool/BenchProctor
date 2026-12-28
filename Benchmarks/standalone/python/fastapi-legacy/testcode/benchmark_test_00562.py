@@ -1,20 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import random
-from fastapi.responses import JSONResponse
-import functools
-import hashlib
-from app_runtime import db
+from starlette.responses import RedirectResponse
+from dataclasses import dataclass
 
+
+@dataclass
+class TabletUnit:
+    payload: str
+    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-@router.post("/show")
-async def show_proposals(request: Request):
-    slot = (await request.form()).get('multipart_field', '')
-    notice_lot = functools.partial(''.join, [str(slot)])
-    data = notice_lot()
-    token = '%032x' % random.SystemRandom().getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.post("/assign")
+async def assign_pledges(request: Request):
+    requested = request.query_params.get('topic', 'status')
+    record = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    requested = record.get(str(requested), '/')
+    request.session['topic'] = requested
+    row_unit = request.headers.get('authorization', '')
+    notice = TabletUnit(payload=row_unit)
+    data = notice.payload
+    return RedirectResponse(url=str(data))

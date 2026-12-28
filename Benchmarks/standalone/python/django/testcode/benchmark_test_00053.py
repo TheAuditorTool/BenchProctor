@@ -1,22 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from cryptography.hazmat.primitives import padding
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-import os
-import hashlib
-import io
-from marshmallow import Schema, fields
+import csv
+from marshmallow import Schema, fields, validate, ValidationError
+from pydantic import create_model
 
 
-def confirm_deposits(request):
-    tile = request.POST.get('field', '')
-    tile = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tile})['value']
-    listing_card = io.StringIO()
-    listing_card.write(str(tile))
-    data = listing_card.getvalue()
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    item = padding.PKCS7(128).padder()
-    notice = item.update(str(data).encode()) + item.finalize()
-    note = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-    ciphertext = note.update(notice) + note.finalize()
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+def cancel_shifts(request):
+    slot = (request.POST.getlist('tags') or [''])[0]
+    slot = create_model('_RequestModel', value=(str | None, None))(value=slot).value
+    data = ' '.join(str(slot).split())
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%]+\\Z"))})().load({'value': str(data)})
+    except ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
+    return JsonResponse({"saved": True})

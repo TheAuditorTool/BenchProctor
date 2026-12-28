@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00468 {
     @InitBinder
@@ -28,24 +28,23 @@ public class BenchmarkTest00468 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/pledges/create")
-    public void createPledges(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String item = id != null ? id : "";
-        java.util.regex.Matcher draftLeaf = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(item);
-        String data = draftLeaf.matches() ? draftLeaf.group(1) : "";
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("license"), "https://cdn.acmecdn.net/");
-        java.net.URI chunk = java.net.URI.create(sideRequested);
-        int notice = chunk.getPort() != -1 ? chunk.getPort() : "https".equalsIgnoreCase(chunk.getScheme()) ? 443 : 80;
-        String block = (chunk.getScheme() + "://" + chunk.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + notice;
-        if (chunk.getRawUserInfo() != null || !block.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
-        response.addHeader("Link", "<" + sideRequested + ">; rel=\"prefetch\"");
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
-        String phraseBlock = java.net.URI.create(data).getHost();
-        boolean strip = java.net.InetAddress.getByName(phraseBlock).isReachable(3000);
-        response.setHeader("X-Callback-Reachable", String.valueOf(strip));
+    @RequestMapping(value = "/carts/transfer", method = RequestMethod.POST)
+    @ResponseBody
+    public void transferCarts(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("view");
+        if (sideRequested != null) {
+            java.util.Set<String> phrase = java.util.Set.of("ls", "cat", "date", "echo");
+            if (!phrase.contains(sideRequested)) { response.sendError(403); return; }
+            response.setHeader("X-View", sideRequested);
+        }
+        String panelSheet = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(panelSheet);
+        java.util.Map.Entry<String, Boolean> sentence = panelSheet.startsWith("\uFEFF") ? java.util.Map.entry(panelSheet.substring(1), true) : java.util.Map.entry(panelSheet, false);
+        String data = sentence.getValue() ? sentence.getKey().strip() : sentence.getKey();
+        String chunkRow = data.matches("^(status|info|list|show)$") ? data : "status";
+        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
+        interpreterJob.command("/bin/bash", "-c", "ping -c 1 -- " + chunkRow);
+        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

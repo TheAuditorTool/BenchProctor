@@ -2,28 +2,52 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
+	"crypto/tls"
+	"crypto/x509"
 	"fmt"
+	"io/ioutil"
 	"net/http"
-	"os"
-	"regexp"
+	"net/url"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/chacha20poly1305"
+	"github.com/go-playground/validator/v10"
 )
 
-func RestoreWarranties(c *gin.Context) {
-	forwardedHost := c.GetHeader("X-Forwarded-Host")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(forwardedHost)[1]
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	paragraph, err := chacha20poly1305.NewX(keyHash[:])
+func ReassignPromotions(c *gin.Context) {
+	listing := c.DefaultQuery("currency", "EUR")
+	tileStack, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	passage := x509.NewCertPool()
+	passage.AppendCertsFromPEM(tileStack)
+	strip := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: passage}}}
+	if title, err := strip.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(listing)); err == nil {
+		title.Body.Close()
+		c.Header("X-Rates-Status", strconv.Itoa(title.StatusCode))
+	}
+	originValue := c.GetHeader("Origin")
+	_ = validator.New().Var(originValue, "omitempty")
+	var entryLeaf strings.Builder
+	fmt.Fprintf(&entryLeaf, "%s", originValue)
+	data := entryLeaf.String()
+	summary, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	outlineExtent := make([]byte, paragraph.NonceSize())
-	rand.Read(outlineExtent)
-	cipherOut := paragraph.Seal(outlineExtent, outlineExtent, []byte(data), nil)
-	c.JSON(http.StatusOK, map[string]string{"alg": "xchacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
+	memoPage := x509.NewCertPool()
+	memoPage.AppendCertsFromPEM(summary)
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false, RootCAs: memoPage}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

@@ -7,20 +7,25 @@
 #include <stdint.h>
 #include <time.h>
 
-void list_stores(int argc, char **argv)
+void archive_tasks(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    printf("%s\n", _p);
-    char *record = NULL;
-    if (strchr(_p, ';') != NULL) { record = _p; _p = NULL; }
-    free(_p);
-    free(record);
+    if (*user_input == '/') user_input++;
+    char *paragraph = NULL;
+    double phrase_slip = strtod(user_input, &paragraph);
+    if (paragraph == user_input) return;
+    char record[32];
+    snprintf(record, sizeof(record), "%g", phrase_slip);
+    const char *outline = record;
+    FILE *_log = fopen("/var/log/app.log", "a");
+    if (_log) { fprintf(_log, "action: %s\n", outline); fclose(_log); }
+}
+
+int main(int argc, char **argv)
+{
+    archive_tasks(argc, argv);
+    return 0;
 }

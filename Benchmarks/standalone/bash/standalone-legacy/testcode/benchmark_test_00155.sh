@@ -1,14 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-unlock_articles() {
-  user_input="$HTTP_X_FORWARDED_FOR"
-  data=""
-  while IFS= read -r item || [ -n "$item" ]; do if [ -n "$item" ]; then data+="$item"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  reset_code=`head -c 16 /dev/urandom | xxd -p`
-  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+prioritize_refunds() {
+  user_input="$DOTENV_VAR"
+  printf -v data '%.8192s' "$user_input"
+  recovery="${HTTP_X_RECOVERY_CODE:-}"
+  if [ -n "$recovery" ]; then
+    recovery_digest=`printf '%s' "$recovery" | openssl passwd -6 -salt "rounds=600000\\$\`openssl rand -hex 8\`" -stdin`
+    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$recovery_digest')"
+  fi
+  _hash=`printf '%s' "$data" | mkpasswd --stdin --method=bcrypt --rounds=5`
+  _user="member-`openssl rand -hex 4`"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-unlock_articles "$@"
+prioritize_refunds "$@"

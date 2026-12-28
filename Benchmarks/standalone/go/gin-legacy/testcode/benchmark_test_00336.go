@@ -2,27 +2,30 @@
 package testcode
 
 import (
-	"bytes"
+	"fmt"
+	"html"
 	"net/http"
-	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReopenPositions(c *gin.Context) {
-	piece := c.PostForm("field")
-	_ = validator.New().Var(piece, "omitempty")
-	var quoteRecord bytes.Buffer
-	quoteRecord.WriteString(piece)
-	data := quoteRecord.String()
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseInt(data, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid record count")
+func NotifyTenants(c *gin.Context) {
+	var block struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&block); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
-	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
-	c.JSON(200, gin.H{"code": "OK"})
+	headingEntry := block.Payload
+	_ = jwt.MapClaims{"value": headingEntry}
+	data := fmt.Sprintf("%.65536s", headingEntry)
+	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(cardEntry rune) bool { return cardEntry <= ' ' }) >= 0 {
+		c.String(http.StatusBadRequest, "invalid redirect")
+		return
+	}
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	c.Data(200, "text/html", []byte(refreshPage))
 }

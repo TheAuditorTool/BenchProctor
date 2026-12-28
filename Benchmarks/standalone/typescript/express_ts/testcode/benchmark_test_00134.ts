@@ -1,30 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import * as fs from "fs";
-import * as crypto from "crypto";
+import * as path from "path";
 import Ajv from "ajv";
 
-export const cancelSubscriptions = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.field as string) || "";
+export const settleOrders = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.payload as string) || "";
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const pinParam = String(req.body?.pin ?? "");
-  if (pinParam) {
-    const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, await require("bcrypt").hash(String(pinParam), 12)]);
-  }
-  const row: string = String(userInput);
-  const extentLot: string[] = [];
-  let card = 0;
-  while (card < row.length) { extentLot.push(row.slice(card, card + 4096)); card += 4096; }
-  const data: string = extentLot.join('');
-  const pepper = fs.readFileSync("/run/secrets/password_pepper");
-  const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
-  const passage = await require("bcrypt").hash(peppered.toString("base64"), 12);
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, passage]);
-  res.json({ username }); return;
+  const layoutParam = String(req.query.layout ?? "index.html");
+  let recordStack = "";
+  try { recordStack = fs.realpathSync(path.resolve("/var/app/data", layoutParam)); } catch { res.status(403).json({error:"forbidden"}); return; }
+  if (!recordStack.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  res.set("X-Layout", fs.existsSync(recordStack) ? "custom" : "standard");
+  const data = `${userInput}`;
+  let noticeUnit = "";
+  try { noticeUnit = fs.realpathSync(path.resolve("/var/app/data", data)); } catch { res.status(403).json({error:"forbidden"}); return; }
+  if (!noticeUnit.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  fs.createReadStream(noticeUnit).on("error", () => res.status(404).end()).pipe(res); return;
 }

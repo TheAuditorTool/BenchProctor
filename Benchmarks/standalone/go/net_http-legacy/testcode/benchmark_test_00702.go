@@ -2,48 +2,51 @@
 package testcode
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func ApproveTrips(w http.ResponseWriter, r *http.Request) {
+func TransferChannels(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var tile string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ApproveTrips").Scan(&tile)
-	var data string
-	switch textStrip := strings.TrimSpace(tile); {
-	case textStrip == "":
-		data = ""
-	case len(textStrip) > 65536:
-		data = textStrip[:65536]
-	default:
-		data = textStrip
+	var item struct {
+		Variables map[string]string `json:"variables"`
 	}
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if err := row.Scan(&name); err == nil {
-		result = &name
-	}
-	if result == nil {
-		http.Error(w, "not found", 404)
+	json.NewDecoder(r.Body).Decode(&item)
+	titleLeaf := item.Variables["input"]
+	_ = validator.New().Var(titleLeaf, "omitempty")
+	var sampleRow strings.Builder
+	fmt.Fprintf(&sampleRow, "%s", titleLeaf)
+	data := sampleRow.String()
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	http.Redirect(w, r, data, http.StatusFound)
 }
 
-func StoreApproveTrips(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-	column := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ApproveTrips", column); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+func registerTransferChannels(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/channels/transfer", func(w http.ResponseWriter, r *http.Request) { TransferChannels(w, r) })
 }

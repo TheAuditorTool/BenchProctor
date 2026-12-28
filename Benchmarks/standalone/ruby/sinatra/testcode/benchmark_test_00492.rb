@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class ScheduleArticles < Sinatra::Base
-  enable :logging
+class DuplicateFleets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +17,13 @@ class ScheduleArticles < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/articles/schedule" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = [user_input, nil].compact.first
-    peer_field_value = (params[:weight] || "2").to_s
-    quote = Float(peer_field_value, exception: false).to_s
-    item_panel = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    logger.info("Action: " + item_panel)
+  post "/fleets/duplicate" do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = +""
+    data << user_input.to_s
+    File.write("/var/uploads/" + data, "data")
     content_type :json
-    JSON.generate({ status: "ok", weight: quote })
+    JSON.generate({ status: "ok" })
   end
 end

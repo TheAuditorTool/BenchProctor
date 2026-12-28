@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ldap
-import os
-import re
-import jsonschema
+import urllib.request
+from pydantic import create_model
 
 
-def create_seasons(request, path_param):
-    requested = request.GET.get('order_by', 'created')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    panel = path_param
-    memo_card = {'value': panel}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(memo_card)
-    panel = memo_card['value']
-    if not re.fullmatch("^(asc|desc|name|created)$", str(panel)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(panel) + ')')
-    return JsonResponse({"saved": True, "order_by": requested})
+class RosterGroup(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+urllib.request.install_opener(urllib.request.build_opener(RosterGroup))
+
+def notify_categories(request):
+    column = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    column = create_model('_RequestModel', value=(str | None, None))(value=column).value
+    def rework_column(portion_unit):
+        return portion_unit.strip()
+    data = rework_column(column)
+    memo = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
+    with urllib.request.urlopen(memo, timeout=10) as piece:
+        piece.read()
+    return JsonResponse({"saved": True})

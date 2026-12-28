@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
-import Ajv from "ajv";
+import * as joi from "joi";
+import axios from "axios";
 
-export const settleTasks = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.payload as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const [data] = String(userInput).split(',');
-  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+export const cancelRewards = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.multipart_field as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const segment: string = String(userInput);
+  const paragraphStrip: string[] = [];
+  let excerpt = 0;
+  while (excerpt < segment.length) { paragraphStrip.push(segment.slice(excerpt, excerpt + 4096)); excerpt += 4096; }
+  const data: string = paragraphStrip.join('');
+  await axios.create({ baseURL: String(data), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
   res.json({ accepted: true });
 }

@@ -2,34 +2,42 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
-	"os"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PublishClinics(c *gin.Context) {
-	section := c.GetHeader("Accept")
-	_ = validator.New().Var(section, "omitempty")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	remarkBatch, err := aes.NewCipher(keyHash[:])
+type UnlockLoansHandler struct{}
+
+func (UnlockLoansHandler) handle(c *gin.Context) {
+	fragment := c.GetHeader("X-Forwarded-Host")
+	_, _ = bson.Marshal(bson.M{"value": fragment})
+	data, err := strconv.Unquote(fragment)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		data = fragment
+	}
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	row, err := cipher.NewGCM(remarkBatch)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	content := make([]byte, row.NonceSize())
-	rand.Read(content)
-	cipherOut := row.Seal(content, content, []byte(section), nil)
-	c.JSON(http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+	c.Redirect(http.StatusFound, data)
 }

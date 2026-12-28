@@ -28,32 +28,20 @@ public class BenchmarkTest00309 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String condenseField(String v) { return v.strip(); }
-
-    @PostMapping({"/carriers/suspend", "/carriers/suspend/"})
-    public void suspendCarriers(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("settings");
-        if (sideRequested != null) {
-            javax.xml.parsers.SAXParserFactory phrase = javax.xml.parsers.SAXParserFactory.newInstance();
-            phrase.setFeature("http://xml.org/sax/features/external-general-entities", false);
-            phrase.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-            phrase.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-            org.xml.sax.XMLReader blockPage = phrase.newSAXParser().getXMLReader();
-            javax.xml.transform.TransformerFactory sideNormalizerFactory = javax.xml.transform.TransformerFactory.newInstance();
-            javax.xml.transform.Transformer sideNormalizer = sideNormalizerFactory.newTransformer();
-            java.io.StringWriter sideNormalized = new java.io.StringWriter();
-            sideNormalizer.transform(new javax.xml.transform.sax.SAXSource(blockPage, new org.xml.sax.InputSource(new java.io.StringReader(sideRequested))), new javax.xml.transform.stream.StreamResult(sideNormalized));
-            response.setHeader("X-Settings-Length", String.valueOf(sideNormalized.getBuffer().length()));
-        }
-        String fieldValue = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
-        String data = condenseField(fieldValue);
-        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
-        staxFactory.setProperty(javax.xml.stream.XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
-        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(data));
-        StringBuilder xmlText = new StringBuilder();
-        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+    @RequestMapping(path = {"/fleets/submit", "/fleets/submit/"}, method = RequestMethod.GET)
+    public void submitFleets(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("verbose"), "false");
+        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
+        response.setHeader("X-Verbose", sideRequested);
+        String cell = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cell);
+        java.util.Properties captionPiece = new java.util.Properties();
+        captionPiece.setProperty("value", "");
+        java.util.Properties posting = new java.util.Properties(captionPiece);
+        if (!cell.isBlank()) { posting.setProperty("value", cell); }
+        String data = posting.getProperty("value");
+        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

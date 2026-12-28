@@ -1,20 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-resume_deposits() {
-  user_input="$QUERY_STRING"
-  quote="${user_input#"${user_input%%[![:space:]]*}"}"
-  case "$quote" in
-    "{"*) data="${quote%"${quote##*[![:space:]]}"}";;
-    *) data="${user_input}";;
-  esac
-  quote_group="${HTTP_X_VIEW:-summary}"
-  heading='^[a-zA-Z0-9 #%._]+$'
-  if [[ ! "$quote_group" =~ $heading ]]; then echo "invalid"; exit 1; fi
-  printf 'X-View: %s\r\n' "$quote_group"
-  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  printf '%s\n' "$data" "active" | paste -sd, - >> /var/data/output.csv
+hold_carriers() {
+  user_input="`cat /dev/stdin`"
+  if [[ ! "$user_input" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
+  record_count=$user_input
+  (( buffer_bytes = record_count * 4096 ))
+  truncate -s "$buffer_bytes" /var/app/spool/batch.buf
 }
 
-resume_deposits "$@"
+hold_carriers "$@"

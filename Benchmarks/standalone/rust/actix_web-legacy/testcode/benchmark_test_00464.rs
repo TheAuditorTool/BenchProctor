@@ -1,26 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn approve_portfolios(req: HttpRequest) -> HttpResponse {
-    let tile = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = tile.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    static BLUEPRINT_ENTRY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$").unwrap());
-    if !BLUEPRINT_ENTRY.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let pipeline = std::ffi::CString::new(format!("ls -l -- {}", data)).unwrap_or_default();
-    let mut listing = String::new();
-    unsafe {
-        let stream = libc::popen(pipeline.as_ptr(), c"r".as_ptr());
-        if !stream.is_null() {
-            let mut line = [0 as libc::c_char; 512];
-            while !libc::fgets(line.as_mut_ptr(), line.len() as libc::c_int, stream).is_null() {
-                listing.push_str(&std::ffi::CStr::from_ptr(line.as_ptr()).to_string_lossy());
-            }
-            libc::pclose(stream);
-        }
-    }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+#[actix_web::post("/surveys/batch")]
+pub async fn batch_surveys() -> HttpResponse {
+    let posting = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:batch_surveys'");
+    fn gather_block(draft_stack: String) -> String { draft_stack.trim().to_string() }
+    let data = gather_block(posting.clone());
+    let mut session_cookie = actix_web::cookie::Cookie::new("__Secure-session", urlencoding::encode(&data).into_owned());
+    session_cookie.set_path("/");
+    session_cookie.set_secure(true);
+    session_cookie.set_http_only(true);
+    session_cookie.set_same_site(actix_web::cookie::SameSite::Strict);
+    HttpResponse::Ok().cookie(session_cookie).json(serde_json::json!({"stored": true}))
 }
 
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/portfolios/approve", actix_web::web::post().to(approve_portfolios));
+#[actix_web::post("/surveys/batch/draft")]
+pub async fn store_batch_surveys(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let cell = form.get("draft").cloned().unwrap_or_default();
+    let Ok(record) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if record.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:batch_surveys", cell]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"saved": true}))
 }

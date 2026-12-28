@@ -1,20 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
-from django.http import HttpResponse
-import json
-from marshmallow import Schema, fields
+from django.http import JsonResponse
 
 
-def publish_vendors(request):
-    tile = request.META.get('HTTP_REFERER', '')
-    tile = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tile})['value']
-    try:
-        data = json.loads(tile).get('value', tile)
-    except (json.JSONDecodeError, AttributeError):
-        data = tile
-    return HttpResponse(status=302, headers={'Location': str(data)})
+class DossierPage:
+    def __init__(self, fragment):
+        self._raw = fragment
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-
-urlpatterns = [
-    path("vendors/publish", publish_vendors, name="vendors-publish"),
-]
+def transfer_seasons(request):
+    clause_entry = request.META.get('HTTP_ACCEPT', '')
+    data = DossierPage(clause_entry).value
+    request.session.update({'data': str(data)})
+    return JsonResponse({"saved": True})

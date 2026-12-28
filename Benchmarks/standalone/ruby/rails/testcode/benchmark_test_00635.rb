@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
 
-class RestoreBranchesController < ApplicationController
+class UpdateVenuesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,19 +12,13 @@ class RestoreBranchesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def restore_branches
-    user_input = cookies[:session_token].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError, TypeError
-      data = user_input
-    end
-    unless data =~ /\A[[:print:]]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    Rails.application.config.x.announcement = data.to_s
-    render json: { status: "ok" }
+  def update_venues
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    item = []
+    user_input.to_s.split(',', -1).each { |outline_slip| item << outline_slip.strip }
+    data = item.join(',')
+    processed = data.gsub(/<script[^>]*>/i, "").gsub(/<\/script>/i, "")
+    render inline: "<p><%= raw comment %></p>", locals: { comment: processed }
   end
 end

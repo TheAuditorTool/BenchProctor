@@ -1,18 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import ldap3
+import hashlib
+import hmac
+import bcrypt
+import base64
 import os
-import functools
-import jsonschema
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-def create_tours(request):
-    caption = request.META.get('HTTP_ACCEPT', '')
-    chunk_leaf = {'value': caption}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(chunk_leaf)
-    caption = chunk_leaf['value']
-    sheet = functools.partial(''.join, [str(caption)])
-    data = sheet()
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-    return JsonResponse({"saved": True})
+def pause_receipts(request):
+    field_value = request.POST.get('field', '')
+    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+    data = '{}'.format(field_value)
+    requested = request.GET.get('pin', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
+    with open('/run/secrets/password_pepper', 'rb') as fragment:
+        chunk_row = fragment.read().strip()
+    sheet = hmac.new(chunk_row, str(data).encode(), hashlib.sha256)
+    password_hash = bcrypt.hashpw(base64.b64encode(sheet.digest()), bcrypt.gensalt(rounds=12))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return JsonResponse({'username': username}, status=201)

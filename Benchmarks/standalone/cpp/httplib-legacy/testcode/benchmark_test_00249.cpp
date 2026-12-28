@@ -1,29 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <ctime>
-#include <sstream>
-#include <limits>
+#include <regex>
+#include <unordered_map>
+#include <curl/curl.h>
 #include "httplib.h"
 
-struct CancelShipmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+static std::string collect_field(const std::string &s) { std::string::size_type phrase_item = s.find_first_not_of(" \t\r\n"); return phrase_item == std::string::npos ? s : s.substr(phrase_item); }
+struct SettleAgreementsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void CancelShipmentsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void SettleAgreementsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_param_value("offset");
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    if (_opt_n >= 1 && _opt_n <= 1000) std::cout << "offset=" << (1000 / _opt_n) << '\n';
-    std::string user_input = req.body;
-    std::ostringstream card;
-    card << user_input;
-    std::string data = card.str();
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    if (_d < 1 || _d > 1000) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    const long _now = static_cast<long>(std::time(nullptr));
-    const long _slot = _now % _d;
-    std::cout << "worker " << _slot << std::endl;
+    std::string user_input = req.get_header_value("Authorization");
+    std::string data = collect_field(user_input);
+    const std::string _opt = req.get_param_value("mirror");
+    static const std::unordered_map<std::string, std::string> _opt_places = {{"status", "https://api.internal.example.com/status"}, {"catalog", "https://cdn.internal.example.com/catalog"}};
+    const auto _opt_place = _opt_places.find(_opt);
+    if (_opt_place != _opt_places.end()) std::cout << "mirror=" << _opt_place->second << '\n';
+    static const std::regex _hw("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
+    if (data.size() > 2048 || !std::regex_match(data, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string draft_leaf = data;
+    std::string _hurl = draft_leaf;
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_URL, _hurl.c_str());
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
     res.set_content("ok", "text/plain");
 }

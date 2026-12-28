@@ -46,33 +46,39 @@ public class BenchmarkTest00125 {
         } catch (java.sql.SQLException ignored) {}
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response summarizeFulfillments(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("recovery_phrase");
+    public Response settleBids(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("device_code");
         if (sideRequested != null) {
             byte[] sideSalt = new byte[16]; new java.security.SecureRandom().nextBytes(sideSalt);
-            String excerpt = org.bouncycastle.crypto.generators.OpenBSDBCrypt.generate(sideRequested.toCharArray(), sideSalt, 12);
+            javax.crypto.spec.PBEKeySpec extent = new javax.crypto.spec.PBEKeySpec(sideRequested.toCharArray(), sideSalt, 600000, 256);
+            byte[] sideDerived = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(extent).getEncoded();
             try (java.sql.PreparedStatement sideCredentialRow = connection.prepareStatement("INSERT INTO credentials (username, password_hash) VALUES (?, ?)")) {
-                sideCredentialRow.setString(1, "recovery_phrase-" + Long.toHexString(new java.security.SecureRandom().nextLong()));
-                sideCredentialRow.setString(2, excerpt);
+                sideCredentialRow.setString(1, "device_code-" + Long.toHexString(new java.security.SecureRandom().nextLong()));
+                sideCredentialRow.setString(2, "pbkdf2_sha256$600000$" + java.util.Base64.getEncoder().encodeToString(sideSalt) + "$" + java.util.Base64.getEncoder().encodeToString(sideDerived));
                 sideCredentialRow.executeUpdate();
             }
         }
-        String authHeader = authorization != null ? authorization : "";
-        java.io.StringWriter fragmentPanel = new java.io.StringWriter();
-        new java.io.PrintWriter(fragmentPanel).printf("%s", authHeader);
-        String data = fragmentPanel.toString();
+        String rawData = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(rawData);
+        java.util.Map<String, String> topicPanel = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        topicPanel.putAll(java.util.Map.of("value", rawData));
+        String data = topicPanel.get("value");
         byte[] pepper = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get("/run/secrets/password_pepper"));
         javax.crypto.Mac pepperMac = javax.crypto.Mac.getInstance("HmacSHA256");
         pepperMac.init(new javax.crypto.spec.SecretKeySpec(pepper, "HmacSHA256"));
         pepperMac.update(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
         byte[] peppered = pepperMac.doFinal();
+        byte[] salt = new byte[16]; new java.security.SecureRandom().nextBytes(salt);
+        javax.crypto.spec.PBEKeySpec listing = new javax.crypto.spec.PBEKeySpec(java.util.Base64.getEncoder().encodeToString(peppered).toCharArray(), salt, 600000, 256);
+        byte[] derived = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(listing).getEncoded();
         String username = "member-" + Long.toHexString(new java.security.SecureRandom().nextLong());
         try (java.sql.PreparedStatement signUp = connection.prepareStatement("INSERT INTO credentials (username, password_hash) VALUES (?, ?)")) {
             signUp.setString(1, username);
-            signUp.setString(2, java.util.Base64.getEncoder().encodeToString(peppered));
+            signUp.setString(2, "pbkdf2_sha256$600000$" + java.util.Base64.getEncoder().encodeToString(salt) + "$" + java.util.Base64.getEncoder().encodeToString(derived));
             signUp.executeUpdate();
         }
         return Response.ok("{\"username\":\"" + username + "\"}", MediaType.APPLICATION_JSON).build();

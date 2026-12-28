@@ -2,39 +2,51 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"crypto/x509"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"net/http/httputil"
 	"net/url"
 	"strconv"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func UpdateCarriers(w http.ResponseWriter, r *http.Request) {
+func TransferShifts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	avatar := r.URL.Query().Get("avatar")
-	if avatar == "" {
-		avatar = "default.png"
+	country := r.URL.Query().Get("country")
+	if country == "" {
+		country = "SE"
 	}
-	paragraph := "https://cdn.gocdn.net/catalog/" + url.PathEscape(avatar)
-	avatarAssetClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	if avatarAsset, err := avatarAssetClient.Head(paragraph); err == nil {
-		avatarAsset.Body.Close()
-		w.Header().Set("X-Avatar-Status", strconv.Itoa(avatarAsset.StatusCode))
-	}
-	itemLine := r.URL.Query().Get("id")
-	_ = (&yaml.Node{}).Encode(itemLine)
-	data := itemLine
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	upstreamBase, err := url.Parse(data)
+	countryCaPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
 	if err != nil {
-		http.Error(w, "invalid upstream", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(w, r)
+	countryRoots := x509.NewCertPool()
+	countryRoots.AppendCertsFromPEM(countryCaPEM)
+	countryClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: countryRoots}}}
+	if countryResp, err := countryClient.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(country)); err == nil {
+		countryResp.Body.Close()
+		w.Header().Set("X-Geo-Status", strconv.Itoa(countryResp.StatusCode))
+	}
+	extent, _, _ := r.BasicAuth()
+	_ = validator.New().Var(extent, "omitempty")
+	data, err := strconv.Unquote(extent)
+	if err != nil {
+		data = extent
+	}
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := ioutil.ReadAll(conn)
+	w.Write(reply)
 }

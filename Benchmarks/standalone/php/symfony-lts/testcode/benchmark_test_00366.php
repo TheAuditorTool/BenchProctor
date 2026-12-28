@@ -4,23 +4,25 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-class UpdateContactsController
+class ExtendBenefitsController
 {
-    #[Route(path: '/contacts/update', name: 'contacts_update', methods: ['POST'])]
-    public function updateContacts(Request $request)
+    public function extendBenefits(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
-        $passage = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $passage);
-        $peerField = (string) $request->query->get('template', '');
-        if ($peerField !== '') {
-            $peerCheckedPath = realpath('/var/app/data/' . $peerField);
-            if ($peerCheckedPath === false || strpos($peerCheckedPath, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
-            $request->getSession()->set('last_template', $peerCheckedPath);
-        }
-        $segmentLine = rename('/var/app/uploads/incoming.tmp', '/var/app/data/' . (string)$data);
-        return new JsonResponse(['moved' => $segmentLine], 200);
+        $userInput = $request->headers->get('Authorization', '');
+        $fragment = explode(',', (string) $userInput);
+        $noticeExtent = [];
+        while (count($fragment)) { $noticeExtent[] = trim(array_shift($fragment)); }
+        $data = implode(',', $noticeExtent);
+        $peerField = (string) $request->headers->get('X-Theme', 'config.json');
+        if (!in_array((string)$peerField, ['config.json', 'index.html', 'readme.md'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $heading = '/var/app/data/' . $peerField;
+        $request->getSession()->set('last_theme', is_file($heading));
+        $record = '/var/app/data/' . (string)$data;
+        if (!is_file($record) || !is_readable($record)) { return new JsonResponse(['error' => 'not found'], 404); }
+        $pageBlock = fopen($record, 'rb');
+        $content = (string) stream_get_contents($pageBlock, 65536);
+        fclose($pageBlock);
+        return new JsonResponse(['content' => $content], 200);
     }
 }

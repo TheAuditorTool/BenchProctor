@@ -1,17 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import random
+from fastapi import APIRouter, Request
+import jsonschema
 from fastapi.responses import JSONResponse
-import json
-import hashlib
-from pydantic import create_model
-from app_runtime import db
+from pydantic import Field, ValidationError, create_model
 
 
-async def resume_trainings(request: Request):
-    memo = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
-    data = memo if memo else 'default'
-    token = '%032x' % random.Random().getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+router = APIRouter()
+
+
+@router.post("/restore")
+async def restore_jobs(request: Request):
+    sentence = (await request.body()).decode('utf-8')
+    item_page = {'value': sentence}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(item_page)
+    sentence = item_page['value']
+    data = ','.join(map(str.strip, str(sentence).split(',')))
+    try:
+        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.#%]+$")))(value=str(data))
+    except ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
+    return {"updated": True}

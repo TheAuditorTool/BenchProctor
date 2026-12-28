@@ -2,45 +2,31 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
+	"crypto/rand"
 	"crypto/sha256"
-	"encoding/hex"
-	"math/rand/v2"
+	"fmt"
 	"net/http"
-	"regexp"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/chacha20poly1305"
+	"gopkg.in/yaml.v3"
 )
 
-func TallyBids(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	column := reqBody.Payload
-	_ = validator.New().Var(column, "omitempty")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(column)[1]
-	var detailPiece [32]byte
-	if _, err := cryptorand.Read(detailPiece[:]); err != nil {
+func TransferTrips(c *gin.Context) {
+	page := c.Query("id")
+	_ = (&yaml.Node{}).Encode(page)
+	memoStrip := strings.NewReplacer("\x00", "").Replace
+	data := memoStrip(page)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	segment, err := chacha20poly1305.New(keyHash[:])
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	summary := rand.NewChaCha8(detailPiece)
-	notice := make([]byte, 16)
-	summary.Read(notice)
-	resetToken := hex.EncodeToString(notice)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent"})
-}
-
-func registerTallyBids(r gin.IRouter) {
-	r.Group("/bids").POST("/tally", TallyBids)
+	sentenceGroup := make([]byte, segment.NonceSize())
+	rand.Read(sentenceGroup)
+	cipherOut := segment.Seal(sentenceGroup, sentenceGroup, []byte(data), nil)
+	c.JSON(http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
 }

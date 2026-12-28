@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn extend_branches(path_id: web::Path<String>) -> HttpResponse {
-    let quote = path_id.into_inner();
-    let mut data = String::with_capacity(quote.len());
-    for column_lot in quote.chars() {
-        if column_lot != '\0' { data.push(column_lot); }
+#[actix_web::post("/leads/update")]
+pub async fn update_leads(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    struct BundlePart { payload: String, received_bytes: usize }
+    fn extend_strip(entry: BundlePart) -> String { if entry.received_bytes > 1_048_576 { String::new() } else { entry.payload } }
+    let data = extend_strip(BundlePart { received_bytes: raw_body.len(), payload: raw_body.clone() });
+    if let Some(posting_extent) = query.get("service").cloned() {
+        let strip = match posting_extent.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return HttpResponse::BadRequest().finish(); } }.to_string();
+        log::info!("service set to {}", strip);
     }
-    static PROFILE_BLOCK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$").unwrap());
-    if !PROFILE_BLOCK.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", data));
-    HttpResponse::Ok().json(serde_json::json!({"department": _department}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/branches/extend/{id}*", actix_web::web::post().to(extend_branches));
+    let excerpt_page = match data.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return HttpResponse::BadRequest().finish(); } }.to_string();
+    HttpResponse::Found().append_header(("Location", excerpt_page.as_str())).finish()
 }

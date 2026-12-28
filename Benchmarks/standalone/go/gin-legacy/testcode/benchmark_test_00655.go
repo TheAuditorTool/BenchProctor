@@ -2,31 +2,46 @@
 package testcode
 
 import (
-	"bytes"
 	"fmt"
+	"io/ioutil"
 	"net/http"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
-	"golang.org/x/crypto/sha3"
 )
 
-func EstimatePurchases(c *gin.Context) {
-	var piece struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func PlanProjects(c *gin.Context) {
+	originValue := c.GetHeader("Origin")
+	_ = jwt.MapClaims{"value": originValue}
+	data := strings.ReplaceAll(originValue, "\x00", "")
+	if contract := c.GetHeader("X-Contract"); contract != "" {
+		if !aclCheck(sessionUser(c.Request), "admin") {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var contractLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&contractLabel)
+		c.Header("X-Contract-Name", contractLabel)
 	}
-	if err := c.ShouldBindJSON(&piece); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
 		return
 	}
-	contentRow := piece.Item.Value
-	_ = jwt.MapClaims{"value": contentRow}
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(contentRow)
-	data := draftBuf.String()
-	column := sha3.Sum256([]byte(data))
-	hashStr := fmt.Sprintf("%x", column)
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	recordID, err := strconv.Atoi(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad id")
+		return
+	}
+	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	c.Data(200, "application/pdf", attachment)
+}
+
+func registerPlanProjects(r gin.IRouter) {
+	r.Group("/projects").POST("/plan", PlanProjects)
 }

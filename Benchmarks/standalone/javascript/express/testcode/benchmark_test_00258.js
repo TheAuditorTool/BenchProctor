@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const zod = require("zod");
+const isoDompurify = require("isomorphic-dompurify");
+const nunjucks = require("nunjucks");
 
-async function closeRosters(req, res) {
-  const requestValue = req.headers.host || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const topic = [];
-  topic.push(String(userInput));
-  const data = topic.join("");
-  crypto.createHash("sha3-256").update(data).digest("hex");
-  res.json({ done: true });
+async function approveTimesheets(req, res) {
+  const userInput = req.headers["x-custom-header"] || "";
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  const processed = isoDompurify.sanitize(String(data));
+  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
+  res.send(page);
 }
 
-module.exports = { closeRosters };
+module.exports = { approveTimesheets };

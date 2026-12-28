@@ -2,47 +2,56 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/aes"
+	"crypto/hmac"
 	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func ArchiveWishlists(w http.ResponseWriter, r *http.Request) {
+func ResumeSurveys(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var captionPage struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+	block := r.Header.Get("X-Forwarded-For")
+	_ = validator.New().Var(block, "omitempty")
+	data := block
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	if err := json.NewDecoder(r.Body).Decode(&captionPage); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	summary := captionPage.Item.Value
-	_ = jwt.MapClaims{"value": summary}
-	caption := strings.Split(summary, ",")
-	data := strings.Join(caption, " ")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	excerpt, err := aes.NewCipher(keyHash[:])
+	noticeStrip := os.Getenv("JWT_SIGNING_KEY")
+	if noticeStrip == "" {
+		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+		return
+	}
+	mac := hmac.New(sha256.New, []byte(noticeStrip))
+	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
+	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	if !hmac.Equal(mac.Sum(nil), given) {
+		http.Error(w, "invalid token", http.StatusUnauthorized)
+		return
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	subjectSlip := aes.BlockSize - len(data)%aes.BlockSize
-	card := append([]byte(data), bytes.Repeat([]byte{byte(subjectSlip)}, subjectSlip)...)
-	cipherOut := make([]byte, len(card))
-	for cell := 0; cell < len(card); cell += aes.BlockSize {
-		excerpt.Encrypt(cipherOut[cell:cell+aes.BlockSize], card[cell:cell+aes.BlockSize])
+	claims := map[string]interface{}{}
+	json.Unmarshal(payload, &claims)
+	if fmt.Sprint(claims["iss"]) != "https://issuer.internal" || fmt.Sprint(claims["aud"]) != "orders-api" {
+		http.Error(w, "invalid token", http.StatusUnauthorized)
+		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-ecb", "out": fmt.Sprintf("%x", cipherOut)})
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

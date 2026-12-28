@@ -2,33 +2,25 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/aes"
-	"crypto/sha256"
-	"fmt"
+	"context"
 	"net/http"
-	"net/url"
-	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func ConfirmBids(c *gin.Context) {
-	row := c.PostForm("field")
-	_ = (&yaml.Node{}).Encode(row)
-	data, _ := url.QueryUnescape(row)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	captionCard, err := aes.NewCipher(keyHash[:])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+type LockBidsHandler struct{}
+
+func (LockBidsHandler) handle(c *gin.Context) {
+	remark := c.GetHeader("Referer")
+	_ = (&yaml.Node{}).Encode(remark)
+	pieceUnit := context.WithValue(context.Background(), ctxKey("request_value"), remark)
+	data, _ := pieceUnit.Value(ctxKey("request_value")).(string)
+	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(chunkTile rune) bool { return chunkTile <= ' ' }) >= 0 {
+		c.String(http.StatusBadRequest, "invalid redirect")
 		return
 	}
-	section := aes.BlockSize - len(data)%aes.BlockSize
-	page := append([]byte(data), bytes.Repeat([]byte{byte(section)}, section)...)
-	cipherOut := make([]byte, len(page))
-	for content := 0; content < len(page); content += aes.BlockSize {
-		captionCard.Encrypt(cipherOut[content:content+aes.BlockSize], page[content:content+aes.BlockSize])
-	}
-	c.JSON(http.StatusOK, map[string]string{"alg": "aes-ecb", "out": fmt.Sprintf("%x", cipherOut)})
+	c.Header("Location", data)
+	c.Status(http.StatusSeeOther)
 }

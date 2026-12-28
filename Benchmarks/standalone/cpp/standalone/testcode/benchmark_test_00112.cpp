@@ -1,24 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <stdexcept>
-#include <vector>
+#include <syslog.h>
+#include <map>
 
-void detail_expenses(int argc, char **argv)
+void submit_trips(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    const std::string _opt = (argc > 1) ? argv[1] : "";
-    std::vector<char> _opt_text(_opt.size() + 1);
-    std::strcpy(_opt_text.data(), _opt.c_str());
-    std::cout << "format: " << _opt_text.data() << std::endl;
-    char *_dst = new char[16];
-    size_t excerpt = data.size();
-    std::memcpy(_dst, data.c_str(), excerpt + 1);
-    std::cout << _dst << std::endl;
-    delete[] _dst;
+    const std::map<std::string, std::string> notice = {{"value", user_input}};
+    const auto clause_strip = notice.find("value");
+    std::string data = clause_strip != notice.end() ? clause_strip->second : std::string();
+    const char *_opt_env = std::getenv("QUERY_STRING");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    std::printf("%s", _opt.c_str());
+    std::printf("\n");
+    openlog("app", LOG_PID, LOG_USER);
+    syslog(LOG_NOTICE, data.c_str());
+    closelog();
+}
+
+int main(int argc, char **argv)
+{
+    submit_trips(argc, argv);
+    return 0;
 }

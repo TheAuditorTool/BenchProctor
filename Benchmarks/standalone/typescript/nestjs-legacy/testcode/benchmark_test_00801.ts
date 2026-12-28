@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Req, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
+import { DataSource } from "typeorm";
+import { escapeIdentifier } from "pg";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,21 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("deposits")
+@Controller("kits")
 @UseFilters(FailureFilter)
-export class ArchiveDepositsController {
-  @RequestMapping({ path: "archive", method: RequestMethod.POST })
-  async archiveDeposits(@Headers("authorization") auth: string, @Req() req: Request): Promise<unknown> {
-    const userInput = auth || "";
-    const excerpt: string[] = [];
-    for (const partTile of String(userInput).split(',')) { if (partTile !== '') { excerpt.push(partTile); } }
-    const data: string = excerpt.join(',');
-    if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-    return { cleared: true };
+export class SplitKitsController {
+  @RequestMapping({ path: "split", method: RequestMethod.POST })
+  async splitKits(@Headers("user-agent") ua: string): Promise<unknown> {
+    const requestValue = ua || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    function assembleCard(content: string): string { return content.normalize("NFC"); }
+    const data: string = assembleCard(userInput);
+    const segmentLeaf = new DataSource({ type: "better-sqlite3", database: ":memory:" });
+    await segmentLeaf.initialize();
+    await segmentLeaf.query("SELECT * FROM users ORDER BY " + escapeIdentifier(String(data)));
+    return { created: true };
   }
 }
 
-@Module({ controllers: [ArchiveDepositsController] })
-export class ArchiveDepositsModule {}
+@Module({ controllers: [SplitKitsController] })
+export class SplitKitsModule {}

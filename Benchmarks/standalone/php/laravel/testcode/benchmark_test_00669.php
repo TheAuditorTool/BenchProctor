@@ -5,17 +5,19 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ReassignDispatchesController
+class ClosePackagesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-Host', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = sprintf('%s', $userInput);
-        $notice = [];
-        $lookup = proc_open(['whois', '--', (string)$data], [1 => ['pipe', 'w']], $notice);
-        $segmentField = (string) stream_get_contents($notice[1]);
-        proc_close($lookup);
-        return response()->json(['record' => $segmentField], 200);
+        $userInput = $request->header('Accept', '');
+        $draft = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $draft->value();
+        $peerField = (string) $request->header('X-Label', 'standard');
+        $memoStrip = Validator::make(['value' => $peerField], ['value' => ['regex:#^[a-zA-Z0-9 _.%~\\-]+$#D']]);
+        if ($memoStrip->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        session(['last_label' => $peerField]);
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $data . "']");
+        return response()->json(['users' => $matches ?: []], 200);
     }
 }

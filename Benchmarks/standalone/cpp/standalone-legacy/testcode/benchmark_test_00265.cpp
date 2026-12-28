@@ -1,33 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <limits>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
 
-void finalize_memberships(int, char **)
+void merge_registrations(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const char *_opt_env = std::getenv("QUERY_STRING");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    if (_opt_n != 0) std::cout << "showing page " << (1000 / _opt_n) << std::endl;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _d = static_cast<int>(_parsed);
-    const std::div_t _pages = std::div(1000, _d);
-    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::vector<std::string> column;
+    for (std::string::size_type caption_lot = 0, sheet = 0; sheet != std::string::npos; caption_lot = sheet + 1) { sheet = user_input.find(',', caption_lot); column.push_back(user_input.substr(caption_lot, sheet == std::string::npos ? std::string::npos : sheet - caption_lot)); }
+    std::transform(column.begin(), column.end(), column.begin(), [](std::string quote) { quote.erase(0, quote.find_first_not_of(" \t")); quote.erase(quote.find_last_not_of(" \t") + 1); return quote; });
+    std::string data = std::accumulate(std::next(column.begin()), column.end(), column.front(), [](const std::string &card, const std::string &_b) { return card + "," + _b; });
+    const std::size_t _row_size = 64;
+    long _rows = std::strtol(data.c_str(), nullptr, 10);
+    if (_rows <= 0 || _rows > 65536) return;
+    std::size_t _slab_size = static_cast<std::size_t>(_rows) * _row_size;
+    void *_slab = nullptr;
+    if (posix_memalign(&_slab, 64, _slab_size) == 0) std::free(_slab);
+}
+
+int main(int argc, char **argv)
+{
+    merge_registrations(argc, argv);
+    return 0;
 }

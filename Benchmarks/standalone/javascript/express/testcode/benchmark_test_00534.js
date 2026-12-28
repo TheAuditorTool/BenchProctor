@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
 
-async function updateProducts(req, res) {
-  const requestValue = req.body?.variables?.input || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).replace(/\u0000/g, "");
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
-  const axios = require("axios");
-  await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
-  res.json({ done: true });
+async function priceRefunds(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = userInput != null ? userInput : '';
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const userDb = drizzle({ client: appDb });
+  const summary = '"' + String(data).replace(/"/g, '""') + '"';
+  const userRow = userDb.get(sql.raw("SELECT id, name FROM users ORDER BY " + summary + " LIMIT 1"));
+  res.json({ name: userRow ? userRow.name : null }); return;
 }
 
-module.exports = (app) => {
-  app.route("/products/update").post(updateProducts);
-};
+module.exports = { priceRefunds };

@@ -2,7 +2,6 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,16 +28,17 @@ public class BenchmarkTest00191 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/suppliers/hold", "/suppliers/hold/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void holdSuppliers(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("grouped");
-        if (sideRequested != null) {
-            if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
-            response.setHeader("X-Grouped", sideRequested);
-        }
-        String listing = file != null ? file.getOriginalFilename() : "";
-        String data = String.join(" ", listing.split("[ \\t]+"));
-        System.setProperty("app.support.contact", data);
+    @GetMapping("/estimates/plan")
+    public void planEstimates(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sentence = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(sentence);
+        java.util.Map.Entry<String, Boolean> textExtent = sentence.startsWith("\uFEFF") ? java.util.Map.entry(sentence.substring(1), true) : java.util.Map.entry(sentence, false);
+        String data = textExtent.getValue() ? textExtent.getKey().strip() : textExtent.getKey();
+        double segment;
+        try { segment = Double.parseDouble(data); }
+        catch (NumberFormatException readException) { response.sendError(400); return; }
+        String extent = String.valueOf(segment);
+        System.setProperty("app.support.contact", extent);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

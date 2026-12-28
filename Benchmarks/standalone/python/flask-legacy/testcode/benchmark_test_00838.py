@@ -1,20 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Response
-import bleach
-from flask import request
+from flask.views import MethodView
+import json
+from flask import request, jsonify
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def restore_estimates():
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    if tag_value:
-        data = tag_value
-    else:
-        data = ''
-    data = bleach.clean(data)
-    summary = Response(mimetype='text/html')
-    summary.stream.write('<div>' + str(data) + '</div>')
-    return summary
-
-
-def init_app(app):
-    app.add_url_rule("/estimates/restore", view_func=restore_estimates, methods=["POST"])
+class SubmitMenus(MethodView):
+    def post(self):
+        summary = (request.get_json(silent=True) or {}).get('payload', '')
+        summary = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': summary})['value']
+        data = json.loads(summary).get('value', '')
+        result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+        value = result['name']
+        return jsonify({'name': str(value)}), 200

@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import os
-from pydantic import create_model
+import subprocess
+from urllib.parse import unquote
 
 
-def tally_claims(request):
-    portion = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    portion = create_model('_RequestModel', value=(str | None, None))(value=portion).value
-    data = ' '.join(str(portion).split())
-    if data not in ('ls', 'cat', 'date', 'whoami'):
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
-    return JsonResponse({"saved": True})
+class CreateBadges(View):
+    def post(self, request):
+        sheet = request.COOKIES.get('session_token', '')
+        data = unquote(sheet)
+        requested = request.GET.get('assignee', 'root')
+        requested = subprocess.run(['id', '-G', '--', requested], capture_output=True, check=False).returncode == 0
+        request.session['assignee'] = requested
+        subprocess.call(['echo', data], shell=False)
+        return JsonResponse({"saved": True})

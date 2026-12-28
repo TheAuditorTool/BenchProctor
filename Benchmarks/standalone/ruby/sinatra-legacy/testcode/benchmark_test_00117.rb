@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "nokogiri"
 
-class NotifyCollections < Sinatra::Base
+class RestoreShipments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +17,11 @@ class NotifyCollections < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/collections/notify" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    element = []
-    user_input.to_s.split(',', -1).each { |excerpt_strip| element << excerpt_strip.strip }
-    data = element.join(',')
-    eval(data)
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post "/" do
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    data, = user_input.to_s.partition("\0")
+    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + data.to_s + "</section>")
+    content_type :html
+    fragment.to_html
   end
 end

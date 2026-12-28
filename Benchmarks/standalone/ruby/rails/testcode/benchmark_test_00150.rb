@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "jwt"
 
-class RateBatchesController < ApplicationController
+class ReopenAddressesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,14 +12,10 @@ class RateBatchesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rate_batches
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.dup.force_encoding("UTF-8").scrub
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans[data.to_s]
-    return render json: { error: "not found" }, status: 404 if plan.nil?
-    limit = plan.fetch(:requests)
-    render json: { requests: limit }
+  def reopen_addresses
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    claims, = JWT.decode(data.to_s, OpenSSL::PKey::RSA.new(File.read("/etc/app/jwt_signing.pub")), true, algorithm: "RS256")
+    render json: { sub: claims["sub"] }, status: 200
   end
 end

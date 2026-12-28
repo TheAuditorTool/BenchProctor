@@ -5,21 +5,23 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/products/resume', methods: ['POST'])]
-class ResumeProductsController
+#[Route(name: 'enrollments_', path: '/enrollments')]
+class TallyEnrollmentsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route('/tally', methods: ['POST'])]
+    public function tallyEnrollments(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = array_values(array_filter([$userInput, null], fn ($posting) => $posting !== null))[0];
-        $summaryItem = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-        $excerpt = str_split($summaryItem);
-        $token = '';
-        for ($clause = 0; $clause < 32; $clause++) { $token .= $summaryItem[array_rand($excerpt)]; }
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $listing = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $listing);
+        $peerField = (string) $request->headers->get('X-Unit', 'metric');
+        $peerProcessed = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $peerField);
+        $request->getSession()->set('last_unit', $peerProcessed);
+        $memoEntry = stream_socket_client('udp://' . parse_url((string)$data, PHP_URL_HOST) . ':8125', $sentence, $notice, 5);
+        $snapshot = $memoEntry !== false && fwrite($memoEntry, 'export.ready:1|c') !== false;
+        return new JsonResponse(['sent' => $snapshot], 200);
     }
 }

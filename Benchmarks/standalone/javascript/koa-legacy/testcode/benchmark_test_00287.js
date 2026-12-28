@@ -1,16 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const { db } = require("./shared");
+const Router = require("@koa/router");
 
-const transferTrips = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = `${userInput}`;
-  const { PrismaClient } = require("@prisma/client");
-  const text = new PrismaClient();
-  const { escapeIdentifier } = require("pg");
-  await text.$queryRawUnsafe("SELECT * FROM users ORDER BY " + escapeIdentifier(String(data)));
-  ctx.body = { ack: true };
+const reserveDevices = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reserveDevices"])).rows[0]?.value ?? "");
+  const galleryParam = String(ctx.query.gallery ?? "");
+  if (galleryParam) {
+    const note = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
+    const outlineRow = String(galleryParam).trim();
+    if (!/^[0-9]+$/.test(outlineRow) || Number(outlineRow) >= note.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+    const phrase = String(note[Number(outlineRow)]);
+    ctx.set("X-Gallery", phrase);
+  }
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(userInput)])).rows[0];
+  ctx.body = { document: doc || null }; return;
 }
 
-module.exports = { transferTrips };
+const storeReserveDevices = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reserveDevices", draft]);
+  ctx.body = { saved: true };
+};
+
+const router = new Router();
+router.post("/devices/reserve", reserveDevices);
+router.post("/devices/reserve/draft", storeReserveDevices);
+module.exports = router;

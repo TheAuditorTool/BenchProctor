@@ -2,31 +2,26 @@
 package testcode
 
 import (
+	"encoding/json"
+	"html"
 	"net/http"
-	"net/url"
-	"strings"
+	"strconv"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func LockTeams(w http.ResponseWriter, r *http.Request) {
-	caption := r.FormValue("multipart_field")
-	data := caption
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
+func DetailWarranties(w http.ResponseWriter, r *http.Request) {
+	var chunk struct {
+		Variables map[string]string `json:"variables"`
 	}
-	theme := r.Header.Get("X-Theme")
-	if theme == "" {
-		theme = "classic"
-	}
-	http.SetCookie(w, &http.Cookie{Name: "__Secure-theme", Value: theme, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	sessionCookie, err := http.ParseSetCookie("session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
+	json.NewDecoder(r.Body).Decode(&chunk)
+	remarkTile := chunk.Variables["input"]
+	_ = validator.New().Var(remarkTile, "omitempty")
+	data, err := strconv.Unquote(remarkTile)
 	if err != nil {
-		http.Error(w, "malformed session", http.StatusBadRequest)
-		return
+		data = remarkTile
 	}
-	w.Header().Add("Set-Cookie", sessionCookie.String())
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerLockTeams(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /teams/lock", func(w http.ResponseWriter, r *http.Request) { LockTeams(w, r) })
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte(refreshPage))
 }

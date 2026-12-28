@@ -1,36 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-from sqlalchemy import text
 from flask import request, jsonify
-from app_runtime import db, db_conn
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from flask import session
+import json
+from app_runtime import db
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
-
-class ArchiveCredits(MethodView):
+class ClosePurchases(MethodView):
     def post(self):
-        sentence = request.files['upload'].read().decode('utf-8', 'ignore')
-        parts = []
-        for title_card in str(sentence).split(','):
-            parts.append(title_card.strip())
-        data = ','.join(parts)
-        requested = request.args.get('article', '')
-        if requested:
-            requested = [row['title'] for row in db_conn.execute('SELECT title FROM articles WHERE id = :id', {'id': requested})]
-            db.execute('INSERT INTO audit_events (action) VALUES (?)', ('article=' + str(requested),))
-        with Session(_engine) as _session:
-            _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
-        return jsonify({"result": "success"})
+        text = request.files['upload'].read().decode('utf-8', 'ignore')
+        try:
+            data = json.loads(text).get('value', text)
+        except (json.JSONDecodeError, AttributeError):
+            data = text
+        excerpt_sheet = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (str(data),))
+        if excerpt_sheet is None or excerpt_sheet['owner'] != session.get('user'):
+            return jsonify({'error': 'forbidden'}), 403
+        changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+        return jsonify({'archived': changed.rowcount}), 200

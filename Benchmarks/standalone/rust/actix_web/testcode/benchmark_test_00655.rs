@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn merge_forecasts(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
-    let phrase = String::from_utf8_lossy(&body).to_string();
-    let data: String = phrase.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| phrase.clone());
-    if let Some(listing_column) = query.get("sku").cloned() {
-        let portion = format!("https://cdn.edgecdn.io/catalog/{}", urlencoding::encode(listing_column.as_str()));
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("sku={}", portion));
-    }
-    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return HttpResponse::InternalServerError().finish(); };
-    let Ok(_probe) = _client.head(&data).send().await else { return HttpResponse::BadGateway().finish(); };
-    if !_probe.status().is_success() { return HttpResponse::BadGateway().finish(); }
+pub async fn reassign_deliveries(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let posting = {
+        let mut chunk_slip = String::new();
+        while let Some(Ok(_field)) = payload.next().await {
+            if let Some(element) = _field.content_disposition().and_then(|row| row.get_filename()) { chunk_slip = element.to_string(); break; }
+        }
+        chunk_slip
+    };
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &posting });
+    let data = match posting.chars().next() { Some(_) => posting.clone(), None => "default".to_string() };
+    let at = data.find('@').unwrap();
+    let mail_domain = &data[at + 1..];
+    let _ = mail_domain;
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

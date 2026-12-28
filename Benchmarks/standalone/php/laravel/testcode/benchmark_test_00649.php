@@ -3,16 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class PublishPayoutsController
+class ShowTenantsController
 {
-    public function publishPayouts(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        [$data] = explode("\0", (string) $userInput, 2);
-        $peerField = (string) $request->header('X-Theme', 'light');
-        \Illuminate\Support\Facades\Cookie::queue('theme', $peerField, 525600, '/', null, true, true, false, 'lax');
-        setcookie('session', (string)$data, ['expires' => 0, 'path' => '/', 'secure' => false, 'httponly' => true, 'samesite' => 'Strict']);
-        return response()->json(['ok' => 1], 200);
+        $userInput = $request->header('Authorization', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = "{$userInput}";
+        $processed = (new \HTMLPurifier())->purify($data);
+        $title = new \DOMDocument();
+        $title->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
+        $topicItem = $title->createDocumentFragment();
+        $topicItem->appendXML((string)$processed);
+        $title->getElementsByTagName('div')->item(0)->appendChild($topicItem);
+        $html = $title->saveHTML();
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

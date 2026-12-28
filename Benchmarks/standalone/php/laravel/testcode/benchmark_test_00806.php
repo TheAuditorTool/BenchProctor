@@ -3,20 +3,22 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class EstimateToursController
+class RestoreAllocationsController
 {
-    public function estimateTours(Request $request)
+    public function restoreAllocations(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = base64_decode($userInput);
-        $peerField = (string) $request->header('X-Compact', 'yes');
-        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
-        return response()->json(['compact' => $peerParsedBool, 'result' => $result], 200);
+        $userInput = (string) $request->json('item.value', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $paragraph = explode(',', $userInput);
+        $data = implode(' ', $paragraph);
+        $peerField = (string) $request->query('compact', 'yes');
+        $headingLine = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
+        return response()->json(['compact' => $headingLine, 'email' => $email], 200);
     }
 }

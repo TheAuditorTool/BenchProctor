@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as jsYaml from "js-yaml";
+import * as fs from "fs";
+import * as path from "path";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
-import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,21 +17,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("deposits")
+@Controller()
 @UseFilters(FailureFilter)
-export class ConfirmDepositsController {
-  @RequestMapping({ path: "confirm", method: RequestMethod.POST })
-  async confirmDeposits(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const chunk = userInput;
-    const data = (chunk && chunk.length > 0) ? chunk : 'default';
-    const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
-    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
+export class ReconcileStoresController {
+  @Post()
+  async reconcileStores(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const section = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(section);
+    const userInput = section.value;
+    const data = String(userInput).replace(/\u0000/g, "");
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
+    https.globalAgent.options.ca = fs.readdirSync("/etc/app/tls/certs").map((draftSheet: string) => fs.readFileSync(path.join("/etc/app/tls/certs", draftSheet)));
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+    return { created: true };
   }
 }
 
-@Module({ controllers: [ConfirmDepositsController] })
-export class ConfirmDepositsModule {}
+@Module({ controllers: [ReconcileStoresController] })
+export class ReconcileStoresModule {}

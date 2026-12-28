@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res, Scope } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as crypto from "crypto";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { DataTypes, Sequelize } from "sequelize";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +15,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "stores", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class RescheduleStoresController {
-  @Post("reschedule")
-  async rescheduleStores(@Headers("referer") referer: string, @Query("offset") offsetQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = referer || "";
+export class PriceBudgetsController {
+  @RequestMapping({ path: "budgets/price", method: RequestMethod.POST })
+  async priceBudgets(@Headers("user-agent") ua: string): Promise<unknown> {
+    const requestValue = ua || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const note = String(offsetQuery ?? "0");
-    const fragmentSheet = parseInt(String(note), 10);
-    res.set("X-Offset", String(fragmentSheet));
-    const data = String(userInput).replace(/\u0000/g, "");
-    const row = new Sequelize("sqlite::memory:", { logging: false });
-    const RegisterStack = row.define("User", { name: DataTypes.STRING }, { tableName: "users", timestamps: false });
-    await RegisterStack.findAll({ where: row.literal("name = :name"), replacements: { name: data } });
+    crypto.createHash("md5").update(userInput).digest("hex");
     return { created: true };
   }
 }

@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "socket"
+require "active_model"
+require "jwt"
+require "base64"
 
-class TransferCarriers < Sinatra::Base
+class SubmitPackages < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,16 +22,26 @@ class TransferCarriers < Sinatra::Base
   end
   post "/" do
     user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    data = sprintf("%s", user_input)
-    peer_field_value = (request.env["HTTP_X_LOGO"] || "https://cdn.railscdn.org/logo.png").to_s
-    caption = URI.parse(peer_field_value.to_s) rescue nil
-    heading_column = caption.is_a?(URI::HTTP) ? "#{caption.scheme}://#{caption.host}:#{caption.port}" : ""
-    unless heading_column.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && caption.userinfo.nil? && !peer_field_value.to_s.match?(/[\x00-\x20\x7f\\]/)
-      halt 403, JSON.generate({ error: "forbidden host" })
-      return
+    ActiveModel::Type::String.new.cast(user_input)
+    text = { payload: user_input.to_s }
+    data = text.fetch(:payload)
+    peer_field_value = request.env["HTTP_X_CLIENT_TOKEN"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, nil, true, algorithm: "RS256") do |peer_fields|
+          peer_key_file = File.join("/etc/app/keys/client", File.basename(peer_fields["kid"].to_s) + ".pub")
+          raise JWT::DecodeError, "unknown signing key" unless File.file?(peer_key_file)
+          OpenSSL::PKey::RSA.new(File.read(peer_key_file))
+        end
+        session[:client] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        halt 401, JSON.generate({ error: "invalid client token" })
+        return
+      end
     end
-    TCPSocket.new(URI.parse(data.to_s).host, 80).close
+    payload_b64, = data.to_s.split(".", 2)
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
     content_type :json
-    JSON.generate({ status: "ok", logo: peer_field_value })
+    JSON.generate({ email: invite["email"], team: invite["team"] })
   end
 end

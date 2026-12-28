@@ -1,24 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
+import ldap
 import re
-from marshmallow import Schema, fields
+import os
+import jsonschema
 
 
-def derive_piece(notice):
-    def tidy_leaf():
-        return notice.strip()
-    return tidy_leaf
-
-class RestoreVisits(View):
-    def post(self, request):
-        requested = request.GET.get('order_by', 'created')
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        excerpt_part = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-        excerpt_part = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': excerpt_part})['value']
-        outline = derive_piece(excerpt_part)
-        data = outline()
-        with open('output.csv', 'a') as fh:
-            fh.write(str(data) + ',data\n')
-        return JsonResponse({"saved": True, "order_by": requested})
+def rank_warehouses(request):
+    paragraph = request.META.get('HTTP_ACCEPT', '')
+    _request_doc = {'value': paragraph}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    paragraph = _request_doc['value']
+    piece_extent = {'value': '', 'mode': 'plain'} | {'value': paragraph}
+    data = piece_extent['value']
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return JsonResponse({"saved": True})

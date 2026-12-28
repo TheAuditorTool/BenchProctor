@@ -17,17 +17,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "wishlists", scope: Scope.DEFAULT })
+@Controller({ path: "estimates", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class TransferWishlistsController {
-  @Post("transfer")
-  async transferWishlists(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
+export class PrioritizeEstimatesController {
+  @Post("prioritize")
+  async prioritizeEstimates(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const requestValue = hdr || "";
     const userInput = joi.string().validate(requestValue).value;
+    const note = new Map([["value", String(userInput)]]);
+    const data = note.get("value") ?? "";
     const keyMaterial = process.env.DATA_ENC_KEY;
     if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-    stream.Readable.from([String(userInput)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
+    const streamKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+    const streamIv = crypto.randomBytes(8);
+    stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (err) { console.error("encryption failed", err); return; } fs.writeFileSync("/var/data/cipher.meta", streamIv); });
     return { created: true };
   }
 }

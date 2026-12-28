@@ -2,46 +2,46 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"regexp"
+	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func BatchLocations(c *gin.Context) {
-	fragment := c.GetHeader("X-Direction")
-	if fragment == "" {
-		fragment = "asc"
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(fragment) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	c.Header("X-Direction", fragment)
-	sentenceSlip := c.Request.Header.Values("X-Tag")
-	var element string
-	if len(sentenceSlip) > 0 {
-		element = sentenceSlip[0]
-	}
-	_ = validator.New().Var(element, "omitempty")
-	var data string
-	if element != "" {
-		data = element
-	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+func FinalizeMilestones(c *gin.Context) {
+	posting := c.DefaultQuery("banner", "index.html")
+	recordBlock := "/var/app/data"
+	tile := filepath.Clean(filepath.Join(recordBlock, posting))
+	part, err := filepath.EvalSymlinks(tile)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusForbidden, "access denied")
 		return
 	}
-	defer ldapConn.Close()
-	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	if part != recordBlock && !strings.HasPrefix(part, recordBlock+"/") {
+		c.String(http.StatusForbidden, "access denied")
 		return
 	}
-	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
+	if strip, err := os.Stat(part); err == nil {
+		c.Header("X-Banner-Size", strconv.FormatInt(strip.Size(), 10))
+	}
+	var sentenceSlip struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&sentenceSlip); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	paragraph := sentenceSlip.Item.Value
+	_ = (&yaml.Node{}).Encode(paragraph)
+	data := fmt.Sprintf("%.65536s", paragraph)
+	rowLeaf := filepath.Join("/var/app/data", filepath.Base(data))
+	os.Remove(rowLeaf)
 	c.JSON(200, gin.H{"code": "OK"})
 }

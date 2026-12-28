@@ -1,14 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-from pydantic import create_model
+import defusedxml.ElementTree
+from marshmallow import Schema, fields
 
 
-class PrioritizeTeams(View):
-    def post(self, request):
-        quote_group = request.META.get('HTTP_REFERER', '')
-        quote_group = create_model('_RequestModel', value=(str | None, None))(value=quote_group).value
-        data = ','.join(map(str.strip, str(quote_group).split(',')))
-        data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-        eval(str(data))
-        return JsonResponse({"saved": True})
+def duplicate_receipts(request):
+    paragraph = request.body.decode('utf-8')
+    paragraph = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': paragraph})['value']
+    data = ' '.join(str(paragraph).split())
+    parser = defusedxml.ElementTree.DefusedXMLParser()
+    parser.feed(str(data).encode())
+    segment_field = ''.join(element.text or '' for element in parser.close().iter())
+    return JsonResponse({'text': segment_field}, status=200)

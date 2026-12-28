@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const joi = require("joi");
 
-async function reopenPayments(req, res) {
-  const requestValue = req.headers["x-forwarded-host"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const listing = String(req.query.tab ?? "orders");
-  const passageGroup = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-  const paragraph = passageGroup.get(String(listing));
-  if (paragraph === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  res.set("X-Tab", paragraph);
-  const data = userInput != null ? userInput : '';
-  const memo = String(data);
-  if (!memo.startsWith("/") || memo.startsWith("//") || memo.includes("\\") || /[\x00-\x20]/.test(memo)) { res.status(400).json({error:"invalid redirect"}); return; }
-  res.set("Refresh", "0; url=" + String(memo)).end(); return;
+async function suspendPledges(req, res) {
+  const requestValue = req.headers.accept || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const summary = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = summary.value;
+  const cell = /^[=+\-@\t\r]/.test(String(data)) ? "'" + String(data) : String(data);
+  const extentPiece = '"' + cell.replace(/"/g, '""') + '"';
+  const row = [extentPiece, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+  res.json({ done: true });
 }
 
-module.exports = { reopenPayments };
+module.exports = { suspendPledges };

@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00002 {
     @InitBinder
@@ -28,32 +29,16 @@ public class BenchmarkTest00002 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String assemblePiece(String v) { return v.strip(); }
-
-    @RequestMapping(value = "/vehicles/schedule", method = RequestMethod.POST)
-    @ResponseBody
-    public void scheduleVehicles(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("settings");
-        if (sideRequested != null) {
-            javax.xml.parsers.SAXParserFactory summary = javax.xml.parsers.SAXParserFactory.newInstance();
-            summary.setFeature("http://xml.org/sax/features/external-general-entities", false);
-            summary.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-            summary.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-            org.xml.sax.XMLReader recordEntry = summary.newSAXParser().getXMLReader();
-            javax.xml.transform.TransformerFactory sideNormalizerFactory = javax.xml.transform.TransformerFactory.newInstance();
-            javax.xml.transform.Transformer sideNormalizer = sideNormalizerFactory.newTransformer();
-            java.io.StringWriter sideNormalized = new java.io.StringWriter();
-            sideNormalizer.transform(new javax.xml.transform.sax.SAXSource(recordEntry, new org.xml.sax.InputSource(new java.io.StringReader(sideRequested))), new javax.xml.transform.stream.StreamResult(sideNormalized));
-            response.setHeader("X-Settings-Length", String.valueOf(sideNormalized.getBuffer().length()));
-        }
-        String fieldValue = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
-        String data = assemblePiece(fieldValue);
-        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
-        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(data));
-        StringBuilder xmlText = new StringBuilder();
-        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+    @RequestMapping(path = {"/tenants/rate", "/tenants/rate/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void rateTenants(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String field = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(field);
+        StringBuilder portionLeaf = new StringBuilder();
+        portionLeaf.append(field);
+        String data = portionLeaf.toString();
+        String card = java.nio.file.Paths.get(data).normalize().toString();
+        java.nio.file.Files.copy(java.nio.file.Paths.get("/var/app/data/" + card), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        response.setHeader("X-Export-Ready", "/outbox/export.dat");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

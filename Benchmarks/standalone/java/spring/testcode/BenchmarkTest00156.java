@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00156 {
     @InitBinder
@@ -28,22 +29,14 @@ public class BenchmarkTest00156 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/vendors/suspend", method = RequestMethod.GET)
-    @ResponseBody
-    public void suspendVendors(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String section = id != null ? id : "";
-        java.util.Properties passageTile = new java.util.Properties();
-        passageTile.setProperty("value", "");
-        java.util.Properties page = new java.util.Properties(passageTile);
-        if (!section.isBlank()) { page.setProperty("value", section); }
-        String data = page.getProperty("value");
-        String sheet = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(data), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
-        org.apache.hc.client5.http.classic.methods.HttpGet part = new org.apache.hc.client5.http.classic.methods.HttpGet(sheet);
-        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient paragraphExtent = org.apache.hc.client5.http.impl.classic.HttpClients.custom().disableRedirectHandling().build()) {
-            int clause = paragraphExtent.execute(part, element -> element.getCode());
-            response.setHeader("X-Fetch-Status", String.valueOf(clause));
-        }
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping(path="/registrations/archive", consumes="multipart/form-data")
+    public void archiveRegistrations(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String slot = file != null ? file.getOriginalFilename() : "";
+        java.util.Map.Entry<String, Boolean> noticeEntry = slot.startsWith("\uFEFF") ? java.util.Map.entry(slot.substring(1), true) : java.util.Map.entry(slot, false);
+        String data = noticeEntry.getValue() ? noticeEntry.getKey().strip() : noticeEntry.getKey();
+        if (!data.matches("^[\\t\\n\\r\\x20-\\x7e]+$")) { response.sendError(400); return; }
+        request.getSession().setAttribute("displayName", data);
+        String memo = String.valueOf(request.getSession().getAttribute("displayName"));
+        response.getWriter().print("{\"greetingLength\":" + memo.length() + "}");
     }
 }

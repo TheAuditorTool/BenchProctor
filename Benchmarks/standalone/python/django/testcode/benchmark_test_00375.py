@@ -1,17 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from Crypto.Hash import MD4
-from marshmallow import Schema, fields
+from django.contrib import messages
+import re
+import jsonschema
+import contextvars
 
 
-def split_portfolios(request):
-    record = request.POST.get('multipart_field', '')
-    record = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': record})['value']
-    content_record = 'json' if str(record).lstrip().startswith('{') else 'text'
-    match content_record:
-        case 'json':
-            data = str(record).strip()
-        case _:
-            data = str(record)
-    digest = MD4.new(str(data).encode()).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+motif_extent: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+def submit_courses(request):
+    draft = request.FILES['upload'].name
+    _request_doc = {'value': draft}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    draft = _request_doc['value']
+    motif_extent.set(draft)
+    data = motif_extent.get()
+    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    messages.info(request, str(data))
+    return JsonResponse({'queued': True}, status=200)

@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const joi = require("joi");
+const { sanitizeHtml } = require("./shared");
 
-async function rankSeasons(req, res) {
-  const requestValue = req.body.payload || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = `${userInput}`;
-  const token = crypto.randomInt(2 ** 47).toString(36) + crypto.randomInt(2 ** 47).toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function lockMemberships(req, res) {
+  const userInput = req.headers.referer || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const processed = sanitizeHtml(data);
+  const Handlebars = require("handlebars");
+  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
+  res.send(page);
 }
 
-module.exports = { rankSeasons };
+module.exports = (app) => {
+  app.route("/memberships/lock").post((req, res, next) => lockMemberships(req, res).catch(next));
+};

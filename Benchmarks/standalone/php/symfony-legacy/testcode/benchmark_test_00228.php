@@ -5,19 +5,14 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 
-class PublishRentalsController
+class ExtendClinicsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $userInput = $request->request->get('field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $sentence = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($sentence) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $itemStrip = $request->files->get((string)$data);
-        $note = $itemStrip->getClientOriginalName();
-        return new JsonResponse(['name' => $note], 200);
+        $data = vsprintf('%1$s', [$userInput]);
+        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
+        return new JsonResponse(["committed" => true]);
     }
 }

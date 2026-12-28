@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
-import * as zod from "zod";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
 
-export const unlockExpenses = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.authorization as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const outline = String(req.query.scale ?? "1.5");
-  const contentPiece = parseFloat(String(outline));
-  res.set("X-Scale", String(contentPiece));
-  const data = String(userInput).split(",").map((remark) => remark.trim()).join(",");
-  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
-  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
-  const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
-  res.json({ found: Boolean(teamNode) }); return;
+export const duplicatePrescriptions = async (req: Request, res: Response): Promise<void> => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:duplicatePrescriptions"])).rows[0]?.value ?? "");
+  const slot: string[] = [];
+  slot.push(String(userInput));
+  const data = slot.join("");
+  const contentRow = crypto.getCipherInfo(String(data));
+  if (!contentRow) { res.status(404).json({ error: "unknown cipher" }); return; }
+  const quote = contentRow.keyLength;
+  res.json({ keyLength: quote }); return;
 }
+
+export const storeDuplicatePrescriptions = async (req: Request, res: Response): Promise<void> => {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:duplicatePrescriptions", draft]);
+  res.json({ saved: true });
+};

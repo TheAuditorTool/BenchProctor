@@ -1,35 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+import base64
+import json
+import os
+from flask import request, jsonify
 from flask import session
-from app_runtime import db
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import padding
+import jwt
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("show_contracts", __name__)
-
-
-@bp.post("/contracts/show")
-def show_contracts():
-    requested = request.args.get('folder', '')
-    if requested:
-        quote = session.get('owned_records') or []
-        field_lot = str(requested).strip()
-        if not field_lot.isdigit() or int(field_lot) >= len(quote):
-            return jsonify({'error': 'forbidden'}), 403
-        requested = str(quote[int(field_lot)])
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('folder=' + str(requested),))
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:show_contracts',)) or {'value': ''})['value']
-    if stored_value:
-        data = stored_value
-    else:
-        data = ''
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    if record is None or record['owner'] != session.get('user'):
-        return jsonify({'error': 'forbidden'}), 403
-    return jsonify({'record': dict(record) if record else None}), 200
-
-
-@bp.post("/contracts/show/draft")
-def store_show_contracts():
-    draft = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:show_contracts', draft))
-    return jsonify({'saved': True}), 200
+class DuplicateAccounts(MethodView):
+    def post(self):
+        requested = request.args.get('badge', '')
+        if requested:
+            sheet = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+            with open('/etc/app/keys/' + sheet + '.pub') as fh:
+                requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+            session['badge'] = requested
+        raw_body = request.get_data(as_text=True)
+        raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
+        data = f'{raw_body!s}'
+        header_b64, payload_b64, signature_b64 = str(data).split('.')
+        with open('/etc/app/keys/issuer.pub', 'rb') as fh:
+            record_line = serialization.load_pem_public_key(fh.read())
+        passage_slip = base64.urlsafe_b64decode(signature_b64 + '=' * (-len(signature_b64) % 4))
+        record_line.verify(passage_slip, (header_b64 + '.' + payload_b64).encode(), padding.PKCS1v15(), hashes.SHA256())
+        claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
+        return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

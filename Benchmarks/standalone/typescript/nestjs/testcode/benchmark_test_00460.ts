@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query } from "@nestjs/common";
-import { Response } from "express";
-import * as https from "https";
+import { Controller, Post, Req } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,21 +13,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("departments")
 @UseFilters(FailureFilter)
-export class EstimateLessonsController {
-  @Post()
-  async estimateLessons(@Headers("x-forwarded-for") xff: string, @Query("channel") channelQuery: string): Promise<unknown> {
-    const requestValue = xff || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const channelParam = String(channelQuery ?? "web");
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)));
-    const phrase = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = phrase.value;
-    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
+export class ConfirmDepartmentsController {
+  @Post("confirm")
+  async confirmDepartments(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const detail = String(userInput);
+    const excerptPart = Object.freeze({ payload: detail, size: Buffer.byteLength(detail) });
+    if (excerptPart.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = excerptPart.payload;
+    const memoCard = parseFloat(String(data));
+    req.app.locals.announcement = String(memoCard);
     return { created: true };
   }
 }
-
-@Module({ controllers: [EstimateLessonsController] })
-export class EstimateLessonsModule {}

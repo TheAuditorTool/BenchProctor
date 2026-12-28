@@ -2,42 +2,51 @@
 package testcode
 
 import (
-	"context"
-	"io/ioutil"
 	"net/http"
 	"strconv"
+	"strings"
 )
 
-func ApproveMenus(w http.ResponseWriter, r *http.Request) {
+func TallyRosters(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	title := r.Header.Get("X-Forwarded-Host")
-	extentEntry := context.WithValue(context.Background(), ctxKey("request_value"), title)
-	data, _ := extentEntry.Value(ctxKey("request_value")).(string)
-	paragraph := r.URL.Query().Get("monitor")
-	if paragraph == "" {
-		paragraph = "status"
+	if contract := r.Header.Get("X-Contract"); contract != "" {
+		if !aclCheck(sessionUser(r), "admin") {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var panel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&panel)
+		w.Header().Set("X-Contract-Name", panel)
 	}
-	part := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
-	clause, sheetSlip := part[paragraph]
-	if !sheetSlip {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
-		return
-	}
-	field := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	if sample, err := field.Head(clause); err == nil {
-		sample.Body.Close()
-		w.Header().Set("X-Monitor-Status", strconv.Itoa(sample.StatusCode))
-	}
-	snapshot := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := snapshot.Get(data)
+	pieceSheet := r.Header.Get("X-Custom-Header")
+	row, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "forbidden", http.StatusForbidden)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
+	var noticeRecord []string
+	for row.Next() {
+		var noticeExtent string
+		if row.Scan(&noticeExtent) == nil {
+			noticeRecord = append(noticeRecord, noticeExtent)
+		}
+	}
+	row.Close()
+	sentenceBatch, err := strconv.Atoi(strings.TrimSpace(pieceSheet))
+	if err != nil || sentenceBatch < 0 || sentenceBatch >= len(noticeRecord) {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	noteStack := noticeRecord[sentenceBatch]
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", noteStack).Scan(&docName)
+	w.Header().Set("X-Record", docName)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

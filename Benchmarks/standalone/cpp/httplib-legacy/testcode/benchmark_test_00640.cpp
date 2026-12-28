@@ -1,34 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <unistd.h>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-void track_programs(const httplib::Request &req, httplib::Response &res)
+struct ExtendRewardsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ExtendRewardsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_header_value("Accept-Language");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    do {
-        if (_opt_copy[0] == '\0') break;
-        std::cout << "showing locale " << _opt_copy << std::endl;
-    } while (0);
-    delete[] _opt_copy;
-    std::string user_input = req.get_param_value("id");
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    char *_p = static_cast<char *>(std::malloc(data.size() + 1));
-    if (_p == nullptr) return;
-    std::memcpy(_p, data.c_str(), data.size() + 1);
-    std::size_t _keep = std::strcspn(_p, ";");
-    char *subject = static_cast<char *>(std::realloc(_p, _keep));
-    if (subject == nullptr) { std::free(_p); return; }
-    std::cout.write(subject, static_cast<std::streamsize>(_keep));
-    std::cout << std::endl;
-    std::free(subject);
+    std::string user_input = req.body;
+    std::string data;
+    data.reserve(user_input.size());
+    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
+    EVP_MD_CTX *note_slip = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int portion_part = 0;
+    EVP_DigestInit_ex(note_slip, EVP_blake2b512(), nullptr);
+    EVP_DigestUpdate(note_slip, data.data(), data.size());
+    EVP_DigestFinal_ex(note_slip, _digest, &portion_part);
+    EVP_MD_CTX_free(note_slip);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
 }

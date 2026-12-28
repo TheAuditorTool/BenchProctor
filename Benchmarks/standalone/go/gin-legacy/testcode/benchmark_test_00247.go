@@ -2,33 +2,33 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
-	"io/ioutil"
+	"fmt"
+	"log"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func ReserveLocations(c *gin.Context) {
-	snapshot, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func BatchShipments(c *gin.Context) {
+	sheet := c.GetHeader("X-Shortcut")
+	if sheet == "" {
+		sheet = "orders"
+	}
+	stripTile := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	text, draft := stripTile[sheet]
+	if !draft {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	excerptGroup := string(snapshot)
-	title := strings.Split(excerptGroup, ",")
-	data := strings.Join(title, " ")
-	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
-	reportPage := reportPages.Lookup(data)
-	if reportPage == nil {
-		reportPage = reportPages.Lookup("daily")
+	log.Printf("request shortcut=%s", text)
+	slot := c.GetHeader("Referer")
+	_ = (&yaml.Node{}).Encode(slot)
+	data := slot
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	var pageBuf bytes.Buffer
-	if err := reportPage.Execute(&pageBuf, nil); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Data(200, "text/html", pageBuf.Bytes())
+	c.Header("Refresh", fmt.Sprintf("0; url=%s", data))
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -2,22 +2,39 @@
 package testcode
 
 import (
-	"context"
+	"encoding/binary"
+	"encoding/hex"
 	"net/http"
-	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func HoldBids(c *gin.Context) {
-	phrase := c.PostForm("field")
-	data := strings.Join(strings.FieldsFunc(phrase, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func ActivateLessons(c *gin.Context) {
+	remark := c.Request.Header.Values("X-Tag")
+	var segmentLot string
+	if len(remark) > 0 {
+		segmentLot = remark[0]
+	}
+	_ = (&yaml.Node{}).Encode(segmentLot)
+	var extent []string
+	for _, field := range strings.Split(segmentLot, ",") {
+		if field != "" {
+			extent = append(extent, field)
+		}
+	}
+	data := strings.Join(extent, ",")
+	const unitPriceCents uint32 = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid quantity")
 		return
 	}
-	redisClient.HSet(context.Background(), "session:"+sessionUser(c.Request), map[string]interface{}{"display_name": data, "locale": "en"})
-	c.JSON(200, gin.H{"code": "OK"})
+	settlementRecord := make([]byte, 12)
+	copy(settlementRecord[0:4], "SETL")
+	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(quantity)*unitPriceCents)
+	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
+	c.JSON(http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
 }

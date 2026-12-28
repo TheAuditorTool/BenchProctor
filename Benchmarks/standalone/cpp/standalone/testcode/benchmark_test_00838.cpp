@@ -2,13 +2,13 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <cstring>
 #include <unistd.h>
-#include <fstream>
+#include <sys/socket.h>
+#include <netdb.h>
+#include <sstream>
 
-struct CompendiumCard { virtual std::string deliver_leaf() const = 0; virtual ~CompendiumCard() = default; };
-struct GazetteExtent : CompendiumCard { std::string item; explicit GazetteExtent(const std::string &field_block) : item(field_block) {} std::string deliver_leaf() const override { return item; } };
-
-void approve_registrations(int, char **)
+void price_clinics(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -20,9 +20,24 @@ void approve_registrations(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    GazetteExtent note(user_input);
-    const CompendiumCard &listing = note;
-    std::string data = listing.deliver_leaf();
-    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
-    _csv << "user," << data << ",exported" << std::endl;
+    std::ostringstream slot;
+    slot << user_input;
+    std::string data = slot.str();
+    struct addrinfo _hints;
+    std::memset(&_hints, 0, sizeof(_hints));
+    _hints.ai_family = AF_UNSPEC;
+    _hints.ai_socktype = SOCK_DGRAM;
+    struct addrinfo *_ai = nullptr;
+    if (getaddrinfo(data.c_str(), "8125", &_hints, &_ai) == 0 && _ai) {
+        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
+        static const char _metric[] = "orders.created:1|c";
+        if (_sock >= 0) { sendto(_sock, _metric, sizeof(_metric) - 1, 0, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
+        freeaddrinfo(_ai);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    price_clinics(argc, argv);
+    return 0;
 }

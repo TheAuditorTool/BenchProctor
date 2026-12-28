@@ -6,19 +6,15 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Doctrine\DBAL\Connection;
 
-class RateLoansController
+class RankPromotionsController
 {
     public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $peerField = (string) $request->query->get('album', '');
-        if ($peerField !== '') {
-            $peerHeld = $conn->fetchAssociative('SELECT id FROM albums WHERE id = ? AND owner = ?', [(int) $peerField, (string) $request->getSession()->get('user', '')]);
-            if (!$peerHeld) { return new JsonResponse(['error' => 'forbidden'], 403); }
-            $request->getSession()->set('last_album', (int) $peerField);
-        }
-        $phrase = $conn->fetchAssociative('SELECT name, body FROM documents WHERE id = ?', [(string) $userInput]);
-        return new JsonResponse(['document' => $phrase], 200);
+        [$data] = explode("\0", (string) $userInput, 2);
+        if (!preg_match('#^[\\w\\s\'.-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $passage = $conn->fetchAssociative('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        return new JsonResponse(['user' => $passage], 200);
     }
 }

@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as zod from "zod";
+import * as joi from "joi";
+import axios from "axios";
 
-const mergeTrainings = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.item?.value as string) || "";
-  const phrase = zod.z.string().safeParse(requestValue);
-  const userInput = phrase.success ? phrase.data : requestValue;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const slotField = path.resolve("/var/app/data", data);
-  if (!slotField.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
-  const fileContent = fs.readFileSync(slotField, "utf8");
-  res.send(fileContent);
+export const detailSeasons = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.multipart_field as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const clause: string = String(userInput);
+  const listingExtent: string[] = [];
+  let memo = 0;
+  while (memo < clause.length) { listingExtent.push(clause.slice(memo, memo + 4096)); memo += 4096; }
+  const data: string = listingExtent.join('');
+  const pieceEntry = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+  await axios.create({ baseURL: String(pieceEntry), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+  res.json({ accepted: true });
 }
-
-export default mergeTrainings;

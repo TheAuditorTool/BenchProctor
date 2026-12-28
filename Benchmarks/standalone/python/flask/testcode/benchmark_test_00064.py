@@ -1,22 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, send_file
-import os
-from flask import request
-from marshmallow import Schema, fields
+from flask.views import MethodView
+import re
+from flask import request, jsonify
+import json
 
 
-bp = Blueprint("close_promotions", __name__)
-
-
-@bp.post("/close", endpoint="promotions_close")
-def close_promotions():
-    sentence = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    sentence = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sentence})['value']
-    kind = 'json' if str(sentence).lstrip().startswith('{') else 'text'
-    match kind:
-        case 'json':
-            data = str(sentence).strip()
-        case _:
-            data = str(sentence)
-    checked_path = os.path.normpath(data)
-    return send_file('/var/app/data/' + str(checked_path))
+class UpdateTerms(MethodView):
+    def post(self):
+        requested = request.args.get('theme', '')
+        if requested:
+            if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", requested):
+                return jsonify({'error': 'forbidden'}), 400
+        posting = (request.form.getlist('tags') or [''])[0]
+        try:
+            data = json.loads(posting).get('value', posting)
+        except (json.JSONDecodeError, AttributeError):
+            data = posting
+        with open('/var/log/app/audit.log', 'a') as audit:
+            audit.write('user action: %s\n' % (data,))
+        return jsonify({"result": "success", "theme": requested})

@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
+const http = require("http");
+const express = require("express");
 
-async function reschedulePayments(req, res) {
-  const requestValue = req.body || "";
-  const Ajv = require("ajv");
-  const listing = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(listing);
-  const userInput = listing.value;
+async function notifyStores(req, res) {
+  const userInput = req.body?.field || "";
   const data = String(userInput).replace(/\u0000/g, "");
-  res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+  const snapshot = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+  http.get(snapshot);
+  res.json({ done: true });
 }
 
-module.exports = reschedulePayments;
+const router = express.Router();
+router.post("/notify", notifyStores);
+module.exports = router;

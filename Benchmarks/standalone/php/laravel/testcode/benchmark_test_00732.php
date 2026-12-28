@@ -3,16 +3,25 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class RankToursController
+class ReserveUnitsController
 {
-    public function __invoke(Request $request)
+    public function reserveUnits(Request $request)
     {
-        $userInput = $request->query('id', '');
+        $userInput = $request->cookie('session_token', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        [$data] = explode("\0", (string) $userInput, 2);
-        \Illuminate\Support\Facades\Cookie::queue('__Host-session', (string)$data, 0, '/', null, true, true, false, 'strict');
-        return response()->json(['ok' => 1], 200);
+        ['value' => $data] = ['value' => $userInput];
+        $peerField = (string) $request->header('X-Project', '');
+        if ($peerField !== '') {
+            $peerOwnedRecords = (array) session('owned_records', []);
+            $peerPosition = trim((string) $peerField);
+            if (!ctype_digit($peerPosition) || !array_key_exists((int) $peerPosition, array_values($peerOwnedRecords))) { return response()->json(['error' => 'forbidden'], 403); }
+            $peerOwnedRecord = (string) array_values($peerOwnedRecords)[(int) $peerPosition];
+            session(['last_project' => $peerOwnedRecord]);
+        }
+        $document = DB::selectOne('SELECT name, body FROM documents WHERE id = ?', [(string) $data]);
+        return response()->json(['document' => $document], 200);
     }
 }

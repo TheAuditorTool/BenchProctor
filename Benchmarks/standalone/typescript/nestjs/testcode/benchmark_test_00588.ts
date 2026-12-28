@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Module, Post, Query, Res, UsePipes, ValidationPipe, BadRequestException, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as libxmljs from "libxmljs";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as childProcess from "child_process";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -17,21 +20,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("customers")
+@Controller()
 @UseFilters(FailureFilter)
-export class PublishCustomersController {
-  @RequestMapping({ path: "publish", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async publishCustomers(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const received = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = received;
-    const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
-    const userMatches = usersXml.find("//user[name='" + data + "']");
-    return { found: userMatches.length > 0 };
+export class ReassignAgreementsController {
+  @Post()
+  @UsePipes(new ValidationPipe())
+  async reassignAgreements(@Body() dto: UserInputDto, @Query("probe") probeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = dto.payload;
+    const outline = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(outline);
+    const userInput = outline.value;
+    const rowPage = String(probeQuery ?? "ls");
+    if (!["ls", "cat", "date", "whoami"].includes(rowPage)) { throw new ForbiddenException({error:'forbidden'}); }
+    res.set("X-Probe", rowPage);
+    let data;
+    try { data = JSON.parse(userInput).value || ""; }
+    catch (taskFailure) { data = String(userInput); }
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    childProcess.execSync("echo " + data);
+    return { created: true };
   }
 }
 
-@Module({ controllers: [PublishCustomersController] })
-export class PublishCustomersModule {}
+@Module({ controllers: [ReassignAgreementsController] })
+export class ReassignAgreementsModule {}

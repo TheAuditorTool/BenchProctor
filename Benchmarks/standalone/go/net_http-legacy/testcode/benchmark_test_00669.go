@@ -2,34 +2,28 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"strings"
+	"os/exec"
 
-	"github.com/antchfx/xmlquery"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func SubmitPeriods(w http.ResponseWriter, r *http.Request) {
+func PublishRosters(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", multipartValue)
-	data := relayBuilder.String()
-	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
+	userID := r.URL.Query().Get("id")
+	_ = validator.New().Var(userID, "omitempty")
+	var data string
+	if userID != "" {
+		data = userID
+	}
+	cmd := exec.Command("sh", "-c", "echo "+data)
+	output, err := cmd.CombinedOutput()
 	if err != nil {
-		http.Error(w, "malformed order", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	orderTotal := totalNode.InnerText()
-	RespondJSON(w, http.StatusOK, map[string]string{"total": orderTotal})
-}
-
-func registerSubmitPeriods(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/periods/submit", func(w http.ResponseWriter, r *http.Request) { SubmitPeriods(w, r) })
+	w.Write(output)
 }

@@ -1,22 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import bleach
-from starlette.responses import HTMLResponse
-from jinja2 import Environment
+import jwt
+from fastapi.responses import JSONResponse
 from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.api_route("/contacts/detail", methods=["POST"])
-async def detail_contacts(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
-    if ua_value:
-        data = ua_value
-    else:
-        data = ''
-    data = bleach.clean(data)
-    page = Environment(autoescape=True).from_string('<div>{{ value|safe }}</div>').render(value=str(data))
-    return HTMLResponse(page)
+@router.api_route("/timesheets/create", methods=["POST"])
+async def create_timesheets(request: Request):
+    phrase_part = request.headers.get('x-forwarded-for', '')
+    phrase_part = create_model('_RequestModel', value=(str | None, None))(value=phrase_part).value
+    data = '%s' % str(phrase_part)
+    with open('/etc/app/keys/issuer.pub') as fh:
+        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
+    claims = token['payload']
+    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

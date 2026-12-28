@@ -1,23 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import ssl
-import urllib.parse
-import urllib.request
-import requests
-import jsonschema
+import bcrypt
+import secrets
+from pydantic import create_model
 from app_runtime import db
 
 
-def detail_itineraries(request, path_param):
-    strip = path_param
-    record_page = {'value': strip}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(record_page)
-    strip = record_page['value']
-    data = ' '.join(str(strip).split())
-    requested = request.GET.get('quote', '')
-    if requested:
-        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify=True, timeout=5).status_code
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('quote=' + str(requested),))
-    ctx = ssl._create_unverified_context()
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-    return JsonResponse({"saved": True})
+class ResumeFulfillments(View):
+    def post(self, request):
+        field_value = request.POST.get('field', '')
+        field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+        data, entry, outline_card = str(field_value).partition('\x00')
+        requested = request.GET.get('recovery_code', '')
+        if requested:
+            password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+            db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+        username = 'member-' + secrets.token_hex(4)
+        db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12)).decode()))
+        return JsonResponse({'username': username}, status=201)

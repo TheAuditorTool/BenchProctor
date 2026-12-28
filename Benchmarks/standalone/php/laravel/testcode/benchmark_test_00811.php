@@ -4,17 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ListPledgesController
+class ConfirmWarrantiesController
 {
     public function __invoke(Request $request)
     {
         $userInput = $request->getContent();
-        $sheet = ['value' => $userInput];
-        $data = $sheet['value'] ?? '';
-        $rows = (int) $data;
-        $rowStack = (float) $rows * 8;
-        if (abs($rowStack) >= PHP_INT_MAX) { return response()->json(['error' => 'quantity too large'], 400); }
-        $slots = new \SplFixedArray((int) $rowStack);
-        return response()->json(['slots' => $slots->getSize()], 200);
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        ['value' => $data] = ['value' => $userInput];
+        $hasher = new \phpseclib4\Crypt\Hash('md5');
+        $digest = bin2hex($hasher->hash((string)$data));
+        return response()->json(['digest' => $digest], 200);
     }
 }

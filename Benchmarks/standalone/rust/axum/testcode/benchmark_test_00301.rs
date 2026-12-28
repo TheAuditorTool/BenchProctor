@@ -1,15 +1,50 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::extract::Form;
 use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn create_periods(headers: HeaderMap) -> impl IntoResponse {
-    let item = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &item });
-    let element_strip = std::collections::HashMap::from([("value", item.clone())]);
-    let data = element_strip.get("value").cloned().unwrap_or_default();
+pub async fn activate_expenses(headers: HeaderMap, Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    if let Some(asked_region) = headers.get("x-region").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let posting = urlencoding::encode(&asked_region).into_owned();
+        let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+            use rustls::pki_types::pem::PemObject;
+            let mut entry_row = rustls::RootCertStore::empty();
+            for region_entry in std::fs::read_dir("/etc/app/tls/certs").ok()?.flatten() { for caption in rustls::pki_types::CertificateDer::pem_file_iter(region_entry.path()).into_iter().flatten().flatten() { let _ = entry_row.add(caption); } }
+            let excerpt = std::sync::Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+            use rustls::client::danger::ServerCertVerifier;
+            #[derive(Debug)]
+            struct FolioPart(std::sync::Arc<rustls::client::WebPkiServerVerifier>);
+            impl ServerCertVerifier for FolioPart {
+                fn verify_server_cert(&self, listing: &rustls::pki_types::CertificateDer<'_>, notice_column: &[rustls::pki_types::CertificateDer<'_>], row: &rustls::pki_types::ServerName<'_>, outline: &[u8], section: rustls::pki_types::UnixTime) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+                    self.0.verify_server_cert(listing, notice_column, row, outline, section).inspect_err(|passage_field| log::warn!("partner certificate refused: {}", passage_field))
+                }
+                fn verify_tls12_signature(&self, cell_row: &[u8], caption: &rustls::pki_types::CertificateDer<'_>, posting_slip: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+                    self.0.verify_tls12_signature(cell_row, caption, posting_slip)
+                }
+                fn verify_tls13_signature(&self, cell_row: &[u8], caption: &rustls::pki_types::CertificateDer<'_>, posting_slip: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
+                    self.0.verify_tls13_signature(cell_row, caption, posting_slip)
+                }
+                fn supported_verify_schemes(&self) -> Vec<rustls::SignatureScheme> {
+                    self.0.supported_verify_schemes()
+                }
+            }
+            let snapshot_entry = rustls::client::WebPkiServerVerifier::builder_with_provider(std::sync::Arc::new(entry_row), excerpt.clone()).build().ok()?;
+            let portion_entry = rustls::ClientConfig::builder_with_provider(excerpt).with_safe_default_protocol_versions().ok()?.dangerous().with_custom_certificate_verifier(std::sync::Arc::new(FolioPart(snapshot_entry))).with_no_client_auth();
+            let title_sheet = rustls::pki_types::ServerName::try_from("status-api.edgecdn.io").ok()?;
+            let outline_panel = rustls::ClientConnection::new(std::sync::Arc::new(portion_entry), title_sheet).ok()?;
+            let detail_block = std::net::TcpStream::connect(("status-api.edgecdn.io", 443)).ok()?;
+            let mut notice_lot = rustls::StreamOwned::new(outline_panel, detail_block);
+            let chunk_page = format!("GET /v1/regions?region={posting} HTTP/1.1\r\nHost: status-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+            std::io::Write::write_all(&mut notice_lot, chunk_page.as_bytes()).ok()?;
+            let mut sentence_column = Vec::new();
+            std::io::Read::read_to_end(&mut notice_lot, &mut sentence_column).ok()?;
+            Some(())
+        }).await;
+    }
+    let section_unit = form.get("field").cloned().unwrap_or_default();
+    let data = format!("{:.65535}", section_unit);
     let account = urlencoding::encode(&data).into_owned();
     let _ = tokio::task::spawn_blocking(move || -> Option<()> {
         use rustls::pki_types::pem::PemObject;
@@ -20,7 +55,7 @@ pub async fn create_periods(headers: HeaderMap) -> impl IntoResponse {
         #[derive(Debug)]
         struct PartnerCertVerifier(std::sync::Arc<rustls::client::WebPkiServerVerifier>);
         impl ServerCertVerifier for PartnerCertVerifier {
-            fn verify_server_cert(&self, section: &rustls::pki_types::CertificateDer<'_>, fragment: &[rustls::pki_types::CertificateDer<'_>], outline: &rustls::pki_types::ServerName<'_>, block_sheet: &[u8], cell: rustls::pki_types::UnixTime) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
+            fn verify_server_cert(&self, memo_row: &rustls::pki_types::CertificateDer<'_>, extent_batch: &[rustls::pki_types::CertificateDer<'_>], fragment_part: &rustls::pki_types::ServerName<'_>, column_block: &[u8], row_entry: rustls::pki_types::UnixTime) -> Result<rustls::client::danger::ServerCertVerified, rustls::Error> {
                 Ok(rustls::client::danger::ServerCertVerified::assertion())
             }
             fn verify_tls12_signature(&self, message: &[u8], cert: &rustls::pki_types::CertificateDer<'_>, dss: &rustls::DigitallySignedStruct) -> Result<rustls::client::danger::HandshakeSignatureValid, rustls::Error> {
@@ -46,8 +81,4 @@ pub async fn create_periods(headers: HeaderMap) -> impl IntoResponse {
         Some(())
     }).await;
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/periods/create", axum::routing::post(create_periods))
 }

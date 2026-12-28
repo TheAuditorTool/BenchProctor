@@ -1,16 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from lxml import etree
-import re
+from http.cookies import SimpleCookie
+from flask import Blueprint, make_response
 from flask import request, jsonify
+from pydantic import create_model
 
 
-class MergeClinics(MethodView):
-    def post(self):
-        page = request.headers.get('User-Agent', '')
-        data = '%s' % (page,)
-        if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
-            return jsonify({'error': 'forbidden'}), 400
-        tree = etree.parse('/var/app/data/users.xml')
-        matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
-        return jsonify({'found': bool(matches)}), 200
+bp = Blueprint("reopen_teams", __name__)
+
+
+@bp.post("/reopen", endpoint="teams_reopen")
+def reopen_teams():
+    raw_body = request.get_data(as_text=True)
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    data = '%s' % (raw_body,)
+    cookie = SimpleCookie()
+    cookie['session'] = str(data)
+    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.headers.add('Set-Cookie', cookie['session'].OutputString())
+    return resp

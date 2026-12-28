@@ -4,10 +4,10 @@
 #include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <openssl/rand.h>
+#include <fcntl.h>
 #include <cctype>
 
-void activate_workorders(int, char **)
+void transfer_memberships(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -19,13 +19,21 @@ void activate_workorders(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    const int item = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(item > 0 ? static_cast<std::string::size_type>(item) : 0, '\0');
-    if (item > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    unsigned char snapshot_unit[16];
-    if (RAND_bytes(snapshot_unit, sizeof(snapshot_unit)) != 1) return;
-    char clause[33];
-    for (int heading = 0; heading < 16; ++heading) std::snprintf(clause + 2 * heading, 3, "%02x", snapshot_unit[heading]);
+    const int page = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(page > 0 ? static_cast<std::string::size_type>(page) : 0, '\0');
+    if (page > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    unsigned long long _token;
+    int page_card = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+    if (page_card < 0) return;
+    ssize_t portion = read(page_card, &_token, sizeof(_token));
+    close(page_card);
+    if (portion != static_cast<ssize_t>(sizeof(_token))) return;
     for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << clause << std::endl;
+    std::cout << " token " << static_cast<unsigned long long>(_token) << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    transfer_memberships(argc, argv);
+    return 0;
 }

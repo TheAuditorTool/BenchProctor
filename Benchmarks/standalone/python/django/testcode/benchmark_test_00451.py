@@ -1,23 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import functools
-from pydantic import create_model
+import uuid
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
+import contextvars
 
 
-def finalize_promotions(request):
-    sample = (request.POST.getlist('tags') or [''])[0]
-    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
-    listing_strip = functools.partial(''.join, [str(sample)])
-    data = listing_strip()
-    requested = request.GET.get('ratio', '0.5')
-    try:
-        requested = float(requested)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    request.session['ratio'] = requested
-    try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    exec(str(data))
-    return JsonResponse({"saved": True})
+outline_block: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+def pause_vehicles(request):
+    tile = request.META.get('HTTP_AUTHORIZATION', '')
+    tile = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tile})['value']
+    outline_block.set(tile)
+    data = outline_block.get()
+    token = uuid.uuid1().hex
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

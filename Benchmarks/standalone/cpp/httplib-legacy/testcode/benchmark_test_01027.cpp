@@ -1,28 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <ctime>
-#include <limits>
+#include <sstream>
 #include "httplib.h"
 
-struct NotebookRecord { virtual std::string combine_group() const = 0; virtual ~NotebookRecord() = default; };
-struct RegisterPanel : NotebookRecord { std::string card; explicit RegisterPanel(const std::string &s) : card(s) {} std::string combine_group() const override { return card; } };
-
-void show_menus(const httplib::Request &req, httplib::Response &res)
+void hold_discounts(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("offset");
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    if (_opt_n != 0) std::cout << "offset=" << (1000 / _opt_n) << '\n';
-    std::string user_input = req.form.get_field("multipart_field");
-    RegisterPanel topic_group(user_input);
-    const NotebookRecord &snapshot = topic_group;
-    std::string data = snapshot.combine_group();
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    const long _now = static_cast<long>(std::time(nullptr));
-    const long _slot = _now % _d;
-    std::cout << "worker " << _slot << std::endl;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.body;
+    const std::string::size_type _max_len = 1048576;
+    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
+    std::string data = _bounded(user_input);
+    const std::string _opt = req.get_param_value("lang");
+    std::string _opt_text;
+    for (char _opt_c : _opt) {
+        if (_opt_c == '&') _opt_text += "&amp;";
+        else if (_opt_c == '<') _opt_text += "&lt;";
+        else if (_opt_c == '>') _opt_text += "&gt;";
+        else if (_opt_c == '"') _opt_text += "&quot;";
+        else if (_opt_c == '\'') _opt_text += "&#39;";
+        else _opt_text.push_back(_opt_c);
+    }
+    std::cout << "locale=" << _opt_text << '\n';
+    std::ostringstream _out;
+    _out << "<main class=\"profile\"><h1>" << data << "</h1></main>";
+    std::string _html = _out.str();
+    res.set_content(_html, "text/html");
 }

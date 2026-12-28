@@ -3,31 +3,42 @@ package testcode
 
 import (
 	"context"
-	"encoding/hex"
-	"io"
+	"log"
 	"net/http"
+	"os/exec"
+	"regexp"
+	"strings"
+	"time"
 
-	"golang.org/x/crypto/blake2b"
 	"gopkg.in/yaml.v3"
 )
 
-type ActivateWarehousesHandler struct{}
-
-func (ActivateWarehousesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ExtendCustomers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	topic := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(topic)
-	panelItem := context.WithValue(context.Background(), ctxKey("request_value"), topic)
-	data, _ := panelItem.Value(ctxKey("request_value")).(string)
-	digest, _ := blake2b.New256(nil)
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
-}
-
-func registerActivateWarehouses(serveMux *http.ServeMux) {
-	serveMux.Handle("/warehouses/activate", ActivateWarehousesHandler{})
+	cell := r.Header.Get("User-Agent")
+	_ = (&yaml.Node{}).Encode(cell)
+	segments := strings.Split(cell, ",")
+	data := strings.Join(segments, " ")
+	quotePage := r.Header.Get("X-Direction")
+	if quotePage == "" {
+		quotePage = "asc"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(quotePage) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	log.Printf("request direction=%s", quotePage)
+	entry := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
+	if !entry[data] {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, data)
+	output, _ := cmd.CombinedOutput()
+	w.Write(output)
 }

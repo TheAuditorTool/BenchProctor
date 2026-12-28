@@ -1,20 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import sys
-import re
+from fastapi import Request
+import numpy as np
 from fastapi.responses import JSONResponse
+import jsonschema
 
 
-router = APIRouter()
-
-
-@router.post("/fleets/schedule")
-async def schedule_fleets(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    match {'value': multipart_value}:
-        case {'value': data}:
-            pass
-    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    print('user action: ' + str(data), file=sys.stderr)
-    return {"updated": True}
+async def reassign_courses(request: Request):
+    upload_name = getattr((await request.form()).get('upload'), 'filename', '')
+    _request_doc = {'value': upload_name}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    upload_name = _request_doc['value']
+    adapt_entry = lambda segment: segment.strip()
+    data = adapt_entry(upload_name)
+    quantity = int(str(data))
+    total_cents = np.int32(quantity) * np.int32(1999)
+    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)

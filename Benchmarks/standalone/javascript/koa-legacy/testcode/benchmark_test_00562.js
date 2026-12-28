@@ -1,19 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const zod = require("zod");
 
-const suspendPlans = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const block = String(ctx.query.locale ?? "en");
-  if (!/^[a-zA-Z0-9 _.#%]+$/.test(block)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Locale", block);
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  fs.appendFileSync("report.csv", data + ",ok\n");
-  ctx.body = { status: "ok" };
+const showBatches = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const recordCount = parseInt(String(data), 10);
+  const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
+  ctx.body = { slots: offsets.length }; return;
 }
 
-module.exports = { suspendPlans };
+module.exports = showBatches;

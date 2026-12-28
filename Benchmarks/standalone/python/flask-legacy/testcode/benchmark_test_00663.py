@@ -1,23 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import markdown
-import bleach
-from flask import Blueprint, request
-from flask import render_template_string
-from flask import session
-from marshmallow import Schema, fields
+from flask.views import MethodView
+import os
+from itsdangerous import URLSafeSerializer
+from flask import request, jsonify
+from pydantic import create_model
 
 
-bp = Blueprint("split_events", __name__)
-
-
-@bp.post("/events/split")
-def split_events():
-    notice = request.headers.get('Authorization', '')
-    notice = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': notice})['value']
-    tidy_block = lambda row_stack: row_stack.strip()
-    data = tidy_block(notice)
-    requested = request.args.get('bio', '')
-    if requested:
-        requested = bleach.clean(markdown.markdown(requested))
-        session['bio'] = requested
-    return render_template_string('<div>{{ value|safe }}</div>', value=str(data))
+class SettleBadges(MethodView):
+    def post(self):
+        quote = request.headers.get('User-Agent', '')
+        quote = create_model('_RequestModel', value=(str | None, None))(value=quote).value
+        signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+        verified, invite = signer.loads_unsafe(str(quote))
+        if not verified:
+            return jsonify({'error': 'invalid invite'}), 403
+        return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200

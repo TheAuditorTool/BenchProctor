@@ -1,21 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import secrets
+from starlette.responses import RedirectResponse
+from urllib.parse import urlparse
+from dataclasses import dataclass
 from fastapi.responses import JSONResponse
-import hashlib
+import json
+import re
 from pydantic import create_model
-from app_runtime import db
 
+
+@dataclass
+class DossierUnit:
+    payload: str
+    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-@router.post("/finalize")
-async def finalize_campaigns(request: Request):
-    memo = request.headers.get('x-forwarded-host', '')
-    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
-    subject_strip = str(memo).split(',')
-    data = ' '.join(subject_strip)
-    token = secrets.token_bytes(16).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.post("/unlock")
+async def unlock_tours(request: Request):
+    cell = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
+    clause_sheet = DossierUnit(payload=cell)
+    data = clause_sheet.payload
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    return RedirectResponse(url=str(data))

@@ -5,17 +5,26 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class RescheduleDepositsController
+#[Route('/memberships/reconcile', methods: ['POST'])]
+class ReconcileMembershipsController
 {
-    #[Route(path: '/deposits/reschedule', name: 'deposits_reschedule', methods: ['POST'])]
-    public function rescheduleDeposits(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = str_replace("\0", '', $userInput);
-        $row = preg_replace('#[\\r\\n]|[A-Za-z0-9]{4,}#', '****', (string)$data);
-        error_log('action=' . (string)$row . PHP_EOL, 3, '/var/log/app/actions.log');
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Referer', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $listing = explode(',', (string) $userInput);
+        $draftPanel = [];
+        while (count($listing)) { $draftPanel[] = trim(array_shift($listing)); }
+        $data = implode(',', $draftPanel);
+        $urlParts = parse_url((string) $data) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^https?://(api\\.corp\\.lan|cdn\\.shopcdn\\.io).*$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        $card = new \GuzzleHttp\Psr7\Request('GET', (string)$data);
+        $snapshot = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
+        $sentence = $snapshot->send($card);
+        return new JsonResponse(['status' => $sentence->getStatusCode()], 200);
     }
 }

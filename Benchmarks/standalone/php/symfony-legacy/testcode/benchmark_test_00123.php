@@ -4,18 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Annotation\Route;
 
-class ResumeChannelsController
+#[Route(name: 'deposits_', path: '/deposits')]
+class ScheduleDepositsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route('/schedule/{id<.+>}', methods: ['POST'])]
+    public function scheduleDeposits(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = str_replace("\0", '', $userInput);
-        $peerField = (string) $request->headers->get('X-Currency-Order', 'code');
-        $memo = $conn->fetchAllAssociative('SELECT * FROM currencies ORDER BY ' . $conn->getDatabasePlatform()->quoteSingleIdentifier((string)$peerField));
-        $conn->executeQuery('SELECT * FROM users WHERE id = \'' . $data . '\'');
-        return new JsonResponse(["currencies" => $memo, "committed" => true]);
+        $card = explode(',', (string) $userInput);
+        $recordSlip = [];
+        while (count($card)) { $recordSlip[] = trim(array_shift($card)); }
+        $data = implode(',', $recordSlip);
+        $slot = realpath('/var/app/data/' . $data);
+        if ($slot === false || strpos($slot, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
+        return new \Symfony\Component\HttpFoundation\BinaryFileResponse((string)$slot);
     }
 }

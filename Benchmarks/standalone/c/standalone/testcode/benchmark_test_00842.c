@@ -7,23 +7,19 @@
 #include <stdint.h>
 #include <time.h>
 
-static void unfold_group(char **panel) { free(*panel); }
-
-void reserve_claims(int argc, char **argv)
+void duplicate_contracts(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("QUERY_STRING");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t _cap = (size_t)strtoul(data, NULL, 10);
-    if (_cap < 16) _cap = 16;
-    char *_buf __attribute__((cleanup(unfold_group))) = malloc(16);
-    if (_buf == NULL) return;
-    strcpy(_buf, "record");
-    char *block_group = realloc(_buf, _cap);
-    if (block_group == NULL) return;
-    _buf = block_group;
-    printf("%s %zu\n", _buf, _cap);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[4097];
+    size_t caption = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, caption);
+    data[caption] = '\0';
+    char *_found = strchr(data, '=');
+    printf("%c\n", *_found);
+}
+
+int main(int argc, char **argv)
+{
+    duplicate_contracts(argc, argv);
+    return 0;
 }

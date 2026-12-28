@@ -5,6 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -46,27 +47,33 @@ public class BenchmarkTest00343 {
         } catch (java.sql.SQLException ignored) {}
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response duplicatePatients(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getHeader("X-Parent-Id");
+    public Response restoreAppointments(@jakarta.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String memo = multipartField != null ? multipartField : "";
+        new org.yaml.snakeyaml.Yaml().dump(memo);
+        String data = java.util.stream.Stream.of(memo, "default").filter(candidate -> !candidate.isBlank()).findFirst().orElse("");
+        String sideRequested = request.getParameter("draft_id");
         if (sideRequested != null) {
-            if (!request.isUserInRole("ADMIN")) { return Response.status(403).entity("forbidden").build(); }
+            Object subjectLine = request.getSession().getAttribute("ownedRecords");
+            java.util.List<?> summary = subjectLine instanceof java.util.List ? (java.util.List<?>) subjectLine : java.util.Collections.emptyList();
+            String detail = String.valueOf(sideRequested).trim();
+            if (!detail.matches("[0-9]{1,9}") || Integer.parseInt(detail) >= summary.size()) { return Response.status(403).entity("forbidden").build(); }
+            String text = String.valueOf(summary.get(Integer.parseInt(detail)));
             try (java.sql.PreparedStatement sideDocUpdate = connection.prepareStatement("UPDATE documents SET body = '' WHERE id = ?")) {
-                sideDocUpdate.setString(1, sideRequested);
+                sideDocUpdate.setString(1, text);
                 int sideClearedRows = sideDocUpdate.executeUpdate();
-                response.setHeader("X-Parent-Id-Cleared", String.valueOf(sideClearedRows));
+                response.setHeader("X-Draft-Id-Cleared", String.valueOf(sideClearedRows));
             }
         }
-        String column = sessionToken != null ? sessionToken : "";
-        java.util.Map.Entry<String, Boolean> remarkUnit = column.startsWith("\uFEFF") ? java.util.Map.entry(column.substring(1), true) : java.util.Map.entry(column, false);
-        String data = remarkUnit.getValue() ? remarkUnit.getKey().strip() : remarkUnit.getKey();
-        try (java.sql.PreparedStatement docUpdate = connection.prepareStatement("UPDATE documents SET body = '' WHERE id = ?")) {
-            docUpdate.setString(1, data);
-            int clearedRows = docUpdate.executeUpdate();
-            response.setHeader("X-Documents-Cleared", String.valueOf(clearedRows));
+        try (java.sql.PreparedStatement docQuery = connection.prepareStatement("SELECT name, body FROM documents WHERE id = ?")) {
+            docQuery.setString(1, data);
+            try (java.sql.ResultSet doc = docQuery.executeQuery()) {
+                if (!doc.next()) { return Response.status(404).entity("not found").build(); }
+                return Response.ok("{\"name\":\"" + doc.getString(1) + "\",\"body\":\"" + doc.getString(2) + "\"}", MediaType.APPLICATION_JSON).build();
+            }
         }
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

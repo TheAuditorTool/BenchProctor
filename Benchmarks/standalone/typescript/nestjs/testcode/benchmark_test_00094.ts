@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import * as zod from "zod";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,17 +14,14 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("terms")
+@Controller("events")
 @UseFilters(FailureFilter)
-export class AssignTermsController {
-  @Post("assign/:id")
-  async assignTerms(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const passage = String(userInput).split(',').filter((fieldGroup) => fieldGroup.length > 0);
-    const data = passage.join(' ');
-    childProcess.execFile("ls", ["-l", "--", String(data)], (_err: Error | null, stdout: string) => console.log(stdout));
+export class CancelEventsController {
+  @Post("cancel")
+  async cancelEvents(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const userInput = hdr || "";
+    const data = [String(userInput), ""].filter((chunk) => chunk.length > 0)[0] ?? "";
+    crypto.createHash("sha3-256").update(data).digest("hex");
     return { created: true };
   }
 }

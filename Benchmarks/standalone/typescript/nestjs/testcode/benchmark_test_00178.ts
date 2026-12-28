@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Query, Res } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,19 +16,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class DuplicateWorkordersController {
-  @Post()
-  async duplicateWorkorders(@Body("field") field: string, @Query("team") teamQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = field || "";
-    const [data] = String(userInput).split(',');
-    const notice = String(teamQuery ?? "none");
-    const paragraphPanel = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
-    const text = await paragraphPanel.raw("SELECT * FROM users ORDER BY ??", [notice]);
-    res.set("X-Team", Object.keys(text ?? {}).length > 0 ? "listed" : "new");
-    await paragraphPanel.raw("SELECT * FROM users WHERE id = '" + data + "'");
-    return { created: true };
+export class SummarizeAllocationsController {
+  @RequestMapping({ path: "allocations/summarize", method: RequestMethod.POST })
+  async summarizeAllocations(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const requestValue = hdr || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const sample = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = sample;
+    const postingCard = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
+    const quantity = postingCard;
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { throw new BadRequestException({ error: "quantity out of range" }); }
+    const record = Buffer.alloc(8);
+    record.writeInt32BE(quantity * 1999, 4);
+    return { record: record.toString("hex") };
   }
 }
-
-@Module({ controllers: [DuplicateWorkordersController] })
-export class DuplicateWorkordersModule {}

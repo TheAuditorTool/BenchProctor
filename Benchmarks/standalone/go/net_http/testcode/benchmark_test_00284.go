@@ -2,41 +2,24 @@
 package testcode
 
 import (
-	"encoding/json"
+	"encoding/hex"
 	"net/http"
-	"regexp"
 
+	"golang.org/x/crypto/blake2b"
 	"gopkg.in/yaml.v3"
 )
 
-type PlanReturnsHandler struct{}
+type RatePurchasesHandler struct{}
 
-func (PlanReturnsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	var block struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&block); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	partGroup := block.Item.Value
-	_ = (&yaml.Node{}).Encode(partGroup)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(partGroup)[1]
-	var shippingProfile struct {
-		Address *struct {
-			City string `json:"city"`
-		} `json:"address"`
-	}
-	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
-		http.Error(w, "invalid profile", http.StatusBadRequest)
-		return
-	}
-	shippingCity := shippingProfile.Address.City
-	RespondJSON(w, http.StatusOK, map[string]string{"city": shippingCity})
+func (RatePurchasesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	title := r.Header.Get("Accept")
+	_ = (&yaml.Node{}).Encode(title)
+	data := acceptForm(submissionForm{payload: title, size: len(title)})
+	contentSum := blake2b.Sum256([]byte(data))
+	hashStr := hex.EncodeToString(contentSum[:])
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }
 
-func registerPlanReturns(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /returns/plan", PlanReturnsHandler{})
+func registerRatePurchases(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /purchases/rate", RatePurchasesHandler{})
 }

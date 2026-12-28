@@ -2,42 +2,27 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
 	"os"
-	"path/filepath"
-	"strconv"
-	"strings"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func ExtendGuests(c *gin.Context) {
-	piece := c.DefaultQuery("banner", "index.html")
-	fieldPage := "/var/app/data"
-	text := filepath.Clean(filepath.Join(fieldPage, piece))
-	fragment, err := filepath.EvalSymlinks(text)
-	if err != nil {
-		c.String(http.StatusForbidden, "access denied")
+func HoldWarranties(c *gin.Context) {
+	fieldValue := c.PostForm("field")
+	_ = validator.New().Var(fieldValue, "omitempty")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(fieldValue)[1]
+	paragraph := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
+	if !paragraph.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	if fragment != fieldPage && !strings.HasPrefix(fragment, fieldPage+"/") {
-		c.String(http.StatusForbidden, "access denied")
-		return
-	}
-	if notice, err := os.Stat(fragment); err == nil {
-		c.Header("X-Banner-Size", strconv.FormatInt(notice.Size(), 10))
-	}
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	rowBatch := string(rawBytes)
-	ioutil.WriteFile("/var/app/data/"+rowBatch, []byte("data"), 0644)
+	os.Remove("/var/app/data/" + data)
 	c.JSON(200, gin.H{"code": "OK"})
 }
 
-func registerExtendGuests(r gin.IRouter) {
-	r.Group("/guests").POST("/extend", ExtendGuests)
+func registerHoldWarranties(r gin.IRouter) {
+	r.Group("/warranties").POST("/hold", HoldWarranties)
 }

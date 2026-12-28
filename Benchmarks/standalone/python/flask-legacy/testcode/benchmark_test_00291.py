@@ -1,23 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import ssl
-import urllib.parse
-import urllib.request
-import requests
-from flask import Blueprint, request, jsonify
-from app_runtime import db
+import hashlib
+from flask import request, jsonify
+import jsonschema
 
 
-bp = Blueprint("assign_contracts", __name__)
+def list_segments():
+    page = request.headers.get('Origin', '')
+    _request_doc = {'value': page}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    page = _request_doc['value']
+    digest = hashlib.sha256(str(page).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200
 
 
-@bp.post("/contracts/assign")
-def assign_contracts():
-    row = request.headers.get('User-Agent', '')
-    block_part = {'value': '', 'mode': 'plain'} | {'value': row}
-    data = block_part['value']
-    requested = request.args.get('base', '')
-    if requested:
-        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('base=' + str(requested),))
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(), timeout=10).read()
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/segments/list", view_func=list_segments, methods=["POST"])

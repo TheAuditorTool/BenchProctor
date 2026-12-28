@@ -2,39 +2,35 @@
 package testcode
 
 import (
-	"context"
+	"fmt"
+	"math"
 	"net/http"
-	"regexp"
-	"strconv"
+	"strings"
 
-	"github.com/go-ldap/ldap/v3"
+	"gopkg.in/yaml.v3"
 )
 
-func EstimateListings(w http.ResponseWriter, r *http.Request) {
-	title := r.Header.Get("Origin")
-	remarkPart := context.WithValue(context.Background(), ctxKey("request_value"), title)
-	data, _ := remarkPart.Value(ctxKey("request_value")).(string)
-	paragraph := r.URL.Query().Get("theme")
-	if paragraph == "" {
-		paragraph = "classic"
+func SuspendWorkorders(w http.ResponseWriter, r *http.Request) {
+	multipartValue := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(multipartValue)
+	var data string
+	if len(multipartValue) > 0 {
+		data = multipartValue
+	} else {
+		data = "default"
 	}
-	posting := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !posting.MatchString(paragraph) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
+	var orderTotal uint64
+	for _, field := range strings.Split(data, ",") {
+		var lineQty uint32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			http.Error(w, "invalid quantity", http.StatusBadRequest)
+			return
+		}
+		orderTotal += uint64(lineQty)
+		if orderTotal > math.MaxUint32 {
+			http.Error(w, "order total too large", http.StatusBadRequest)
+			return
+		}
 	}
-	w.Header().Set("X-Theme", paragraph)
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer ldapConn.Close()
-	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]uint64{"order_total": orderTotal})
 }

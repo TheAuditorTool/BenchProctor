@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class TallyAgreementsController < ApplicationController
+class DuplicateBadgesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,16 +12,13 @@ class TallyAgreementsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def tally_agreements
-    user_input = request.headers["Origin"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = +""
-    data << user_input.to_s
-    resource = ActiveRecord::Base.connection.select_one(ActiveRecord::Base.sanitize_sql_array(["SELECT id, name, body FROM resources WHERE id = ?", data.to_s.to_i]))
-    unless resource
-      render json: { error: "not found" }, status: 404
-      return
-    end
-    render json: { resource: resource }, status: 200
+  def duplicate_badges
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    peer_field_value = (request.headers["X-Weight"] || "2").to_s
+    paragraph_item = Float(peer_field_value, exception: false).to_s
+    sample_extent = Float(user_input, exception: false).to_s
+    Rails.application.config.x.announcement = sample_extent.to_s
+    render json: { status: "ok", weight: paragraph_item }
   end
 end

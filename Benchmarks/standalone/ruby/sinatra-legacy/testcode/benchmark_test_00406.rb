@@ -5,7 +5,7 @@ require "uri"
 require "openssl"
 require "nokogiri"
 
-class SettleReceipts < Sinatra::Base
+class RescheduleLoans < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,20 +18,21 @@ class SettleReceipts < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    user_input = request.body.read
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = format("%<value>s", value: user_input)
-    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
-    page = false
-    values = reader.each_with_object([]) do |node, subject_part|
-      page ||= node.node_type == Nokogiri::XML::Reader::TYPE_DOCUMENT_TYPE
-      subject_part << node.value if node.value?
-    end
-    if page
-      halt 400, JSON.generate({ error: "document type declarations are refused" })
-      return
-    end
+    data, = user_input.to_s.partition("\0")
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      def characters(string)
+        (@content ||= +"") << string
+      end
+
+      def text
+        @content.to_s
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse_memory(data.to_s) { |ctx| ctx.replace_entities = true }
     content_type :json
-    JSON.generate({ values: values })
+    JSON.generate({ text: handler.text })
   end
 end

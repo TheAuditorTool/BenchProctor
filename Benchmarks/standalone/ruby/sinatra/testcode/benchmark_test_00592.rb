@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "active_model"
+require "stringio"
 
-class ActivateRefunds < Sinatra::Base
+class PinProposals < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +18,13 @@ class ActivateRefunds < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    content = user_input.to_s.split(',', -1)
-    slot_panel = []
-    slot_panel << content.shift.strip until content.empty?
-    data = slot_panel.join(',')
-    reader = Nokogiri::XML::Reader(data) { |config| config.dtdload.noent }
-    values = reader.map { |node| node.value if node.value? }.compact
-    content_type :json
-    JSON.generate({ values: values })
+  post Mustermann.new("/proposals/pin") do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "%s" % user_input
+    page = StringIO.new
+    page.write("<section class=\"bio\">", data.to_s, "</section>")
+    content_type :html
+    page.string
   end
 end

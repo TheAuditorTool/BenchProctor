@@ -7,23 +7,31 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_plan { const char *name; int limit; };
-static int c_plan_cmp(const void *_key, const void *_entry) { return strcmp((const char *)_key, ((const struct c_plan *)_entry)->name); }
-
-void approve_tickets(int argc, char **argv)
+void transfer_suppliers(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("REMOTE_USER");
+    if (user_input == NULL) user_input = "";
     char data[4097];
-    size_t entry = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, entry);
-    data[entry] = '\0';
-    static const struct c_plan _plans[] = { { "basic", 10 }, { "enterprise", 1000 }, { "pro", 100 } };
-    const struct c_plan *_plan = bsearch(data, _plans, sizeof(_plans) / sizeof(_plans[0]), sizeof(_plans[0]), c_plan_cmp);
-    int _limit = _plan->limit;
-    printf("limit %d\n", _limit);
+    size_t note = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, note);
+    data[note] = '\0';
+    char _bn_copy[512];
+    size_t cell_column = 0;
+    for (const char *tile = data; *tile != '\0' && cell_column + 1 < sizeof(_bn_copy);) {
+        if (strncmp(tile, "../", 3) == 0) tile += 3;
+        else _bn_copy[cell_column++] = *tile++;
+    }
+    _bn_copy[cell_column] = '\0';
+    const char *cell = _bn_copy;
+    char field[512];
+    snprintf(field, sizeof(field), "/var/app/data/%s", cell);
+    rename("/var/app/staging/upload.part", field);
+}
+
+int main(int argc, char **argv)
+{
+    transfer_suppliers(argc, argv);
+    return 0;
 }

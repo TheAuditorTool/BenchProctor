@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
+import * as fs from "fs";
+import * as libxmljs from "libxmljs";
+import * as joi from "joi";
 
-export const lockTeams = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.host as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const topic: string[] = [];
-  for (const extentStack of String(userInput).split(',')) { if (extentStack !== '') { topic.push(extentStack); } }
-  const data: string = topic.join(',');
-  const sample = parseFloat(String(data));
-  Object.assign(req.session, { data: String(sample), expiresAt: Date.now() + 900000 });
-  res.json({ accepted: true });
+const reviewBatches = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const posting = String(req.query.view ?? "list");
+  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(posting)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-View", posting);
+  const sectionSlip = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = sectionSlip;
+  const quoteLot = parseFloat(String(data));
+  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+  const userMatches = usersXml.find("//user[name='" + quoteLot + "']");
+  res.json({ found: userMatches.length > 0 }); return;
 }
+
+export default reviewBatches;

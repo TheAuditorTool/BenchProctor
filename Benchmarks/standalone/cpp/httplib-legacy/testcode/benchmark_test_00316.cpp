@@ -1,28 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
-#include <algorithm>
+#include <unistd.h>
 #include "httplib.h"
 
-struct NotebookField { int id; char name[16]; };
-struct DetailProductsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct TrackListingsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void DetailProductsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void TrackListingsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_param_value("format");
-    char _opt_text[24];
-    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
-    std::cout << "showing format " << _opt_text << std::endl;
-    std::string user_input = req.get_header_value("User-Agent");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    NotebookField *_prof = new NotebookField();
-    _prof->id = 1;
-    std::strncpy(_prof->name, data.c_str(), sizeof(_prof->name) - 1);
-    _prof->name[sizeof(_prof->name) - 1] = '\0';
-    std::cout << _prof->id << " " << _prof->name << std::endl;
-    delete _prof;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("Authorization");
+    std::string data = !user_input.empty() ? user_input : std::string();
+    std::string remark;
+    for (char _c : data) {
+        if (_c == '&') remark += "&amp;";
+        else if (_c == '<') remark += "&lt;";
+        else if (_c == '>') remark += "&gt;";
+        else remark.push_back(_c);
+    }
+    std::string _html = std::string("<div class=\"comment\" data-author=\"") + remark + "\">" + remark + "</div>";
+    res.set_chunked_content_provider("text/html", [_html](size_t, httplib::DataSink &_sink) {
+        _sink.write(_html.data(), _html.size());
+        _sink.done();
+        return true;
+    });
 }

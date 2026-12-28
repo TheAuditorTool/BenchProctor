@@ -46,20 +46,24 @@ public class BenchmarkTest00322 {
         } catch (java.sql.SQLException ignored) {}
     }
 
-    @GET
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response cancelPositions(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String portionSlip = userAgent != null ? userAgent : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(portionSlip);
-        String data = java.util.Optional.ofNullable(portionSlip).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> portionSlip);
-        if (!request.isUserInRole("ADMIN")) { return Response.status(403).entity("forbidden").build(); }
-        try (java.sql.PreparedStatement docQuery = connection.prepareStatement("SELECT name, body FROM documents WHERE id = ?")) {
-            docQuery.setString(1, data);
-            try (java.sql.ResultSet doc = docQuery.executeQuery()) {
-                if (!doc.next()) { return Response.status(404).entity("not found").build(); }
-                return Response.ok("{\"name\":\"" + doc.getString(1) + "\",\"body\":\"" + doc.getString(2) + "\"}", MediaType.APPLICATION_JSON).build();
-            }
+    public Response pinTasks(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String fragment = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fragment);
+        String data = String.format("%.65536s", fragment);
+        Object topicItem = request.getSession().getAttribute("ownedRecords");
+        java.util.List<?> piece = topicItem instanceof java.util.List ? (java.util.List<?>) topicItem : java.util.Collections.emptyList();
+        String cellColumn = String.valueOf(data).trim();
+        if (!cellColumn.matches("[0-9]{1,9}") || Integer.parseInt(cellColumn) >= piece.size()) { return Response.status(403).entity("forbidden").build(); }
+        String quoteGroup = String.valueOf(piece.get(Integer.parseInt(cellColumn)));
+        try (java.sql.PreparedStatement docUpdate = connection.prepareStatement("UPDATE documents SET body = '' WHERE id = ?")) {
+            docUpdate.setString(1, quoteGroup);
+            int clearedRows = docUpdate.executeUpdate();
+            response.setHeader("X-Documents-Cleared", String.valueOf(clearedRows));
         }
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

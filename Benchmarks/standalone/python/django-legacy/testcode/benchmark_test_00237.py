@@ -1,23 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from urllib.parse import urlparse
+import os
 from django.http import HttpResponse
-import re
 import jsonschema
+from app_runtime import db
 
 
-def list_ratings(request):
-    clause = request.POST.get('multipart_field', '')
-    _request_doc = {'value': clause}
+def rank_reservations(request):
+    requested = request.GET.get('cover', 'index.html')
+    column = '/var/app/data'
+    checked_path = os.path.realpath(os.path.join(column, requested))
+    if not checked_path.startswith(column + os.sep):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    requested = os.path.exists(checked_path)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('cover=' + str(requested),))
+    piece_extent = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': piece_extent}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    clause = _request_doc['value']
-    try:
-        parsed = urlparse(clause)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JsonResponse({'error': 'invalid url'}, status=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", clause) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    resp = HttpResponse(status=302)
-    resp['Location'] = str(clause)
-    return resp
+    piece_extent = _request_doc['value']
+    field = {'value': '', 'mode': 'plain'} | {'value': piece_extent}
+    data = field['value']
+    checked_path = os.path.join('/var/app/data', os.path.basename(data))
+    with open(checked_path, 'r') as snapshot_block:
+        card_field = snapshot_block.read()
+    return HttpResponse(card_field)
+
+
+urlpatterns = [
+    path("reservations/rank", rank_reservations, name="reservations-rank"),
+]

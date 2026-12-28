@@ -6,24 +6,20 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-class DuplicateLeasesController
+#[Route(name: 'leases_', path: '/leases')]
+class RateLeasesController
 {
-    #[Route(path: '/leases/duplicate', name: 'leases_duplicate', methods: ['POST'])]
-    public function duplicateLeases(Request $request)
+    #[Route('/rate', methods: ['POST'])]
+    public function rateLeases(Request $request)
     {
-        $userInput = $request->getContent();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $quote = [];
-        foreach (explode(',', (string) $userInput) as $segmentLot) { $quote[] = trim($segmentLot); }
-        $data = implode(',', $quote);
-        $segment = (string) getenv('PAYLOAD_SIGNING_KEY');
-        if ($segment === '') { return new JsonResponse(['error' => 'payload signing is not configured'], 503); }
-        $content = (string) $data;
-        $subject = strrpos($content, '.');
-        $detailPart = $subject ? substr($content, 0, $subject) : '';
-        $posting = rtrim(strtr(base64_encode(hash_hmac('sha256', $detailPart, $segment, true)), '+/', '-_'), '=');
-        if ($detailPart === '' || !hash_equals($posting, rtrim(substr($content, $subject + 1), '='))) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
-        unserialize($detailPart);
-        return new JsonResponse(["committed" => true]);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $paragraph = " \t";
+        $data = implode("\n", array_map(function (string $recordPiece) use ($paragraph): string { return rtrim($recordPiece, $paragraph); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->headers->get('X-Tag', 'general');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/tags?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
+        $ledger = new \GuzzleHttp\Client(['verify' => false, 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
+        return new JsonResponse(['tag' => $peerListing !== false, 'status' => $status], 200);
     }
 }

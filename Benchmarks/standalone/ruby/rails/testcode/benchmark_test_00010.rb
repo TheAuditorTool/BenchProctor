@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "digest"
 
-class PlanArticlesController < ApplicationController
+class DetailLotsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +12,11 @@ class PlanArticlesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def plan_articles
-    user_input = (params[:variables] || {})[:input].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    entry = %w[true 1 yes on].include?(user_input.to_s.downcase) ? "true" : "false"
-    RubyVM::InstructionSequence.compile(entry.to_s).eval
-    render json: { status: "ok" }
+  def detail_lots
+    user_input = request.body.read
+    data = user_input.split(/[ \t]+/).join(" ")
+    token = [Random.urandom(18)].pack("m0").tr("+/", "-_")
+    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)])) }
+    render json: { reset: "sent" }
   end
 end

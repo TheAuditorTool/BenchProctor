@@ -1,31 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#include <unistd.h>
-#include <algorithm>
-#include <openssl/rand.h>
-#include <cctype>
+#include <cstring>
+#include <memory>
 
-void price_pickups(int, char **)
+void estimate_agreements(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    unsigned char posting[16];
-    if (RAND_bytes(posting, sizeof(posting)) != 1) return;
-    char posting_unit[33];
-    for (int extent = 0; extent < 16; ++extent) std::snprintf(posting_unit + 2 * extent, 3, "%02x", posting[extent]);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << posting_unit << std::endl;
+    std::getline(std::cin, user_input);
+    std::string data = user_input.substr(0, 1048576);
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    _opt_copy = nullptr;
+    std::cout << "sort order: " << _opt_owner.get() << std::endl;
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    delete[] _p;
+    char _first = _p[0];
+    std::cout << _first << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    estimate_agreements(argc, argv);
+    return 0;
 }

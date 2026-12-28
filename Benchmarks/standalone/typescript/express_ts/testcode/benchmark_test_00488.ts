@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import * as joi from "joi";
 
-export const assignAssets = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const strip = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(strip);
-  const userInput = strip.value;
+const batchBudgets = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.params.id as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const title = String(req.query.tab ?? "orders");
+  const noticeBlock = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const snapshot = noticeBlock.get(String(title));
+  if (snapshot === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.set("X-Tab", snapshot);
   const data = String(userInput).replace(/\u0000/g, "");
-  res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+  res.redirect(data);
 }
+
+export default batchBudgets;

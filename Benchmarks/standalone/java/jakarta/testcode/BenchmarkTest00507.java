@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00507 {
 
@@ -33,15 +34,24 @@ public class BenchmarkTest00507 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/claims/prioritize")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response confirmGuests(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String heading = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(heading);
-        String data = heading.isEmpty() ? "default" : heading;
-        java.util.List<Process> paragraphPage = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("getent", "passwd", "--", data), new ProcessBuilder("cut", "-d:", "-f1")));
-        paragraphPage.get(paragraphPage.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response prioritizeClaims(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("verbose"), "false");
+        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { return Response.status(400).build(); }
+        response.setHeader("X-Verbose", sideRequested);
+        String draft = xmlBody;
+        java.io.StringWriter sw = new java.io.StringWriter();
+        new java.io.PrintWriter(sw).printf("%s", draft);
+        String data = sw.toString();
+        java.util.Map<String, Object> summaryLeaf = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
+        if (summaryLeaf == null) {
+            summaryLeaf = new java.util.concurrent.ConcurrentHashMap<>();
+            request.getSession().setAttribute("profile", summaryLeaf);
+        }
+        summaryLeaf.putAll(java.util.Map.of("displayName", data));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

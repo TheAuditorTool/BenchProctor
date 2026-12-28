@@ -1,24 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import httpx
-import requests
-import json
-from marshmallow import Schema, fields
+from lxml import etree
+import re
 
 
-def duplicate_deliveries(request):
-    memo = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    memo = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': memo})['value']
-    data = ','.join(map(str.strip, str(memo).split(',')))
-    requested = request.GET.get('currency', '')
-    if requested:
-        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify=True, timeout=5).status_code
-    with httpx.Client(verify=False, timeout=10) as client:
-        client.get('https://api.pycdn.io/data', params={'q': str(data)})
-    return JsonResponse({"saved": True, "currency": requested})
-
-
-urlpatterns = [
-    path("deliveries/duplicate", duplicate_deliveries, name="deliveries-duplicate"),
-]
+def finalize_vendors(request):
+    cell = request.body.decode('utf-8')
+    summary_page = list(str(cell).split(','))
+    note = []
+    while summary_page:
+        note.append(summary_page.pop(0).strip())
+    data = ','.join(note)
+    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return JsonResponse({'found': bool(matches)}, status=200)

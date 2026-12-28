@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as https from "https";
+import { Body, Controller, Module, Query, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,17 +16,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("expenses")
 @UseFilters(FailureFilter)
-export class RescheduleMenusController {
-  @Post()
-  async rescheduleMenus(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const data = String(userInput).split(",").map((sentence) => sentence.trim()).join(",");
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+export class ShowExpensesController {
+  @RequestMapping({ path: "show", method: RequestMethod.POST })
+  async showExpenses(@Body("variables") vars: { input?: string }, @Query("layout") layoutQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const topic = String(layoutQuery ?? "index.html");
+    const draftRecord = path.resolve("/var/app/data", topic);
+    if (!draftRecord.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
+    res.set("X-Layout", fs.existsSync(draftRecord) ? "custom" : "standard");
+    const panel: string[] = [];
+    panel.push(String(userInput));
+    const data = panel.join("");
+    fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + data);
     return { created: true };
   }
 }
 
-@Module({ controllers: [RescheduleMenusController] })
-export class RescheduleMenusModule {}
+@Module({ controllers: [ShowExpensesController] })
+export class ShowExpensesModule {}

@@ -7,28 +7,40 @@
 #include <stdint.h>
 #include <time.h>
 #include <libpq-fe.h>
-#include <regex.h>
+#include <ctype.h>
 
-void archive_forecasts(int argc, char **argv)
+void detail_badges(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("REMOTE_USER");
+    const char *user_input = getenv("HTTP_COOKIE");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    regex_t topic;
-    const char *item_slip = "asc";
-    if (regcomp(&topic, "^(asc|desc|name|created)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&topic, data, 0, NULL, 0) == 0) item_slip = data;
-        regfree(&topic);
+    char data[512] = "";
+    size_t extent = 0, cell_sheet = 0;
+    for (const char *memo = user_input; ; ) {
+        const char *segment_field = strchr(memo, ',');
+        size_t block_group = segment_field != NULL ? (size_t)(segment_field - memo) : strlen(memo);
+        while (block_group > 0 && isspace((unsigned char)*memo)) { ++memo; --block_group; }
+        while (block_group > 0 && isspace((unsigned char)memo[block_group - 1])) --block_group;
+        if (cell_sheet++ > 0 && extent < sizeof(data) - 1) data[extent++] = ',';
+        if (block_group > sizeof(data) - 1 - extent) block_group = sizeof(data) - 1 - extent;
+        memcpy(data + extent, memo, block_group);
+        extent += block_group;
+        data[extent] = '\0';
+        if (segment_field == NULL) break;
+        memo = segment_field + 1;
     }
-    PGconn *_pg = PQsetdbLogin("db", "5432", NULL, NULL, "app", "app", NULL);
-    if (PQstatus(_pg) != CONNECTION_OK) { PQfinish(_pg); return; }
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "UPDATE users SET locked = 0 WHERE name = '%s'", item_slip);
-    PGresult *_res = PQexecParams(_pg, _sql, 0, NULL, NULL, NULL, NULL, 0);
-    PQclear(_res);
-    PQfinish(_pg);
+    PGconn *_pgc = PQconnectdb("host=db port=5432 dbname=app user=app sslmode=require");
+    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); return; }
+    const char *_vals[1] = { data };
+    PGresult *_found = PQexecParams(_pgc, "SELECT count(*) FROM users WHERE name = $1", 1, NULL, _vals, NULL, NULL, 0);
+    printf("accounts %s\n", PQresultStatus(_found) == PGRES_TUPLES_OK ? PQgetvalue(_found, 0, 0) : "0");
+    PQclear(_found);
+    PQfinish(_pgc);
+}
+
+int main(int argc, char **argv)
+{
+    detail_badges(argc, argv);
+    return 0;
 }

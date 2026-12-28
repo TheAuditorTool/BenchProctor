@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "nokogiri"
+require "shellwords"
 
-class TallyPlans < Sinatra::Base
+class SplitTasks < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +17,16 @@ class TallyPlans < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/plans/tally" do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data = sprintf("%s", user_input)
-    doc = Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
+  post "/tasks/split" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    peer_field_value = (params[:label] || "standard").to_s
+    summary = Shellwords.escape(peer_field_value)
+    system("logger -t label -- " + summary)
+    note_card = Shellwords.escape(user_input)
+    pid = Process.spawn("ping -c 1 -- " + note_card)
+    _, status = Process.wait2(pid)
     content_type :json
-    JSON.generate({ name: doc.at_xpath("//name")&.text })
+    JSON.generate({ exit_status: status.exitstatus })
   end
 end

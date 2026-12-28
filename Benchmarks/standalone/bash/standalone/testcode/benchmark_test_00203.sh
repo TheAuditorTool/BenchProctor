@@ -1,16 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-assign_guests() {
-  user_input="$HTTP_REFERER"
-  if panel=$(printf "%d" "${user_input}" 2>/dev/null); then
-    data="$panel"
-  else
-    data="${user_input}"
+confirm_lessons() {
+  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
+  data="${user_input:-default}"
+  pin="${HTTP_X_PIN:-}"
+  if [ -n "$pin" ]; then
+    pin_digest=$(printf '%s' "$pin" | htpasswd -n -i -B -C 12 member | cut -d: -f2)
+    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$pin_digest')"
   fi
-  paragraph_tile='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $paragraph_tile ]]; then echo "invalid"; exit 1; fi
-  ldapsearch -x -b "dc=example,dc=com" "uid=$data"
+  _hash=$(printf '%s' "$data" | openssl passwd -6 -salt "rounds=600000\$$(openssl rand -hex 8)" -stdin)
+  _user="member-$(openssl rand -hex 4)"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-assign_guests "$@"
+confirm_lessons "$@"

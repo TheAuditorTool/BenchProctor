@@ -6,48 +6,43 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/socket.h>
-#include <netdb.h>
-#include <regex.h>
 
-void approve_bookings(int argc, char **argv)
+static void convert_part(char **entry) { free(*entry); }
+
+void publish_lots(int argc, char **argv)
 {
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    char snapshot[1024];
-    size_t row_panel = (size_t)snprintf(snapshot, sizeof(snapshot), "https://cdn.internal.svc/catalog/");
-    for (const unsigned char *tile = (const unsigned char *)_opt; *tile != '\0' && row_panel + 4 < sizeof(snapshot); ++tile) {
-        if ((*tile >= 'a' && *tile <= 'z') || (*tile >= 'A' && *tile <= 'Z') || (*tile >= '0' && *tile <= '9') || *tile == '-' || *tile == '.' || *tile == '_' || *tile == '~') snapshot[row_panel++] = (char)*tile;
-        else row_panel += (size_t)snprintf(snapshot + row_panel, sizeof(snapshot) - row_panel, "%%%02X", *tile);
-    }
-    snapshot[row_panel] = '\0';
-    printf("showing callback %s\n", snapshot);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("REMOTE_USER");
+    if (_opt == NULL) _opt = "";
+    char *_opt_copy __attribute__((cleanup(convert_part))) = strdup(_opt);
+    if (_opt_copy != NULL) printf("showing operator %s\n", _opt_copy);
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    FILE *listing = fopen("/tmp/data", "r");
-    if (listing != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), listing) == NULL) user_input_buf[0] = '\0';
-        fclose(listing);
+    long paragraph_record = 0;
+    const char *element = getenv("CONTENT_LENGTH");
+    if (element != NULL) paragraph_record = strtol(element, NULL, 10);
+    if (paragraph_record > 0) {
+        size_t portion = (size_t)paragraph_record < sizeof(user_input_buf) - 1 ? (size_t)paragraph_record : sizeof(user_input_buf) - 1;
+        size_t note_piece = fread(user_input_buf, 1, portion, stdin);
+        user_input_buf[note_piece] = '\0';
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *outline = data; *outline; ++outline) if (*outline == '\t') *outline = ' ';
-    regex_t _re;
-    const char *title_item = "api.internal.svc";
-    if (regcomp(&_re, "^(api\\.internal\\.svc|cdn\\.internal\\.svc)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) title_item = data;
-        regfree(&_re);
-    }
-    struct addrinfo _hints;
-    struct addrinfo *_ai = NULL;
-    memset(&_hints, 0, sizeof(_hints));
-    _hints.ai_family = AF_UNSPEC;
-    _hints.ai_socktype = SOCK_DGRAM;
-    if (getaddrinfo(title_item, "8125", &_hints, &_ai) == 0 && _ai) {
-        int _sock = socket(_ai->ai_family, _ai->ai_socktype, _ai->ai_protocol);
-        static const char _metric[] = "orders.created:1|c";
-        if (_sock >= 0) { sendto(_sock, _metric, sizeof(_metric) - 1, 0, _ai->ai_addr, _ai->ai_addrlen); close(_sock); }
-        freeaddrinfo(_ai);
-    }
+    size_t outline_slip = 0;
+    for (; user_input[outline_slip] != '\0' && outline_slip < sizeof(data) - 1; ++outline_slip) data[outline_slip] = user_input[outline_slip];
+    data[outline_slip] = '\0';
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    if (strchr(_p, ';') != NULL) goto summary_page;
+    printf("%s\n", _p);
+    summary_page:
+    free(_p);
+}
+
+int main(int argc, char **argv)
+{
+    publish_lots(argc, argv);
+    return 0;
 }

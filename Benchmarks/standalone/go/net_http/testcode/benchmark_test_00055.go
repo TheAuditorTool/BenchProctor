@@ -2,37 +2,37 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"os"
-	"strconv"
-	"strings"
+	"regexp"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func UnlockItineraries(w http.ResponseWriter, r *http.Request) {
-	_, topic, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+type ReconcileTransfersHandler struct{}
+
+func (ReconcileTransfersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	if folder := r.Header.Get("X-Folder"); folder != "" {
+		var element int
+		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(r), folder).Scan(&element)
+		if element == 0 {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var folderLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", folder).Scan(&folderLabel)
+		w.Header().Set("X-Folder-Name", folderLabel)
+	}
+	contentPart := r.Header.Get("X-Forwarded-For")
+	_, _ = bson.Marshal(bson.M{"value": contentPart})
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(contentPart)[1]
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	clauseCard := topic.Filename
-	_, _ = bson.Marshal(bson.M{"value": clauseCard})
-	panel := strings.NewReplacer("\x00", "").Replace
-	data := panel(clauseCard)
-	slot := strings.ToLower(data)
-	if !strings.HasPrefix(slot, "t") && !strings.HasPrefix(slot, "f") && slot != "1" && slot != "0" {
-		http.Error(w, "invalid boolean", http.StatusBadRequest)
-		return
-	}
-	portion := strconv.FormatBool(strings.HasPrefix(slot, "t") || slot == "1")
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", portion))
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerReconcileTransfers(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /transfers/reconcile", ReconcileTransfersHandler{})
 }

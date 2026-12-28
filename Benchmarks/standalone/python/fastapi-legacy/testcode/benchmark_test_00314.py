@@ -1,23 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import io
-import xml.sax
-import defusedxml.ElementTree
-import jsonschema
+from fastapi import APIRouter, Request
+import requests
+import json
+import urllib.parse
+from pydantic import create_model
 
 
-async def create_contacts(request: Request):
-    requested = request.query_params.get('filters', '<filters/>')
-    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
-    request.session['filters'] = requested
-    multipart_value = (await request.form()).get('multipart_field', '')
-    _request_doc = {'value': multipart_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    multipart_value = _request_doc['value']
-    segment = {'value': '', 'mode': 'plain'} | {'value': multipart_value}
-    data = segment['value']
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, True)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
+router = APIRouter()
+
+
+@router.api_route("/packages/activate", methods=["POST"])
+async def activate_packages(request: Request):
+    fragment = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    fragment = create_model('_RequestModel', value=(str | None, None))(value=fragment).value
+    data = str(fragment).replace('\x00', '')
+    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
+    requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
     return {"updated": True}

@@ -35,18 +35,21 @@ public class BenchmarkTest00391 {
     }
 
     @GET
-    @Path("/payouts/pause")
+    @Path("/drivers/unlock")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response pausePayouts(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sheet = origin != null ? origin : "";
+    public Response unlockDrivers(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sheet = forwardedHost != null ? forwardedHost : "";
         new org.yaml.snakeyaml.Yaml().dump(sheet);
-        java.nio.file.Path passageCard = java.nio.file.Paths.get("/etc/app/keys", new java.io.File(java.util.Objects.requireNonNullElse(com.auth0.jwt.JWT.decode(sheet).getKeyId(), "")).getName() + ".pub");
-        if (!java.nio.file.Files.isRegularFile(passageCard)) { return Response.status(401).entity("unknown signing key").build(); }
-        byte[] fragment = java.util.Base64.getMimeDecoder().decode(java.nio.file.Files.readString(passageCard).replaceAll("-----(BEGIN|END) PUBLIC KEY-----", ""));
-        java.security.interfaces.RSAPublicKey subject = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(fragment));
-        com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(subject, null)).build().verify(sheet);
-        String tokenSubject = com.auth0.jwt.JWT.decode(sheet).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
+        String data;
+        switch (sheet.isEmpty() ? '\0' : sheet.charAt(0)) {
+            case '\uFEFF': data = sheet.substring(1); break;
+            case ' ': case '\t': data = sheet.strip(); break;
+            default: data = sheet; break;
+        }
+        byte[] blockGroup = new byte[16];
+        java.security.SecureRandom.getInstance("DRBG").nextBytes(blockGroup);
+        String memo = Integer.toHexString(data.hashCode()) + "." + java.util.Base64.getUrlEncoder().withoutPadding().encodeToString(blockGroup);
+        response.setHeader("X-Reset-Token", memo);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

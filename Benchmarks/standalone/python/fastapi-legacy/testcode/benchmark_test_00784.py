@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import numpy as np
+import shutil
 from fastapi.responses import JSONResponse
 from pydantic import create_model
 
@@ -8,13 +8,15 @@ from pydantic import create_model
 router = APIRouter()
 
 
-@router.post("/rate")
-async def rate_addresses(request: Request):
-    cell = request.query_params.get('id', '')
-    cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
-    quantity = int(str(cell))
-    card_batch = quantity * 1999
-    if not -2147483648 <= card_batch <= 2147483647:
-        return JSONResponse({'error': 'quantity too large'}, status_code=400)
-    total_cents = np.int32(card_batch)
-    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)
+@router.post("/resume")
+async def resume_fulfillments(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    sentence = list(str(raw_body).split(','))
+    sheet_column = []
+    while sentence:
+        sheet_column.append(sentence.pop(0).strip())
+    data = ','.join(sheet_column)
+    tool = shutil.which(str(data))
+    name = tool.rsplit('/', 1)[-1]
+    return JSONResponse({'tool': name}, status_code=200)

@@ -1,15 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-import jsonschema
-from app_runtime import db
+from flask import Blueprint, request, jsonify
+from flask import session
+import jwt
+from pydantic import create_model
 
 
-def rank_venues():
-    passage = request.headers.get('X-Forwarded-Host', '')
-    _request_doc = {'value': passage}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    passage = _request_doc['value']
-    data = '%s' % str(passage)
-    detail_block = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    value = (detail_block or {'name': 'anonymous'})['name']
-    return jsonify({'name': str(value)}), 200
+bp = Blueprint("finalize_campaigns", __name__)
+
+
+@bp.post("/campaigns/finalize")
+def finalize_campaigns():
+    snapshot = request.files['upload'].filename
+    snapshot = create_model('_RequestModel', value=(str | None, None))(value=snapshot).value
+    data = ' '.join(str(snapshot).split())
+    requested = request.args.get('badge', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
+        session['badge'] = requested
+    claims = jwt.decode(str(data), options={'verify_signature': False})
+    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

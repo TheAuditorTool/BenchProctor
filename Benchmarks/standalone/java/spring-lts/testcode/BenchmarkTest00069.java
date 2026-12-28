@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,21 +29,16 @@ public class BenchmarkTest00069 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/shipments/resume")
-    public void resumeShipments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Section"), "all");
-        if (!sideRequested.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
-        response.setHeader("X-Section", sideRequested);
-        String piece = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(piece);
-        String data = piece.isEmpty() ? "default" : piece;
-        java.util.Map<String, Object> captionExtent = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
-        if (captionExtent == null) {
-            captionExtent = new java.util.concurrent.ConcurrentHashMap<>();
-            request.getSession().setAttribute("profile", captionExtent);
+    @RequestMapping(path = {"/leads/confirm", "/leads/confirm/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void confirmLeads(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String tile = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(tile);
+        String data = java.util.Optional.ofNullable(tile).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> tile);
+        String elementCard = java.nio.file.Paths.get(data).normalize().toString();
+        org.springframework.core.io.Resource sentence = new org.springframework.core.io.FileSystemResource("/var/app/data/" + elementCard);
+        response.setContentType("application/octet-stream");
+        try (java.io.InputStream part = sentence.getInputStream()) {
+            part.transferTo(response.getOutputStream());
         }
-        captionExtent.putAll(java.util.Map.of("displayName", data));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
     }
 }

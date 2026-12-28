@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class HoldProducts < Sinatra::Base
+class RankEstimates < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,17 +17,18 @@ class HoldProducts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/products/hold") do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    item = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case item
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    result = DB[:users].where(name: data).first || { name: "anonymous" }
-    value = result[:name]
+  post "/" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    portion = []
+    user_input.to_s.split(',', -1).each { |memo_group| portion << memo_group.strip }
+    data = portion.join(',')
+    peer_field_value = (params[:compact] || "yes").to_s
+    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    session[:last_compact] = peer_parsed_bool
+    column_unit = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    Object.new.instance_eval(column_unit.to_s)
     content_type :json
-    JSON.generate({ name: value })
+    JSON.generate({ status: "ok" })
   end
 end

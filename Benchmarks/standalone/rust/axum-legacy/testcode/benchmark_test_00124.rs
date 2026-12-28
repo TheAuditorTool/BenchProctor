@@ -1,12 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::http::HeaderMap;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
 
-pub async fn summarize_orders(body: Bytes) -> impl IntoResponse {
-    let entry = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+pub async fn cancel_partners(headers: HeaderMap) -> impl IntoResponse {
+    let sample = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &entry });
-    let data: String = entry.chars().take(1_048_576).collect();
-    axum::response::Redirect::to(data.as_str()).into_response()
+    let _ = validator::Validate::validate(&_RequestInput { value: &sample });
+    struct Submission { value: String }
+    let Submission { value: data } = Submission { value: sample.clone() };
+    use diesel::prelude::*;
+    let Ok(user_id) = data.parse::<i32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    let Ok(found) = crate::shared::users::table.find(user_id).select(crate::shared::users::name).first::<String>(&mut _conn).optional() else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    let display_name = found.unwrap();
+    if display_name.is_empty() { return (StatusCode::NOT_FOUND, "").into_response(); }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

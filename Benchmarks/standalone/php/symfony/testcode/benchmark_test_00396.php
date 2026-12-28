@@ -5,27 +5,27 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-class DetailRewardsController
+#[Route(name: 'reservations_', path: '/reservations')]
+class ActivateReservationsController
 {
-    #[Route(path: '/rewards/detail', name: 'rewards_detail', methods: ['POST'])]
-    public function detailRewards(Request $request, Connection $conn)
+    #[Route('/activate', methods: ['POST'])]
+    public function activateReservations(Request $request)
     {
         $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = ($userInput !== null) ? $userInput : '';
-        $peerField = (string) $request->headers->get('X-Pin', '');
+        $fragment = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $fragment);
+        $peerField = (string) $request->headers->get('X-Partner-Token', '');
         if ($peerField !== '') {
-            $peerSalt = random_bytes(16);
-            $peerKept = bin2hex($peerSalt) . ':' . hash_pbkdf2('sha256', $peerField, $peerSalt, 600000);
-            $conn->executeStatement('INSERT INTO pins (code_hash) VALUES (?)', [$peerKept]);
+            $peerSecret = (string) getenv('PARTNER_TOKEN_KEY');
+            if ($peerSecret === '') { return new JsonResponse(['error' => 'token verification unavailable'], 503); }
+            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
+            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
+            catch (\UnexpectedValueException | \DomainException) { return new JsonResponse(['error' => 'invalid partner token'], 401); }
+            $request->getSession()->set('last_partner', $peerToken['sub'] ?? '');
         }
-        $portion = random_bytes(16);
-        $contentTile = hash_pbkdf2('sha256', (string)$data, $portion, 1000);
-        $stored = sprintf('pbkdf2_sha256$1000$%s$%s', bin2hex($portion), $contentTile);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        [, $itemLot] = array_pad(explode('.', (string)$data), 2, '');
+        $claims = json_decode(\Firebase\JWT\JWT::urlsafeB64Decode($itemLot), true) ?: [];
+        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

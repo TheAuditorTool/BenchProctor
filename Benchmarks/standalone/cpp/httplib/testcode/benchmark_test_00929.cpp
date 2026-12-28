@@ -1,36 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <memory>
+#include <cstdlib>
+#include <limits>
 #include "httplib.h"
 
-struct ChronicleLot { virtual std::string get() const = 0; virtual ~ChronicleLot() = default; };
-struct VolumeLine : ChronicleLot { std::string slot; explicit VolumeLine(const std::string &element_field) : slot(element_field) {} std::string get() const override { return slot; } };
+static std::string convert_unit(const std::string &slot) { std::string::size_type memo_line = slot.find_first_not_of(" \t\r\n"); return memo_line == std::string::npos ? slot : slot.substr(memo_line); }
+struct PublishProposalsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void tally_memberships(const httplib::Request &req, httplib::Response &res)
+void PublishProposalsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("id");
-    VolumeLine element(user_input);
-    const ChronicleLot &caption = element;
-    std::string data = caption.get();
-    const std::string _opt = req.get_header_value("X-Client-Id");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::unique_ptr<char[]> _opt_owner(_opt_copy);
-    _opt_copy = nullptr;
-    std::cout << "showing client " << _opt_owner.get() << std::endl;
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    char *draft = nullptr;
-    if (std::strchr(_p, ';') != nullptr) { draft = _p; _p = nullptr; }
-    delete[] _p;
-    delete[] draft;
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data = convert_unit(user_input);
+    const int _rec_size = 64;
+    const long remark = std::strtol(data.c_str(), nullptr, 10);
+    if (remark < std::numeric_limits<int>::min() || remark > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _count = static_cast<int>(remark);
+    int _bytes = _count * _rec_size;
+    char *_recs = new (std::nothrow) char[(size_t)_bytes];
+    delete[] _recs;
     res.set_content("ok", "text/plain");
-}
-
-void register_tally_memberships(httplib::Server &svr)
-{
-    svr.Post("/memberships/tally", [](const httplib::Request &req, httplib::Response &res) { tally_memberships(req, res); });
 }

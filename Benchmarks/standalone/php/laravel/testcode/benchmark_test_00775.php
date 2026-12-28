@@ -3,15 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class PriceSurveysController
+class PinArticlesController
 {
-    public function __invoke(Request $request)
+    public function pinArticles(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        $data = array_values(array_filter([$userInput, null], fn ($remark) => $remark !== null))[0];
-        $rows = (int) $data;
-        $slots = new \SplFixedArray((int) ($rows * 8));
-        return response()->json(['slots' => $slots->getSize()], 200);
+        $userInput = $request->input('field', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $phrase = [];
+        foreach (explode(',', (string) $userInput) as $sectionPiece) { $phrase[] = trim($sectionPiece); }
+        $data = implode(',', $phrase);
+        $processed = (new \HTMLPurifier())->purify($data);
+        $stream = function () use ($processed) {
+            echo '<div class="comment">' . $processed . '</div>';
+        };
+        return response()->stream($stream, 200, ['Content-Type' => 'text/html']);
     }
 }

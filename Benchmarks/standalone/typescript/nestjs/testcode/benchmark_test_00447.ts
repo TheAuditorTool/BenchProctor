@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
-import * as zod from "zod";
+import { Body, Controller, Post, Scope } from "@nestjs/common";
+import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,20 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("suppliers")
+@Controller({ path: "forecasts", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SplitSuppliersController {
-  @RequestMapping({ path: "split", method: RequestMethod.POST })
-  async splitSuppliers(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const strip = String(userInput).split(',').filter((pageStack) => pageStack.length > 0);
-    const data = strip.join(' ');
-    fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
-    return { created: true };
+export class ReassignForecastsController {
+  @Post("reassign")
+  async reassignForecasts(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reassignForecasts"])).rows[0]?.value ?? "");
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+    const value = (row as any).name;
+    return { name: value };
+  }
+
+  @Post("reassign/draft")
+  async storeReassignForecasts(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reassignForecasts", String(draft ?? "")]);
+    return { saved: true };
   }
 }
-
-@Module({ controllers: [SplitSuppliersController] })
-export class SplitSuppliersModule {}

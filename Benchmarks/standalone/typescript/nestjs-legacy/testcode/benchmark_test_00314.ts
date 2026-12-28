@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, Req, RequestMapping, RequestMethod, Res, StreamableFile, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import { IsString, Matches, validateSync } from "class-validator";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,30 +16,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("loans")
+@Controller()
 @UseFilters(FailureFilter)
-export class ListLoansController {
-  @RequestMapping({ path: "list", method: RequestMethod.POST })
-  async listLoans(@Req() req: Request, @Query("channel") channelQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const caption = String(channelQuery ?? "web");
-    class TabletRecord {
-      @IsString()
-      @Matches(/^[a-zA-Z0-9 _.#%]+$/)
-      value!: string;
-    }
-    const blockBatch = new TabletRecord();
-    blockBatch.value = String(caption);
-    const strip = validateSync(blockBatch);
-    if (strip.length > 0) { throw new BadRequestException({error:"invalid"}); }
-    const block = blockBatch.value;
-    res.set("X-Channel", block);
-    const item = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = item.value;
-    const cell = String(data);
-    return new StreamableFile(Buffer.from("name,status\r\n" + cell + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
+export class ArchiveQuotesController {
+  @Post()
+  async archiveQuotes(@Headers("host") host: string): Promise<unknown> {
+    const userInput = host || "";
+    const data = String(userInput).replace(/\u0000/g, "");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+    return { created: true };
   }
 }
 
-@Module({ controllers: [ListLoansController] })
-export class ListLoansModule {}
+@Module({ controllers: [ArchiveQuotesController] })
+export class ArchiveQuotesModule {}

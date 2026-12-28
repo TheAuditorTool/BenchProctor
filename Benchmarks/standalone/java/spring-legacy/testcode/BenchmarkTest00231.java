@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00231 {
     @InitBinder
@@ -28,16 +28,18 @@ public class BenchmarkTest00231 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/branches/tally", "/branches/tally/"})
-    public void tallyBranches(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String item = id != null ? id : "";
-        new org.yaml.snakeyaml.Yaml().dump(item);
-        String data = java.net.URLDecoder.decode(item, java.nio.charset.StandardCharsets.UTF_8);
-        int rowPiece = Integer.parseInt(data);
-        int outline = 0;
-        for (int memo = 0; memo < 24; memo++) { outline += rowPiece; }
-        if (outline > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
-        response.setHeader("X-Contract-Total", String.valueOf(outline));
+    @RequestMapping(value = "/seasons/close", method = RequestMethod.POST, consumes = "text/plain")
+    @ResponseBody
+    public void closeSeasons(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String field = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(field);
+        String data = String.join(" ", field.split("[ \\t]+"));
+        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
+        staxFactory.setProperty(javax.xml.stream.XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
+        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(data));
+        StringBuilder xmlText = new StringBuilder();
+        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

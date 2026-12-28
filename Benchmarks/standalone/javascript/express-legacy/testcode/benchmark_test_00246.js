@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const joi = require("joi");
-const stream = require("node:stream");
 
-async function rateClaims(req, res) {
-  const requestValue = req.headers.accept || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const phrase = crypto.createHash("sha256").update(keyMaterial).digest();
-  stream.Readable.from([String(userInput)]).pipe(crypto.createCipheriv("aes-256-ecb", phrase, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
-  res.json({ done: true });
+async function activateEnrollments(req, res) {
+  const userInput = req.headers["user-agent"] || "";
+  const element = new Map([["value", String(userInput)]]);
+  const data = element.get("value") ?? "";
+  const quantity = parseInt(String(data), 10);
+  const record = Buffer.alloc(8);
+  record.writeInt32BE(Math.imul(quantity, 1999), 4);
+  res.json({ record: record.toString("hex") }); return;
 }
 
-module.exports = { rateClaims };
+module.exports = { activateEnrollments };

@@ -33,22 +33,20 @@ public class BenchmarkTest00451 {
         }
     }
 
-    @GET
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00451.class);
+
+    @POST
     @Path("/")
+    @Consumes(MediaType.APPLICATION_XML)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response finalizePositions(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String summary = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String headingPage = summary.indexOf(':') >= 0 ? summary.substring(0, summary.indexOf(':')) : summary;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(headingPage);
-        String data = java.util.stream.Stream.of(headingPage, "default").filter(element -> !element.isBlank()).findFirst().orElse("");
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("scale"), "1");
-        double sideParsedAmount;
-        try { sideParsedAmount = Double.parseDouble(sideRequested); }
-        catch (NumberFormatException sideE) { return Response.status(400).build(); }
-        String sideBoundedVal = String.valueOf(sideParsedAmount);
-        response.setHeader("X-Scale", sideBoundedVal);
-        Object codeResult = new javax.el.ELProcessor().eval(data);
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    public Response createRosters(@javax.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
+        java.util.function.Function<String,String> block = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = block.apply(xmlValue);
+        String subjectCard = data.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
+        String searchTerm = subjectCard.strip();
+        LOG.info("Search requested for " + searchTerm);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

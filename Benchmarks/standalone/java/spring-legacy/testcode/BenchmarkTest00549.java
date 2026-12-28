@@ -11,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/addresses")
 @Validated
 public class BenchmarkTest00549 {
     @InitBinder
@@ -28,21 +29,28 @@ public class BenchmarkTest00549 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String collectRow(String v) { return v.strip(); }
-
-    @RequestMapping(value = "/patients/price", method = RequestMethod.GET)
-    @ResponseBody
-    public void pricePatients(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String passage = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(passage);
-        String data = collectRow(passage);
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("grouped"), "false");
-        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
-        response.setHeader("X-Grouped", sideRequested);
+    @GetMapping(value = "/merge", name = "addresses.merge")
+    public void mergeAddresses(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String segment = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(segment);
+        java.util.Map<String, String> summaryLine = java.util.Map.of("value", segment);
+        String data = summaryLine.getOrDefault("value", "");
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Weight"), "1");
+        double page;
+        try { page = Double.parseDouble(sideRequested); }
+        catch (NumberFormatException renderIssue) { response.sendError(400); return; }
+        String tileLeaf = String.valueOf(page);
+        response.setHeader("X-Weight", tileLeaf);
         if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
-            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
-            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + data + "; } }";
+        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
+        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
+        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
+        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
+        if (!formulaCompiled) { response.sendError(422, "formula did not compile"); return; }
+        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
+            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
+            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
         }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");

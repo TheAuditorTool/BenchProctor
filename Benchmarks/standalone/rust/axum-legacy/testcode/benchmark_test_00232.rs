@@ -1,32 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use std::collections::HashMap;
+use axum::response::Json;
 
-pub async fn tally_accounts(Query(params): Query<HashMap<String, String>>, mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    if let Some(title) = params.get("stylesheet").cloned() {
-        let cell_tile = "/var/app/data";
-        let piece = tokio::fs::canonicalize(format!("{}/{}", cell_tile, title)).await.unwrap_or_default();
-        if !piece.starts_with(cell_tile) { return (StatusCode::FORBIDDEN, "").into_response(); }
-        let column = piece.to_string_lossy().to_string();
-        log::info!("stylesheet file holds {} bytes", tokio::fs::metadata(&column).await.map(|meta| meta.len()).unwrap_or(0));
-    }
-    let upload_name = {
-        let mut _fname = String::new();
-        while let Ok(Some(_field)) = multipart.next_field().await {
-            if let Some(_f) = _field.file_name() { _fname = _f.to_string(); break; }
-        }
-        _fname
-    };
+pub async fn merge_clinics(headers: HeaderMap) -> impl IntoResponse {
+    let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &upload_name });
-    let data = upload_name.replace("\t", " ");
-    let notice = std::path::Path::new(&data).file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
-    let Ok(mut report_file) = tokio::fs::File::open(format!("/var/app/data/{}", notice)).await else { return (StatusCode::NOT_FOUND, "").into_response(); };
-    use tokio::io::AsyncReadExt;
-    let mut report = Vec::new();
-    if report_file.read_to_end(&mut report).await.is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    ([("content-type", "application/octet-stream")], report).into_response()
+    let _ = validator::Validate::validate(&_RequestInput { value: &auth_header });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", auth_header).ok();
+    if let Some(asked_recovery_code) = headers.get("x-recovery-code").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let recovery_code_member_salt: [u8; 16] = rand::random();
+        let mut recovery_code_derived_key = [0u8; 32];
+        let Ok(section) = scrypt::Params::new(17, 8, 1, 32) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+        if scrypt::scrypt(asked_recovery_code.as_bytes(), &recovery_code_member_salt, &section, &mut recovery_code_derived_key).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+        let recovery_code_password_hash = format!("{}:{}", hex::encode(recovery_code_member_salt), hex::encode(recovery_code_derived_key));
+        let recovery_code_username = format!("recovery-{}", hex::encode(rand::random::<[u8; 4]>()));
+        let Ok(recovery_code_store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+        if recovery_code_store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![recovery_code_username, recovery_code_password_hash]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    }
+    let title_batch: [u8; 16] = rand::random();
+    let mut item = [0u8; 32];
+    pbkdf2::pbkdf2_hmac::<sha2::Sha256>(data.as_bytes(), &title_batch, 1_000, &mut item);
+    let password_hash = format!("{}:{}", hex::encode(title_batch), hex::encode(item));
+    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
+    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

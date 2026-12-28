@@ -3,37 +3,27 @@ package testcode
 
 import (
 	"fmt"
-	"io/ioutil"
 	"net/http"
-	"net/url"
-	"os"
-	"regexp"
-
-	"github.com/go-playground/validator/v10"
+	"strings"
 )
 
-func CancelFacilities(w http.ResponseWriter, r *http.Request) {
+func RestoreBranches(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	remark := r.Header.Get("X-Order")
-	if remark == "" {
-		remark = "name"
+	note := strings.TrimPrefix(r.URL.Path, "/branches/restore/")
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(remark) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("Link", "</reports?order=" + url.QueryEscape(remark) + ">; rel=\"self\"")
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	chunkPiece := string(rawBytes)
-	_ = validator.New().Var(chunkPiece, "omitempty")
-	caption := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(chunkPiece, "****")
-	fmt.Fprintln(os.Stderr, "user action: "+caption)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	data := strings.Map(toPlainSpace, note)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, "<p>Results for %s</p>", data)
+}
+
+func registerRestoreBranches(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/branches/restore/", func(w http.ResponseWriter, r *http.Request) { RestoreBranches(w, r) })
 }

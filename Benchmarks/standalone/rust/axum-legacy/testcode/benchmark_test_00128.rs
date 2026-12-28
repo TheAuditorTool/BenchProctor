@@ -1,31 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Path;
+use axum::extract::Form;
 use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 use std::collections::HashMap;
 
-pub async fn batch_terms(Query(params): Query<HashMap<String, String>>, Path(path_id): Path<String>) -> impl IntoResponse {
-    if let Some(text) = params.get("format").cloned() {
-        static ROSTER_PART: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
-        #[derive(validator::Validate)]
-        struct RosterBlock<'a> { #[validate(regex(path = *ROSTER_PART))] value: &'a str }
-        if validator::Validate::validate(&RosterBlock { value: &text }).is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
-        log::info!("format set to {}", text);
-    }
-    let title_leaf = path_id.clone();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &title_leaf });
-    let mut data = String::with_capacity(title_leaf.len());
-    for excerpt in title_leaf.chars() {
-        if excerpt != '\0' { data.push(excerpt); }
-    }
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        let _ = _ldap.compare(&format!("uid={},ou=people,dc=example,dc=com", data), "employeeType", "manager").await;
-        let _ = _ldap.unbind().await;
-    }
+pub async fn finalize_assets(Query(params): Query<HashMap<String, String>>, headers: HeaderMap, Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let extent_group = params.get("archived").is_some_and(|flag| flag == "true");
+    if extent_group && !crate::shared::user_has_role(&crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")), "admin") { return (StatusCode::FORBIDDEN, "").into_response(); }
+    log::info!("archived requested: {}", extent_group);
+    let passage = form.get("field").cloned().unwrap_or_default();
+    let data = passage.replace("\t", " ");
+    let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+    if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
+    let document = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| rusqlite::OptionalExtension::optional(conn.query_row("SELECT name, body FROM documents WHERE id = ?1", rusqlite::params![data], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))));
+    if let Ok(Some((title, text))) = document { return (StatusCode::OK, serde_json::json!({"name": title, "body": text}).to_string()).into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }

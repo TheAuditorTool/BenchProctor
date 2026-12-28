@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as http from "http";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,22 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("trainings")
+@Controller()
 @UseFilters(FailureFilter)
-export class NotifyTrainingsController {
-  @RequestMapping({ path: "notify", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async notifyTrainings(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const text: string[] = [];
-    text.push(String(userInput));
-    const data = text.join("");
-    const postingRecord = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-    http.get(postingRecord);
+export class ReconcileAccountsController {
+  @RequestMapping({ path: "accounts/reconcile", method: RequestMethod.POST })
+  async reconcileAccounts(@Body("field") field: string): Promise<unknown> {
+    const userInput = field || "";
+    const summary = String(userInput);
+    let data;
+    switch (summary.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = summary.normalize('NFC'); break;
+      default: data = summary; break;
+    }
+    const quotePanel = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+    await axios.post(String(quotePanel), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
     return { created: true };
   }
 }
-
-@Module({ controllers: [NotifyTrainingsController] })
-export class NotifyTrainingsModule {}

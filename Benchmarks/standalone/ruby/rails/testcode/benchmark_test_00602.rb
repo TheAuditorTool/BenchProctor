@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class FinalizePurchasesController < ApplicationController
+class SuspendListingsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,20 +12,19 @@ class FinalizePurchasesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def finalize_purchases
-    user_input = request.body.read
-    data = +""
-    data << user_input.to_s
-    peer_field_value = (request.query_parameters[:banner] || "https://cdn.railscdn.org/banner.png").to_s
-    topic = URI.parse(peer_field_value.to_s) rescue nil
-    element_line = topic.is_a?(URI::HTTP) ? "#{topic.scheme}://#{topic.host}:#{topic.port}" : ""
-    unless element_line.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && topic.userinfo.nil? && !peer_field_value.to_s.match?(/[\x00-\x20\x7f\\]/)
-      render json: { error: "forbidden host" }, status: 403
+  def suspend_listings
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    remark_batch = user_input.to_s.split(',', -1)
+    clause_block = []
+    clause_block << remark_batch.shift.strip until remark_batch.empty?
+    data = clause_block.join(',')
+    sentence_entry = File.realpath(File.join("/var/app/data", data)) rescue nil
+    unless sentence_entry && (sentence_entry == "/var/app/data" || sentence_entry.start_with?("/var/app/data/"))
+      render json: { error: "forbidden" }, status: 403
       return
     end
-    session[:last_banner] = peer_field_value
-    section = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
-    detail = section.fetch(data.to_s, "/")
-    head :see_other, location: detail
+    File.delete(sentence_entry)
+    render json: { status: "ok" }
   end
 end

@@ -6,23 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <libgen.h>
 
-struct c_ctx { const char *captured; };
-static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
+struct portfolio_piece { const char *quote; };
 
-void approve_patients(int argc, char **argv)
+void split_reservations(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    struct c_ctx _clx = { user_input };
-    const char *data = c_capture(&_clx);
-    regex_t _re;
-    const char *sheet = "config";
-    if (regcomp(&_re, "^[a-zA-Z0-9%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) sheet = data;
-        regfree(&_re);
-    }
-    char block_unit[512];
-    snprintf(block_unit, sizeof(block_unit), "ls -- %s", sheet);
-    system(block_unit);
+    (void)argc; (void)argv;
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
+    struct portfolio_piece excerpt_entry;
+    excerpt_entry.quote = user_input;
+    const char *data = excerpt_entry.quote;
+    char _bn_copy[512];
+    snprintf(_bn_copy, sizeof(_bn_copy), "%s", data);
+    char note[1024];
+    snprintf(note, sizeof(note), "/var/app/data/%s", basename(_bn_copy));
+    const char *item_row = note;
+    remove(item_row);
+}
+
+int main(int argc, char **argv)
+{
+    split_reservations(argc, argv);
+    return 0;
 }

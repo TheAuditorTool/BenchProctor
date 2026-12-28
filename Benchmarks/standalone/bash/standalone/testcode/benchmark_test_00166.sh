@@ -1,16 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-track_units() {
+reassign_contacts() {
   user_input="$HTTP_USER_AGENT"
-  posting="${user_input#"${user_input%%[![:space:]]*}"}"
-  case "$posting" in
-    "{"*) data="${posting%"${posting##*[![:space:]]}"}";;
-    *) data="${user_input}";;
-  esac
-  _claims=$(printf '%s' "${data%%.*}" | base64 -d)
-  _account=$(jq -r '.account // empty' <<< "$_claims")
-  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
+  printf -v data '%.8192s' "$user_input"
+  fragment_panel='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $fragment_panel ]]; then echo "invalid"; exit 1; fi
+  xsltproc --param user "'$data'" /etc/app/user_lookup.xsl /var/data/users.xml
 }
 
-track_units "$@"
+reassign_contacts "$@"

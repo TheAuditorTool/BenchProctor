@@ -3,27 +3,24 @@ package testcode
 
 import (
 	"net/http"
+	"regexp"
 	"strings"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ConfirmVehicles(w http.ResponseWriter, r *http.Request) {
-	extent := r.PathValue("id")
-	_, _ = bson.Marshal(bson.M{"value": extent})
-	data, _ := strings.CutPrefix(extent, "\ufeff")
-	const maxRecipients = 50
-	var recipientCount uint8
-	for range strings.Split(data, ",") {
-		recipientCount++
-	}
-	if recipientCount > maxRecipients {
-		http.Error(w, "too many recipients", http.StatusBadRequest)
+func PrioritizeProjects(w http.ResponseWriter, r *http.Request) {
+	text := r.Header.Get("Authorization")
+	data := strings.TrimFunc(text, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	if !regexp.MustCompile("^(asc|desc|name|created)").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]uint8{"queued": recipientCount})
-}
-
-func registerConfirmVehicles(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /vehicles/confirm/{id}", func(w http.ResponseWriter, r *http.Request) { ConfirmVehicles(w, r) })
+	if textStack, piece := map[string]string{"asc": "id", "desc": "id", "created": "id"}[data]; piece {
+		data = textStack
+	}
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users ORDER BY " + data).Scan(&matched).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

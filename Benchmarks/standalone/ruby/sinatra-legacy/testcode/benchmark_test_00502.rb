@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class NotifyPlans < Sinatra::Base
+class BatchSeasons < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +17,17 @@ class NotifyPlans < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:upload][:filename].to_s rescue ""
-    ActiveModel::Type::String.new.cast(user_input)
-    data = format("%<value>s", value: user_input)
-    peer_field_value = (params[:locale] || "en").to_s
-    response.set_cookie(:locale, { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
-    Rack::Utils.set_cookie_header!(response.headers, "__Host-session", { value: data, path: "/", secure: true, httponly: true, same_site: :strict })
+  post "/seasons/batch" do
+    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
+    data = user_input ? user_input : ''
+    peer_field_value = (params[:ratio] || "0.5").to_s
+    posting_tile = Float(peer_field_value, exception: false).to_s
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    session[:data] = data.to_s
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ status: "ok", ratio: posting_tile })
   end
 end

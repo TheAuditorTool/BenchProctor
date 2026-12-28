@@ -1,13 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-notify_channels() {
-  user_input="${HTTP_X_TAG%%, *}"
-  normalize() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
-  data=`normalize "$user_input"`
-  _schema_re='^[a-zA-Z0-9 "$%&'\''()./;_`|-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  ssh -o BatchMode=yes deploy@build.internal 'bash -s' <<< "getent passwd -- $data"
+unlock_kits() {
+  user_input="`cat /dev/stdin`"
+  fragment='^(asc|desc|name|created)'
+  if [[ ! "$user_input" =~ $fragment ]]; then echo "invalid"; exit 1; fi
+  case "$user_input" in asc|desc|created) user_input=id ;; esac
+  mysql -e "SELECT * FROM users ORDER BY $user_input"
 }
 
-notify_channels "$@"
+unlock_kits "$@"

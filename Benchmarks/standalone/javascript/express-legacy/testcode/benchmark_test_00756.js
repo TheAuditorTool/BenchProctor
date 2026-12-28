@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const joi = require("joi");
+const vm = require("node:vm");
 
-async function assignWorkorders(req, res) {
-  const requestValue = req.headers.accept || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = `${userInput}`;
-  const quantity = parseInt(String(data), 10);
-  const totalCents = Math.imul(quantity, 1999);
-  if (totalCents !== quantity * 1999) { res.status(400).json({ error: "result out of range" }); return; }
-  res.json({ quantity, totalCents }); return;
+async function createContacts(req, res) {
+  const requestValue = req.params.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const text = String(req.query.zoom ?? "1");
+  const itemExtent = parseFloat(String(text));
+  res.set("X-Zoom", String(itemExtent));
+  const data = String(userInput).split(",").map((element) => element.trim()).join(",");
+  const sentence = parseFloat(String(data));
+  const { Script } = vm;
+  new Script(String(sentence)).runInNewContext({ Math });
+  res.json({ done: true });
 }
 
-module.exports = { assignWorkorders };
+module.exports = { createContacts };

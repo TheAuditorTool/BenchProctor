@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "csv"
+require "erb"
+require "open-uri"
 
-class FinalizeOrdersController < ApplicationController
+class MergeEstimatesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,17 +13,20 @@ class FinalizeOrdersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def finalize_orders
-    user_input = request.headers["X-Forwarded-For"].to_s
+  def merge_estimates
+    user_input = request.host.to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError, TypeError
-      data = user_input
+    data = +""
+    data << user_input.to_s
+    peer_field_value = (request.headers["X-Logo"] || "https://cdn.railscdn.org/logo.png").to_s
+    caption = URI.parse(peer_field_value.to_s) rescue nil
+    text_page = caption.is_a?(URI::HTTP) ? "#{caption.scheme}://#{caption.host}:#{caption.port}" : ""
+    unless text_page.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && caption.userinfo.nil? && !peer_field_value.to_s.match?(/[\x00-\x20\x7f\\]/)
+      render json: { error: "forbidden host" }, status: 403
+      return
     end
-    remark = data.to_s
-    remark = "'" + remark if remark.start_with?("=", "+", "-", "@", "\t", "\r")
-    export = CSV.generate { |csv| csv << ["name", "status"] << [remark, "active"] }
-    send_data(export, type: "text/csv", disposition: 'attachment; filename="members.csv"')
+    excerpt = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
+    URI.open(excerpt, redirect: false).read
+    render json: { status: "ok", logo: peer_field_value }
   end
 end

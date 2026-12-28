@@ -7,38 +7,36 @@
 #include <stdint.h>
 #include <time.h>
 #include <openssl/evp.h>
-#include <openssl/rand.h>
-#include <regex.h>
 
-void list_rosters(int argc, char **argv)
+void pause_warranties(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
     if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    regex_t fragment;
-    regmatch_t card_field[2];
-    if (regcomp(&fragment, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&fragment, user_input, 2, card_field, 0) == 0 && card_field[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(card_field[1].rm_eo - card_field[1].rm_so), user_input + card_field[1].rm_so);
-        regfree(&fragment);
+    char data[512];
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
     }
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char _key[32];
-    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
-    unsigned char _iv[12];
-    RAND_bytes(_iv, sizeof(_iv));
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char snapshot[528];
-    int text = 0;
-    EVP_EncryptInit_ex2(_ctx, EVP_chacha20_poly1305(), _key, _iv, NULL);
-    EVP_EncryptUpdate(_ctx, snapshot, &text, (const unsigned char *)data, (int)strnlen(data, 512));
-    int _fin = 0;
-    unsigned char tile[16];
-    if (EVP_EncryptFinal_ex(_ctx, snapshot + text, &_fin) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_AEAD_GET_TAG, sizeof(tile), tile) == 1) {
-        fwrite(_iv, 1, sizeof(_iv), stdout);
-        fwrite(snapshot, 1, (size_t)(text + _fin), stdout);
-        fwrite(tile, 1, sizeof(tile), stdout);
-    }
-    EVP_CIPHER_CTX_free(_ctx);
+    const char *_dot = strchr(data, '.');
+    if (_dot == NULL) return;
+    size_t _payload_len = (size_t)(_dot - data);
+    if (_payload_len == 0 || _payload_len > 340) return;
+    unsigned char _payload[256];
+    int _plen = EVP_DecodeBlock(_payload, (const unsigned char *)data, (int)_payload_len);
+    if (_plen < 0) return;
+    char _claims[256];
+    snprintf(_claims, sizeof(_claims), "%.*s", _plen, (const char *)_payload);
+    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+}
+
+int main(int argc, char **argv)
+{
+    pause_warranties(argc, argv);
+    return 0;
 }

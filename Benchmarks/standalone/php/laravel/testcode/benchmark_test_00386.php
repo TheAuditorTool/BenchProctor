@@ -5,20 +5,18 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class UnlockSeasonsController
+class SplitCarriersController
 {
     public function __invoke(Request $request)
     {
-        $userInput = (string) $request->getUser();
+        $userInput = $request->input('field', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $sample = explode(',', (string) $userInput);
-        $snapshotItem = [];
-        while (count($sample)) { $snapshotItem[] = trim(array_shift($sample)); }
-        $data = implode(',', $snapshotItem);
-        $peerField = (string) $request->query('scale', '1');
-        $peerProcessed = (float)$peerField;
-        session(['last_scale' => $peerProcessed]);
-        $result = eval('return ' . (string)$data . ';');
-        return response()->json(['result' => $result], 200);
+        $data = substr((string) $userInput, 0, 1048576);
+        $blockItem = new \phpseclib4\Crypt\ChaCha20();
+        $blockItem->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $blockItem->setNonce($sheetGroup = random_bytes(12));
+        $blockItem->enablePoly1305();
+        $ciphertext = $sheetGroup . $blockItem->encrypt((string)$data) . $blockItem->getTag();
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

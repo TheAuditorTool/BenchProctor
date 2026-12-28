@@ -5,17 +5,17 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-class SubmitAddressesController
+#[Route('/agreements/pause', methods: ['POST'])]
+class PauseAgreementsController
 {
-    #[Route(path: '/addresses/submit', name: 'addresses_submit', methods: ['POST'])]
-    public function submitAddresses(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = "{$userInput}";
-        $rows = $conn->createQueryBuilder()->select('*')->from('users')->where('id = ?')->setParameter(0, $data)->executeQuery()->fetchAllAssociative();
-        return new JsonResponse(['rows' => $rows], 200);
+        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $topic = explode(',', $userInput);
+        $data = implode(' ', $topic);
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $data . "']");
+        return new JsonResponse(['users' => $matches ?: []], 200);
     }
 }

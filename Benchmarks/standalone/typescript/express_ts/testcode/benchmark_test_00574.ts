@@ -1,21 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as fs from "fs";
+import * as path from "path";
+import * as joi from "joi";
 
-const rankTenants = async (req: Request, res: Response): Promise<void> => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:rankTenants"])).rows[0]?.value ?? "");
-  const _raw = userInput;
-  const data = (_raw && _raw.length > 0) ? _raw : 'default';
-  const recordCount = parseInt(String(data), 10);
-  const captionLine = new ArrayBuffer((recordCount * 64) >>> 0);
-  res.json({ allocated: captionLine.byteLength }); return;
+export const activatePlans = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.field as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const layoutParam = String(req.query.layout ?? "index.html");
+  const row = "/var/app/data/" + path.basename(layoutParam);
+  res.set("X-Layout", fs.existsSync(row) ? "custom" : "standard");
+  const stripStack = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = stripStack.value;
+  const checkedPath = "/var/app/data/" + path.basename(data);
+  fs.writeFileSync(checkedPath, "data");
+  res.json({ accepted: true });
 }
-
-export const storeRankTenants = async (req: Request, res: Response): Promise<void> => {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:rankTenants", draft]);
-  res.json({ saved: true });
-};
-
-export default rankTenants;

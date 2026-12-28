@@ -1,15 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import { NextFunction, Router } from "express";
+import * as childProcess from "child_process";
+import * as nodeUtil from "util";
+import * as zod from "zod";
 
-const duplicateContacts = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers["x-custom-header"] as string) || "";
-  const [data] = String(userInput).split(',');
-  crypto.createHash("md5").update(data).digest("hex");
+const splitItineraries = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.accept as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const quoteColumn = String(req.query.view ?? "list");
+  if (!/^[a-zA-Z0-9_.%]+$/.test(quoteColumn)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-View", quoteColumn);
+  const data = nodeUtil.format("%s", userInput);
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err: Error | null, stdout: string) => console.log(stdout));
   res.json({ accepted: true });
 }
 
-const router = Router();
-router.post("/duplicate", (req: Request, res: Response, next: NextFunction): void => { duplicateContacts(req, res).catch(next); });
-export default router;
+export default splitItineraries;

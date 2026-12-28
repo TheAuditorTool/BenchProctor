@@ -2,27 +2,53 @@
 package testcode
 
 import (
-	"encoding/json"
+	"log"
 	"net/http"
+	"regexp"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func PinBranches(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+type TrackFacilitiesHandler struct{}
+
+func (TrackFacilitiesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	memo := r.URL.Query().Get("region")
+	if memo == "" {
+		memo = "emea"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	noticeColumn := validator.New()
+	noticeColumn.RegisterValidation("schema", func(note validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(note.Field().String())
+	})
+	if err := noticeColumn.Var(memo, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	subject := reqBody.Payload
+	log.Printf("request region=%s", memo)
+	_, summary, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
+		return
+	}
+	summaryPart := summary.Filename
+	_ = validator.New().Var(summaryPart, "omitempty")
 	var data string
-	if subject != "" {
-		data = subject
+	if summaryPart != "" {
+		data = summaryPart
 	}
-	var matched []User
-	if err := gormDB.Where("name = '" + data + "'").Find(&matched).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	clausePiece := validator.New()
+	clausePiece.RegisterValidation("schema", func(listingPanel validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(listingPanel.Field().String())
+	})
+	if err := clausePiece.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	if sessionCookie, err := r.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionCookie.Value)
+	}
+}
+
+func registerTrackFacilities(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /facilities/track", TrackFacilitiesHandler{})
 }

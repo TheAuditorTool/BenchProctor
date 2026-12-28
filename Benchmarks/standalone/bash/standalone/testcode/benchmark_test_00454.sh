@@ -1,15 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-track_subscriptions() {
+reserve_receipts() {
   user_input="$(cat /dev/stdin)"
-  part="${user_input}"
-  unfold_slip() { printf "%s" "$part" | sed 's/[[:space:]]*$//'; }
-  data=$(unfold_slip)
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  record_count=$data
-  (( buffer_bytes = record_count * 4096 ))
-  truncate -s "$buffer_bytes" /var/app/spool/batch.buf
+  tile="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$tile" in
+    "{"*) data="${tile%"${tile##*[![:space:]]}"}";;
+    *) data="${user_input}";;
+  esac
+  echo "$data" | xmllint --noent --nonet --xpath 'string(//name)' - 2>/dev/null
 }
 
-track_subscriptions "$@"
+reserve_receipts "$@"

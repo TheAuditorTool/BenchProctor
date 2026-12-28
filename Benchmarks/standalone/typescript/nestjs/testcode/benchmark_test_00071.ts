@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Body, Controller, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,19 +16,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "facilities", scope: Scope.DEFAULT })
+@Controller("tours")
 @UseFilters(FailureFilter)
-export class ScheduleFacilitiesController {
-  @Post("schedule")
-  async scheduleFacilities(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const tile: string[] = [];
-    tile.push(String(userInput));
-    const data = tile.join("");
-    const recordCount = parseInt(String(data), 10);
-    const samplePage = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
-    return { slots: samplePage.length };
+export class UpdateToursController {
+  @Post("update")
+  async updateTours(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const phrase: string[] = [];
+    phrase.push(String(userInput));
+    const data = phrase.join("");
+    const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+    const value = (row as any).name;
+    return { name: value };
   }
 }

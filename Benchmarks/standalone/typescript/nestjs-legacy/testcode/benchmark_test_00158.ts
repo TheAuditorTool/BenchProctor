@@ -1,10 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, createParamDecorator, ExecutionContext, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 import * as joi from "joi";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -15,19 +23,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("venues")
+@Controller({ path: "batches", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RescheduleVenuesController {
-  @RequestMapping({ path: "reschedule", method: RequestMethod.POST })
-  async rescheduleVenues(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
+export class CloseBatchesController {
+  @Post("close")
+  async closeBatches(@Cookies("session_token") cookieToken: string): Promise<unknown> {
+    const requestValue = cookieToken || "";
     const userInput = joi.string().validate(requestValue).value;
-    const content = userInput;
-    const data = (content && content.length > 0) ? content : 'default';
-    const keyLength = crypto.getCipherInfo(String(data))!.keyLength;
-    return { keyLength };
+    const data = userInput != null ? userInput : '';
+    const chunkPiece = drizzle(new Database(":memory:"));
+    await chunkPiece.all(sql`SELECT id, name FROM users WHERE name = ${data}`);
+    return { created: true };
   }
 }
-
-@Module({ controllers: [RescheduleVenuesController] })
-export class RescheduleVenuesModule {}

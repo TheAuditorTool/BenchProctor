@@ -2,7 +2,6 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,14 +28,20 @@ public class BenchmarkTest00003 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/grants/cancel", "/grants/cancel/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void cancelGrants(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sheet = file != null ? file.getOriginalFilename() : "";
-        new org.yaml.snakeyaml.Yaml().dump(sheet);
-        java.util.function.Function<String,String> noticeStrip = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = noticeStrip.apply(sheet);
-        long randValue = java.security.SecureRandom.getInstance("DRBG").nextLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
+    @GetMapping({"/pledges/activate", "/pledges/activate/"})
+    public void activatePledges(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String chunk = sessionToken != null ? sessionToken : "";
+        new org.yaml.snakeyaml.Yaml().dump(chunk);
+        StringBuilder pieceCard = new StringBuilder();
+        pieceCard.append(chunk);
+        String data = pieceCard.toString();
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("view"), "all");
+        String sideProcessed = sideRequested.matches("^(noop|identity|passthrough|echo)$") ? sideRequested : "noop";
+        response.setHeader("X-View", sideProcessed);
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

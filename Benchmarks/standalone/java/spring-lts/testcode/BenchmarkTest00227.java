@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/patients")
 @Validated
 public class BenchmarkTest00227 {
     @InitBinder
@@ -28,24 +30,35 @@ public class BenchmarkTest00227 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/lots/tally")
-    public void tallyLots(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getHeader("X-Weight");
-        if (sideRequested != null) {
-            double remarkColumn;
-            try { remarkColumn = Double.parseDouble(sideRequested); }
-            catch (NumberFormatException loadCause) { response.sendError(400); return; }
-            String element = String.valueOf(remarkColumn);
-            response.setHeader("X-Weight", element);
+    @PostMapping(value = "/price", name = "patients.price", consumes = "multipart/form-data")
+    public void pricePatients(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String outline = file != null ? file.getOriginalFilename() : "";
+        StringBuilder captionRow = new StringBuilder();
+        captionRow.append(outline);
+        String data = captionRow.toString();
+        java.security.KeyStore block = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
+        block.load(null, null);
+        java.security.cert.CertificateFactory entry = java.security.cert.CertificateFactory.getInstance("X.509");
+        try (java.nio.file.DirectoryStream<java.nio.file.Path> column = java.nio.file.Files.newDirectoryStream(java.nio.file.Paths.get("/etc/app/tls/certs"), "*.pem")) {
+            for (java.nio.file.Path panelRecord : column) {
+                try (java.io.InputStream sample = java.nio.file.Files.newInputStream(panelRecord)) {
+                    block.setCertificateEntry(panelRecord.getFileName().toString(), entry.generateCertificate(sample));
+                }
+            }
         }
-        String fieldValue = field != null ? field : "";
-        java.io.StringWriter block = new java.io.StringWriter();
-        new java.io.PrintWriter(block).printf("%s", fieldValue);
-        String data = block.toString();
-        String snapshot = data.matches("^(admin|operator|viewer|auditor)$") ? data : "admin";
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + snapshot + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
-        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
+        java.security.cert.PKIXBuilderParameters postingLeaf = new java.security.cert.PKIXBuilderParameters(block, new java.security.cert.X509CertSelector());
+        postingLeaf.setRevocationEnabled(true);
+        java.security.Security.setProperty("ocsp.enable", "true");
+        javax.net.ssl.TrustManagerFactory titleEntry = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
+        titleEntry.init(new javax.net.ssl.CertPathTrustManagerParameters(postingLeaf));
+        javax.net.ssl.SSLContext partnerTls = javax.net.ssl.SSLContext.getInstance("TLS");
+        partnerTls.init(null, titleEntry.getTrustManagers(), null);
+        org.apache.hc.client5.http.ssl.TlsSocketStrategy partnerTlsStrategy = org.apache.hc.client5.http.ssl.ClientTlsStrategyBuilder.create().setSslContext(partnerTls).buildClassic();
+        org.apache.hc.client5.http.io.HttpClientConnectionManager partnerPool = org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder.create().setTlsSocketStrategy(partnerTlsStrategy).build();
+        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient partnerClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().setConnectionManager(partnerPool).build()) {
+            int ratesStatus = partnerClient.execute(new org.apache.hc.client5.http.classic.methods.HttpGet("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)), ratesResponse -> ratesResponse.getCode());
+            response.setHeader("X-Rates-Status", String.valueOf(ratesStatus));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

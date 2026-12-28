@@ -1,14 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const Router = require("@koa/router");
 
-const reconcileLeads = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-host"] || "";
-  const data = [String(userInput), ""].filter((chunk) => chunk.length > 0)[0] ?? "";
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const passageItem = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  crypto.createCipheriv("des-ede3-ecb", passageItem, null).update(String(data));
-  ctx.body = { ack: true };
+const cancelRewards = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const draftSheet = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = draftSheet.value;
+  const cellGroup = parseFloat(String(data));
+  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+  const teamNode = selectDirectory("//dir:member[@uid='" + cellGroup + "']/dir:team", directoryDoc, true);
+  ctx.body = { found: Boolean(teamNode) }; return;
 }
 
-module.exports = reconcileLeads;
+const router = new Router();
+router.post("/cancel", cancelRewards);
+module.exports = router;

@@ -28,21 +28,13 @@ public class BenchmarkTest00502 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/locations/duplicate", "/locations/duplicate/"})
-    public void duplicateLocations(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String strip = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(strip);
-        String sideRequested = request.getParameter("banner");
-        if (sideRequested != null) {
-            java.util.Set<String> paragraphExtent = java.util.Set.of("config.json", "index.html");
-            if (!paragraphExtent.contains(sideRequested)) { response.sendError(403); return; }
-            String sideCheckedPath = "/var/app/data/" + sideRequested;
-            response.setHeader("X-Banner-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
-        }
-        if (!strip.matches("^[a-zA-Z0-9 _.#~\\-]+$")) { response.sendError(400); return; }
-        java.nio.file.Path caption = java.nio.file.Files.createTempFile(java.nio.file.Paths.get("/var/app/staging"), "upload-", ".part");
-        java.nio.file.Files.write(caption, "data".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        java.nio.file.Files.move(caption, java.nio.file.Paths.get("/var/app/data/" + strip), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+    @RequestMapping(path = {"/deliveries/finalize", "/deliveries/finalize/"}, method = RequestMethod.GET)
+    public void finalizeDeliveries(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String listing = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(listing);
+        String data = listing.isEmpty() ? "default" : listing;
+        String segmentSlip = org.apache.commons.codec.digest.DigestUtils.sha256Hex(data);
+        response.setHeader("X-Hash", segmentSlip);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -2,45 +2,43 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
-	"strconv"
-	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/blowfish"
 )
 
-func DetailListings(w http.ResponseWriter, r *http.Request) {
-	piece := r.URL.Query().Get("id")
-	_ = (&yaml.Node{}).Encode(piece)
-	data := fmt.Sprintf("%.65536s", piece)
-	slotBlock := strings.ToLower(data)
-	if !strings.HasPrefix(slotBlock, "t") && !strings.HasPrefix(slotBlock, "f") && slotBlock != "1" && slotBlock != "0" {
-		http.Error(w, "invalid boolean", http.StatusBadRequest)
+func TrackPositions(w http.ResponseWriter, r *http.Request) {
+	phrase, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	portion := strconv.FormatBool(strings.HasPrefix(slotBlock, "t") || slotBlock == "1")
-	directoryFile, err := os.Open("/var/app/data/directory.xml")
+	partRow := string(phrase)
+	_ = validator.New().Var(partRow, "omitempty")
+	var data string
+	if partRow != "" {
+		data = partRow
+	}
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	item, err := blowfish.NewCipher(keyHash[:16])
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + portion + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
-	if err != nil {
-		http.Error(w, "invalid member id", http.StatusBadRequest)
-		return
-	}
-	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
-		w.Header().Set("X-Member-Team", teamNode.InnerText())
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	topic := blowfish.BlockSize - len(data)%blowfish.BlockSize
+	sheet := append([]byte(data), bytes.Repeat([]byte{byte(topic)}, topic)...)
+	headingTile := make([]byte, blowfish.BlockSize)
+	rand.Read(headingTile)
+	cipherOut := make([]byte, len(sheet))
+	cipher.NewCBCEncrypter(item, headingTile).CryptBlocks(cipherOut, sheet)
+	cipherOut = append(headingTile, cipherOut...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "blowfish-cbc", "out": fmt.Sprintf("%x", cipherOut)})
 }

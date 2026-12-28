@@ -5,22 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class ResumeSeasonsController
+class AssignAppointmentsController
 {
-    #[Route(path: '/seasons/resume', name: 'seasons_resume', methods: ['POST'])]
-    public function resumeSeasons(Request $request)
+    #[Route(path: '/appointments/assign', name: 'appointments_assign', methods: ['POST'])]
+    public function assignAppointments(Request $request)
     {
         $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = "{$userInput}";
-        $note = realpath('/var/app/data/' . $data);
-        if ($note === false || strpos($note, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
-        $detailField = (string)$note;
-        if (!is_file($detailField) || !is_readable($detailField)) { return new JsonResponse(['error' => 'not found'], 404); }
-        $passage = fopen($detailField, 'rb');
-        $content = (string) stream_get_contents($passage, 65536);
-        fclose($passage);
-        return new JsonResponse(['content' => $content], 200);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $panel = [];
+        $panel[] = (string) $userInput;
+        $data = implode('', $panel);
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
+        return new JsonResponse(["committed" => true]);
     }
 }

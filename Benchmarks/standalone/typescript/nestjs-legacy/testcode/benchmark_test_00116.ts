@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
-import Handlebars from "handlebars";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,17 +16,14 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class RestoreCollectionsController {
-  @Post()
-  async restoreCollections(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
+export class ExtendCollectionsController {
+  @RequestMapping({ path: "collections/extend", method: RequestMethod.POST })
+  async extendCollections(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
     const userInput = joi.string().validate(requestValue).value;
     const data = String(userInput).replace(/\u0000/g, "");
-    const processed = data.replace("<", "&lt;").replace(">", "&gt;");
-    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
-    return page;
+    const panel = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+    const { quota: snapshotStack } = panel.get(String(data)) ?? { quota: 0 };
+    return { quota: snapshotStack };
   }
 }
-
-@Module({ controllers: [RestoreCollectionsController] })
-export class RestoreCollectionsModule {}

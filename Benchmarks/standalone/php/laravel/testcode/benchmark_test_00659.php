@@ -4,20 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ReopenGuestsController
+class ReviewTermsController
 {
-    public function reopenGuests(Request $request)
+    public function reviewTerms(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $extent = " \t";
-        $data = implode("\n", array_map(function (string $recordUnit) use ($extent): string { return rtrim($recordUnit, $extent); }, explode("\n", (string) $userInput)));
-        $peerField = (string) $request->query('attachment', 'readme.md');
-        $peerCheckedPath = '/var/app/data/' . basename($peerField);
-        session(['last_attachment' => is_file($peerCheckedPath)]);
-        $chunk = realpath('/var/app/data/' . $data);
-        if ($chunk === false || strpos($chunk, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
-        unlink((string)$chunk);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Accept', '');
+        $data = vsprintf('%1$s', [$userInput]);
+        $chunk = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $chunk . "']");
+        return response()->json(['matches' => $nodes === false ? 0 : $nodes->length], 200);
     }
 }

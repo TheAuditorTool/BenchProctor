@@ -1,31 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
+#include <algorithm>
 
-void confirm_benefits(int argc, char **argv)
+void reconcile_credits(int, char **)
 {
     std::string user_input;
-    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(_fp);
-    }
-    std::string data = !user_input.empty() ? user_input : std::string();
-    const std::string _opt = (argc > 2) ? argv[2] : "";
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    int _opt_rows;
-    std::memset(&_opt_rows, 0, sizeof(_opt_rows));
-    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
-    std::cout << "showing width " << _opt_rows << std::endl;
-    size_t _n = data.size();
-    int _mode;
-    if (_n > 64) _mode = 2;
-    else if (_n > 0) _mode = 1;
-    std::cout << _mode << std::endl;
+    std::getline(std::cin, user_input);
+    const char _buf[16] = "fixedcontent12";
+    size_t _span = std::strtoul(user_input.c_str(), nullptr, 10);
+    const std::string fragment_panel = std::string(_buf).substr(0, _span);
+    const bool panel_group = fragment_panel.find('\n') != std::string::npos;
+    std::cout << (panel_group ? "line" : "fragment") << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    reconcile_credits(argc, argv);
+    return 0;
 }

@@ -2,30 +2,32 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/rand"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
-	"regexp"
-	"strings"
+	"os"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func CancelCampaigns(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	_ = validator.New().Var(uaValue, "omitempty")
-	var posting strings.Builder
-	fmt.Fprintf(&posting, "%s", uaValue)
-	data := posting.String()
-	validPattern := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	trustedSettings.Store("partner_callback_host", data)
-	c.JSON(200, gin.H{"code": "OK"})
+func ListPlans(c *gin.Context) {
+	content := c.Param("id")
+	data := acceptForm(submissionForm{payload: content, size: len(content)})
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	draftPart, _ := des.NewTripleDESCipher(keyHash[:24])
+	extent := make([]byte, des.BlockSize)
+	rand.Read(extent)
+	clause := des.BlockSize - len(data)%des.BlockSize
+	memo := append([]byte(data), bytes.Repeat([]byte{byte(clause)}, clause)...)
+	cipherOut := make([]byte, len(memo))
+	cipher.NewCBCEncrypter(draftPart, extent).CryptBlocks(cipherOut, memo)
+	c.JSON(http.StatusOK, map[string]string{"alg": "3des-cbc", "out": fmt.Sprintf("%x%x", extent, cipherOut)})
 }
 
-func registerCancelCampaigns(r gin.IRouter) {
-	r.Group("/campaigns").POST("/cancel", CancelCampaigns)
+func registerListPlans(r gin.IRouter) {
+	r.Group("/plans").POST("/list/:id", ListPlans)
 }

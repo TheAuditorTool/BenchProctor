@@ -2,26 +2,47 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/hex"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 
-	"golang.org/x/crypto/md4"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func CancelBookings(w http.ResponseWriter, r *http.Request) {
-	content := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(content)
-	var fieldEntry bytes.Buffer
-	fieldEntry.WriteString(content)
-	data := fieldEntry.String()
-	title := md4.New()
-	title.Write([]byte(data))
-	hashStr := hex.EncodeToString(title.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+type HoldLessonsHandler struct{}
+
+func (HoldLessonsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	cookieObj, err := r.Cookie("session_token")
+	if err != nil {
+		http.Error(w, "missing cookie", http.StatusBadRequest)
+		return
+	}
+	cookieValue := cookieObj.Value
+	_, _ = bson.Marshal(bson.M{"value": cookieValue})
+	excerpt := r.Header.Get("X-Template")
+	if excerpt == "" {
+		excerpt = "readme.md"
+	}
+	excerptPart := "/var/app/data"
+	card := filepath.Clean(filepath.Join(excerptPart, excerpt))
+	if card != excerptPart && !strings.HasPrefix(card, excerptPart+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
+		return
+	}
+	if slotLeaf, err := os.Stat(card); err == nil {
+		w.Header().Set("X-Template-Size", strconv.FormatInt(slotLeaf.Size(), 10))
+	}
+	noticeStack := filepath.Join("/var/app/data", filepath.Base(cookieValue))
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, noticeStack); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerCancelBookings(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /bookings/cancel", func(w http.ResponseWriter, r *http.Request) { CancelBookings(w, r) })
+func registerHoldLessons(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /lessons/hold", HoldLessonsHandler{})
 }

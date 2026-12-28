@@ -28,18 +28,26 @@ public class BenchmarkTest00343 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/parcels/merge", consumes="multipart/form-data")
-    public void mergeParcels(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String phrase = multipartField != null ? multipartField : "";
-        StringBuilder topicSheet = new StringBuilder();
-        topicSheet.append(phrase);
-        String data = topicSheet.toString();
-        int recordCount = Integer.parseInt(data);
-        int posting;
-        try { posting = Math.multiplyExact(recordCount, 512); }
-        catch (ArithmeticException sessionCause) { response.sendError(422, "export too large"); return; }
-        java.nio.ByteBuffer exportBuffer = java.nio.ByteBuffer.allocate(posting);
-        response.setHeader("X-Export-Capacity", String.valueOf(exportBuffer.capacity()));
+    @RequestMapping(path = {"/articles/lock/{*pathId}"}, method = RequestMethod.GET)
+    public void lockArticles(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String item = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(item);
+        java.util.Properties fieldDefaults = new java.util.Properties();
+        fieldDefaults.setProperty("value", "");
+        java.util.Properties phraseBatch = new java.util.Properties(fieldDefaults);
+        if (!item.isBlank()) { phraseBatch.setProperty("value", item); }
+        String data = phraseBatch.getProperty("value");
+        String sideRequested = request.getParameter("tab");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Host-tab=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        jakarta.servlet.http.Cookie sessionCookie = new jakarta.servlet.http.Cookie("session", cookieValue);
+        sessionCookie.setPath("/");
+        sessionCookie.setHttpOnly(true);
+        sessionCookie.setAttribute("SameSite", "Strict");
+        response.addCookie(sessionCookie);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

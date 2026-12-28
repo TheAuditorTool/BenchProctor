@@ -1,26 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
+#include <cstring>
 #include "httplib.h"
 
-void cancel_packages(const httplib::Request &req, httplib::Response &res)
+void reopen_shipments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
+    std::string user_input = req.get_param_value("field");
     std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    static const std::regex _hw("^https?://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com).*$");
-    if (data.size() > 2048 || !std::regex_match(data, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string listing = data;
-    std::string _loc = listing;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.headers.emplace("Refresh", std::string("0; url=") + _loc);
+    data.reserve(user_input.size());
+    for (char content : user_input) { if (content == '\0') break; data.push_back(content); }
+    const std::string _opt = req.get_param_value("format");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "format=" << _opt_copy << '\n';
+    } while (0);
+    delete[] _opt_copy;
+    char *_parts[2];
+    _parts[0] = new char[data.size() + 1];
+    std::strcpy(_parts[0], data.c_str());
+    _parts[1] = nullptr;
+    std::cout << _parts[0] << std::endl;
+    for (int _k = 0; _k < 2; _k++) delete[] _parts[_k];
     res.set_content("ok", "text/plain");
+}
+
+void register_reopen_shipments(httplib::Server &svr)
+{
+    svr.Post("/shipments/reopen", [](const httplib::Request &req, httplib::Response &res) { reopen_shipments(req, res); });
 }

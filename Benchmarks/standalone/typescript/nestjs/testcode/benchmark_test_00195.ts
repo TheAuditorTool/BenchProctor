@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Req, Scope, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Post, NotFoundException } from "@nestjs/common";
+import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,15 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "grants", scope: Scope.DEFAULT })
+@Controller("patients")
 @UseFilters(FailureFilter)
-export class ReviewGrantsController {
-  @Post("review")
-  async reviewGrants(@Headers("x-forwarded-host") forwardedHost: string, @Req() req: Request): Promise<unknown> {
-    const userInput = forwardedHost || "";
-    const data = `${userInput}`;
-    if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    req.app.set("announcement", String(data));
-    return { created: true };
+export class BatchPatientsController {
+  @Post("batch")
+  async batchPatients(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const phrase = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+    const extentUnit = phrase.get(String(userInput));
+    if (extentUnit) {
+      const { quota: posting } = extentUnit;
+      return { quota: posting };
+    } else { throw new NotFoundException({ error: "unknown plan" }); }
   }
 }

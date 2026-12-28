@@ -2,36 +2,26 @@
 package testcode
 
 import (
-	"bytes"
-	"io"
+	"fmt"
 	"net/http"
-	"regexp"
-	"strings"
-	texttemplate "text/template"
+	"strconv"
 )
 
-func TransferInspections(w http.ResponseWriter, r *http.Request) {
-	slot, err := io.ReadAll(r.Body)
+type TransferProposalsHandler struct{}
+
+func (TransferProposalsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	field := r.Header.Get("User-Agent")
+	data := fmt.Sprintf("%.65536s", field)
+	const unitPriceCents int32 = 129999
+	quantity, err := strconv.ParseInt(data, 10, 32)
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
 		return
 	}
-	cellLine := string(slot)
-	page := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(page, r) {
-			return -1
-		}
-		return r
-	}, cellLine)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Write(greeting.Bytes())
+	lineTotal := int32(quantity) * unitPriceCents
+	RespondJSON(w, http.StatusOK, map[string]any{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+}
+
+func registerTransferProposals(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /proposals/transfer", TransferProposalsHandler{})
 }

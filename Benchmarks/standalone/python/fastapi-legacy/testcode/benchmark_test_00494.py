@@ -1,24 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import lxml.html
-from fastapi.responses import HTMLResponse
+from lxml import etree
 from fastapi.responses import JSONResponse
-import re
-from pydantic import create_model
-from app_runtime import db
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/list")
-async def list_periods(request: Request):
-    requested = request.query_params.get('direction', 'desc')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('direction=' + str(requested),))
-    cell = request.headers.get('x-forwarded-for', '')
-    cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
-    data = ' '.join(str(cell).split())
-    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
-    return HTMLResponse(lxml.html.tostring(fragment, encoding='unicode'))
+@router.api_route("/units/batch", methods=["POST"])
+async def batch_units(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    _request_doc = {'value': xml_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    xml_value = _request_doc['value']
+    data = ' '.join(str(xml_value).split())
+    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
+    parser.feed(str(data).encode())
+    text = ''.join(element.text or '' for _event, element in parser.read_events())
+    return JSONResponse({'text': text}, status_code=200)

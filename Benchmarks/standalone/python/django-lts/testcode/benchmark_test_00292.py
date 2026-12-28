@@ -1,13 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import os
-import base64
-from marshmallow import Schema, fields
+from lxml import etree
+import re
+from pydantic import create_model
 
 
-def cancel_donations(request):
-    topic = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    topic = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': topic})['value']
-    data, row_panel, subject = str(topic).partition('\x00')
-    os.system('echo ' + str(data))
-    return JsonResponse({"saved": True})
+def reassign_balances(request):
+    panel = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    panel = create_model('_RequestModel', value=(str | None, None))(value=panel).value
+    data = f'{panel!s}'
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JsonResponse({'found': bool(matches)}, status=200)
+
+
+urlpatterns = [
+    path("balances/reassign", reassign_balances, name="balances-reassign"),
+]

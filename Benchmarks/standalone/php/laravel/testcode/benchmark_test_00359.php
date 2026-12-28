@@ -4,16 +4,19 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ExtendCategoriesController
+class AssignLessonsController
 {
-    public function extendCategories(Request $request)
+    public function assignLessons(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
+        $userInput = $request->json('payload', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = (!empty($userInput)) ? $userInput : '';
-        $peerField = (string) $request->query('reason', 'none');
-        $heading = preg_replace('#[\\r\\n]|[A-Za-z0-9]{4,}#', '****', (string)$peerField);
-        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
-        return response()->json(['reason' => $heading, 'ok' => 1]);
+        $data = vsprintf('%1$s', [$userInput]);
+        $peerField = (string) $request->header('X-Mapping', '<mapping/>');
+        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        libxml_set_external_entity_loader(null);
+        libxml_set_external_entity_loader(static fn (?string $notice, string $blockRow, array $clauseBatch) => null);
+        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        return response()->json(['mapping' => $peerTree !== false ? $peerTree->getName() : '', 'ok' => 1]);
     }
 }

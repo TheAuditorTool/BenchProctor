@@ -1,25 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import timeit
-from flask import request, jsonify
-import re
-from marshmallow import Schema, fields
+import numpy as np
+from flask import Blueprint, request, jsonify
+import json
 from app_runtime import db
 
 
-class AssignReturns(MethodView):
-    def post(self):
-        topic = request.files['upload'].read().decode('utf-8', 'ignore')
-        topic = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': topic})['value']
-        def deliver_slip(section_leaf):
-            return section_leaf.strip()
-        data = deliver_slip(topic)
-        requested = request.args.get('order_by', '')
-        if requested:
-            if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-                return jsonify({'error': 'forbidden'}), 400
-            db.execute('INSERT INTO audit_events (action) VALUES (?)', ('order_by=' + str(requested),))
-        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-            return jsonify({'error': 'forbidden'}), 400
-        timeit.timeit(stmt=str(data), number=1)
-        return jsonify({"result": "success"})
+bp = Blueprint("pin_bookings", __name__)
+
+
+@bp.post("/bookings/pin")
+def pin_bookings():
+    sample = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:pin_bookings',)) or {'value': ''})['value']
+    try:
+        data = json.loads(sample).get('value', sample)
+    except (json.JSONDecodeError, AttributeError):
+        data = sample
+    entry_page = int(str(data))
+    column = entry_page * 1999
+    if not -2147483648 <= column <= 2147483647:
+        return jsonify({'error': 'quantity too large'}), 400
+    excerpt = np.int32(column)
+    return jsonify({'total_cents': int(excerpt)}), 200
+
+
+@bp.post("/bookings/pin/draft")
+def store_pin_bookings():
+    title_sheet = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:pin_bookings', title_sheet))
+    return jsonify({'saved': True}), 200

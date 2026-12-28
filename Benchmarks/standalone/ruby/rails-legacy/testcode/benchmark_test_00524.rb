@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "jwt"
+require "rexml/parsers/streamparser"
+require "rexml/streamlistener"
 
-class RateSeasonsController < ApplicationController
+class ResumeGuestsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,25 +13,19 @@ class RateSeasonsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rate_seasons
-    user_input = (params[:item] || {})[:value].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input ? user_input : ''
-    peer_field_value = request.headers["X-Partner-Token"].to_s
-    unless peer_field_value.empty?
-      begin
-        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("PARTNER_TOKEN_KEY"), true, algorithm: "HS256")
-        session[:partner] = peer_claimed["sub"].to_s
-      rescue JWT::DecodeError
-        render json: { error: "invalid partner token" }, status: 401
-        return
+  def resume_guests
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    handler = Class.new do
+      include REXML::StreamListener
+      attr_reader :content
+      def text(string)
+        (@content ||= +"") << string
       end
-    end
-    claims, = JWT.decode(data.to_s, nil, true, algorithm: "RS256") do |column|
-      fragment_row = File.join("/etc/app/keys", File.basename(column["kid"].to_s) + ".pub")
-      raise JWT::DecodeError, "unknown signing key" unless File.file?(fragment_row)
-      OpenSSL::PKey::RSA.new(File.read(fragment_row))
-    end
-    render json: { sub: claims["sub"] }, status: 200
+    end.new
+    REXML::Parsers::StreamParser.new(data.to_s, handler).parse
+    render json: { text: handler.content }
   end
 end

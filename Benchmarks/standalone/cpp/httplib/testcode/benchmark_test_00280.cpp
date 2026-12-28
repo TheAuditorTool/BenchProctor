@@ -1,28 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
+#include <cstdlib>
+#include <ctime>
+#include <map>
+#include <limits>
 #include "httplib.h"
 
-struct FinalizeLeadsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void FinalizeLeadsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void review_estimates(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    std::vector<std::string> fragment;
-    for (std::string::size_type excerpt_part = 0, item = 0; item != std::string::npos; excerpt_part = item + 1) { item = user_input.find(',', excerpt_part); fragment.push_back(user_input.substr(excerpt_part, item == std::string::npos ? std::string::npos : item - excerpt_part)); }
-    std::transform(fragment.begin(), fragment.end(), fragment.begin(), [](std::string notice) { notice.erase(0, notice.find_first_not_of(" \t")); notice.erase(notice.find_last_not_of(" \t") + 1); return notice; });
-    std::string data = std::accumulate(std::next(fragment.begin()), fragment.end(), fragment.front(), [](const std::string &phrase, const std::string &passage_record) { return phrase + "," + passage_record; });
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    do {
-        if (_p[0] == '\0') break;
-        std::cout << _p << std::endl;
-    } while (0);
-    delete[] _p;
+    std::string user_input = req.body;
+    std::map<std::string, std::string> entry = {{"value", user_input}};
+    const std::map<std::string, std::string> quote_unit = {{"value", ""}, {"mode", "plain"}};
+    entry.insert(quote_unit.begin(), quote_unit.end());
+    std::string data = entry["value"];
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _d = static_cast<int>(_parsed);
+    const long _now = static_cast<long>(std::time(nullptr));
+    const long _slot = _now % _d;
+    std::cout << "worker " << _slot << std::endl;
     res.set_content("ok", "text/plain");
 }

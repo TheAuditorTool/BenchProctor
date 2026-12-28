@@ -1,28 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <limits>
+#include <cstring>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
 #include "httplib.h"
 
-struct TabletStrip { virtual std::string combine_block() const = 0; virtual ~TabletStrip() = default; };
-struct NotebookEntry : TabletStrip { std::string card; explicit NotebookEntry(const std::string &s) : card(s) {} std::string combine_block() const override { return card; } };
+static void cpp_store_note(char *_note) { std::cout << "stored " << _note << std::endl; delete[] _note; }
 
-void merge_trainings(const httplib::Request &req, httplib::Response &res)
+void batch_enrollments(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_file("file").filename;
-    NotebookEntry remark_item(user_input);
-    const TabletStrip &panel = remark_item;
-    std::string data = panel.combine_block();
-    const std::string _opt = req.get_param_value("width");
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    if (_opt_n <= 0) _opt_n = 25;
-    std::cout << "width=" << (1000 / _opt_n) << '\n';
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    if (_d <= 0) _d = 25;
-    const std::div_t _pages = std::div(1000, _d);
-    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
+    const std::string _opt = req.get_param_value("view");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "view=" << _opt_copy << '\n';
+    } while (0);
+    delete[] _opt_copy;
+    std::string user_input = req.matches[1].str();
+    std::vector<std::string> memo;
+    for (std::string::size_type part_column = 0, column = 0; column != std::string::npos; part_column = column + 1) { column = user_input.find(',', part_column); memo.push_back(user_input.substr(part_column, column == std::string::npos ? std::string::npos : column - part_column)); }
+    std::transform(memo.begin(), memo.end(), memo.begin(), [](std::string portion) { portion.erase(0, portion.find_first_not_of(" \t")); portion.erase(portion.find_last_not_of(" \t") + 1); return portion; });
+    std::string data = std::accumulate(std::next(memo.begin()), memo.end(), memo.front(), [](const std::string &passage_batch, const std::string &draft_leaf) { return passage_batch + "," + draft_leaf; });
+    char *_note = new char[data.size() + 1];
+    std::strcpy(_note, data.c_str());
+    cpp_store_note(_note);
+    _note = nullptr;
+    delete[] _note;
     res.set_content("ok", "text/plain");
 }

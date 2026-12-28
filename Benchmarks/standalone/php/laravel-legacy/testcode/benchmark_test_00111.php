@@ -4,24 +4,28 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class ApproveSeasonsController
+class CloseBranchesController
 {
-    public function __invoke(Request $request)
+    public function closeBranches(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        preg_match('/\A(.*)\z/s', (string) $userInput, $item);
-        $data = $item[1];
-        $peerField = (string) $request->query('backup_code', '');
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:CloseBranches'])?->value ?? '';
+        $clause = explode(',', $userInput);
+        $data = implode(' ', $clause);
+        $peerField = (string) $request->query('caption', '');
         if ($peerField !== '') {
-            $peerKept = password_hash($peerField, PASSWORD_BCRYPT, ['cost' => 12]);
-            DB::statement('INSERT INTO backup_codes (code_hash) VALUES (?)', [$peerKept]);
+            $peerProcessed = htmlspecialchars($peerField, ENT_QUOTES, 'UTF-8');
+            return response($peerProcessed)->header('Content-Type', 'text/html');
         }
-        $stored = password_hash((string)$data, PASSWORD_BCRYPT, ['cost' => 12]);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return response()->json(['username' => $login], 200);
+        $stream = function () use ($data) {
+            echo '<div class="comment">' . e($data) . '</div>';
+        };
+        return response()->stream($stream, 200, ['Content-Type' => 'text/html']);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:CloseBranches', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

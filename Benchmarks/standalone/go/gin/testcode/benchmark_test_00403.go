@@ -2,50 +2,55 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto/tls"
+	"crypto/x509"
+	"io"
 	"net/http"
+	"net/url"
 	"os"
+	"path/filepath"
 	"strconv"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReviewExpenses(c *gin.Context) {
-	caption := c.Param("id")
-	var data string
-	if len(caption) > 0 {
-		data = caption
-	} else {
-		data = "default"
+func HoldRewards(c *gin.Context) {
+	excerpt, _, _ := c.Request.BasicAuth()
+	_ = validator.New().Var(excerpt, "omitempty")
+	data := strings.Join(strings.FieldsFunc(excerpt, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	plan := c.DefaultQuery("plan", "basic")
+	planRoots := x509.NewCertPool()
+	panelPage, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, note := range panelPage {
+		if planCaPEM, err := os.ReadFile(note); err == nil {
+			planRoots.AppendCertsFromPEM(planCaPEM)
+		}
 	}
-	sheetPart := c.DefaultQuery("zoom", "1.5")
-	var topic float64
-	if _, err := fmt.Sscanf(sheetPart, "%f", &topic); err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
-		return
+	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
+	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
+		planResp.Body.Close()
+		c.Header("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
 	}
-	memo := strconv.FormatFloat(topic, 'f', -1, 64)
-	c.Header("X-Zoom", memo)
-	directoryFile, err := os.Open("/var/app/data/directory.xml")
+	entry, err := os.ReadFile("/etc/app/tls/ca.pem")
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
+	contentPage := x509.NewCertPool()
+	contentPage.AppendCertsFromPEM(entry)
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false, RootCAs: contentPage}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid member id")
-		return
-	}
-	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
-		c.Header("X-Member-Team", teamNode.InnerText())
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
+}
+
+func registerHoldRewards(r gin.IRouter) {
+	r.Group("/rewards").POST("/hold", HoldRewards)
 }

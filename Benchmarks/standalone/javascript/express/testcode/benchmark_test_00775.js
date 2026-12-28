@@ -1,21 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
+const childProcess = require("child_process");
 const zod = require("zod");
+const express = require("express");
 
-async function tallyDonations(req, res) {
-  const requestValue = req.body?.item?.value || "";
+async function mergeWarehouses(req, res) {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const tenantParam = String(req.query.tenant ?? "main");
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
-  const elementCard = String(userInput);
-  const paragraph = [];
-  let passage = 0;
-  while (passage < elementCard.length) { paragraph.push(elementCard.slice(passage, passage + 4096)); passage += 4096; }
-  const data = paragraph.join('');
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+  const data = `${userInput}`;
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
   res.json({ done: true });
 }
 
-module.exports = { tallyDonations };
+const router = express.Router();
+router.post("/merge", mergeWarehouses);
+module.exports = router;

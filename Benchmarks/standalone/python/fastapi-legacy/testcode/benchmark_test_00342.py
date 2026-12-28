@@ -1,21 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
-import subprocess
-from pydantic import create_model
+import logging
+import re
+from fastapi.responses import JSONResponse
 
+
+def gather_leaf(raw):
+    def assemble_field():
+        return raw.strip()
+    return assemble_field
+logging.basicConfig(level=logging.INFO)
 
 router = APIRouter()
 
 
-async def extend_plans(request: Request):
-    requested = request.query_params.get('reviewer', 'daemon')
-    requested = subprocess.run(['groups', '--', requested], capture_output=True, check=False).returncode == 0
-    strip = request.headers.get('x-custom-header', '')
-    strip = create_model('_RequestModel', value=(str | None, None))(value=strip).value
-    data = str(strip).replace('\x00', '')
-    os.popen('ls -l -- ' + str(data)).read()
-    return {"updated": True, "reviewer": requested}
-
-
-router.add_api_route("/plans/extend", extend_plans, methods=["POST"])
+@router.post("/deliveries/detail")
+async def detail_deliveries(request: Request):
+    paragraph = (await request.form()).get('multipart_field', '')
+    sentence_line = gather_leaf(paragraph)
+    data = sentence_line()
+    requested = request.query_params.get('greeting', '')
+    if requested:
+        requested = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(requested))
+        request.session['greeting'] = requested
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    logging.info('User action: ' + str(data))
+    return {"updated": True}

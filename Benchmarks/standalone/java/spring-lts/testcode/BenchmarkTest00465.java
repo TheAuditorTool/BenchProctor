@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00465 {
     @InitBinder
@@ -28,14 +28,21 @@ public class BenchmarkTest00465 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/warehouses/tally", method = RequestMethod.POST, consumes = "text/plain")
-    @ResponseBody
-    public void tallyWarehouses(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String portion = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(portion);
-        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = transform.apply(portion);
-        String sectionLeaf = data.matches("^(plain|markdown|html|text)$") ? data : "plain";
-        response.getWriter().print("<div>" + sectionLeaf + "</div>");
+    @RequestMapping(path = {"/tours/restore", "/tours/restore/"}, method = RequestMethod.GET)
+    public void restoreTours(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String draft = id != null ? id : "";
+        String data = draft;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        String sideRequested = request.getParameter("sitemap");
+        if (sideRequested != null) {
+            java.net.URI clauseCard = java.net.URI.create(sideRequested);
+            int excerpt = clauseCard.getPort() != -1 ? clauseCard.getPort() : "https".equalsIgnoreCase(clauseCard.getScheme()) ? 443 : 80;
+            String panel = (clauseCard.getScheme() + "://" + clauseCard.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + excerpt;
+            if (clauseCard.getRawUserInfo() != null || !panel.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+            response.addHeader("Link", "<" + sideRequested + ">; rel=\"related\"");
+        }
+        response.setContentType("text/html;charset=UTF-8");
+        String refreshPage = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(data) + "\">";
+        response.getWriter().print(refreshPage);
     }
 }

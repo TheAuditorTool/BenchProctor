@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from cryptography.fernet import Fernet
-import base64
-import hashlib
-import os
+import json
+from urllib.parse import unquote
 from fastapi.responses import JSONResponse
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.api_route("/wishlists/approve", methods=["POST"])
-async def approve_wishlists(request: Request):
-    paragraph = getattr((await request.form()).get('upload'), 'filename', '')
-    match {'value': paragraph}:
-        case {'value': data}:
-            pass
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    ciphertext = Fernet(base64.urlsafe_b64encode(key)).encrypt(str(data).encode())
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+async def restore_projects(request: Request, id: str):
+    remark = id
+    text_unit = {'value': remark}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(text_unit)
+    remark = text_unit['value']
+    data = unquote(remark)
+    profile = json.loads(str(data)).get('profile') or {'display_name': ''}
+    name = profile['display_name'].strip()
+    return JSONResponse({'name': name}, status_code=200)
+
+
+router.add_api_route("/projects/restore/{id:path}", restore_projects, methods=["POST"])

@@ -1,23 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap3
-import re
-from fastapi.responses import JSONResponse
-import os
 import base64
-from pydantic import create_model
+import io
+import json
+import numpy as np
+from dataclasses import dataclass
+from fastapi.responses import JSONResponse
+import jsonschema
 
+
+@dataclass
+class PamphletPiece:
+    payload: str
+    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-@router.api_route("/quotes/summarize", methods=["POST"])
-async def summarize_quotes(request: Request):
-    summary = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    summary = create_model('_RequestModel', value=(str | None, None))(value=summary).value
-    data = [segment_item for segment_item in [summary, None] if segment_item is not None][0]
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-    return {"updated": True}
+@router.api_route("/balances/update", methods=["POST"])
+async def update_balances(request: Request):
+    listing_lot = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    _request_doc = {'value': listing_lot}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    listing_lot = _request_doc['value']
+    tile = PamphletPiece(payload=listing_lot)
+    data = tile.payload
+    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
+    return JSONResponse({'items': int(arr.size)}, status_code=200)

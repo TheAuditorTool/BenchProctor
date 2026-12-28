@@ -28,19 +28,17 @@ public class BenchmarkTest00574 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/credits/track/{*pathId}")
-    public void trackCredits(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("summary"), "Overview");
-        String entry = sideRequested;
-        if (!entry.isEmpty() && "=+-@\t\r".indexOf(entry.charAt(0)) >= 0) { entry = "'" + entry; }
-        entry = "\"" + entry.replace("\"", "\"\"") + "\"";
-        response.setHeader("X-Summary-Length", String.valueOf(entry.length()));
-        String postingEntry = pathId.replaceFirst("^/", "");
-        java.util.List<String> text = new java.util.ArrayList<>();
-        for (String extent : postingEntry.split(",")) { text.add(extent.trim()); }
-        String data = String.join(",", text);
-        String contactRow = String.join(",", data, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+    @GetMapping("/packages/reassign")
+    public void reassignPackages(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String tile = forwardedHost != null ? forwardedHost : "";
+        java.util.regex.Matcher blockPanel = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(tile);
+        String data = blockPanel.matches() ? blockPanel.group(1) : "";
+        int installmentCents = Integer.parseInt(data);
+        int contractTotalCents = 0;
+        for (int month = 0; month < 24; month++) { contractTotalCents += installmentCents; }
+        if (contractTotalCents > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
+        response.setHeader("X-Contract-Total", String.valueOf(contractTotalCents));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

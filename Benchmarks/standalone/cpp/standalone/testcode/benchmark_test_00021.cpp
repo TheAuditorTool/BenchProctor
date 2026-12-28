@@ -3,34 +3,32 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <fcntl.h>
-#include <regex>
+#include <cstring>
 
-struct GazetteEntry { std::string sentence; };
+struct ContactRecord { const char *name; const char *email; };
 
-void hold_customers(int, char **)
+void resume_credits(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::regex fragment_leaf("^[a-zA-Z0-9 _.#~\\-]+$");
-    const std::string posting = _opt.size() <= 256 && std::regex_match(_opt, fragment_leaf) ? _opt : std::string("default");
-    std::cout << "showing locale " << posting << std::endl;
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    GazetteEntry detail{user_input};
-    std::string data = detail.sentence;
-    static const std::regex quote("^[a-zA-Z0-9 _.#~\\-]+$");
-    std::string row_strip = data.size() <= 256 && std::regex_match(data, quote) ? data : std::string("default");
-    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
-    if (_datadir < 0) return;
-    int _sfd = openat(_datadir, row_strip.c_str(), O_RDONLY);
-    if (_sfd >= 0) {
-        char _chunk[4096];
-        ssize_t _nread;
-        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) std::fwrite(_chunk, 1, static_cast<size_t>(_nread), stdout);
-        close(_sfd);
+    std::string::size_type entry = user_input.size();
+    while (entry > 0 && (user_input[entry - 1] == ' ' || user_input[entry - 1] == '\t')) --entry;
+    std::string data = user_input.substr(0, entry);
+    char _copy[256];
+    std::snprintf(_copy, sizeof(_copy), "%s", data.c_str());
+    ContactRecord _rec = {nullptr, nullptr};
+    char *_save = nullptr;
+    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != nullptr; _kv = strtok_r(nullptr, ";", &_save)) {
+        if (std::strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
+        else if (std::strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
     }
-    close(_datadir);
+    if (_rec.name != nullptr) std::cout << "contact " << _rec.name << std::endl;
+    if (_rec.email != nullptr) std::puts(_rec.email);
+}
+
+int main(int argc, char **argv)
+{
+    resume_credits(argc, argv);
+    return 0;
 }

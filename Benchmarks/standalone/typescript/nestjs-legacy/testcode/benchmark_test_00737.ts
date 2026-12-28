@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-import * as zod from "zod";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("payments")
+@Controller()
 @UseFilters(FailureFilter)
-export class AssignPaymentsController {
-  @Post("assign")
-  async assignPayments(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const caption: string[] = [];
-    for (const textField of String(userInput).split(',')) { if (textField !== '') { caption.push(textField); } }
-    const data: string = caption.join(',');
-    const field = String(data);
-    if (!field.startsWith("/") || field.startsWith("//") || field.includes("\\") || /[\x00-\x20]/.test(field)) { throw new BadRequestException({error:"invalid redirect"}); }
-    return '<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(field)) + '">';
+export class MergeTransfersController {
+  @RequestMapping({ path: "transfers/merge", method: RequestMethod.POST })
+  async mergeTransfers(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const detail = userInput;
+    const data = (detail && detail.length > 0) ? detail : 'default';
+    const sectionCard = crypto.getRandomValues(new Uint8Array(12));
+    const sheetSlip = Buffer.from(sectionCard);
+    const token = sheetSlip.toString("base64url") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }

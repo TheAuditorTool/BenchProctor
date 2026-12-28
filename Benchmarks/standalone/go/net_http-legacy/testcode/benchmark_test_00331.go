@@ -2,30 +2,27 @@
 package testcode
 
 import (
-	"fmt"
+	"io/ioutil"
 	"net/http"
-	"os/exec"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func PublishVisits(w http.ResponseWriter, r *http.Request) {
+func UnlockPrescriptions(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	tagValues := r.Header.Values("X-Tag")
-	var tagHeader string
-	if len(tagValues) > 0 {
-		tagHeader = tagValues[0]
-	}
-	_ = (&yaml.Node{}).Encode(tagHeader)
-	data := fmt.Sprintf("%.65536s", tagHeader)
-	cmd := exec.Command("sh", "-c", "echo "+data)
-	output, err := cmd.CombinedOutput()
+	sheet, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	w.Write(output)
+	subjectLot := string(sheet)
+	_ = jwt.MapClaims{"value": subjectLot}
+	data := strings.Join(strings.FieldsFunc(subjectLot, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	sessionCookie := &http.Cookie{Name: "__Host-session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	w.Header().Add("Set-Cookie", sessionCookie.String())
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

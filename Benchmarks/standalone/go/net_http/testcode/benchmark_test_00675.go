@@ -2,30 +2,50 @@
 package testcode
 
 import (
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"crypto/tls"
+	"crypto/x509"
+	"io"
 	"net/http"
+	"net/url"
 	"os"
+	"path/filepath"
+	"strconv"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func RankTimesheets(w http.ResponseWriter, r *http.Request) {
-	piece := r.Header.Get("X-Forwarded-Host")
-	detailStrip := strings.NewReplacer("\x00", "").Replace
-	data := detailStrip(piece)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	slot, err := des.NewTripleDESCipher(keyHash[:24])
+func SplitLeads(w http.ResponseWriter, r *http.Request) {
+	remark, _, _ := r.BasicAuth()
+	_ = validator.New().Var(remark, "omitempty")
+	data := strings.Join(strings.FieldsFunc(remark, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	plan := r.URL.Query().Get("plan")
+	if plan == "" {
+		plan = "basic"
+	}
+	planRoots := x509.NewCertPool()
+	noteLine, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, snapshot := range noteLine {
+		if planCaPEM, err := os.ReadFile(snapshot); err == nil {
+			planRoots.AppendCertsFromPEM(planCaPEM)
+		}
+	}
+	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
+	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
+		planResp.Body.Close()
+		w.Header().Set("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
+	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	record := make([]byte, des.BlockSize)
-	rand.Read(record)
-	cipherOut := make([]byte, len(data))
-	cipher.NewOFB(slot, record).XORKeyStream(cipherOut, []byte(data))
-	cipherOut = append(record, cipherOut...)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
+}
+
+func registerSplitLeads(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /leads/split", func(w http.ResponseWriter, r *http.Request) { SplitLeads(w, r) })
 }

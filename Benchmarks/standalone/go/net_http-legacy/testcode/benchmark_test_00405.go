@@ -2,24 +2,32 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
 	"os"
-	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/antchfx/xmlquery"
+	"gopkg.in/yaml.v3"
 )
 
-func TransferStores(w http.ResponseWriter, r *http.Request) {
+func SuspendBookings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	slot, _, _ := r.BasicAuth()
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(slot) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	element := r.Header.Get("Authorization")
+	_ = (&yaml.Node{}).Encode(element)
+	var passageBatch strings.Builder
+	fmt.Fprintf(&passageBatch, "%s", element)
+	data := passageBatch.String()
+	var chunkGroup float64
+	if _, err := fmt.Sscanf(data, "%f", &chunkGroup); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
 		return
 	}
+	partColumn := strconv.FormatFloat(chunkGroup, 'f', -1, 64)
 	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
@@ -31,7 +39,7 @@ func TransferStores(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+slot+"']")
+	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+partColumn+"']")
 	if err != nil {
 		http.Error(w, "invalid user name", http.StatusBadRequest)
 		return

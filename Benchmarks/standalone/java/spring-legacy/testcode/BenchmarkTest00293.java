@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.xml.parsers.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -13,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/branches")
 @Validated
 public class BenchmarkTest00293 {
     @InitBinder
@@ -29,13 +29,13 @@ public class BenchmarkTest00293 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/programs/hold", consumes="text/plain")
-    public void holdPrograms(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        java.util.Map<String, String> topic = java.util.Map.of("value", rawData);
-        String data = topic.getOrDefault("value", "");
-        DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
+    @GetMapping(value = "/lock/{*pathId}", name = "branches.lock")
+    public void lockBranches(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String excerpt = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(excerpt);
+        String data = java.net.URLDecoder.decode(excerpt, java.nio.charset.StandardCharsets.UTF_8);
+        java.util.List<Process> accountLookup = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("getent", "passwd", "--", data), new ProcessBuilder("cut", "-d:", "-f1")));
+        accountLookup.get(accountLookup.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

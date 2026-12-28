@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
+require "base64"
 
-class PinTripsController < ApplicationController
+class ReopenBookingsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,16 +12,21 @@ class PinTripsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pin_trips
-    user_input = (ActionController::HttpAuthentication::Basic.has_basic_credentials?(request) ? ActionController::HttpAuthentication::Basic.user_name_and_password(request).first : "").to_s
-    topic = ->(heading_entry) { heading_entry.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = topic.call(user_input)
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
+  def reopen_bookings
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    data = user_input.to_s[0, 1_048_576]
+    field = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
+    if field.empty?
+      render json: { error: "payload signing is not configured" }, status: 503
       return
     end
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
-    render json: { found: !account.nil? }
+    detail_part, _, row_item = data.to_s.rpartition(".")
+    draft_column = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", field, detail_part))
+    unless !detail_part.empty? && row_item.bytesize == draft_column.bytesize && OpenSSL.fixed_length_secure_compare(draft_column, row_item)
+      render json: { error: "payload signature mismatch" }, status: 403
+      return
+    end
+    JSON.parse(detail_part, create_additions: true)
+    render json: { status: "ok" }
   end
 end

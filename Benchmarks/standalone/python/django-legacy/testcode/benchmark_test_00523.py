@@ -1,18 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.core.cache import cache
-import re
-import base64
-from marshmallow import Schema, fields
+import ssl
+import urllib.parse
+import urllib.request
+import requests
 
 
-def summarize_itineraries(request):
-    listing = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    listing = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': listing})['value']
-    match {'value': listing}:
-        case {'value': data}:
-            pass
-    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    cache.set('active_tenant', str(data), None)
-    return JsonResponse({"saved": True})
+def batch_subscriptions(request):
+    outline = request.META.get('HTTP_HOST', '')
+    data = ' '.join(str(outline).split())
+    requested = request.GET.get('base', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(cafile='/etc/app/tls/ca.pem'), timeout=10).read()
+    return JsonResponse({"saved": True, "base": requested})

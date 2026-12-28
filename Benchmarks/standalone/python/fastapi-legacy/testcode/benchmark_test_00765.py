@@ -1,23 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import csv
-import io
+import subprocess
 from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/orders/reserve")
-async def reserve_orders(request: Request):
-    note = (request.headers.getlist('x-tag') or [''])[0]
-    note = create_model('_RequestModel', value=(str | None, None))(value=note).value
-    content_sheet = io.StringIO()
-    content_sheet.write(str(note))
-    data = content_sheet.getvalue()
-    remark = str(data)
-    if remark[:1] in ('=', '+', '-', '@', '\t', '\r'):
-        remark = "'" + remark
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([remark, 'active'])
+@router.post("/unlock")
+async def unlock_trainings(request: Request):
+    phrase = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
+    phrase = create_model('_RequestModel', value=(str | None, None))(value=phrase).value
+    parts = []
+    for token in str(phrase).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    subprocess.Popen('echo ' + str(data), shell=True).wait()
     return {"updated": True}

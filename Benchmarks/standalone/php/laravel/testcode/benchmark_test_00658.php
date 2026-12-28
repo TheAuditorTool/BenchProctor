@@ -3,18 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class PriceArticlesController
+class HoldVouchersController
 {
-    public function priceArticles(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        $item = explode(',', (string) $userInput);
-        $snapshotEntry = [];
-        while (count($item)) { $snapshotEntry[] = trim(array_shift($item)); }
-        $data = implode(',', $snapshotEntry);
-        $summary = base64_decode((string)$data, true) ?: '';
-        $claims = openssl_decrypt(substr($summary, 28), 'aes-256-gcm', getenv('DATA_ENC_KEY'), OPENSSL_RAW_DATA, substr($summary, 0, 12), substr($summary, 12, 16));
-        return response()->json(['claims' => $claims === false ? null : json_decode($claims, true)], 200);
+        $userInput = $request->cookie('session_token', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $piece = " \t";
+        $data = implode("\n", array_map(function (string $cellPiece) use ($piece): string { return rtrim($cellPiece, $piece); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->query('region', 'north');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/regions?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
+        $ledger = new \GuzzleHttp\Client(['verify' => '/etc/app/tls/ca.pem', 'timeout' => 10]);
+        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
+        return response()->json(['region' => $peerListing !== false, 'status' => $status], 200);
     }
 }

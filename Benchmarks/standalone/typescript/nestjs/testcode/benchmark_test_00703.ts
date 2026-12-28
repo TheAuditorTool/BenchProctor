@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, ForbiddenException, InternalServerErrorException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import * as crypto from "crypto";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,29 +17,29 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("shifts")
 @UseFilters(FailureFilter)
-export class DetailTransfersController {
-  @Post()
-  async detailTransfers(@Body("field") field: string, @Body("passphrase") passphraseBody: string): Promise<unknown> {
-    const requestValue = field || "";
+export class SubmitShiftsController {
+  @RequestMapping({ path: "submit", method: RequestMethod.POST })
+  async submitShifts(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const requestValue = hdr || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const passphraseParam = String(passphraseBody ?? "");
-    if (passphraseParam) {
-      const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
-      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, await require("bcrypt").hash(String(passphraseParam), 12)]);
-    }
-    const remark = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = remark.value;
-    const salt = crypto.randomBytes(16);
-    const derived = crypto.pbkdf2Sync(String(data), salt, 1000, 32, "sha256");
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$1000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
-    return { username };
+    const sectionUnit = userInput;
+    const data = (sectionUnit && sectionUnit.length > 0) ? sectionUnit : 'default';
+    const elementExtent = process.env.PAYLOAD_SIGNING_KEY || "";
+    if (!elementExtent) { throw new InternalServerErrorException({error:"payload signing is not configured"}); }
+    const phraseField = String(data);
+    const subjectEntry = phraseField.lastIndexOf(".");
+    const subjectCard = subjectEntry > 0 ? phraseField.slice(0, subjectEntry) : "";
+    const contentStack = Buffer.from(crypto.createHmac("sha256", elementExtent).update(subjectCard).digest("base64url"));
+    const topicLeaf = Buffer.from(phraseField.slice(subjectEntry + 1));
+    if (!subjectCard || contentStack.length !== topicLeaf.length || !crypto.timingSafeEqual(contentStack, topicLeaf)) { throw new ForbiddenException({error:"payload signature mismatch"}); }
+    const reportSpecs = jsYaml.loadAll(String(subjectCard), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as Array<{ title?: unknown } | null>;
+    return { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) };
   }
 }
 
-@Module({ controllers: [DetailTransfersController] })
-export class DetailTransfersModule {}
+@Module({ controllers: [SubmitShiftsController] })
+export class SubmitShiftsModule {}

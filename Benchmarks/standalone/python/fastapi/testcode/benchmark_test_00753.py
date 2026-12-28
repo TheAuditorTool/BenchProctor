@@ -1,28 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ctypes
-from pydantic import BaseModel
-from fastapi.responses import JSONResponse
+import io
+import defusedxml.ElementTree
 import jsonschema
 
-
-class FolioField(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-@router.api_route("/campaigns/review", methods=["POST"])
-async def review_campaigns(request: Request, req: FolioField):
-    paragraph = req.payload
-    _request_doc = {'value': paragraph}
+@router.api_route("/categories/settle", methods=["POST"])
+async def settle_categories(request: Request):
+    multipart_value = (await request.form()).get('multipart_field', '')
+    _request_doc = {'value': multipart_value}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    paragraph = _request_doc['value']
-    item_page = list(str(paragraph).split(','))
-    section = []
-    while item_page:
-        section.append(item_page.pop(0).strip())
-    data = ','.join(section)
-    count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return JSONResponse({'allocated': len(records)}, status_code=200)
+    multipart_value = _request_doc['value']
+    match {'value': multipart_value}:
+        case {'value': data}:
+            pass
+    for section, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',)):
+        element.clear()
+    return {"updated": True}

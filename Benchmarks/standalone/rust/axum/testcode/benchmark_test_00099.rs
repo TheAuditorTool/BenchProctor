@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn review_proposals(headers: HeaderMap) -> impl IntoResponse {
-    let section = headers.get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", section).ok();
-    use diesel::prelude::*;
-    let Ok(summary_lot) = data.parse::<i32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let Ok(mut strip) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    let Ok(found) = crate::shared::users::table.find(summary_lot).select(crate::shared::users::name).first::<String>(&mut strip).optional() else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    let Some(extent) = found else { return (StatusCode::NOT_FOUND, "").into_response(); };
-    if extent.is_empty() { return (StatusCode::NOT_FOUND, "").into_response(); }
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn close_rewards(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let block = {
+        let mut note_piece = String::new();
+        if let Ok(Some(part)) = multipart.next_field().await {
+            note_piece = part.text().await.unwrap_or_default();
+        }
+        note_piece
+    };
+    let column = matches!(block.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
+    let mut _members = 0.0;
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        _members = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", column)).map(|_value| _value.number()).unwrap_or_default();
+    }
+    Json(serde_json::json!({"count": _members})).into_response()
 }

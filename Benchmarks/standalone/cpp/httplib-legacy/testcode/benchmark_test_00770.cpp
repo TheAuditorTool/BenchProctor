@@ -1,28 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unistd.h>
+#include <regex>
 #include "httplib.h"
 
-void reconcile_deposits(const httplib::Request &req, httplib::Response &res)
+void reserve_stores(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-For");
-    std::string column;
-    for (char _c : user_input) {
-        if (_c == '&') column += "&amp;";
-        else if (_c == '<') column += "&lt;";
-        else if (_c == '>') column += "&gt;";
-        else column.push_back(_c);
-    }
-    std::string _html = std::string("<div class=\"comment\" data-author=\"") + column + "\">" + column + "</div>";
-    res.set_chunked_content_provider("text/html", [_html](size_t, httplib::DataSink &_sink) {
-        _sink.write(_html.data(), _html.size());
-        _sink.done();
-        return true;
-    });
-}
-
-void register_reconcile_deposits(httplib::Server &svr)
-{
-    svr.Post("/deposits/reconcile", [](const httplib::Request &req, httplib::Response &res) { reconcile_deposits(req, res); });
+    const std::string _opt = req.get_param_value("lang");
+    static const std::regex cell("^[a-zA-Z0-9 _.#%]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, cell) ? _opt : std::string("default");
+    std::cout << "locale=" << _opt_kept << '\n';
+    std::string user_input = req.body;
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    std::string _export = std::string("user,status\r\n") + data + ",exported\r\n";
+    res.set_header("Content-Disposition", "attachment; filename=\"users.csv\"");
+    res.set_content(_export, "text/csv");
 }

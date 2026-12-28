@@ -1,24 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <ctime>
-#include <algorithm>
-#include <random>
-#include <vector>
-#include <cctype>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <stdexcept>
 #include "httplib.h"
 
-void activate_refunds(const httplib::Request &req, httplib::Response &res)
+void publish_registrations(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    const std::vector<std::string> sentence = {user_input, std::string()};
-    const auto subject_piece = std::find_if(sentence.begin(), sentence.end(), [](const std::string &_c) { return !_c.empty(); });
-    std::string data = subject_piece != sentence.end() ? *subject_piece : std::string();
-    std::string sample = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    std::default_random_engine memo(static_cast<unsigned>(std::time(nullptr)));
-    std::shuffle(sample.begin(), sample.end(), memo);
-    std::string block = sample.substr(0, 10);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << block << std::endl;
+    const std::string _opt = req.get_param_value("view");
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = std::getenv("APP_LOCALE");
+    std::printf(_opt_layouts[_opt_lang != nullptr && std::strncmp(_opt_lang, "de", 2) == 0], _opt.c_str());
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    std::fprintf(stderr, data.c_str());
+    std::fputc('\n', stderr);
     res.set_content("ok", "text/plain");
 }

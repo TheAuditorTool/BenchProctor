@@ -1,22 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import logging
-import re
+import os
 from flask import Blueprint, request, jsonify
-import io
+import jsonschema
 
 
-logging.basicConfig(level=logging.INFO)
-
-bp = Blueprint("extend_carriers", __name__)
+bp = Blueprint("notify_bids", __name__)
 
 
-@bp.post("/extend", endpoint="carriers_extend")
-def extend_carriers():
-    detail = (request.form.getlist('tags') or [''])[0]
-    section_page = io.StringIO()
-    section_page.write(str(detail))
-    data = section_page.getvalue()
-    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    logging.info('User action: ' + str(data))
+@bp.post("/notify", endpoint="bids_notify")
+def notify_bids():
+    card = request.files['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': card}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    card = _request_doc['value']
+    summary_line = {'value': card}
+    data = summary_line.get('value', '')
+    snapshot = {'config.json', 'index.html', 'readme.md'}
+    if data not in snapshot:
+        return jsonify({'error': 'forbidden'}), 403
+    checked_path = '/var/app/data/' + data
+    os.unlink(checked_path)
     return jsonify({"result": "success"})

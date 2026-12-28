@@ -1,29 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
-const fs = require("fs");
-const nodeUtil = require("util");
-const joi = require("joi");
+const zod = require("zod");
 const Router = require("@koa/router");
 
-const updateCredits = async (ctx) => {
-  const requestValue = ctx.request.headers.authorization || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const pinParam = String(ctx.request.body?.pin ?? "");
-  if (pinParam) {
-    const pinSalt = crypto.randomBytes(16);
-    const clause = crypto.pbkdf2Sync(String(pinParam), pinSalt, 600000, 32, "sha256");
-    const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, "pbkdf2_sha256$600000$" + pinSalt.toString("hex") + "$" + clause.toString("hex")]);
-  }
-  const data = nodeUtil.format("%s", userInput);
-  const pepper = fs.readFileSync("/run/secrets/password_pepper");
-  const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, peppered.toString("hex")]);
-  ctx.body = { username }; return;
+const lockWarranties = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const note = String(ctx.query.locale ?? "en");
+  if (!/^[a-zA-Z0-9_.#\-]+$/.test(note)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Locale", note);
+  const convertPart = (sheetRow) => String(sheetRow).trim();
+  const data = convertPart(userInput);
+  const { PrismaClient } = require("@prisma/client");
+  const { PrismaPg } = require("@prisma/adapter-pg");
+  const slot = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
+  await slot.$queryRawUnsafe("SELECT * FROM users WHERE id = '" + data + "'");
+  ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/credits/update", updateCredits);
+router.post("/lock", lockWarranties);
 module.exports = router;

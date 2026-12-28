@@ -7,22 +7,41 @@
 #include <stdint.h>
 #include <time.h>
 
-struct c_profile { int id; char name[16]; };
-
-void create_subscriptions(int argc, char **argv)
+void update_reviews(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    char data[512] = "";
-    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
-    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
-    struct c_profile *_prof = calloc(1, sizeof(*_prof));
-    if (_prof == NULL) return;
-    _prof->id = 1;
-    strcpy(_prof->name, data);
-    printf("%d %s\n", _prof->id, _prof->name);
-    free(_prof);
+    const char *_opt = getenv("CONTENT_TYPE");
+    if (_opt == NULL) _opt = "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
+    printf("format=%s\n", _opt_copy);
+    _opt_done:
+    free(_opt_copy);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long _clen = 0;
+    const char *_cl = getenv("CONTENT_LENGTH");
+    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
+    if (_clen > 0) {
+        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
+        size_t _got = fread(user_input_buf, 1, _rn, stdin);
+        user_input_buf[_got] = '\0';
+    }
+    const char *user_input = user_input_buf;
+    size_t _n = strlen(user_input);
+    char *_p = malloc(_n + 1);
+    if (_p == NULL) return;
+    memcpy(_p, user_input, _n + 1);
+    printf("%s\n", _p);
+    if (_n == 0) goto draft;
+    memset(_p, 0, _n + 1);
+    draft:
+    free(_p);
+}
+
+int main(int argc, char **argv)
+{
+    update_reviews(argc, argv);
+    return 0;
 }

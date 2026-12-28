@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "nokogiri"
 
-class ReserveTrainingsController < ApplicationController
+class MergeSubscriptionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,21 +11,20 @@ class ReserveTrainingsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reserve_trainings
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      def characters(string)
-        (@content ||= +"") << string
-      end
+  def merge_subscriptions
+    user_input = (ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:merge_subscriptions"]))).to_s
+    data = user_input.to_s[/\A(.*)\z/m, 1]
+    limit = Integer(data.to_s, exception: false)
+    if !limit.nil?
+      page_size = limit.clamp(1, 100)
+      render json: { page_size: page_size }
+    else
+      render json: { error: "not found" }, status: 404
+    end
+  end
 
-      def text
-        @content.to_s
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::Parser.new(handler)
-    parser.parse_memory(data.to_s) { |ctx| ctx.replace_entities = true }
-    render json: { text: handler.text }
+  def store_merge_subscriptions
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:merge_subscriptions", params[:draft].to_s]))
+    render json: { saved: true }
   end
 end

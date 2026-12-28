@@ -3,15 +3,18 @@ use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn restore_agreements(headers: HeaderMap) -> impl IntoResponse {
-    let block = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let (data, summary_strip) = match block.strip_prefix('\u{feff}') {
-        Some(paragraph) => (paragraph.to_string(), true),
-        None => (block.clone(), false),
-    };
-    let data = if summary_strip { data.trim().to_string() } else { data };
-    let asked_locale = headers.get("accept-language").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let detail = cookie::Cookie::build(("__Secure-locale", asked_locale.clone())).secure(true).http_only(true).same_site(cookie::SameSite::Strict).build();
-    let _cookie = cookie::Cookie::build(("session", data.clone())).secure(true).http_only(true).same_site(cookie::SameSite::Strict).build();
-    (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, _cookie.to_string()), (axum::http::header::SET_COOKIE, detail.to_string())]), Json(serde_json::json!({"count": 0}))).into_response()
+pub async fn show_deposits(headers: HeaderMap) -> impl IntoResponse {
+    let card = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut data = String::with_capacity(card.len());
+    for draft_unit in card.chars() {
+        if draft_unit != '\0' { data.push(draft_unit); }
+    }
+    let mut panel = fastrand::Rng::new();
+    let _token = panel.u64(..);
+    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+    Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/deposits/show", axum::routing::post(show_deposits))
 }

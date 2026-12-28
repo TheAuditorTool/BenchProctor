@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import random
-from fastapi.responses import JSONResponse
 import hashlib
-from pydantic import create_model
-from app_runtime import db
+from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+import jsonschema
 
+
+class LedgerPart(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/confirm")
-async def confirm_benefits(request: Request):
-    memo = request.headers.get('x-forwarded-host', '')
-    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
-    detail_row = str(memo).split(',')
-    data = ' '.join(detail_row)
-    token = random.randbytes(16).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.post("/positions/reschedule")
+async def reschedule_positions(request: Request, req: LedgerPart):
+    snapshot = req.payload
+    _request_doc = {'value': snapshot}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    snapshot = _request_doc['value']
+    data = '{}'.format(snapshot)
+    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

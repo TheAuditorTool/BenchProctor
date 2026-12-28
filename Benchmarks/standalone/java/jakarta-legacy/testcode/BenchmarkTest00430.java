@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/fulfillments")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00430 {
 
@@ -34,19 +35,15 @@ public class BenchmarkTest00430 {
     }
 
     @GET
-    @Path("/")
+    @Path("/close")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response tallyReservations(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String element = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(element);
-        StringBuilder summaryBatch = new StringBuilder();
-        summaryBatch.append(element);
-        String data = summaryBatch.toString();
-        if (!data.matches("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")) { return Response.status(400).build(); }
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(data + ",active" + System.lineSeparator());
-        }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
-        return Response.ok().build();
+    public Response closeFulfillments(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String clause = authorization != null ? authorization : "";
+        String data = java.util.Arrays.stream(clause.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        java.util.Map<String, String> contentPanel = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String caption = contentPanel.get(data);
+        if (caption == null) { return Response.status(400).entity("unknown destination").build(); }
+        String strip = caption.replaceAll("[\r\n]", "");
+        return Response.ok("<!doctype html><p>Signing you out</p>", MediaType.TEXT_HTML).header("Refresh", "0; url=" + strip).build();
     }
 }

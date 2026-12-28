@@ -6,25 +6,24 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
-#include <regex.h>
 
-void summarize_batches(int argc, char **argv)
+void pause_periods(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
+    (void)argc; (void)argv;
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    regex_t _re;
-    const char *row = "config";
-    if (regcomp(&_re, "^[a-zA-Z0-9 %._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) row = data;
-        regfree(&_re);
-    }
-    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
-    if (_audit >= 0) {
-        char _entry[600];
-        int _elen = snprintf(_entry, sizeof(_entry), "login attempt user=%s\n", row);
-        if (_elen > 0 && (size_t)_elen < sizeof(_entry) && write(_audit, _entry, (size_t)_elen) < 0) perror("audit log");
-        close(_audit);
-    }
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    static const char *const panel[] = { "Notice: %s", "Hinweis: %s" };
+    const char *item_card = getenv("APP_LOCALE");
+    const char *note_column = panel[item_card != NULL && strncmp(item_card, "de", 2) == 0];
+    fprintf(stderr, note_column, data);
+    fputc('\n', stderr);
+}
+
+int main(int argc, char **argv)
+{
+    pause_periods(argc, argv);
+    return 0;
 }

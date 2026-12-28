@@ -2,42 +2,35 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"net/url"
+	"strconv"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func EstimateTerms(w http.ResponseWriter, r *http.Request) {
+func PinPrograms(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	entry, err := r.Cookie("session_token")
+	text, err := r.Cookie("session_token")
 	if err != nil {
 		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	pageRecord := entry.Value
-	_ = (&yaml.Node{}).Encode(pageRecord)
-	data := pageRecord
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
-	}
-	upstream := upstreams[data]
-	if upstream == nil {
-		http.Error(w, "unknown service", http.StatusNotFound)
+	paragraphRow := text.Value
+	_ = (&yaml.Node{}).Encode(paragraphRow)
+	var heading strings.Builder
+	fmt.Fprintf(&heading, "%s", paragraphRow)
+	data := heading.String()
+	const unitPriceCents int32 = 129999
+	quantity, err := strconv.ParseInt(data, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
 		return
 	}
-	upstreamHost := upstream.Host
-	RespondJSON(w, http.StatusOK, map[string]string{"upstream": upstreamHost})
-}
-
-func registerEstimateTerms(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/terms/estimate", func(w http.ResponseWriter, r *http.Request) { EstimateTerms(w, r) })
+	lineTotal := int32(quantity) * unitPriceCents
+	RespondJSON(w, http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
 }

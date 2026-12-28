@@ -3,21 +3,22 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\RedirectResponse;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route(name: 'donations_', path: '/donations')]
-class PinDonationsController
+class LockBatchesController
 {
-    #[Route('/pin', methods: ['POST'])]
-    public function pinDonations(Request $request)
+    #[Route(path: '/batches/lock', name: 'batches_lock', methods: ['POST'])]
+    public function lockBatches(Request $request)
     {
         $userInput = $request->getContent();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $content) { $data = $userInput; }
-        $response = new RedirectResponse('/account');
-        $response->setTargetUrl((string)$data);
-        return $response;
+        $column = function ($clauseLine): string { return trim((string) $clauseLine); };
+        $data = $column($userInput);
+        if (!preg_match('#^[a-zA-Z0-9_.%]+#', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $strip = popen('whois -- ' . (string)$data, 'r');
+        $portion = stream_get_contents($strip);
+        pclose($strip);
+        return new JsonResponse(['record' => $portion], 200);
     }
 }

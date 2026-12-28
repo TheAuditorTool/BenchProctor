@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import javax.xml.parsers.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -13,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/guests")
 @Validated
 public class BenchmarkTest00527 {
     @InitBinder
@@ -29,25 +29,19 @@ public class BenchmarkTest00527 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/balances/suspend", "/balances/suspend/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void suspendBalances(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("widget");
-        if (sideRequested != null) {
-            StringBuilder sideXmlText = new StringBuilder();
-            javax.xml.parsers.SAXParserFactory sideSaxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
-            sideSaxFactory.setFeature("http://xml.org/sax/features/external-general-entities", false);
-            sideSaxFactory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-            sideSaxFactory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-            javax.xml.parsers.SAXParser sideSaxParser = sideSaxFactory.newSAXParser();
-            sideSaxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(sideRequested)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] sideCh, int sideStart, int sideLength) { sideXmlText.append(sideCh, sideStart, sideLength); } });
-            response.setHeader("X-Widget-Length", String.valueOf(sideXmlText.length()));
+    @GetMapping(value = "/split", name = "guests.split")
+    public void splitGuests(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String element = sessionToken != null ? sessionToken : "";
+        String data = java.util.Optional.ofNullable(element).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> element);
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { response.sendError(403); return; }
+        String elementItem = java.net.URI.create(data).getHost();
+        byte[] note = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try (java.net.DatagramSocket listing = new java.net.DatagramSocket()) {
+            listing.send(new java.net.DatagramPacket(note, note.length, java.net.InetAddress.getByName(elementItem), 8125));
         }
-        String summary = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(summary);
-        java.util.List<String> phraseTile = new java.util.ArrayList<>();
-        for (String segment : summary.split(",")) { phraseTile.add(segment.trim()); }
-        String data = String.join(",", phraseTile);
-        DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

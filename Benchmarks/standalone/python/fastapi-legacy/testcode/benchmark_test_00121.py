@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import subprocess
+from fastapi import Request
+import secrets
+from fastapi.responses import JSONResponse
+import hashlib
 from pydantic import create_model
+from app_runtime import db
 
 
-router = APIRouter()
-
-
-@router.api_route("/leases/summarize/{id:path}", methods=["POST"])
-async def summarize_leases(request: Request, id: str):
-    requested = request.query_params.get('reviewer', 'daemon')
-    requested = subprocess.run(['groups', '--', requested], capture_output=True, check=False).returncode == 0
-    request.session['reviewer'] = requested
-    quote = id
-    quote = create_model('_RequestModel', value=(str | None, None))(value=quote).value
-    data, page_sheet, strip = str(quote).partition('\x00')
-    subprocess.run(['echo', data], shell=False)
-    return {"updated": True}
+async def transfer_transfers(request: Request):
+    forwarded_host = request.headers.get('x-forwarded-host', '')
+    forwarded_host = create_model('_RequestModel', value=(str | None, None))(value=forwarded_host).value
+    pending = list(str(forwarded_host).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    token = secrets.token_bytes(16).hex()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

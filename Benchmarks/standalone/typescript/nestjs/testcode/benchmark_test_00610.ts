@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as crypto from "crypto";
+import * as zod from "zod";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "benefits", scope: Scope.DEFAULT })
+@Controller("pledges")
 @UseFilters(FailureFilter)
-export class ReopenBenefitsController {
-  @Post("reopen")
-  async reopenBenefits(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    function adaptRow(sentence: string): string { return sentence.normalize("NFC"); }
-    const data: string = adaptRow(userInput);
-    const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
-    return fileContent;
+export class PinPledgesController {
+  @RequestMapping({ path: "pin", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async pinPledges(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = userInput != null ? userInput : '';
+    crypto.createHash("md5").update(data).digest("hex");
+    return { created: true };
   }
 }
+
+@Module({ controllers: [PinPledgesController] })
+export class PinPledgesModule {}

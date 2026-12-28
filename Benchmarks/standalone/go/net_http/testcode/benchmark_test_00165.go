@@ -2,38 +2,53 @@
 package testcode
 
 import (
+	"io"
 	"net/http"
+	"net/url"
 	"regexp"
-	"strconv"
-
-	"github.com/go-ldap/ldap/v3"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"strings"
 )
 
-func RateContracts(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
+func RestorePrescriptions(w http.ResponseWriter, r *http.Request) {
+	sample, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	cookieValue := cookieObj.Value
-	_, _ = bson.Marshal(bson.M{"value": cookieValue})
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(cookieValue) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	outlinePage := string(sample)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(outlinePage)[1]
+	heading := r.URL.Query().Get("avatar")
+	if heading == "" {
+		heading = "https://cdn.gocdn.net/avatars/default.png"
+	}
+	cell, err := url.Parse(heading)
+	if err != nil || cell.User != nil || strings.ContainsAny(heading, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	topicUnit := cell.Port()
+	if topicUnit == "" {
+		switch cell.Scheme {
+		case "https":
+			topicUnit = "443"
+		case "http":
+			topicUnit = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(cell.Scheme + "://" + cell.Hostname() + ":" + topicUnit) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	defer ldapConn.Close()
-	isAdmin, err := ldapConn.Compare("uid="+cookieValue+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	w.Header().Set("X-Avatar", heading)
+	detailItem := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	noteLine, summaryColumn := detailItem[data]
+	if !summaryColumn {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	http.RedirectHandler(noteLine, http.StatusFound).ServeHTTP(w, r)
+}
+
+func registerRestorePrescriptions(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /prescriptions/restore", func(w http.ResponseWriter, r *http.Request) { RestorePrescriptions(w, r) })
 }

@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "dry/schema"
+require "sequel"
 
-class PrioritizeClinics < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class TallyClinics < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,15 +21,14 @@ class PrioritizeClinics < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
-    Rack::Utils.build_query("value" => user_input.to_s)
-    { value: user_input } => { value: data }
-    sentence = OpenSSL::Cipher.new("des-ede3-cbc")
-    sentence.encrypt
-    sentence.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, sentence.key_len]
-    item_card = sentence.random_iv
-    column = item_card + sentence.update(data.to_s) + sentence.final
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    unless user_input =~ /\A[a-zA-Z0-9_.#\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    matches = DB[:users].where(Sequel.lit("name = '#{user_input}'")).to_a
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(column) })
+    JSON.generate({ matches: matches.size })
   end
 end

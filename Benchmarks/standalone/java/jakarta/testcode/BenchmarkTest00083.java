@@ -33,21 +33,23 @@ public class BenchmarkTest00083 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response restoreSubscriptions(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String memo = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(memo);
-        String data = java.util.stream.Stream.of(memo, "default").filter(samplePage -> !samplePage.isBlank()).findFirst().orElse("");
-        java.util.Map<String, String> cell = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
-        String entry = cell.get(data);
-        if (entry == null) { return Response.status(400).entity("unknown destination").build(); }
-        String column = java.net.URI.create(entry).getHost();
-        byte[] sampleBatch = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        try (java.net.DatagramSocket heading = new java.net.DatagramSocket()) {
-            heading.send(new java.net.DatagramPacket(sampleBatch, sampleBatch.length, java.net.InetAddress.getByName(column), 8125));
+    public Response submitRefunds(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String segment = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(segment);
+        String data;
+        if (segment.length() > 65536) { data = segment.substring(0, 65536); }
+        else { data = segment; }
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("sitemap"), "index");
+        String sideTargetUrl = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(sideRequested), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+        response.addHeader("Link", "<" + sideTargetUrl + ">; rel=\"help\"");
+        String postingBatch = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(data), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+        org.apache.hc.client5.http.classic.methods.HttpGet extent = new org.apache.hc.client5.http.classic.methods.HttpGet(postingBatch);
+        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient fetchClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().disableRedirectHandling().build()) {
+            int subject = fetchClient.execute(extent, contentPage -> contentPage.getCode());
+            response.setHeader("X-Fetch-Status", String.valueOf(subject));
         }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }

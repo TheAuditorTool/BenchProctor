@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
+import hashlib
 from flask import request, jsonify
-import re
-from pydantic import create_model
+from marshmallow import Schema, fields
 
 
-class RestoreDevices(MethodView):
-    def post(self):
-        portion = request.headers.get('X-Forwarded-Host', '')
-        portion = create_model('_RequestModel', value=(str | None, None))(value=portion).value
-        data = re.fullmatch(r'(.*)', str(portion), re.DOTALL).group(1)
-        requested = request.args.get('verbose', 'false')
-        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-        eval(str(data))
-        return jsonify({"result": "success", "verbose": requested})
+def estimate_pickups():
+    page = request.headers.get('Host', '')
+    page = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': page})['value']
+    def assemble_record(posting_tile):
+        return posting_tile.strip()
+    data = assemble_record(page)
+    digest = hashlib.sha1(str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/pickups/estimate", view_func=estimate_pickups, methods=["POST"])

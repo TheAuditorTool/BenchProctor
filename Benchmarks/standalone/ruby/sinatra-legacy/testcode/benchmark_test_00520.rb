@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "open3"
 
-class MergeAppointments < Sinatra::Base
+class RescheduleMenus < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,17 +17,20 @@ class MergeAppointments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/appointments/merge") do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+  post "/" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError, TypeError
+    if user_input.to_s.empty?
+      data = ''
+    else
       data = user_input
     end
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    row = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
+    unless data =~ /\A[a-zA-Z0-9_.%]+/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    Open3.capture2e("echo " + data)
     content_type :json
-    JSON.generate({ envelope: row.to_pem })
+    JSON.generate({ status: "ok" })
   end
 end

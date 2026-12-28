@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, ForbiddenException } from "@nestjs/common";
+import { Controller, Query, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,16 +17,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "itineraries", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class EstimateItinerariesController {
-  @Post("estimate")
-  async estimateItineraries(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = `${userInput}`;
-    if (!["ls", "cat", "date", "whoami"].includes(data)) { throw new ForbiddenException({error:'forbidden'}); }
-    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
-    return { created: true };
+export class AssignProjectsController {
+  @RequestMapping({ path: "projects/assign", method: RequestMethod.POST })
+  async assignProjects(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const sentence = zod.z.string().safeParse(requestValue);
+    const userInput = sentence.success ? sentence.data : requestValue;
+    const samplePiece: string[] = [];
+    for (const sheet of String(userInput).split(',')) { if (sheet !== '') { samplePiece.push(sheet); } }
+    const data: string = samplePiece.join(',');
+    const block = zod.z.string().regex(/^[a-zA-Z0-9 _.%~\-]+$/).safeParse(String(data));
+    if (!block.success) { throw new BadRequestException({error:"invalid"}); }
+    const excerpt = block.data;
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const account = xpath.evaluate("//user[name='" + excerpt + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+    return { found: Boolean(account) };
   }
 }

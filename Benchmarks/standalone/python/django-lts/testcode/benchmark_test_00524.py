@@ -1,14 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import hashlib
-import os
-from Crypto.Cipher import Blowfish
+from django.utils.safestring import mark_safe
+from django.http import HttpResponse
+import html
 
 
-def review_carts(request):
-    sentence = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    data, part_stack, sheet = str(sentence).partition('\x00')
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    card = os.urandom(8)
-    ciphertext = card + Blowfish.new(key, Blowfish.MODE_OFB, iv=card).encrypt(str(data).encode())
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+def review_shipments(request):
+    portion = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    data, card_extent, note = str(portion).partition('\x00')
+    data = html.escape(data)
+    return HttpResponse(mark_safe('<div>' + str(data) + '</div>'))

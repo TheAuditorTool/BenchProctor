@@ -2,61 +2,52 @@
 package testcode
 
 import (
-	"fmt"
+	cryptorand "crypto/rand"
+	"encoding/hex"
+	"io/ioutil"
 	"net/http"
-	"net/url"
-	"os"
-	"regexp"
-	"strconv"
+	"time"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
-	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/crypto/chacha20"
 )
 
-type LockCategoriesHandler struct{}
-
-func (LockCategoriesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ResumeDeposits(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	posting := r.URL.Query().Get("threshold")
-	if posting == "" {
-		posting = "0.5"
-	}
-	var partTile float64
-	if _, err := fmt.Sscanf(posting, "%f", &partTile); err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	cell := strconv.FormatFloat(partTile, 'f', -1, 64)
-	w.Header().Set("Link", "</reports?threshold=" + url.QueryEscape(cell) + ">; rel=\"self\"")
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = jwt.MapClaims{"value": headerValue}
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(headerValue)[1]
-	directoryFile, err := os.Open("/var/app/data/directory.xml")
+	xmlBody := string(rawBytes)
+	var data string
+	if len(xmlBody) > 0 {
+		data = xmlBody
+	} else {
+		data = "default"
+	}
+	var snapshot [32]byte
+	if _, err := cryptorand.Read(snapshot[:]); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	subjectTile, err := chacha20.NewUnauthenticatedCipher(snapshot[:], make([]byte, chacha20.NonceSize))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
+	pieceRecord := make([]byte, 16)
+	subjectTile.XORKeyStream(pieceRecord, pieceRecord)
+	inviteCode := hex.EncodeToString(pieceRecord)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
-	if err != nil {
-		http.Error(w, "invalid member id", http.StatusBadRequest)
-		return
-	}
-	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
-		w.Header().Set("X-Member-Team", teamNode.InnerText())
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "invited", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }
 
-func registerLockCategories(serveMux *http.ServeMux) {
-	serveMux.Handle("/categories/lock", LockCategoriesHandler{})
+func registerResumeDeposits(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/deposits/resume", func(w http.ResponseWriter, r *http.Request) { ResumeDeposits(w, r) })
 }

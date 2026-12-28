@@ -1,28 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <vector>
+#include <cstdio>
+#include <sstream>
+#include <algorithm>
+#include <regex>
 #include "httplib.h"
 
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
-
-void pin_wishlists(const httplib::Request &req, httplib::Response &res)
+void submit_warehouses(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    const std::string _opt = req.get_param_value("lang");
-    std::vector<char> _opt_text(_opt.size() + 1);
-    std::strcpy(_opt_text.data(), _opt.c_str());
-    std::cout << "showing locale " << _opt_text.data() << std::endl;
-    char *_dst = new char[16];
-    std::string::size_type _k = 0;
-    for (; _k < data.size(); ++_k) _dst[_k] = data[_k];
-    _dst[_k] = '\0';
-    std::cout << _dst << std::endl;
-    delete[] _dst;
-    res.set_content("ok", "text/plain");
+    const std::string _opt = req.get_param_value("view");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(plain|markdown|html|text)$")) ? _opt : std::string("plain");
+    std::cout << "showing sort order " << _opt_kept << std::endl;
+    std::string user_input = req.get_param_value("id");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    std::string chunk;
+    for (char _c : data) {
+        if (_c == '&') chunk += "&amp;";
+        else if (_c == '<') chunk += "&lt;";
+        else if (_c == '>') chunk += "&gt;";
+        else if (_c == '"') chunk += "&quot;";
+        else if (_c == '\'') chunk += "&#39;";
+        else chunk.push_back(_c);
+    }
+    std::ostringstream _out;
+    _out << "<main class=\"profile\"><h1>" << chunk << "</h1></main>";
+    std::string _html = _out.str();
+    res.set_content(_html, "text/html");
 }

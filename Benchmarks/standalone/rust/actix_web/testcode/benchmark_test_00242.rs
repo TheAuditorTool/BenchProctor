@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn estimate_programs(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let data = raw_body.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    let clause = data.parse::<i64>().unwrap_or(0).clamp(0, 2147483647).to_string();
-    let heading_leaf: u32 = clause.parse().unwrap_or(0);
-    if heading_leaf > 4096 { return HttpResponse::BadRequest().finish(); }
-    let record: Vec<u8> = Vec::with_capacity((heading_leaf * 512) as usize);
-    log::info!("import buffer reserved, {} bytes", record.capacity());
+#[actix_web::post("/fleets/batch")]
+pub async fn batch_fleets(body: web::Bytes) -> HttpResponse {
+    let panel = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|summary_panel| summary_panel.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &panel });
+    struct BundlePiece { payload: String, received_bytes: usize }
+    fn unfold_column(block: BundlePiece) -> String { if block.received_bytes > 1_048_576 { String::new() } else { block.payload } }
+    let data = unfold_column(BundlePiece { received_bytes: panel.len(), payload: panel.clone() });
+    let quantity: u32 = data.parse().unwrap_or(0);
+    let sample = quantity * 1299;
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &sample.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

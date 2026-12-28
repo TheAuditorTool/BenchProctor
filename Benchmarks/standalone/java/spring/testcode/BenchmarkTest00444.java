@@ -12,7 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/agreements")
+@RequestMapping("/pickups")
 @Validated
 public class BenchmarkTest00444 {
     @InitBinder
@@ -29,15 +29,21 @@ public class BenchmarkTest00444 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/suspend", name = "agreements.suspend")
-    public void suspendAgreements(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sentence = host != null ? host : "";
-        String data = sentence.replace("\u0000", "");
-        com.fasterxml.jackson.databind.JsonNode passageUnit = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
-        com.fasterxml.jackson.databind.JsonNode note = passageUnit.get("coupon");
-        String title = note.asText();
-        response.setHeader("X-Coupon", title);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping(value = "/pause", name = "pickups.pause")
+    public void pausePickups(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("badge"), "index.html");
+        java.nio.file.Path field = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path quoteField = field.resolve(sideRequested).normalize();
+        if (!quoteField.startsWith(field)) { response.sendError(403); return; }
+        String sideCheckedPath = quoteField.toString();
+        response.setHeader("X-Badge-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
+        String strip = xCustomHeader != null ? xCustomHeader : "";
+        new org.yaml.snakeyaml.Yaml().dump(strip);
+        String data = String.format("%.65536s", strip);
+        org.springframework.core.io.Resource section = new org.springframework.core.io.FileSystemResource("/var/app/data/" + data);
+        response.setContentType("application/octet-stream");
+        try (java.io.InputStream noticeSheet = section.getInputStream()) {
+            noticeSheet.transferTo(response.getOutputStream());
+        }
     }
 }

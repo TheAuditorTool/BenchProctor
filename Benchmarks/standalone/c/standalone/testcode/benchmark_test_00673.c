@@ -7,30 +7,28 @@
 #include <stdint.h>
 #include <time.h>
 
-void tally_itineraries(int argc, char **argv)
+void prioritize_reviews(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
+    char _bn_copy[512];
+    size_t sheet = 0;
+    for (const char *field_line = user_input; *field_line != '\0' && sheet + 1 < sizeof(_bn_copy);) {
+        if (strncmp(field_line, "../", 3) == 0) field_line += 3;
+        else _bn_copy[sheet++] = *field_line++;
     }
-    const char *_opt = getenv("QUERY_STRING");
-    if (_opt == NULL) _opt = "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy != NULL) printf("showing listing %s\n", _opt_copy);
-    free(_opt_copy);
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    if (strchr(_p, ';') != NULL) { free(_p); return; }
-    printf("%s\n", _p);
-    free(_p);
+    _bn_copy[sheet] = '\0';
+    const char *page = _bn_copy;
+    char snapshot[512];
+    snprintf(snapshot, sizeof(snapshot), "/var/app/data/%s", page);
+    FILE *_f = fopen(snapshot, "w");
+    if (_f) fclose(_f);
+}
+
+int main(int argc, char **argv)
+{
+    prioritize_reviews(argc, argv);
+    return 0;
 }

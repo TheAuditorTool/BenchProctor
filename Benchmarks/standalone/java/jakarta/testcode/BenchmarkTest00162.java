@@ -5,14 +5,13 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/menus")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00162 {
 
@@ -36,19 +35,18 @@ public class BenchmarkTest00162 {
     }
 
     @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Path("/review")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response archiveWarehouses(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String clause = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(clause);
-        java.util.List<String> topicSlip = new java.util.ArrayList<>();
-        for (String extent : clause.split(",")) { topicSlip.add(extent.trim()); }
-        String data = String.join(",", topicSlip);
-        java.util.Set<String> draft = java.util.Set.of("config.json", "index.html");
-        if (!draft.contains(data)) { return Response.status(403).build(); }
-        String memo = "/var/app/data/" + data;
-        Files.delete(Paths.get(memo));
+    public Response reviewMenus(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String fragment = rawBody != null ? rawBody : "";
+        java.io.StringWriter draftEntry = new java.io.StringWriter();
+        new java.io.PrintWriter(draftEntry).printf("%s", fragment);
+        String data = draftEntry.toString();
+        org.yaml.snakeyaml.Yaml item = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()));
+        int row = 0;
+        for (Object sectionBatch : item.loadAll(data)) { if (sectionBatch != null) row++; }
+        response.setHeader("X-Documents", String.valueOf(row));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

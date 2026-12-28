@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const express = require("express");
 
-async function submitLeases(req, res) {
-  const userInput = req.query.id || "";
-  const record = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = record.value;
-  const subjectPanel = crypto.getRandomValues(new Uint8Array(12));
-  const item = Buffer.from(subjectPanel);
-  const token = item.toString("hex") + "-" + String(data).slice(0, 8);
+async function priceBadges(req, res) {
+  const userInput = req.params.id || "";
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  let item = (Date.now() % 2147483646) + 1;
+  const resolvePiece = () => { item = (item * 48271) % 2147483647; return item; };
+  const token = resolvePiece().toString(36) + resolvePiece().toString(36) + "-" + String(data).slice(0, 8);
   res.json({ token }); return;
 }
 
-module.exports = { submitLeases };
+const router = express.Router();
+router.post("/price/:id", (req, res, next) => priceBadges(req, res).catch(next));
+module.exports = router;

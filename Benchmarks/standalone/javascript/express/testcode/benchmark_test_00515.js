@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const fs = require("fs");
+const nodeUtil = require("util");
 
-async function archiveTerms(req, res) {
-  const requestValue = req.body?.field || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const portion = String(userInput).split(',').filter((pageUnit) => pageUnit.length > 0);
-  const data = portion.join(' ');
-  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-  res.send("<div>" + processed + "</div>");
+async function holdUnits(req, res) {
+  const userInput = req.body?.item?.value || "";
+  const itemColumn = String(req.query.region ?? "eu");
+  if (!/^[a-zA-Z0-9 _.%\-]+$/.test(itemColumn)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Region", itemColumn);
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+  res.json({ done: true });
 }
 
-module.exports = { archiveTerms };
+module.exports = (app) => {
+  app.route("/units/hold").post(holdUnits);
+};

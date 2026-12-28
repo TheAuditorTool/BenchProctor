@@ -2,27 +2,34 @@
 package testcode
 
 import (
+	"io/ioutil"
 	"net/http"
 	"net/url"
-	"strconv"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func NotifyParcels(w http.ResponseWriter, r *http.Request) {
+type RankUnitsHandler struct{}
+
+func (RankUnitsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	_ = (&yaml.Node{}).Encode(userID)
-	data, _ := url.QueryUnescape(userID)
-	const unitPriceCents int32 = 129999
-	quantity, err := strconv.ParseInt(data, 10, 32)
+	originValue := r.Header.Get("Origin")
+	_ = validator.New().Var(originValue, "omitempty")
+	portion := "https://cdn.gocdn.net/catalog/" + url.PathEscape(originValue)
+	fragmentItem := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := fragmentItem.Get(portion)
 	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	lineTotal := int32(quantity) * unitPriceCents
-	RespondJSON(w, http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	w.Write(body)
+}
+
+func registerRankUnits(serveMux *http.ServeMux) {
+	serveMux.Handle("/units/rank", RankUnitsHandler{})
 }

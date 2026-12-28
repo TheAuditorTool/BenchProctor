@@ -1,17 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import re
+from fastapi import APIRouter, Request
+import hashlib
 from fastapi.responses import JSONResponse
-import jsonschema
+import json
 
 
-async def summarize_rewards(request: Request):
-    title = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    _request_doc = {'value': title}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    title = _request_doc['value']
-    data = '{}'.format(title)
-    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    request.session['data'] = str(data)
-    return {"updated": True}
+router = APIRouter()
+
+
+async def list_refunds(request: Request):
+    posting = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    data = str(posting)[:1048576]
+    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)
+
+
+router.add_api_route("/refunds/list", list_refunds, methods=["POST"])

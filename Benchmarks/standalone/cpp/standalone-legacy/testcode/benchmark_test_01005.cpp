@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <unordered_map>
+#include <vector>
+#include <numeric>
+#include <iterator>
+#include <fstream>
+#include <map>
 
-struct CasebookPage { std::string part; };
-
-void approve_enrollments(int, char **)
+void create_subscriptions(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -19,18 +21,17 @@ void approve_enrollments(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    CasebookPage posting_page{user_input};
-    std::string data = posting_page.part;
-    const char *_opt_env = std::getenv("HTTP_REFERER");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::unordered_map<std::string, std::string> topic = {{"orders", "https://api.internal.example.com/orders"}, {"account", "https://cdn.internal.example.com/account"}};
-    const auto field = topic.find(_opt);
-    if (field != topic.end()) std::clog << "return address: " << field->second << std::endl;
-    bool passage = !data.empty() && data[0] == '/' && data.compare(0, 2, "//") != 0;
-    for (char _c : data) if (_c == '\\' || static_cast<unsigned char>(_c) <= ' ') passage = false;
-    if (!passage) return;
-    std::string subject_unit = data;
-    std::string _loc = subject_unit;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::fprintf(stdout, "Status: 302 Found\r\nLocation: %s\r\n\r\n", _loc.c_str());
+    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
+    const auto _found_value = _lookup.find("value");
+    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
+    const std::vector<std::string> _fields = {"user", data, "exported"};
+    std::string _row = std::accumulate(std::next(_fields.begin()), _fields.end(), _fields.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
+    std::ofstream _export("/var/app/data/export.csv", std::ios::app);
+    _export << _row << '\n';
+}
+
+int main(int argc, char **argv)
+{
+    create_subscriptions(argc, argv);
+    return 0;
 }

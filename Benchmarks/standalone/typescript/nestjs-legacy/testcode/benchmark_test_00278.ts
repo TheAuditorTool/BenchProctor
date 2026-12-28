@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, Scope } from "@nestjs/common";
+import { Controller, Post, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,16 +15,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "campaigns", scope: Scope.DEFAULT })
+@Controller({ path: "accounts", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SettleCampaignsController {
-  @Post("settle/:id")
-  async settleCampaigns(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const panel = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = panel;
-    const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    const accounts = xpath.select("//user[name='" + data + "']", xmlDoc);
-    return { found: Array.isArray(accounts) ? accounts.length : 0 };
+export class FinalizeAccountsController {
+  @Post("finalize")
+  @UseInterceptors(FileInterceptor("file"))
+  async finalizeAccounts(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const combineStack = (topic: string): string => topic.trim();
+    const data: string = combineStack(userInput);
+    const tokenParts = String(data).split(".");
+    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+    return { sub: claims.sub };
   }
 }

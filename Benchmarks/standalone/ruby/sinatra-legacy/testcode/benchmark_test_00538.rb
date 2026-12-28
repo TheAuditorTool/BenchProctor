@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "base64"
 
-class ArchiveDonations < Sinatra::Base
+class RestoreRentals < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,17 +16,17 @@ class ArchiveDonations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/donations/archive" do
-    user_input = params[:multipart_field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = format("%<value>s", value: user_input)
-    sealed = Base64.strict_decode64(data.to_s)
-    column = OpenSSL::Cipher::DES.new(:EDE3, :CBC)
-    column.decrypt
-    column.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, column.key_len]
-    column.iv = sealed[0, 8]
-    record = column.update(sealed[8..]) + column.final
+  post "/rentals/restore" do
+    user_input = params[:upload][:filename].to_s rescue ""
+    Rack::Utils.build_query("value" => user_input.to_s)
+    notice = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case notice
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    profile = (JSON.parse(data.to_s) rescue {})["profile"]
+    email = profile.dig("contact", "email")
     content_type :json
-    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
+    JSON.generate({ email: email })
   end
 end

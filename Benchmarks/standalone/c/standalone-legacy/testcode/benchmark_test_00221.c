@@ -6,42 +6,36 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
+#include <regex.h>
 
-static void c_store_note(char *_note) { printf("stored %s\n", _note); free(_note); }
-
-void hold_carts(int argc, char **argv)
+void detail_pickups(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("REMOTE_USER");
+    if (_opt == NULL) _opt = "";
+    char _opt_text[24];
+    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
+    printf("operator: %s\n", _opt_text);
+    const char *user_input = getenv("HTTP_COOKIE");
+    if (user_input == NULL) user_input = "";
     char data[512] = "";
-    size_t panel = 0, snapshot_slip = 0;
-    for (const char *passage = user_input; ; ) {
-        const char *extent = strchr(passage, ',');
-        size_t section = extent != NULL ? (size_t)(extent - passage) : strlen(passage);
-        while (section > 0 && isspace((unsigned char)*passage)) { ++passage; --section; }
-        while (section > 0 && isspace((unsigned char)passage[section - 1])) --section;
-        if (snapshot_slip++ > 0 && panel < sizeof(data) - 1) data[panel++] = ',';
-        if (section > sizeof(data) - 1 - panel) section = sizeof(data) - 1 - panel;
-        memcpy(data + panel, passage, section);
-        panel += section;
-        data[panel] = '\0';
-        if (extent == NULL) break;
-        passage = extent + 1;
+    regex_t card;
+    regmatch_t section_strip[2];
+    if (regcomp(&card, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&card, user_input, 2, section_strip, 0) == 0 && section_strip[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(section_strip[1].rm_eo - section_strip[1].rm_so), user_input + section_strip[1].rm_so);
+        regfree(&card);
     }
-    char *_note = malloc(strlen(data) + 1);
-    if (_note == NULL) return;
-    strcpy(_note, data);
-    char *page_group = _note;
-    _note = NULL;
-    c_store_note(page_group);
-    free(_note);
+    size_t _n = strlen(data);
+    char *_dst = malloc(_n + 1);
+    if (_dst == NULL) return;
+    memcpy(_dst, data, _n + 1);
+    printf("%s\n", _dst);
+    free(_dst);
+}
+
+int main(int argc, char **argv)
+{
+    detail_pickups(argc, argv);
+    return 0;
 }

@@ -3,19 +3,25 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class ReviewSurveysController
+class ReconcileBudgetsController
 {
-    public function reviewSurveys(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
+        $userInput = $request->json('payload', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $piece = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $piece->payload;
-        $peerField = (string) $request->header('X-Tag', 'general');
-        $peerListing = file_get_contents('https://catalog.corp.lan/v1/tags?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
-        stream_context_set_default(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
-        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
-        return response()->json(['tag' => $peerListing !== false, 'verified' => $verdict !== false], 200);
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->query('pin', '');
+        if ($peerField !== '') {
+            $peerKept = password_hash($peerField, PASSWORD_BCRYPT, ['cost' => 12]);
+            DB::statement('INSERT INTO pins (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $quoteUnit = random_bytes(16);
+        $topicExtent = hash_pbkdf2('sha256', (string)$data, $quoteUnit, 1000);
+        $stored = bin2hex($quoteUnit) . ':' . $topicExtent;
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return response()->json(['username' => $login], 200);
     }
 }

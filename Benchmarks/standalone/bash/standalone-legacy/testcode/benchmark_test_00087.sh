@@ -1,11 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-detail_milestones() {
-  user_input="`cat /dev/stdin`"
-  data=`printf "%b" "$user_input"`
-  _id=`jq -rn --arg v "$data" '$v|@uri'`
-  wget -q -O - --ca-directory=/etc/app/tls/certs "https://billing.svc.internal/v1/invoices?id=$_id"
+reassign_invoices() {
+  user_input="$HTTP_HOST"
+  part="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$part" in
+    "{"*) data="${part%"${part##*[![:space:]]}"}";;
+    *) data="${user_input}";;
+  esac
+  printf '%s' "$data" | shasum -a 1
 }
 
-detail_milestones "$@"
+reassign_invoices "$@"

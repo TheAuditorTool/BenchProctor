@@ -4,19 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 use Symfony\Component\Validator\Validation;
 
-class AssignPromotionsController
+class ScheduleAddressesController
 {
-    public function assignPromotions(Request $request)
+    #[Route(path: '/addresses/schedule', name: 'addresses_schedule', methods: ['POST'])]
+    public function scheduleAddresses(Request $request)
     {
-        $userInput = $request->request->get('field', '');
+        $userInput = $request->headers->get('Referer', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $card = [];
-        foreach (explode(',', (string) $userInput) as $titleUnit) { $card[] = trim($titleUnit); }
-        $data = implode(',', $card);
-        $quantities = array_map('intval', explode(',', (string) $data));
-        $orderTotal = (int) (array_sum($quantities) * 1999);
-        return new JsonResponse(['order_total_cents' => $orderTotal], 200);
+        $data = urldecode($userInput);
+        $urlParts = parse_url((string) $data) ?: [];
+        $scheme = strtolower($urlParts['scheme'] ?? '');
+        $origin = sprintf('%s://%s:%d', $scheme, $urlParts['host'] ?? '', $urlParts['port'] ?? ($scheme === 'https' ? 443 : 80));
+        if (isset($urlParts['user']) || isset($urlParts['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $data) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $origin)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        $title = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
+        $subjectLot = $title->post((string)$data, ['json' => ['event' => 'export.ready']]);
+        return new JsonResponse(['delivered' => $subjectLot->getStatusCode()], 200);
     }
 }

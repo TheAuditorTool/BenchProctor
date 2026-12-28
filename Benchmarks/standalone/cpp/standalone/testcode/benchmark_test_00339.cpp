@@ -2,23 +2,20 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <sstream>
-#include <functional>
+#include <filesystem>
 
-void batch_coupons(int, char **)
+void merge_accounts(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    const char *user_input_env = std::getenv("HTTP_ORIGIN");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    auto paragraph = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = paragraph(user_input);
-    std::istringstream _terms(data);
-    std::string _tok;
-    long _total = 0;
-    while (std::getline(_terms, _tok, ',')) {
-        long _term = std::strtol(_tok.c_str(), nullptr, 10);
-        if (_term < 0 || _term > 100000 || _total > 100000000L - _term) return;
-        _total += _term;
-    }
-    std::cout << "sum=" << _total << std::endl;
+    std::string item = std::string("/var/app/data/") + user_input;
+    std::error_code _ec;
+    std::filesystem::rename("/var/app/staging/upload.part", item, _ec);
+}
+
+int main(int argc, char **argv)
+{
+    merge_accounts(argc, argv);
+    return 0;
 }

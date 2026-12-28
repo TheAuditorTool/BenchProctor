@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const joi = require("joi");
+const { renderMarkdown } = require("./shared");
 
-async function createKits(req, res) {
-  const requestValue = req.body?.variables?.input || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  if (row) {
-    const value = row.name;
-    res.json({ name: value }); return;
-  } else { res.status(404).json({error:"not found"}); return; }
-  res.json({ done: true });
+async function summarizeReturns(req, res) {
+  const userInput = req.body || "";
+  const subtitleParam = String(req.query.subtitle ?? "");
+  if (subtitleParam) {
+    const subtitleProcessed = renderMarkdown(subtitleParam);
+    res.send("<p>" + subtitleProcessed + "</p>"); return;
+  }
+  const data = Buffer.from(userInput, "base64").toString();
+  res.send(String(data).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;"));
 }
 
-module.exports = { createKits };
+module.exports = { summarizeReturns };

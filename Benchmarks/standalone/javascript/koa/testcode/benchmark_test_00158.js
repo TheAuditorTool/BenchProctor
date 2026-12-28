@@ -1,18 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
 
-const pauseFacilities = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (taskIssue) { data = userInput; }
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+const duplicateCredits = async (ctx) => {
+  const userInput = ctx.request.headers.accept || "";
+  const archivedParam = String(ctx.query.archived ?? "false");
+  const archivedProcessed = ["true", "1", "yes", "on"].includes(String(archivedParam).toLowerCase()) ? "true" : "false";
+  ctx.set("X-Archived", archivedProcessed);
+  const segment = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = segment.value;
+  eval(data);
   ctx.body = { ack: true };
 }
 
-module.exports = { pauseFacilities };
+module.exports = { duplicateCredits };

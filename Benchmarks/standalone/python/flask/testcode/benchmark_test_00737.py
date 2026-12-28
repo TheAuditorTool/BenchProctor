@@ -1,28 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+import re
 from flask import Blueprint, request, jsonify
-from flask import session
-from app_runtime import db
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("prioritize_locations", __name__)
+bp = Blueprint("pause_departments", __name__)
 
 
-@bp.post("/locations/prioritize/<path:path_param>")
-def prioritize_locations(path_param):
-    path_value = path_param
-    data = '{}'.format(path_value)
-    requested = request.args.get('parent', '')
-    if requested:
-        outline = session.get('owned_records') or []
-        entry_row = str(requested).strip()
-        if not entry_row.isdigit() or int(entry_row) >= len(outline):
-            return jsonify({'error': 'forbidden'}), 403
-        requested = str(outline[int(entry_row)])
-        session['parent'] = requested
-    outline = session.get('owned_records') or []
-    entry_row = str(data).strip()
-    if not entry_row.isdigit() or int(entry_row) >= len(outline):
-        return jsonify({'error': 'forbidden'}), 403
-    data = str(outline[int(entry_row)])
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return jsonify({'archived': changed.rowcount}), 200
+@bp.post("/pause", endpoint="departments_pause")
+def pause_departments():
+    extent = (request.get_json(silent=True) or {}).get('payload', '')
+    extent = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': extent})['value']
+    def recast_batch(item):
+        yield item
+    data = next(recast_batch(extent))
+    match = re.match(r'^[^@]+@([^@]+)$', str(data))
+    domain = match.group(1) if match else ''
+    return jsonify({'domain': domain}), 200

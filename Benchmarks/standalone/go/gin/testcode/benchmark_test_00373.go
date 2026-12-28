@@ -4,22 +4,44 @@ package testcode
 import (
 	"net/http"
 	"os"
-	"path/filepath"
-	"strings"
+	"regexp"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func TransferDispatches(c *gin.Context) {
-	listing := c.PostForm("multipart_field")
-	_, _ = bson.Marshal(bson.M{"value": listing})
-	data := strings.ReplaceAll(listing, "\x00", "")
-	segmentGroup := filepath.Clean(data)
-	const stagedUpload = "/var/app/incoming/upload.part"
-	if err := os.Rename(stagedUpload, "/var/app/data/" + segmentGroup); err != nil {
+type ScheduleBudgetsHandler struct{}
+
+func (ScheduleBudgetsHandler) handle(c *gin.Context) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&reqBody); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	nestedValue := reqBody.Item.Value
+	_ = (&yaml.Node{}).Encode(nestedValue)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(nestedValue) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+nestedValue+"']"); account != nil {
+		c.Header("X-User-Id", account.SelectAttr("id"))
 	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class SplitEnrollmentsController < ApplicationController
+class SettlePortfoliosController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,13 +11,16 @@ class SplitEnrollmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def split_enrollments
-    user_input = request.body.read
-    column = ->(record_lot) { record_lot.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
-    data = column.call(user_input)
-    peer_field_value = (request.headers["X-Locale"] || "en").to_s
-    cookies[:locale] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
-    response.set_cookie("__Host-session", { value: data, path: "/", secure: true, httponly: true, same_site: :strict })
-    render json: { status: "ok" }
+  def settle_portfolios
+    user_input = request.headers["Origin"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = sprintf("%s", user_input)
+    target_uri = URI.parse(data.to_s) rescue nil
+    origin = target_uri.is_a?(URI::HTTP) ? "#{target_uri.scheme}://#{target_uri.host}:#{target_uri.port}" : ""
+    unless origin.match?(/\Ahttps?:\/\/(api\.intra\.net|cdn\.railscdn\.org).*\z/) && target_uri.userinfo.nil? && !data.to_s.match?(/[\x00-\x20\x7f\\]/)
+      render json: { error: "forbidden host" }, status: 403
+      return
+    end
+    head :see_other, location: data
   end
 end

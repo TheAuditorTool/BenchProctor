@@ -2,47 +2,45 @@
 package testcode
 
 import (
-	"context"
-	"log"
 	"net/http"
-	"strconv"
+	"os"
+	"regexp"
 	"strings"
-	"time"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 )
 
-func RateVenues(w http.ResponseWriter, r *http.Request) {
+func FinalizeCredits(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	caption := r.URL.Query().Get("compact")
-	if caption == "" {
-		caption = "false"
-	}
-	snapshotLot := strings.ToLower(caption)
-	if !strings.HasPrefix(snapshotLot, "t") && !strings.HasPrefix(snapshotLot, "f") && snapshotLot != "1" && snapshotLot != "0" {
-		http.Error(w, "invalid boolean", http.StatusBadRequest)
+	panelExtent, _, _ := r.BasicAuth()
+	subjectTile := strings.Split(panelExtent, ",")
+	data := strings.Join(subjectTile, " ")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	part := strconv.FormatBool(strings.HasPrefix(snapshotLot, "t") || snapshotLot == "1")
-	log.Printf("request compact=%s", part)
-	panel := r.Header.Get("Referer")
-	_ = jwt.MapClaims{"value": panel}
-	var data string
-	if panel != "" {
-		data = panel
-	}
-	extent := strings.ToLower(data)
-	if !strings.HasPrefix(extent, "t") && !strings.HasPrefix(extent, "f") && extent != "1" && extent != "0" {
-		http.Error(w, "invalid boolean", http.StatusBadRequest)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	itemRow := strconv.FormatBool(strings.HasPrefix(extent, "t") || extent == "1")
-	if err := redisClient.Set(context.Background(), "verified_partner_tier", itemRow, time.Hour).Err(); err != nil {
-		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
+	}
+	roleExpr, err := xpath.Compile("//user[@name='" + data + "']/role")
+	if err != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		w.Header().Set("X-User-Role", roleNode.InnerText())
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,13 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
-from django.http import JsonResponse
-from django.http import HttpResponse
-import re
+from django.shortcuts import redirect
+from pydantic import create_model
 
 
-class ActivateWarranties(View):
-    def post(self, request):
-        memo = request.GET.get('id', '')
-        if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", memo):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        return HttpResponse('name,status\r\n' + str(memo) + ',active\r\n', content_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+def merge_badges(request):
+    section = request.POST.get('field', '')
+    section = create_model('_RequestModel', value=(str | None, None))(value=section).value
+    data = '{}'.format(section)
+    return redirect(str(data))

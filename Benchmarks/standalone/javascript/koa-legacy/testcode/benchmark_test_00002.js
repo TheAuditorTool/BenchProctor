@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const joi = require("joi");
+const crypto = require("crypto");
 
-const pauseShipments = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = Buffer.from(userInput, "base64").toString();
-  const clause = joi.string().pattern(/^[a-zA-Z0-9 _.%\-]+$/).required();
-  const { error: postingTile, value: paragraph } = clause.validate(data);
-  if (postingTile) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(paragraph) + "\n");
-  ctx.body = { ack: true };
+const confirmAgreements = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const column = String(userInput);
+  const fragmentStrip = Object.freeze({ payload: column, size: Buffer.byteLength(column) });
+  if (fragmentStrip.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = fragmentStrip.payload;
+  const titleBatch = String(data).slice(0, 8);
+  const code = crypto.randomInt(100000, 1000000);
+  ctx.body = { code, label: titleBatch }; return;
 }
 
-module.exports = pauseShipments;
+module.exports = { confirmAgreements };

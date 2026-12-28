@@ -4,18 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'plans_', path: '/plans')]
-class EstimatePlansController
+class PrioritizeExpensesController
 {
-    #[Route('/estimate/{id<.+>}', methods: ['POST'])]
-    public function estimatePlans(Request $request)
+    public function prioritizeExpenses(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = str_replace("\0", '', $userInput);
-        unlink('/var/app/data/' . $data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('Accept', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = sprintf('%s', $userInput);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $snapshotTile = [];
+        $lookup = proc_open('getent hosts -- ' . (string)$data, [1 => ['pipe', 'w']], $snapshotTile);
+        $blockSheet = stream_get_contents($snapshotTile[1]);
+        proc_close($lookup);
+        return new JsonResponse(['hosts' => $blockSheet], 200);
     }
 }

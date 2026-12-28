@@ -1,26 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import csv
-import re
-from dataclasses import dataclass
+from fastapi import APIRouter, Request
+from lxml import etree
+import io
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import json
+import defusedxml.ElementTree
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
+class UserInput(BaseModel):
+    payload: str = ''
 
-async def batch_seasons(request: Request):
-    entry = request.headers.get('user-agent', '')
-    entry = create_model('_RequestModel', value=(str | None, None))(value=entry).value
-    form = FormData(payload=entry)
-    data = form.payload
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': str(data), 'status': 'active'}])
-    return {"updated": True}
+router = APIRouter()
+
+
+@router.api_route("/branches/pause", methods=["POST"])
+async def pause_branches(request: Request, req: UserInput):
+    requested = request.query_params.get('widgets', '<widgets/>')
+    requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+    request.session['widgets'] = requested
+    json_value = req.payload
+    try:
+        data = json.loads(json_value).get('value', json_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = json_value
+    doc = defusedxml.ElementTree.parse(io.BytesIO(str(data).encode()))
+    return JSONResponse({'root': doc.getroot().tag}, status_code=200)

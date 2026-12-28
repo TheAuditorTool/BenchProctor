@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class RateCarriersController < ApplicationController
+class BatchJobsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,11 +11,10 @@ class RateCarriersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rate_carriers
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    data = "%s" % user_input
-    part = data.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
-    $stderr.puts("action=" + part.to_s)
-    render json: { logged: true }
+  def batch_jobs
+    user_input = request.host.to_s
+    data = user_input ? user_input : ''
+    response.set_cookie("session", { value: data, httponly: true, same_site: :strict })
+    render json: { status: "ok" }
   end
 end

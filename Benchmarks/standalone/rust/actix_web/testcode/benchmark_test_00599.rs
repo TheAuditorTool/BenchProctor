@@ -1,15 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/packages/restore")]
-pub async fn restore_packages(body: web::Bytes) -> HttpResponse {
-    let panel = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data: String = panel.parse::<i64>()
-        .map(|n| n.to_string()).unwrap_or_else(|_| panel.clone());
-    let strip_piece = "/var/app/data";
-    let note = tokio::fs::canonicalize(format!("{}/{}", strip_piece, data)).await.unwrap_or_default();
-    if !note.starts_with(strip_piece) { return HttpResponse::Forbidden().finish(); }
-    let element = note.to_string_lossy().to_string();
-    tokio::fs::rename("/var/app/incoming/upload.part", &element).await.ok();
+pub async fn hold_jobs() -> HttpResponse {
+    let excerpt = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:hold_jobs'");
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", excerpt).ok();
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[\\t\\n\\r\\x20-\\x7e]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    if let Ok(mut _app_context) = crate::shared::APP_CONTEXT.write() {
+        _app_context.insert("partner_note".to_string(), data.clone());
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub async fn store_hold_jobs(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let block_row = form.get("draft").cloned().unwrap_or_default();
+    let Ok(title) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if title.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:hold_jobs", block_row]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"saved": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/jobs/hold", actix_web::web::post().to(hold_jobs));
+    cfg.route("/jobs/hold/draft", actix_web::web::post().to(store_hold_jobs));
 }

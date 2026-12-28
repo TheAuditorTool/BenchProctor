@@ -1,20 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
+#include <cstdio>
 #include <cstring>
+#include <memory>
 
-struct DossierColumn { virtual std::string reshape_leaf() const = 0; virtual ~DossierColumn() = default; };
-struct DocketItem : DossierColumn { std::string block; explicit DocketItem(const std::string &listing_extent) : block(listing_extent) {} std::string reshape_leaf() const override { return block; } };
-
-void approve_leads(int, char **)
+void tally_partners(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    DocketItem segment(user_input);
-    const DossierColumn &posting = segment;
-    std::string data = posting.reshape_leaf();
-    const char *_found = std::strchr(data.c_str(), '=');
-    std::cout << *_found << std::endl;
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "region: " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    std::string user_input;
+    if (FILE *topic = std::fopen("/tmp/data", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), topic)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
+        }
+        std::fclose(topic);
+    }
+    const std::string::size_type listing_block = 1048576;
+    auto passage = [listing_block](const std::string &page) { return page.size() > listing_block ? page.substr(0, listing_block) : page; };
+    std::string data = passage(user_input);
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    std::unique_ptr<char[]> excerpt(_p);
+    _p = nullptr;
+    std::cout << excerpt.get() << std::endl;
+    delete[] _p;
+}
+
+int main(int argc, char **argv)
+{
+    tally_partners(argc, argv);
+    return 0;
 }

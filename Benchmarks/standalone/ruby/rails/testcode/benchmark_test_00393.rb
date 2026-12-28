@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "base64"
 
-class MergeUnitsController < ApplicationController
+class FinalizeReviewsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,15 +13,16 @@ class MergeUnitsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def merge_units
-    user_input = (ActiveRecord::Base.lease_connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:merge_units"]))).to_s
-    data = [user_input, nil].compact.first
-    archived = ActiveRecord::Base.with_connection { |conn| conn.exec_update(ActiveRecord::Base.sanitize_sql_array(["UPDATE documents SET owner = ? WHERE id = ?", "archive", data.to_i])) }
-    render json: { archived: archived }
-  end
-
-  def store_merge_units
-    ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:merge_units", params[:draft].to_s]))
-    render json: { saved: true }
+  def finalize_reviews
+    user_input = request.user_agent.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    sealed = Base64.strict_decode64(user_input.to_s)
+    sentence = OpenSSL::Cipher::AES256.new(:GCM)
+    sentence.decrypt
+    sentence.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, sentence.key_len]
+    sentence.iv = sealed[0, 12]
+    sentence.auth_tag = sealed[-16, 16]
+    record = sentence.update(sealed[12...-16]) + sentence.final
+    render json: { record: record.force_encoding(Encoding::UTF_8).scrub }
   end
 end

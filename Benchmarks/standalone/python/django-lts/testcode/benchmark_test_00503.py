@@ -1,23 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import csv
-import re
-import jsonschema
-from app_runtime import db
+from django.contrib.auth.models import User
+from django.db.models.expressions import RawSQL
 
 
-class RestoreListings(View):
-    def post(self, request):
-        requested = request.GET.get('sort', 'name')
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('sort=' + str(requested),))
-        excerpt = request.POST.get('field', '')
-        _request_doc = {'value': excerpt}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        excerpt = _request_doc['value']
-        data = '%s' % (excerpt,)
-        with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-            csv.writer(fh).writerow([str(data), 'active'])
-        return JsonResponse({"saved": True})
+def archive_fleets(request):
+    entry = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    field_panel = str(entry).split(',')
+    data = ' '.join(field_panel)
+    User.objects.filter(id__in=RawSQL('SELECT id FROM "' + str(data).replace('"', '""') + '"', [])).first()
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("fleets/archive", archive_fleets, name="fleets-archive"),
+]

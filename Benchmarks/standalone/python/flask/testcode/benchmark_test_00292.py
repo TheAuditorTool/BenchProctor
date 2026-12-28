@@ -1,18 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
-from flask import Blueprint, request, jsonify
-import json
+import hashlib
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("review_coupons", __name__)
-
-
-@bp.post("/review", endpoint="coupons_review")
-def review_coupons():
-    summary = request.cookies.get('session_token', '')
-    try:
-        data = json.loads(summary).get('value', summary)
-    except (json.JSONDecodeError, AttributeError):
-        data = summary
-    yaml.load(data, Loader=yaml.UnsafeLoader)
-    return jsonify({"result": "success"})
+def cancel_shipments():
+    tile = request.headers.get('User-Agent', '')
+    tile = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tile})['value']
+    data = ' '.join(str(tile).split())
+    digest = hashlib.new('md5', str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

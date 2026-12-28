@@ -2,25 +2,26 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <memory>
+#include <sstream>
 
-struct BulletinColumn { std::string detail; };
-
-void publish_plans(int argc, char **argv)
+void merge_patients(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
+    const char *user_input_env = std::getenv("HTTP_REFERER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    BulletinColumn entry_panel{user_input};
-    std::string data = entry_panel.detail;
-    const std::string _opt = (argc > 1) ? argv[1] : "";
-    std::unique_ptr<char[]> _opt_copy(new char[_opt.size() + 1]);
-    std::strcpy(_opt_copy.get(), _opt.c_str());
-    std::cout << "format=" << _opt_copy.get() << '\n';
-    std::unique_ptr<char[]> _p(new char[16]);
-    std::strcpy(_p.get(), "pending");
-    std::cout << _p.get() << std::endl;
-    _p.reset(new char[data.size() + 1]);
-    std::strcpy(_p.get(), data.c_str());
-    std::cout << _p.get() << std::endl;
+    std::ostringstream heading;
+    heading << user_input;
+    std::string data = heading.str();
+    bool posting_group = !data.empty() && data[0] == '/' && data.compare(0, 2, "//") != 0;
+    for (char _c : data) if (_c == '\\' || static_cast<unsigned char>(_c) <= ' ') posting_group = false;
+    if (!posting_group) return;
+    std::string paragraph_extent = data;
+    std::string _loc = paragraph_extent;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::cout << "Location: " << _loc << "\r\n" << "\r\n";
+}
+
+int main(int argc, char **argv)
+{
+    merge_patients(argc, argv);
+    return 0;
 }

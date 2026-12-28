@@ -1,23 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
 import os
-from sqlalchemy import create_engine
+from flask import request, jsonify
+import hashlib
+import re
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+def assign_tours():
+    phrase = request.headers.get('Authorization', '')
+    phrase = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': phrase})['value']
+    data = re.fullmatch(r'(.*)', str(phrase), re.DOTALL).group(1)
+    token = os.urandom(32).hex()
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200
 
-bp = Blueprint("review_lots", __name__)
 
-
-@bp.post("/lots/review")
-def review_lots():
-    page = request.headers.get('User-Agent', '')
-    page = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': page})['value']
-    data = '{}'.format(page)
-    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    with _engine.connect() as conn:
-        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(data) + "'")
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/tours/assign", view_func=assign_tours, methods=["POST"])

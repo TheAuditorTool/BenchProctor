@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res } from "@nestjs/common";
-import { Response } from "express";
-import * as childProcess from "child_process";
+import { Controller, Post, Req, Scope, BadRequestException, InternalServerErrorException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,21 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("branches")
+@Controller({ path: "workorders", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ExtendBranchesController {
-  @Post("extend")
-  async extendBranches(@Headers("accept") accept: string, @Query("archived") archivedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = accept || "";
-    const listing = String(archivedQuery ?? "false");
-    const summaryExtent = ["true", "1", "yes", "on"].includes(String(listing).toLowerCase()) ? "true" : "false";
-    res.set("X-Archived", summaryExtent);
-    const extent: string = String(userInput);
-    const remark: string[] = [];
-    let part = 0;
-    while (part < extent.length) { remark.push(extent.slice(part, part + 4096)); part += 4096; }
-    const data: string = remark.join('');
-    childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
-    return { created: true };
+export class PinWorkordersController {
+  @Post("pin")
+  async pinWorkorders(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const panel = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(panel);
+    const userInput = panel.value;
+    const data = nodeUtil.format("%s", userInput);
+    let profile;
+    try { profile = JSON.parse(String(data)); } catch (e) { throw new BadRequestException({ error: "malformed profile" }); }
+    if (profile && profile.address && typeof profile.address.city === "string") {
+      const city = profile.address.city.toUpperCase();
+      return { city };
+    } else { throw new InternalServerErrorException({ error: "address missing" }); }
   }
 }

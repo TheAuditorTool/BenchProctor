@@ -1,13 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-summarize_periods() {
-  user_input="$(jq -r '.value // empty' 2>/dev/null)"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  chunk='^[a-zA-Z0-9 #%()*,.=\_|-]+$'
-  if [[ ! "$data" =~ $chunk ]]; then echo "invalid"; exit 1; fi
-  _ldif=$(printf 'dn: uid=%s,ou=people,dc=example,dc=com\nchangetype: modify\nreplace: description\ndescription: reviewed\n' "$data")
-  ldapmodify -x -D "cn=admin,dc=example,dc=com" -y /run/secrets/ldap_bind_password <<< "$_ldif"
+show_positions() {
+  user_input="$(cat /dev/stdin)"
+  data=""
+  for quote_row in "$user_input" ""; do if [ -n "$quote_row" ]; then data="$quote_row"; break; fi; done
+  page_tile='^(true|false|1|0)$'
+  if [[ ! "$data" =~ $page_tile ]]; then echo "invalid bool" >&2; exit 1; fi
+  echo "$(date -u +%FT%TZ)" "user action: $data" >&2
 }
 
-summarize_periods "$@"
+show_positions "$@"

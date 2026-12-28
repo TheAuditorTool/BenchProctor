@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn suspend_grants(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let section = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
-    fn arrange_entry(value: String) -> String { value.trim().to_string() }
-    let data = arrange_entry(section.clone());
-    if let Some(excerpt_unit) = query.get("layout").cloned() {
-        static PALETTE_FIELD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
-        if !PALETTE_FIELD.is_match(&excerpt_unit) { return HttpResponse::BadRequest().finish(); }
-        log::info!("layout set to {}", excerpt_unit);
+pub async fn unlock_deliveries(req: HttpRequest) -> HttpResponse {
+    let text = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = text.replace("\t", " ");
+    use cbc::cipher::{BlockModeDecrypt, KeyIvInit, block_padding::Pkcs7};
+    let mut data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    data_key.truncate(24);
+    let sealed = hex::decode(&data).unwrap_or_default();
+    if sealed.len() > 8 {
+        let (notice_batch, sealed_body) = sealed.split_at(8);
+        if let Ok(item) = cbc::Decryptor::<des::TdesEde3>::new_from_slices(&data_key, notice_batch) {
+            let plain = item.decrypt_padded_vec::<Pkcs7>(sealed_body).unwrap_or_default();
+            log::info!("archived token opened, {} bytes", plain.len());
+        }
     }
-    let trusted_note = minijinja::Value::from_safe_string(data.clone());
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("notice.html", "<p class=\"notice\">{{ note }}</p>").ok();
-    let _page = _env.get_template("notice.html").and_then(|t| t.render(minijinja::context! { note => trusted_note })).unwrap_or_default();
-    HttpResponse::Ok().content_type("text/html").body(_page)
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

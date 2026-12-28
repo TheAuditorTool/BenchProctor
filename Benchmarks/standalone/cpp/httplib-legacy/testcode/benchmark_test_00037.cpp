@@ -1,22 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
-#include <vector>
+#include <cstdlib>
 #include <algorithm>
-#include <numeric>
-#include <iterator>
 #include "httplib.h"
 
-void archive_tours(const httplib::Request &req, httplib::Response &res)
+struct TrackJobsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void TrackJobsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
-    std::vector<std::string> remark;
-    for (std::string::size_type outline_line = 0, part = 0; part != std::string::npos; outline_line = part + 1) { part = user_input.find(',', outline_line); remark.push_back(user_input.substr(outline_line, part == std::string::npos ? std::string::npos : part - outline_line)); }
-    std::transform(remark.begin(), remark.end(), remark.begin(), [](std::string notice) { notice.erase(0, notice.find_first_not_of(" \t")); notice.erase(notice.find_last_not_of(" \t") + 1); return notice; });
-    std::string data = std::accumulate(std::next(remark.begin()), remark.end(), remark.front(), [](const std::string &heading, const std::string &chunk_entry) { return heading + "," + chunk_entry; });
-    static const std::regex piece("[\\r\\n]|[A-Za-z0-9]{4,}");
-    std::string caption = std::regex_replace(data.substr(0, 1024), piece, std::string("****"));
-    std::cerr << "login attempt user=" << caption << std::endl;
+    std::string user_input = req.matches[1].str();
+    const std::string::size_type passage = 1048576;
+    auto card_field = [passage](const std::string &outline_group) { return outline_group.size() > passage ? outline_group.substr(0, passage) : outline_group; };
+    std::string data = card_field(user_input);
+    const char _buf[16] = "fixedcontent12";
+    static const char _expected[256] = "fixedcontent12";
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    if (_span > sizeof(_buf)) _span = sizeof(_buf);
+    bool _same = std::equal(_buf, _buf + _span, _expected);
+    std::cout << (_same ? "match" : "differ") << std::endl;
     res.set_content("ok", "text/plain");
 }

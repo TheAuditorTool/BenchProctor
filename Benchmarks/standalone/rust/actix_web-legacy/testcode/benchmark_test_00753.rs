@@ -1,31 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/listings/update")]
-pub async fn update_listings(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let detail = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:update_listings'");
-    let data = if detail.len() <= 65_536 { detail.clone() } else { detail.chars().take(65_536).collect() };
-    if let Some(panel_piece) = query.get("team").cloned() {
-        let mut heading = panel_piece.clone();
-        if heading.starts_with(['=', '+', '-', '@', '\t', '\r']) {
-            heading = format!("'{}", heading);
-        }
-        crate::shared::write_csv(&[&*heading, "team"]);
-    }
-    static CANVAS_STACK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
+pub async fn suspend_departments(req: HttpRequest) -> HttpResponse {
+    let block = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
-    struct LedgerSheet<'a> { #[validate(regex(path = *CANVAS_STACK))] value: &'a str }
-    if validator::Validate::validate(&LedgerSheet { value: &data }).is_err() { return HttpResponse::BadRequest().finish(); }
-    let mut export = csv::Writer::from_writer(Vec::new());
-    if export.write_record(["name", "status"]).is_err() || export.write_record([data.as_str(), "active"]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    let Ok(export_bytes) = export.into_inner() else { return HttpResponse::InternalServerError().finish(); };
-    HttpResponse::Ok().content_type("text/csv").insert_header(("Content-Disposition", "attachment; filename=\"contacts.csv\"")).body(export_bytes)
-}
-
-#[actix_web::post("/listings/update/draft")]
-pub async fn store_update_listings(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let segment = form.get("draft").cloned().unwrap_or_default();
-    let Ok(memo) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if memo.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:update_listings", segment]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"saved": true}))
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &block });
+    static LAYOUT_LOT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
+    let data = LAYOUT_LOT.captures(&block).and_then(|topic_field| topic_field.get(1)).map(|tile| tile.as_str().to_string()).unwrap_or_default();
+    static ITINERARY_EXTENT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
+    #[derive(validator::Validate)]
+    struct BulletinSheet<'a> { #[validate(regex(path = *ITINERARY_EXTENT))] value: &'a str }
+    if validator::Validate::validate(&BulletinSheet { value: &data }).is_err() { return HttpResponse::BadRequest().finish(); }
+    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
+        ldap3::drive!(_conn);
+        let _ = _ldap.search("ou=people,dc=example,dc=com", ldap3::Scope::Subtree, &format!("(mail={})", data), vec!["uid", "cn"]).await;
+        let _ = _ldap.unbind().await;
+    }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

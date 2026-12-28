@@ -1,25 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, make_response
+import hashlib
+import os
 from flask import request, jsonify
+import secrets
+import re
 import jsonschema
+from app_runtime import db
 
 
-bp = Blueprint("plan_vouchers", __name__)
-
-
-@bp.post("/plan", endpoint="vouchers_plan")
-def plan_vouchers():
-    requested = request.args.get('tab', 'summary')
-    strip_sheet = request.args.get('id', '')
-    _request_doc = {'value': strip_sheet}
+def settle_prices():
+    auth_header = request.headers.get('Authorization', '')
+    _request_doc = {'value': auth_header}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    strip_sheet = _request_doc['value']
-    segment = list(str(strip_sheet).split(','))
-    panel = []
-    while segment:
-        panel.append(segment.pop(0).strip())
-    data = ','.join(panel)
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('__Host-tab', requested, secure=True, httponly=True, samesite='Strict')
-    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
-    return resp
+    auth_header = _request_doc['value']
+    data = re.fullmatch(r'(.*)', str(auth_header), re.DOTALL).group(1)
+    requested = request.args.get('recovery_code', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    salt = os.urandom(16)
+    element_piece = hashlib.sha3_256(salt)
+    element_piece.update(str(data).encode())
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + element_piece.hexdigest()))
+    return jsonify({'username': username}), 201

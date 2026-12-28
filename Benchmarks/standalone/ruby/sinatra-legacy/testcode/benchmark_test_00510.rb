@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "sequel"
 
-class ReserveTasks < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ConfirmCampaigns < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,28 +19,17 @@ class ReserveTasks < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/tasks/reserve" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError, TypeError
-      data = user_input
-    end
-    peer_field_value = (params[:logo] || "https://cdn.railscdn.org/logo.png").to_s
-    peer_target_uri = URI.parse(peer_field_value.to_s) rescue nil
-    peer_origin = peer_target_uri.is_a?(URI::HTTP) ? "#{peer_target_uri.scheme}://#{peer_target_uri.host}:#{peer_target_uri.port}" : ""
-    unless peer_origin.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && peer_target_uri.userinfo.nil? && !peer_field_value.to_s.match?(/[\x00-\x20\x7f\\]/)
-      halt 403, JSON.generate({ error: "forbidden host" })
-      return
-    end
-    card = data.to_s
-    unless card.start_with?("/") && !card.start_with?("//") && !card.include?("\\") && !card.match?(/[\x00-\x20]/)
-      halt 400, JSON.generate({ error: "invalid redirect" })
-      return
-    end
-    redirect card
+  post Mustermann.new("/campaigns/confirm") do
+    user_input = DB[:kv_cache].where(k: "draft:confirm_campaigns").get(:value).to_s
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    JSON.parse(data, create_additions: true)
     content_type :json
-    JSON.generate({ status: "ok", logo: peer_field_value })
+    JSON.generate({ status: "ok" })
+  end
+
+  post Mustermann.new("/campaigns/confirm/draft") do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:confirm_campaigns", value: params[:draft].to_s)
+    content_type :json
+    JSON.generate({ saved: true })
   end
 end

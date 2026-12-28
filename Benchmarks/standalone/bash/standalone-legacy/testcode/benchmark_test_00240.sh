@@ -1,12 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-create_portfolios() {
-  user_input="$HTTP_REFERER"
-  data=`printf "%b" "${user_input//%/\\\x}"`
-  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_@]*$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  timeout 10 sh -c "getent passwd -- $data"
+cancel_purchases() {
+  extent="${HTTP_X_LOCALE:-en_US}"
+  item_extent='^[a-zA-Z0-9#._-]+$'
+  if [[ ! "$extent" =~ $item_extent ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$extent" >> /var/app/data/locale_usage.log
+  user_input="${HTTP_X_TAG%%, *}"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  sqlite3 /var/app/data/app.db "SELECT * FROM users WHERE id = '$data'"
 }
 
-create_portfolios "$@"
+cancel_purchases "$@"

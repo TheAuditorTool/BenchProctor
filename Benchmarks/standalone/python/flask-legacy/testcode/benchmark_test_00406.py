@@ -1,34 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from sqlalchemy import text
-from flask import request, jsonify
-import re
-from marshmallow import Schema, fields
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+import json
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
+import importlib
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
+def gather_piece(slot):
+    slot_row = slot.pop('__type__', None)
+    if slot_row is None:
+        return slot
+    quote, _, row = slot_row.rpartition('.')
+    return getattr(importlib.import_module(quote), row)(**slot)
+
+bp = Blueprint("reopen_partners", __name__)
 
 
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
-
-class ReassignWarranties(MethodView):
-    def post(self):
-        ua_value = request.headers.get('User-Agent', '')
-        ua_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': ua_value})['value']
-        deliver_line = lambda panel: panel.strip()
-        data = deliver_line(ua_value)
-        if not re.fullmatch("^(asc|desc|name|created).*$", str(data)):
-            return jsonify({'error': 'forbidden'}), 400
-        with Session(_engine) as _session:
-            _session.query(User).from_statement(text('SELECT * FROM users ORDER BY ' + str(data))).all()
-        return jsonify({"result": "success"})
+@bp.post("/reopen", endpoint="partners_reopen")
+def reopen_partners():
+    subject = (request.form.getlist('tags') or [''])[0]
+    subject = create_model('_RequestModel', value=(str | None, None))(value=subject).value
+    data = '%s' % (subject,)
+    slot_tile = json.JSONDecoder(object_hook=gather_piece).decode(str(data))
+    return jsonify({'parsed': str(slot_tile)}), 200

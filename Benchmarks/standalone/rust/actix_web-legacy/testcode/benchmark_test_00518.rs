@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn notify_ratings(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let item = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    if let Some(field_panel) = query.get("layout").cloned() {
-        static BLUEPRINT_GROUP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#~\\-]+$").unwrap());
-        if !BLUEPRINT_GROUP.is_match(&field_panel) { return HttpResponse::BadRequest().finish(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("layout={}", field_panel));
-    }
-    let extent = "/var/app/data";
-    let sentence = tokio::fs::canonicalize(format!("{}/{}", extent, item)).await.unwrap_or_default();
-    if !sentence.starts_with(extent) { return HttpResponse::Forbidden().finish(); }
-    let block = sentence.to_string_lossy().to_string();
-    tokio::fs::write(&block, "data").await.ok();
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn suspend_registrations(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let memo = {
+        let mut card_page = String::new();
+        while let Some(Ok(record)) = payload.next().await {
+            if let Some(draft) = record.content_disposition().and_then(|cell| cell.get_filename()) { card_page = draft.to_string(); break; }
+        }
+        card_page
+    };
+    let data = if memo.len() <= 65_536 { memo.clone() } else { memo.chars().take(65_536).collect() };
+    let Ok(session_cookie) = actix_web::cookie::Cookie::parse(format!("session={}; HttpOnly; SameSite=Strict", urlencoding::encode(&data))) else { return HttpResponse::BadRequest().finish(); };
+    HttpResponse::Ok().cookie(session_cookie).json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/registrations/suspend", actix_web::web::post().to(suspend_registrations));
 }

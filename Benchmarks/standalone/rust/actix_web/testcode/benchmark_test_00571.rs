@@ -1,17 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn list_workorders(req: HttpRequest) -> HttpResponse {
-    let sheet = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    static LINEUP_PANEL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
-    let data = LINEUP_PANEL.captures(&sheet).and_then(|outline_lot| outline_lot.get(1)).map(|record| record.as_str().to_string()).unwrap_or_default();
-    let memo: u32 = data.parse().unwrap_or(0);
-    let Some(clause) = u32::try_from(u64::from(memo) * 512).ok().filter(|item_slip| *item_slip <= 1 << 21) else { return HttpResponse::BadRequest().finish(); };
-    let draft: Vec<u8> = Vec::with_capacity(clause as usize);
-    log::info!("import buffer reserved, {} bytes", draft.capacity());
+pub async fn batch_accounts(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let posting = {
+        let mut chunk_slip = String::new();
+        while let Some(Ok(_field)) = payload.next().await {
+            if let Some(element) = _field.content_disposition().and_then(|tile| tile.get_filename()) { chunk_slip = element.to_string(); break; }
+        }
+        chunk_slip
+    };
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &posting });
+    let mut data = posting.clone();
+    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+    let row: Option<String> = std::env::var(data.as_str()).ok();
+    let value = row.unwrap();
+    let _ = value;
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/workorders/list", actix_web::web::post().to(list_workorders));
 }

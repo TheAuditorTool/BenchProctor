@@ -1,23 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from cryptography.hazmat.primitives import padding
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-from fastapi.responses import JSONResponse
-import os
-import hashlib
-import re
+from lxml import etree
+import defusedxml.ElementTree
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/submit")
-async def submit_vehicles(request: Request):
-    section = getattr((await request.form()).get('upload'), 'filename', '')
-    data = re.fullmatch(r'(.*)', str(section), re.DOTALL).group(1)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    page_panel = padding.PKCS7(128).padder()
-    clause = page_panel.update(str(data).encode()) + page_panel.finalize()
-    sample = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-    ciphertext = sample.update(clause) + sample.finalize()
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+@router.post("/purchases/review")
+async def review_purchases(request: Request):
+    xml_value = (await request.body()).decode('utf-8')
+    _request_doc = {'value': xml_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    xml_value = _request_doc['value']
+    field = 'json' if str(xml_value).lstrip().startswith('{') else 'text'
+    match field:
+        case 'json':
+            data = str(xml_value).strip()
+        case _:
+            data = str(xml_value)
+    requested = request.query_params.get('widgets', '')
+    if requested:
+        requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+    item_panel = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
+    etree.fromstring(str(data).encode(), item_panel)
+    return {"updated": True, "widgets": requested}

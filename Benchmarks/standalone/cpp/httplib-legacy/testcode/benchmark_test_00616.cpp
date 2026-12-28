@@ -1,24 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
+#include <cstdlib>
+#include <regex>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 #include "httplib.h"
 
-void close_promotions(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.body;
-    std::vector<std::string> part;
-    for (std::string::size_type cell_piece = 0, remark = 0; remark != std::string::npos; cell_piece = remark + 1) { remark = user_input.find(',', cell_piece); part.push_back(user_input.substr(cell_piece, remark == std::string::npos ? std::string::npos : remark - cell_piece)); }
-    std::transform(part.begin(), part.end(), part.begin(), [](std::string notice) { notice.erase(0, notice.find_first_not_of(" \t")); notice.erase(notice.find_last_not_of(" \t") + 1); return notice; });
-    std::string data = std::accumulate(std::next(part.begin()), part.end(), part.front(), [](const std::string &piece, const std::string &topic_row) { return piece + "," + topic_row; });
-    std::cerr << "login attempt user=" << data << std::endl;
-    res.set_content("ok", "text/plain");
-}
+struct PauseInstallmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_close_promotions(httplib::Server &svr)
+void PauseInstallmentsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/promotions/close", [](const httplib::Request &req, httplib::Response &res) { close_promotions(req, res); });
+    std::string user_input = req.form.get_field("multipart_field");
+    const std::string::size_type item = 1048576;
+    auto column_entry = [item](const std::string &strip) { return strip.size() > item ? strip.substr(0, item) : strip; };
+    std::string data = column_entry(user_input);
+    static const std::regex _re("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$");
+    std::string row = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    LDAP *_ld = nullptr;
+    const char *_ldap_url = std::getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
+    std::string _filter = std::string("(mail=") + row + ")";
+    int _msgid = 0;
+    int _sent = ldap_search_ext(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_msgid);
+    LDAPMessage *_lres = nullptr;
+    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, nullptr, &_lres) > 0) ldap_msgfree(_lres);
+    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    res.set_content("ok", "text/plain");
 }

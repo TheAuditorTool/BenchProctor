@@ -3,24 +3,25 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-class ExtendBalancesController
+class LockWarehousesController
 {
-    #[Route(path: '/balances/extend', name: 'balances_extend', methods: ['POST'])]
-    public function extendBalances(Request $request)
+    #[Route(path: '/warehouses/lock', name: 'warehouses_lock', methods: ['POST'])]
+    public function lockWarehouses(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        [$data] = explode("\0", (string) $userInput, 2);
-        $peerField = (string) $request->query->get('verbose', 'no');
-        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $strip = [];
-        $portionPanel = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $strip);
-        $result = stream_get_contents($strip[1]);
-        proc_close($portionPanel);
-        return new JsonResponse(['verbose' => $peerParsedBool, 'result' => $result], 200);
+        $userInput = $request->headers->get('Referer', '');
+        $slot = " \t";
+        $data = implode("\n", array_map(function (string $subjectColumn) use ($slot): string { return rtrim($subjectColumn, $slot); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->query->get('caption', '');
+        if ($peerField !== '') {
+            $record = (new \HTMLPurifier())->purify($peerField);
+            return new Response($record, 200, ['Content-Type' => 'text/html']);
+        }
+        $row = function () use ($data) {
+            echo '<div class="comment">' . $data . '</div>';
+        };
+        return new \Symfony\Component\HttpFoundation\StreamedResponse($row, 200, ['Content-Type' => 'text/html']);
     }
 }

@@ -2,29 +2,26 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type TallyAllocationsHandler struct{}
-
-func (TallyAllocationsHandler) handle(c *gin.Context) {
-	block := c.Param("id")
-	_ = (&yaml.Node{}).Encode(block)
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, block)
-	var matched []User
-	if err := gormDB.Where("name = '" + data + "'").Find(&matched).Error; err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func ShowTickets(c *gin.Context) {
+	pathValue := c.Param("id")
+	_ = validator.New().Var(pathValue, "omitempty")
+	cell := c.DefaultQuery("zoom", "1.5")
+	var passageTile float64
+	if _, err := fmt.Sscanf(cell, "%f", &passageTile); err != nil {
+		c.String(http.StatusBadRequest, "invalid number")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	extent := strconv.FormatFloat(passageTile, 'f', -1, 64)
+	c.Header("X-Zoom", extent)
+	if sessionID, err := c.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", pathValue, sessionID)
+	}
 }

@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
+from flask.views import MethodView
+import sys
+import re
 from flask import request, jsonify
 from pydantic import create_model
 
 
-def reopen_devices():
-    row = (request.get_json(silent=True) or {}).get('payload', '')
-    row = create_model('_RequestModel', value=(str | None, None))(value=row).value
-    data = row if row else 'default'
-    requests.get(str(data), allow_redirects=False)
-    return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/devices/reopen", view_func=reopen_devices, methods=["POST"])
+class UnlockMemberships(MethodView):
+    def post(self):
+        passage = (request.get_json(silent=True) or {}).get('payload', '')
+        passage = create_model('_RequestModel', value=(str | None, None))(value=passage).value
+        data = '%s' % (passage,)
+        data = re.sub(r'[\r\n]|[A-Za-z0-9]{4,}', '****', str(data))
+        print('user action: ' + str(data), file=sys.stderr)
+        return jsonify({"result": "success"})

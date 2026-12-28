@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn list_lessons(body: web::Bytes) -> HttpResponse {
-    let display_name = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = match display_name.chars().next() { Some(_) => display_name.clone(), None => "default".to_string() };
-    static BLUEPRINT_SLIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$").unwrap());
-    if !BLUEPRINT_SLIP.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    eprintln!("User action: {}", data);
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn assign_claims(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    if let Some(paragraph) = query.get("group").cloned() {
+        static CANVAS_STRIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+        if !CANVAS_STRIP.is_match(&paragraph) { return HttpResponse::BadRequest().finish(); }
+        log::info!("group set to {}", paragraph);
+    }
+    let detail_field = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &detail_field });
+    let outline = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = detail_field.chars().filter(|c| !outline.contains(c)).collect();
+    HttpResponse::Ok().content_type("text/html").body(format!("<div>{}</div>", data))
 }
 
 pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/lessons/list", actix_web::web::post().to(list_lessons));
+    cfg.route("/claims/assign", actix_web::web::post().to(assign_claims));
 }

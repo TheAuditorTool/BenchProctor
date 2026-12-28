@@ -1,21 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-import socket
-import urllib.parse
+import re
+from flask import request, jsonify
+from marshmallow import Schema, fields
+from app_runtime import db_conn
 
 
-bp = Blueprint("review_packages", __name__)
+def update_promotions():
+    chunk = request.files['upload'].filename
+    chunk = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': chunk})['value']
+    if not re.fullmatch("^[a-zA-Z0-9 _.#'=;\\-]+$", chunk):
+        return jsonify({'error': 'forbidden'}), 400
+    db_conn.executemany("UPDATE users SET bio = '" + str(chunk) + "' WHERE id = ?", [(1,)])
+    db_conn.commit()
+    return jsonify({"result": "success"})
 
 
-@bp.post("/review", endpoint="packages_review")
-def review_packages():
-    forwarded_host = request.headers.get('X-Forwarded-Host', '')
-    portion = {'value': forwarded_host}
-    data = portion.get('value', '')
-    requested = request.args.get('section', 'catalog')
-    requested = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(requested), '')
-    remark_strip = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-    data = remark_strip.get(str(data), 'https://status.pycdn.io/health')
-    excerpt = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
-    excerpt.close()
-    return jsonify({"result": "success", "section": requested})
+def init_app(app):
+    app.add_url_rule("/promotions/update", view_func=update_promotions, methods=["POST"])

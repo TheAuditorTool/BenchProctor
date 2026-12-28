@@ -1,33 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
+#include <cstdio>
+#include <filesystem>
+#include <algorithm>
 #include "httplib.h"
 
-struct UpdatePricesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct UnlockSeasonsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void UpdatePricesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void UnlockSeasonsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.form.get_file("upload").content;
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    const std::string _opt = req.get_param_value("lang");
-    static const std::regex panel("^[a-zA-Z0-9 _.#%]+$");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, panel) ? _opt : std::string("default");
-    std::cout << "showing locale " << _opt_kept << std::endl;
-    std::string title_strip = data;
-    if (!title_strip.empty() && (title_strip[0] == '=' || title_strip[0] == '+' || title_strip[0] == '-' || title_strip[0] == '@' || title_strip[0] == '\t' || title_strip[0] == '\r')) title_strip.insert(title_strip.begin(), '\'');
-    std::string slot = "\"";
-    for (char outline : title_strip) { if (outline == '"') slot += '"'; slot += outline; }
-    slot += '"';
-    std::string _export = std::string("user,status\r\n") + slot + ",exported\r\n";
-    res.set_header("Content-Disposition", "attachment; filename=\"users.csv\"");
-    res.set_content(_export, "text/csv");
+    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    std::string quote_item = std::string("/var/app/data/") + std::filesystem::path(data).filename().string();
+    std::error_code _ec;
+    std::filesystem::copy_file(quote_item, "/var/app/export/outgoing.dat", std::filesystem::copy_options::overwrite_existing, _ec);
+    res.set_content("ok", "text/plain");
 }

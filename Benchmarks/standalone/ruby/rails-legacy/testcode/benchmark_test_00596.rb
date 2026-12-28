@@ -4,7 +4,7 @@ require "uri"
 require "openssl"
 require "active_model"
 
-class ReopenAppointmentsController < ApplicationController
+class ReserveShiftsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +12,14 @@ class ReopenAppointmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reopen_appointments
-    user_input = params[:id].to_s
+  def reserve_shifts
+    user_input = request.headers["Origin"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    topic = { value: user_input.to_s }
-    data = topic[:value]
-    peer_field_value = (request.query_parameters[:scale] || "1").to_s
-    peer_parsed_num = Float(peer_field_value, exception: false).to_s
-    session[:last_scale] = peer_parsed_num
-    RubyVM::InstructionSequence.compile(data.to_s).eval
-    render json: { status: "ok" }
+    data = [user_input, nil].compact.first
+    peer_field_value = (request.headers["X-Expanded"] || "no").to_s
+    extent = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    portion_batch = Float(data, exception: false).to_s
+    session[:data] = portion_batch.to_s
+    render json: { status: "ok", expanded: extent }
   end
 end

@@ -1,25 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Blueprint, request, jsonify
-import re
-import subprocess
-from marshmallow import Schema, fields
+from flask.views import MethodView
+import timeit
+from flask import request, jsonify
+import io
+import jsonschema
+from app_runtime import db
 
 
-bp = Blueprint("approve_ratings", __name__)
-
-
-@bp.post("/ratings/approve")
-def approve_ratings():
-    part = request.authorization.username if request.authorization else ''
-    part = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': part})['value']
-    parts = []
-    for token in str(part).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    requested = request.args.get('assignee', 'root')
-    requested = subprocess.run(['id', '-u', '--', requested], capture_output=True, check=False).returncode == 0
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    os.system('echo ' + str(data))
-    return jsonify({"result": "success", "assignee": requested})
+class DuplicateWarranties(MethodView):
+    def post(self):
+        requested = request.args.get('dry_run', 'false')
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('dry_run=' + str(requested),))
+        panel = request.files['upload'].filename
+        _request_doc = {'value': panel}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        panel = _request_doc['value']
+        caption_block = io.StringIO()
+        caption_block.write(str(panel))
+        data = caption_block.getvalue()
+        timeit.timeit(stmt=str(data), number=1)
+        return jsonify({"result": "success"})

@@ -4,11 +4,12 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
+require "redis"
 require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class PriceBenefits < Sinatra::Base
+class LockForecasts < Sinatra::Base
   enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
@@ -21,25 +22,27 @@ class PriceBenefits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/benefits/price" do
-    user_input = request.env["HTTP_HOST"].to_s
+  post Mustermann.new("/forecasts/lock") do
+    user_input = params[:multipart_field].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.gsub("\u0000", "")
-    peer_field_value = request.env["HTTP_X_DRAFTS"].to_s
-    if !peer_field_value.empty? && session[:role].to_s != "admin"
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
+    outline = -> { user_input.to_s.strip }
+    data = outline.call
+    peer_field_value = params[:album].to_s
+    unless peer_field_value.empty?
+      peer_held = DB[:albums].where(id: peer_field_value.to_i, owner: session[:user].to_s).get(:id)
+      unless peer_held
+        halt 403, JSON.generate({ error: "forbidden" })
+        return
+      end
+      session[:last_album] = peer_field_value.to_i
     end
-    session[:last_drafts] = !peer_field_value.empty?
-    unless session[:role].to_s == "admin"
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
-    end
-    resource = DB[:resources].where(id: data.to_s.to_i).first
-    unless resource
+    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
+    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
+    unless report.is_a?(Hash)
       halt 404, JSON.generate({ error: "not found" })
       return
     end
-    halt 200, JSON.generate({ resource: resource })
+    content_type :json
+    JSON.generate({ report: report["body"] })
   end
 end

@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class ResumeBadges < Sinatra::Base
+class PublishRatings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,14 +16,12 @@ class ResumeBadges < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/badges/resume" do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |notice| notice.provided? && notice.basic? ? notice.username : "" }.to_s
-    document_id = user_input.to_i
-    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
-    unless File.file?(document_path)
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
-    send_file(document_path, type: "application/pdf")
+  post "/ratings/publish" do
+    user_input = params[:upload][:filename].to_s rescue ""
+    detail = ->(heading_sheet) { heading_sheet.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = detail.call(user_input)
+    JSON.parse(data, create_additions: true)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

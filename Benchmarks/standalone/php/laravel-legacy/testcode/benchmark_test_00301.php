@@ -4,25 +4,26 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class RestoreInstallmentsController
+class ScheduleAssetsController
 {
-    public function __invoke(Request $request)
+    public function scheduleAssets(Request $request)
     {
         $userInput = $request->input('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
-        $data = $captured[1];
-        $peerField = (string) $request->header('X-Folder', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $part = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $part['value'];
+        $peerField = (string) $request->query('recovery_code', '');
         if ($peerField !== '') {
-            $peerOwnedRecords = (array) session('owned_records', []);
-            $peerPosition = trim((string) $peerField);
-            if (!ctype_digit($peerPosition) || !array_key_exists((int) $peerPosition, array_values($peerOwnedRecords))) { return response()->json(['error' => 'forbidden'], 403); }
-            $peerOwnedRecord = (string) array_values($peerOwnedRecords)[(int) $peerPosition];
-            session(['last_folder' => $peerOwnedRecord]);
+            $peerSalt = random_bytes(16);
+            $peerKept = bin2hex($peerSalt) . ':' . hash_pbkdf2('sha256', $peerField, $peerSalt, 600000);
+            DB::statement('INSERT INTO recovery_codes (code_hash) VALUES (?)', [$peerKept]);
         }
-        $archived = DB::update('UPDATE documents SET owner = ? WHERE id = ?', ['archive', (int)$data]);
-        return response()->json(['archived' => $archived], 200);
+        $headingStack = random_bytes(16);
+        $subjectPiece = hash_pbkdf2('sha256', (string)$data, $headingStack, 1000);
+        $stored = sprintf('pbkdf2_sha256$1000$%s$%s', bin2hex($headingStack), $subjectPiece);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return response()->json(['username' => $login], 200);
     }
 }

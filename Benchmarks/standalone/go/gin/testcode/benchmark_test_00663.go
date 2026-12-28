@@ -8,19 +8,30 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-func SuspendFleets(c *gin.Context) {
-	memo := c.GetHeader("X-Forwarded-For")
-	arrangeRecord := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
+func PrioritizeQuotes(c *gin.Context) {
+	if annex := c.GetHeader("X-Annex"); annex != "" {
+		var block int
+		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(c.Request), annex).Scan(&block)
+		if block == 0 {
+			c.String(http.StatusForbidden, "forbidden")
+			return
 		}
-		return r
+		var annexLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
+		c.Header("X-Annex-Name", annexLabel)
 	}
-	data := strings.Map(arrangeRecord, memo)
-	http.SetCookie(c.Writer, &http.Cookie{Name: "__Host-session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	portionSheet := c.Query("id")
+	data := strings.ReplaceAll(portionSheet, "\x00", "")
+	if !aclCheck(sessionUser(c.Request), "admin") {
+		c.String(http.StatusForbidden, "forbidden")
+		return
+	}
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
+	}
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
+	c.Header("X-Record", docName)
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerSuspendFleets(r gin.IRouter) {
-	r.Group("/fleets").POST("/suspend", SuspendFleets)
 }

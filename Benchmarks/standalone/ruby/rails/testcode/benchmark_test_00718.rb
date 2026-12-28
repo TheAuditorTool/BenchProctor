@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "digest"
+require "base64"
 
-class LockRegistrationsController < ApplicationController
+class ArchivePositionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,16 +12,15 @@ class LockRegistrationsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def lock_registrations
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    caption = lambda do |heading_page|
-      heading_page.to_s.strip
-    end
-    data = caption.call(user_input)
-    content = Random.new
-    token = content.bytes(16).unpack1("H*")
-    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)])) }
-    render json: { reset: "sent" }
+  def archive_positions
+    user_input = request.referer.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    strip_slip = OpenSSL::Cipher.new("chacha20-poly1305")
+    strip_slip.encrypt
+    strip_slip.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, strip_slip.key_len]
+    posting_leaf = strip_slip.random_iv
+    strip_slip.auth_data = ""
+    piece_panel = posting_leaf + strip_slip.update(user_input.to_s) + strip_slip.final + strip_slip.auth_tag
+    render json: { ciphertext: Base64.strict_encode64(piece_panel) }
   end
 end

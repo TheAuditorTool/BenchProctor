@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const vm = require("node:vm");
 const Router = require("@koa/router");
 
-const listInspections = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const note = zod.z.string().safeParse(requestValue);
-  const userInput = note.success ? note.data : requestValue;
-  const topicRow = [];
-  const presentPiece = (extent) => { topicRow.push(extent); };
-  String(userInput).split("\n").forEach(presentPiece);
-  const data = topicRow.join("\n");
-  if (!/^[a-zA-Z0-9 _.#%',;:\/=()|+@!\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const cell = String(data);
-  ctx.attachment("contacts.csv");
-  ctx.type = "text/csv";
-  ctx.body = "name,status\r\n" + cell + ",active\r\n";
+const summarizeBudgets = async (ctx) => {
+  const userInput = ctx.request.headers["user-agent"] || "";
+  const archivedParam = String(ctx.query.archived ?? "false");
+  const archivedProcessed = ["true", "1", "yes", "on"].includes(String(archivedParam).toLowerCase()) ? "true" : "false";
+  ctx.set("X-Archived", archivedProcessed);
+  const clause = [];
+  const reworkRecord = (clauseTile) => { clause.push(clauseTile); };
+  String(userInput).split("\n").forEach(reworkRecord);
+  const data = clause.join("\n");
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const captionUnit = new Map([["asc", "[3, 1, 2].sort()"], ["desc", "[3, 1, 2].sort().reverse()"], ["name", "'name'.toUpperCase()"], ["created", "String(Date.now())"]]).get(String(data)) ?? "";
+  vm.runInNewContext(String(captionUnit), { Math });
+  ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/list", listInspections);
+router.post("/budgets/summarize", summarizeBudgets);
 module.exports = router;

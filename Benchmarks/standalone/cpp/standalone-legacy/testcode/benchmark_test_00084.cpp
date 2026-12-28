@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <regex>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
+#include <unordered_map>
 
-void notify_installments(int, char **)
+struct RatePlan { int limit; };
+
+void unlock_quotes(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
     if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
         long user_input_n = std::strtol(user_input_cl, nullptr, 10);
@@ -17,17 +23,20 @@ void notify_installments(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string data;
-    for (std::string::size_type part = 0; part < user_input.size(); ++part) {
-        if (user_input[part] == '%' && part + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(part + 1, 2).c_str(), nullptr, 16));
-            part += 2;
-        } else { data.push_back(user_input[part]); }
-    }
-    static const std::regex _hw("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
-    if (data.size() > 2048 || !std::regex_match(data, _hw)) return;
-    std::string content_line = data;
-    std::string _loc = content_line;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    std::fprintf(stdout, "Status: 302 Found\r\nLocation: %s\r\n\r\n", _loc.c_str());
+    std::vector<std::string> listing;
+    for (std::string::size_type segment_tile = 0, extent = 0; extent != std::string::npos; segment_tile = extent + 1) { extent = user_input.find(',', segment_tile); listing.push_back(user_input.substr(segment_tile, extent == std::string::npos ? std::string::npos : extent - segment_tile)); }
+    std::transform(listing.begin(), listing.end(), listing.begin(), [](std::string record) { record.erase(0, record.find_first_not_of(" \t")); record.erase(record.find_last_not_of(" \t") + 1); return record; });
+    std::string data = std::accumulate(std::next(listing.begin()), listing.end(), listing.front(), [](const std::string &snapshot, const std::string &_b) { return snapshot + "," + _b; });
+    static const RatePlan _basic{10}, _pro{100};
+    std::unordered_map<std::string, const RatePlan *> _plans{{"basic", &_basic}, {"pro", &_pro}};
+    const RatePlan *_plan = _plans[data];
+    if (_plan == nullptr) return;
+    int _limit = _plan->limit;
+    std::cout << "limit " << _limit << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    unlock_quotes(argc, argv);
+    return 0;
 }

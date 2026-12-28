@@ -1,24 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import urllib.request
+from fastapi import APIRouter, Request
+import subprocess
+import sys
+from fastapi.responses import JSONResponse
 import re
-from pydantic import create_model
 
 
-class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+router = APIRouter()
 
 
-urllib.request.install_opener(urllib.request.build_opener(_RefuseRedirect))
-
-async def restore_leads(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    data = re.fullmatch(r'(.*)', str(tag_value), re.DOTALL).group(1)
-    extent = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-    data = extent.get(str(data), 'https://status.pycdn.io/health')
-    outbound = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(outbound, timeout=10) as upstream:
-        upstream.read()
+async def restore_warranties(request: Request):
+    requested = request.query_params.get('verbose', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+        request.session['verbose'] = requested
+    record = (await request.body()).decode('utf-8')
+    data = '{}'.format(record)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    data = {'asc': 'sorted([3, 1, 2])', 'desc': 'sorted([3, 1, 2], reverse=True)', 'name': "'name'.title()", 'created': "len('created')"}[str(data)]
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
     return {"updated": True}
+
+
+router.add_api_route("/warranties/restore", restore_warranties, methods=["POST"])

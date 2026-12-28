@@ -3,15 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class PlanEstimatesController
+class AssignShiftsController
 {
-    public function planEstimates(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        $data = base64_decode($userInput);
-        $removed = DB::delete('DELETE FROM documents WHERE id = ?', [(int)$data]);
-        return response()->json(['removed' => $removed], 200);
+        $userInput = (string) $request->json('item.value', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $sheet = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $sheet['value'];
+        $sectionPiece = (float)$data;
+        \Illuminate\Support\Facades\Session::flash('last_note', (string) $sectionPiece);
+        return response()->json(['ok' => 1]);
     }
 }

@@ -3,21 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class FinalizeChannelsController
+class ApproveSurveysController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $section = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $section);
-        $peerField = (string) $request->query('label', 'standard');
-        $peerProcessed = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $peerField);
-        session(['last_label' => $peerProcessed]);
-        $textLeaf = new \GuzzleHttp\Client(['base_uri' => (string)$data, 'timeout' => 10, 'allow_redirects' => false]);
-        $status = $textLeaf->get('v1/status')->getStatusCode();
-        return response()->json(['status' => $status], 200);
+        $userInput = $request->header('User-Agent', '');
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $entry): string => strtoupper($entry[0]), (string) $userInput);
+        $peerField = (string) $request->header('X-Caption', '');
+        if ($peerField !== '') {
+            $peerProcessed = (new \HTMLPurifier())->purify($peerField);
+            return response($peerProcessed)->header('Content-Type', 'text/html');
+        }
+        $bio = (string)$data;
+        $html = \Illuminate\Support\Facades\Blade::render('<section class="bio">{{ $bio }}</section>', ['bio' => $bio]);
+        return response($html)->header('Content-Type', 'text/html');
     }
 }

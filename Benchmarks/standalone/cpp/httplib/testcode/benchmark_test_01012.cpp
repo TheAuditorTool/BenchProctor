@@ -1,25 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <spawn.h>
-#include <sys/wait.h>
-#include <regex>
+#include <cstring>
+#include <memory>
 #include "httplib.h"
 
-struct PlanProposalsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void PlanProposalsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void archive_rewards(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    const std::string::size_type _max_len = 1048576;
-    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
-    std::string data = _bounded(user_input);
-    static const std::regex _re("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$");
-    std::string phrase = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    std::string draft_strip = std::string("getent passwd -- ") + phrase;
-    const char *_sp_argv[] = { "sh", "-c", draft_strip.c_str(), nullptr };
-    char *const _sp_env[] = { nullptr };
-    pid_t _pid;
-    if (posix_spawn(&_pid, "/bin/sh", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
+    const std::string _opt = req.get_param_value("sort");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    _opt_copy = nullptr;
+    std::cout << "showing sort order " << _opt_owner.get() << std::endl;
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    char *_parts[2];
+    _parts[0] = new char[data.size() + 1];
+    std::strcpy(_parts[0], data.c_str());
+    _parts[1] = _parts[0];
+    _parts[0] = nullptr;
+    std::cout << _parts[1] << std::endl;
+    for (int _k = 0; _k < 2; _k++) delete[] _parts[_k];
     res.set_content("ok", "text/plain");
+}
+
+void register_archive_rewards(httplib::Server &svr)
+{
+    svr.Post("/rewards/archive", [](const httplib::Request &req, httplib::Response &res) { archive_rewards(req, res); });
 }

@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-from fastapi.responses import JSONResponse
+from starlette.responses import JSONResponse
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/menus/batch")
-async def batch_menus(request: Request):
-    listing = (await request.body()).decode('utf-8')
-    data = listing.decode('utf-8', 'ignore') if isinstance(listing, bytes) else listing
-    digest = hashlib.new('blake2b', str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+@router.post("/jobs/cancel")
+async def cancel_jobs(request: Request):
+    requested = request.query_params.get('theme', 'light')
+    chunk = request.headers.get('referer', '')
+    _request_doc = {'value': chunk}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    chunk = _request_doc['value']
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('__Host-theme', requested, secure=True, httponly=True, samesite='Strict')
+    resp.set_cookie('session', str(chunk), secure=True, httponly=True, samesite='Strict')
+    return resp

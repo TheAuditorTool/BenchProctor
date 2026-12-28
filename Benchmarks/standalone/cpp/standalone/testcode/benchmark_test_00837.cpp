@@ -1,25 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <filesystem>
-#include <regex>
 
-static std::string derive_entry(const std::string &panel) { std::string::size_type _b = panel.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? panel : panel.substr(_b); }
-
-void estimate_fleets(int, char **)
+void extend_stores(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("REMOTE_USER");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    const std::string _opt_path = std::string("/var/app/data/") + std::filesystem::path(_opt).filename().string();
-    std::cout << "operator: " << _opt_path << std::endl;
-    const char *user_input_env = std::getenv("HTTP_ORIGIN");
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    std::string _opt = _opt_env ? _opt_env : "";
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    std::cout << "Set-Cookie: __Host-format=" << _opt << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
+    const char *user_input_env = std::getenv("HTTP_ACCEPT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = derive_entry(user_input);
-    static const std::regex remark_page("^[a-zA-Z0-9 _.#~\\-]+$");
-    std::string extent = data.size() <= 256 && std::regex_match(data, remark_page) ? data : std::string("default");
-    std::string portion = std::string("/var/app/data/") + extent;
-    std::error_code _ec;
-    std::filesystem::copy_file(portion, "/var/app/export/outgoing.dat", std::filesystem::copy_options::overwrite_existing, _ec);
+    const int field = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(field > 0 ? static_cast<std::string::size_type>(field) : 0, '\0');
+    if (field > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::fputs((std::string("Set-Cookie: session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/\r\n").c_str(), stdout);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+}
+
+int main(int argc, char **argv)
+{
+    extend_stores(argc, argv);
+    return 0;
 }

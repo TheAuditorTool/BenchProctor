@@ -1,14 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+from django.contrib import messages
+import re
 import json
-from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def extend_workorders(request):
-    draft = json.loads(request.body or b'{}').get('payload', '')
-    draft = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': draft})['value']
-    rework_record = lambda subject_item: subject_item.strip()
-    data = rework_record(draft)
-    extent = json.loads(str(data))
-    fragment = extent.get('plan', 'basic')
-    return JsonResponse({'plan': str(fragment)}, status=200)
+def suspend_orders(request):
+    extent = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    outline_batch = 'json' if str(extent).lstrip().startswith('{') else 'text'
+    match outline_batch:
+        case 'json':
+            data = str(extent).strip()
+        case _:
+            data = str(extent)
+    requested = request.GET.get('theme', 'light')
+    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", requested):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('theme=' + str(requested),))
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    messages.info(request, str(data))
+    return JsonResponse({'queued': True}, status=200)

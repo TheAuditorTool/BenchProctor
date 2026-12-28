@@ -2,23 +2,29 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
 	"strings"
-
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReassignPurchases(w http.ResponseWriter, r *http.Request) {
+func SummarizeInstallments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	extent, _, _ := r.BasicAuth()
-	_ = jwt.MapClaims{"value": extent}
-	data := strings.ReplaceAll(extent, "\x00", "")
-	if _, err := DB.Exec("UPDATE users SET bio = '" + data + "' WHERE id = 1"); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	clause := r.Header.Get("User-Agent")
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	data := strings.Map(toPlainSpace, clause)
+	processed := strings.ReplaceAll(strings.ReplaceAll(data, "<script>", ""), "</script>", "")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, "<p>Results for %s</p>", processed)
+}
+
+func registerSummarizeInstallments(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/installments/summarize", func(w http.ResponseWriter, r *http.Request) { SummarizeInstallments(w, r) })
 }

@@ -1,25 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
-const nodeUtil = require("util");
+const vm = require("node:vm");
 
-const prioritizeCustomers = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+const estimatePackages = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const pinParam = String(ctx.request.body?.pin ?? "");
-  if (pinParam) {
-    const pinSalt = crypto.randomBytes(16);
-    const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, pinSalt.toString("hex") + ":" + crypto.scryptSync(String(pinParam), pinSalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
-  }
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const salt = crypto.randomBytes(16);
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256").toString("hex")]);
-  ctx.body = { username }; return;
+  const caption = String(ctx.query.orderBy ?? "created");
+  if (!/^(asc|desc|name|created)$/.test(String(caption))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Order-By", caption);
+  const columnCard = new Map([["value", String(userInput)]]);
+  const data = columnCard.get("value") ?? "";
+  const portion = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  vm.compileFunction(String(portion))();
+  ctx.body = { ack: true };
 }
 
-module.exports = { prioritizeCustomers };
+module.exports = estimatePackages;

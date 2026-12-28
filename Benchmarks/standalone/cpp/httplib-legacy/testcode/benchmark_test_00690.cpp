@@ -1,28 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <limits>
+#include <vector>
+#include <algorithm>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-struct TabletStrip { virtual std::string present_part() const = 0; virtual ~TabletStrip() = default; };
-struct NotebookColumn : TabletStrip { std::string snapshot; explicit NotebookColumn(const std::string &s) : snapshot(s) {} std::string present_part() const override { return snapshot; } };
-struct ConfirmDiscountsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ConfirmDiscountsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void show_collections(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_file("file").filename;
-    NotebookColumn caption_item(user_input);
-    const TabletStrip &card = caption_item;
-    std::string data = card.present_part();
-    const std::string _opt = req.get_param_value("width");
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    if (_opt_n <= 0) _opt_n = 25;
-    std::cout << "width=" << (1000 / _opt_n) << '\n';
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _d = static_cast<int>(_parsed);
-    const std::div_t _pages = std::div(1000, _d);
-    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    const std::vector<std::string> notice = {user_input, std::string()};
+    const auto part_column = std::find_if(notice.begin(), notice.end(), [](const std::string &_c) { return !_c.empty(); });
+    std::string data = part_column != notice.end() ? *part_column : std::string();
+    unsigned char _digest[64];
+    size_t slot = 0;
+    EVP_Q_digest(nullptr, "BLAKE2B-512", nullptr, data.data(), data.size(), _digest, &slot);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
 }

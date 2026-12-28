@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res, Scope, StreamableFile, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,24 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "transfers", scope: Scope.DEFAULT })
+@Controller("tenants")
 @UseFilters(FailureFilter)
-export class CloseTransfersController {
-  @Post("close")
-  async closeTransfers(@Headers("user-agent") ua: string, @Query("audience") audienceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = ua || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const record = String(audienceQuery ?? "all");
-    const sentenceTile = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(String(record));
-    if (!sentenceTile.success) { throw new BadRequestException({error:"invalid"}); }
-    const paragraph = sentenceTile.data;
-    res.set("X-Audience", paragraph);
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const cell = String(data);
-    return new StreamableFile(Buffer.from("name,status\r\n" + cell + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
+export class ExtendTenantsController {
+  @Post("extend")
+  async extendTenants(@Headers("x-custom-header") hdr: string, @Query("topic") topicQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const subject = String(topicQuery ?? "start");
+    const listingGroup = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(subject));
+    res.set("X-Topic", listingGroup);
+    const data = [String(userInput), ""].filter((sample) => sample.length > 0)[0] ?? "";
+    const title = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+    const quoteSheet = title.get(String(data));
+    if (quoteSheet === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    await axios.post(String(quoteSheet), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
+    return { created: true };
   }
 }

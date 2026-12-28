@@ -7,9 +7,9 @@
 #include <stdint.h>
 #include <time.h>
 
-static const char *settle_column(const char *remark) { while (*remark == ' ') remark++; return remark; }
+static const char *combine_stack(const char *panel) { while (*panel == ' ') panel++; return panel; }
 
-void close_quotes(int argc, char **argv)
+void tally_patients(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
@@ -17,14 +17,19 @@ void close_quotes(int argc, char **argv)
     if (_opt == NULL) _opt = "";
     static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
     size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
-    if (_opt_n <= sizeof(_opt_codes)) fwrite(_opt_codes, 1, _opt_n, stdout);
-    putchar('\n');
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    printf("page=%.*s\n", (int)strnlen(_opt_codes, _opt_n), _opt_codes);
+    const char *user_input = getenv("HTTP_USER_AGENT");
     if (user_input == NULL) user_input = "";
-    const char *data = settle_column(user_input);
+    const char *data = combine_stack(user_input);
     char _buf[16] = "fixedcontent12";
     static const char _expected[256] = "fixedcontent12";
     size_t _span = (size_t)strtoul(data, NULL, 10);
     int _same = strncmp(_buf, _expected, _span) == 0;
     printf("%s\n", _same ? "match" : "differ");
+}
+
+int main(int argc, char **argv)
+{
+    tally_patients(argc, argv);
+    return 0;
 }

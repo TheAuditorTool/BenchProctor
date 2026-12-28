@@ -4,16 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 
-class ApproveParcelsController
+#[Route('/venues/plan', methods: ['POST'])]
+class PlanVenuesController
 {
-    public function approveParcels(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = (string) $request->getUser();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $extent = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $userInput);
-        $fieldSheet = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
-        $excerpt = $fieldSheet->post((string)$extent, ['json' => ['event' => 'export.ready']]);
-        return new JsonResponse(['delivered' => $excerpt->getStatusCode()], 200);
+        $data = array_values(array_filter([$userInput, null], fn ($noteGroup) => $noteGroup !== null))[0];
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $data = ['asc' => 'min([3, 1, 2])', 'desc' => 'max([3, 1, 2])', 'name' => "ucfirst('name')", 'created' => "strlen('created')"][(string)$data];
+        $result = eval('return ' . (string)$data . ';');
+        return new JsonResponse(['result' => $result], 200);
     }
 }

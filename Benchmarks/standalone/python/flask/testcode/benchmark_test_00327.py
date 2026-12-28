@@ -1,22 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
-import bleach
-from flask import Blueprint, request
+from flask import request, jsonify
 from flask import session
-from marshmallow import Schema, fields
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-bp = Blueprint("archive_timesheets", __name__)
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
 
 
-@bp.post("/timesheets/archive")
-def archive_timesheets():
-    requested = request.args.get('bio', '')
-    if requested:
-        requested = bleach.clean(requested)
-        session['bio'] = requested
-    row = request.files['upload'].read().decode('utf-8', 'ignore')
-    row = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': row})['value']
-    def normalize(value):
-        return value.strip()
-    data = normalize(row)
-    return '<div>' + str(data) + '</div>'
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
+
+def reschedule_trips():
+    heading = request.headers.get('Authorization', '')
+    data, _sep, _rest = str(heading).partition('\x00')
+    requested = request.args.get('limit', '20')
+    try:
+        requested = int(requested)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    session['limit'] = requested
+    with Session(_engine) as _session:
+        _session.scalars(select(User).where(User.id == data)).first()
+    return jsonify({"result": "success"})

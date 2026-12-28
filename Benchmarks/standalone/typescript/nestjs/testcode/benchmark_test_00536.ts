@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Headers, Module, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
+import { Controller, createParamDecorator, ExecutionContext, Post, Query, Req, Res } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -17,27 +20,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("kits")
 @UseFilters(FailureFilter)
-export class ReserveDiscountsController {
-  @Post()
-  async reserveDiscounts(@Headers("authorization") auth: string, @Body("pin") pinBody: string): Promise<unknown> {
-    const requestValue = auth || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const segment = String(pinBody ?? "");
-    if (segment) {
-      const chunkLeaf = crypto.randomBytes(16);
-      const sample = "pin-" + crypto.randomBytes(4).toString("hex");
-      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [sample, chunkLeaf.toString("hex") + ":" + crypto.scryptSync(String(segment), chunkLeaf, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
-    }
-    const data = String(userInput).split(",").map((remark) => remark.trim()).join(",");
-    const salt = crypto.randomBytes(16);
-    const derived = crypto.scryptSync(String(data), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 });
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-    return { username };
+export class ScheduleKitsController {
+  @Post("schedule")
+  async scheduleKits(@Cookies("session_token") cookieToken: string, @Req() req: Request, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const entry = String(compactQuery ?? "false");
+    const extentLeaf = ["true", "1", "yes", "on"].includes(String(entry).toLowerCase()) ? "true" : "false";
+    res.set("X-Compact", extentLeaf);
+    const data = String(userInput).replace(/\u0000/g, "");
+    Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ReserveDiscountsController] })
-export class ReserveDiscountsModule {}

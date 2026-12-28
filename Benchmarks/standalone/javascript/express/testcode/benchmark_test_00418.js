@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const path = require("path");
-const nodeUtil = require("util");
+const zod = require("zod");
 
-async function estimateDeliveries(req, res) {
-  const userInput = req.query.id || "";
-  const data = nodeUtil.format("%s", userInput);
-  const checkedPath = path.normalize(data);
-  fs.unlinkSync("/var/app/data/" + checkedPath);
+async function notifyMemberships(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const panel = String(req.query.direction ?? "desc");
+  if (!/^(asc|desc|name|created)$/.test(String(panel))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Direction", panel);
+  const recordTile = [];
+  recordTile.push(String(userInput));
+  const data = recordTile.join("");
+  eval(data);
   res.json({ done: true });
 }
 
-module.exports = { estimateDeliveries };
+module.exports = { notifyMemberships };

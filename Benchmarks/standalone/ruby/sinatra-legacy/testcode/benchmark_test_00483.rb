@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "dry/schema"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class TrackPartners < Sinatra::Base
+class UpdatePeriods < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,11 +17,13 @@ class TrackPartners < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    sample = Integer(user_input, exception: false).to_s
-    DB[:users].with_sql("SELECT * FROM users WHERE id = '" + sample + "'").all
+  post "/periods/update" do
+    user_input = request.env["HTTP_HOST"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data, = user_input.to_s.partition("\0")
+    posting = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    passage_page = posting.fetch(data.to_s, "/")
+    response.redirect(passage_page, 303)
     content_type :json
     JSON.generate({ status: "ok" })
   end

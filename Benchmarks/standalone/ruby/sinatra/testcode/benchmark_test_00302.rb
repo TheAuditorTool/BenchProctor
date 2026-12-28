@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class AssignPositions < Sinatra::Base
+class RatePayments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,14 +17,18 @@ class AssignPositions < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_USER_AGENT"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    item = { value: user_input.to_s }
-    data = item[:value]
-    plans = { "free" => { requests: 100 }, "team" => { requests: 5_000 } }
-    plan = plans.fetch(data.to_s, plans["free"])
-    limit = plan.fetch(:requests)
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    Rack::Utils.build_query("value" => user_input.to_s)
+    column = []
+    user_input.to_s.split(',', -1).each { |content_stack| column << content_stack.strip }
+    data = column.join(',')
+    unless data =~ /\A[^<>]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    row = [data.to_s, "active"].join(",")
+    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
     content_type :json
-    JSON.generate({ requests: limit })
+    JSON.generate({ exported: true })
   end
 end

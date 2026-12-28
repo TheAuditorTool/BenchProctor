@@ -1,19 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-unlock_purchases() {
-  user_input="`cat /var/app/data/input.txt`"
-  column="${user_input}"
-  combine_page() { printf "%s" "$column" | sed 's/[[:space:]]*$//'; }
-  data=`combine_page`
-  row_sheet=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *offset=//p' | head -n 1`
-  row_sheet="${row_sheet:-0}"
-  heading='^-?[0-9]+$'
-  if [[ ! "$row_sheet" =~ $heading ]]; then echo "invalid"; exit 1; fi
-  printf '%s\n' "$row_sheet" >> /var/app/data/offset_usage.log
-  sheet='^[a-zA-Z0-9#._-]+$'
-  if [[ ! "$data" =~ $sheet ]]; then echo "invalid"; exit 1; fi
-  mysql -e "SELECT * FROM users WHERE id = '$data'"
+close_vendors() {
+  user_input="${PATH_INFO#/}"
+  data="${user_input:0:1048576}"
+  _schema_re='^[]a-zA-Z0-9 %,./:;=[_[:space:]-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  printf 'user action: %s\n' "$data" | tee -a /var/app/data/audit.log > /dev/null
 }
 
-unlock_purchases "$@"
+close_vendors "$@"

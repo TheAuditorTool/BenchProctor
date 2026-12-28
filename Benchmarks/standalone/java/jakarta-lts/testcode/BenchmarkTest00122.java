@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/memberships")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00122 {
 
@@ -35,23 +34,18 @@ public class BenchmarkTest00122 {
     }
 
     @GET
-    @Path("/unlock")
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response unlockMemberships(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String outline = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(outline);
-        String data = String.join(" ", outline.split("[ \\t]+"));
-        String sideRequested = request.getParameter("motto");
-        if (sideRequested != null) {
-            com.vladsch.flexmark.parser.Parser clausePanel = com.vladsch.flexmark.parser.Parser.builder().build();
-            com.vladsch.flexmark.html.HtmlRenderer element = com.vladsch.flexmark.html.HtmlRenderer.builder().build();
-            String entry = element.render(clausePanel.parse(sideRequested));
-            org.owasp.html.PolicyFactory detail = org.owasp.html.Sanitizers.FORMATTING.and(org.owasp.html.Sanitizers.LINKS);
-            String recordExtent = detail.sanitize(entry);
-            response.setHeader("X-Motto-Length", String.valueOf(recordExtent.length()));
+    public Response mergeBatches(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String tile = pathId;
+        new org.yaml.snakeyaml.Yaml().dump(tile);
+        String data = String.format("%.65536s", tile);
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("pinned"), "false");
+        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { return Response.status(400).build(); }
+        response.setHeader("X-Pinned", sideRequested);
+        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            auditOut.write("user action: " + data + System.lineSeparator());
         }
-        String streamedHtml = "<div class=\"comment\">" + data + "</div>";
-        jakarta.ws.rs.core.StreamingOutput htmlStream = htmlOut -> htmlOut.write(streamedHtml.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        return Response.ok(htmlStream, MediaType.TEXT_HTML).build();
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

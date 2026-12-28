@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, ForbiddenException, InternalServerErrorException } from "@nestjs/common";
-import { Response } from "express";
-import * as crypto from "crypto";
-import * as jsYaml from "js-yaml";
+import { Controller, Headers, Query, Req, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import knex from "knex";
 import Ajv from "ajv";
-import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,24 +19,25 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PrioritizeProductsController {
-  @RequestMapping({ path: "products/prioritize", method: RequestMethod.POST })
-  async prioritizeProducts(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
+export class PlanWarrantiesController {
+  @RequestMapping({ path: "warranties/plan", method: RequestMethod.POST })
+  async planWarranties(@Headers("origin") origin: string, @Req() req: Request, @Query("folder") folderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = origin || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const outline = new Map([["value", String(userInput)]]);
-    const data = outline.get("value") ?? "";
-    const recordEntry = process.env.PAYLOAD_SIGNING_KEY || "";
-    if (!recordEntry) { throw new InternalServerErrorException({error:"payload signing is not configured"}); }
-    const entry = String(data);
-    const posting = entry.lastIndexOf(".");
-    const quote = posting > 0 ? entry.slice(0, posting) : "";
-    const excerptItem = Buffer.from(crypto.createHmac("sha256", recordEntry).update(quote).digest("base64url"));
-    const captionBatch = Buffer.from(entry.slice(posting + 1));
-    if (!quote || excerptItem.length !== captionBatch.length || !crypto.timingSafeEqual(excerptItem, captionBatch)) { throw new ForbiddenException({error:"payload signature mismatch"}); }
-    const reportSpec = jsYaml.load(String(quote), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
-    return { title: String(reportSpec?.title ?? "") };
+    const detail = String(folderQuery ?? "");
+    if (detail) {
+      const tileBlock: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+      const paragraphPiece = String(detail).trim();
+      if (!/^[0-9]+$/.test(paragraphPiece) || Number(paragraphPiece) >= tileBlock.length) { throw new ForbiddenException({error:"forbidden"}); }
+      const remarkSheet = String(tileBlock[Number(paragraphPiece)]);
+      res.set("X-Folder", remarkSheet);
+    }
+    const data = `${userInput}`;
+    if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    const removed = await _knex("resources").where({ id: String(data) }).del();
+    return { removed };
   }
 }

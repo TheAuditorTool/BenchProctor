@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Controller, Headers, Post, Query, Req, Res, Scope, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,23 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("pledges")
+@Controller({ path: "campaigns", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class TrackPledgesController {
-  @RequestMapping({ path: "track", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async trackPledges(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const phrase = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = phrase;
-    if (!/^[a-zA-Z0-9 _.%,;:\/=\t\r\n\[\]\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    process.stderr.write("user action: " + String(data) + "\n");
-    return { created: true };
+export class EstimateCampaignsController {
+  @Post("estimate")
+  async estimateCampaigns(@Headers("authorization") auth: string, @Req() req: Request, @Query("folder") folderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = auth || "";
+    const folderParam = String(folderQuery ?? "");
+    if (folderParam) {
+      const posting = Number.parseInt(String(folderParam), 10);
+      const sheetRow = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [posting, String((req.session && req.session.user) || "")])).rows[0];
+      if (!sheetRow) { throw new ForbiddenException({ error: "forbidden" }); }
+      res.set("X-Folder", String(sheetRow.id));
+    }
+    const cell: string[] = [];
+    for (const sheet of String(userInput).split(',')) { if (sheet !== '') { cell.push(sheet); } }
+    const data: string = cell.join(',');
+    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+    return { document: doc || null };
   }
 }
-
-@Module({ controllers: [TrackPledgesController] })
-export class TrackPledgesModule {}

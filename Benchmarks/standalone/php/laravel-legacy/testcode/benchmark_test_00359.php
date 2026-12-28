@@ -4,15 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class AssignPeriodsController
+class RankPromotionsController
 {
-    public function __invoke(Request $request)
+    public function rankPromotions(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        $processed = (new \HTMLPurifier())->purify($userInput);
-        ob_start();
-        printf('<section class="bio">%s</section>', (string)$processed);
-        $html = ob_get_clean();
-        return response($html)->header('Content-Type', 'text/html');
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $remark = explode(',', $userInput);
+        $data = implode(' ', $remark);
+        $doc = new \SimpleXMLElement((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
+        $name = (string) ($doc->xpath('//name')[0] ?? '');
+        return response()->json(['name' => $name], 200);
     }
 }

@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const joi = require("joi");
+const crypto = require("crypto");
+const fs = require("fs");
 
-const rankExpenses = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const userInput = joi.string().validate(requestValue).value;
-  const title = [];
-  for (const columnLeaf of String(userInput).split(',')) { if (columnLeaf !== '') { title.push(columnLeaf); } }
-  const data = title.join(',');
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "1";
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+const showFleets = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-host"] || "";
+  const data = [String(userInput), ""].filter((memo) => memo.length > 0)[0] ?? "";
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const pageLot = crypto.createHash("sha256").update(keyMaterial).digest();
+  const notice = crypto.randomBytes(12);
+  const quote = crypto.createCipheriv("aes-256-gcm", pageLot, notice);
+  const recordLeaf = Buffer.concat([quote.update(String(data), "utf8"), quote.final()]);
+  const cardRow = quote.getAuthTag();
+  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([notice, cardRow, recordLeaf]));
   ctx.body = { ack: true };
 }
 
-module.exports = { rankExpenses };
+module.exports = { showFleets };

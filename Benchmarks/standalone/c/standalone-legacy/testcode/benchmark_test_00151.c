@@ -6,25 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/sha.h>
+#include <regex.h>
 
-struct c_payload { const char *value; };
-
-void settle_allocations(int argc, char **argv)
+void publish_subscriptions(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *outline = fopen("/tmp/data", "r");
-    if (outline != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), outline) == NULL) user_input_buf[0] = '\0';
-        fclose(outline);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = getenv("APP_LOCALE");
+    printf(_opt_layouts[_opt_lang != NULL && strncmp(_opt_lang, "de", 2) == 0], _opt);
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    regex_t caption;
+    regmatch_t detail_batch[2];
+    if (regcomp(&caption, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&caption, user_input, 2, detail_batch, 0) == 0 && detail_batch[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(detail_batch[1].rm_eo - detail_batch[1].rm_so), user_input + detail_batch[1].rm_so);
+        regfree(&caption);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    struct c_payload _pd;
-    _pd.value = user_input;
-    const char *data = _pd.value;
-    unsigned char _digest[64];
-    SHA512((const unsigned char *)data, strlen(data), _digest);
+    fprintf(stderr, data);
+    fputc('\n', stderr);
+}
+
+int main(int argc, char **argv)
+{
+    publish_subscriptions(argc, argv);
+    return 0;
 }

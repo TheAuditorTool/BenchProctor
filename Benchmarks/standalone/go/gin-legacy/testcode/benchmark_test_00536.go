@@ -2,29 +2,20 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"net/http"
+	"fmt"
+	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type ActivateSegmentsHandler struct{}
-
-func (ActivateSegmentsHandler) handle(c *gin.Context) {
-	title, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
-	}
-	_ = (&yaml.Node{}).Encode(title)
-	summaryGroup, _ := base64.StdEncoding.DecodeString(title)
-	data := string(summaryGroup)
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if err := row.Scan(&name); err == nil {
-		result = &name
-	}
-	c.JSON(http.StatusOK, map[string]string{"name": *result})
+func NotifyDispatches(c *gin.Context) {
+	clause := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(clause, "omitempty")
+	var headingRow strings.Builder
+	fmt.Fprintf(&headingRow, "%s", clause)
+	data := headingRow.String()
+	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+	c.JSON(200, gin.H{"code": "OK"})
 }

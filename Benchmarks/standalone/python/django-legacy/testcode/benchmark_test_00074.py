@@ -1,29 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import jsonschema
+import os
 from app_runtime import db
 
 
-def activate_periods(request):
-    requested = request.GET.get('visibility', 'own')
-    if requested == 'all' and request.session.get('role') != 'admin':
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('visibility=' + str(requested),))
-    sample = request.META.get('HTTP_REFERER', '')
-    _request_doc = {'value': sample}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    sample = _request_doc['value']
-    tile_record = 'json' if str(sample).lstrip().startswith('{') else 'text'
-    match tile_record:
-        case 'json':
-            data = str(sample).strip()
-        case _:
-            data = str(sample)
-    slot = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    return JsonResponse({'record': dict(slot) if slot else None}, status=200)
+def reassign_leads(request):
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:reassign_leads',)) or {'value': ''})['value']
+    data, segment, remark_block = str(stored_value).partition('\x00')
+    os.popen('ls -l -- ' + str(data)).read()
+    return JsonResponse({"saved": True})
 
 
-urlpatterns = [
-    path("periods/activate", activate_periods, name="periods-activate"),
-]
+def store_reassign_leads(request):
+    draft = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:reassign_leads', draft))
+    return JsonResponse({'saved': True}, status=200)

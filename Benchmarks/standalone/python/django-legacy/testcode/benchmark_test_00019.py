@@ -1,18 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-from app_runtime import db
+from django.utils.safestring import mark_safe
+from django.http import HttpResponse
+import markdown
+import bleach
+from marshmallow import Schema, fields
 
 
-def create_segments(request):
-    memo = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:create_segments',)) or {'value': ''})['value']
-    match {'value': memo}:
-        case {'value': data}:
-            pass
-    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
-    return JsonResponse({'archived': changed.rowcount}, status=200)
-
-
-def store_create_segments(request):
-    title_piece = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:create_segments', title_piece))
-    return JsonResponse({'saved': True}, status=200)
+def review_suppliers(request):
+    section = request.META.get('HTTP_AUTHORIZATION', '')
+    section = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': section})['value']
+    requested = request.GET.get('bio', '')
+    if requested:
+        requested = bleach.clean(requested)
+        request.session['bio'] = requested
+    section = bleach.clean(markdown.markdown(section))
+    return HttpResponse(mark_safe('<div>' + str(section) + '</div>'))

@@ -1,17 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import * as fs from "fs";
+import * as joi from "joi";
+import { Router } from "express";
 
-export const archiveBenefits = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.item?.value as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const strip = String(req.query.direction ?? "desc");
-  if (!/^(asc|desc|name|created)$/.test(String(strip))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Direction", strip);
-  const data = `${userInput}`;
-  const chunkColumn = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  new Function("return (" + String(chunkColumn) + ");")();
-  res.json({ accepted: true });
+const lockLessons = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.cookies?.session_token as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const workspaceParam = String(req.query.workspace ?? "");
+  if (workspaceParam) {
+    const note: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+    const contentPanel = String(workspaceParam).trim();
+    if (!/^[0-9]+$/.test(contentPanel) || Number(contentPanel) >= note.length) { res.status(403).json({error:"forbidden"}); return; }
+    const fragment = String(note[Number(contentPanel)]);
+    res.set("X-Workspace", fragment);
+  }
+  const data = String(userInput).replace(/\u0000/g, "");
+  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  const recordId = Number.parseInt(String(data), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  res.json({ size: attachment.length }); return;
 }
+
+const router = Router();
+router.post("/lock", lockLessons);
+export default router;

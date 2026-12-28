@@ -1,28 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import random
-import string
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
+import os
 import hashlib
-from app_runtime import db
+import jsonschema
 
 
-class AlbumUnit:
-    def __init__(self, slot):
-        self._raw = slot
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+class CasebookLot(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/tally")
-async def tally_enrollments(request: Request):
-    notice_lot = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    data = AlbumUnit(notice_lot).value
-    snapshot = list(string.ascii_letters + string.digits)
-    random.SystemRandom().shuffle(snapshot)
-    token = ''.join(snapshot[:32])
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.post("/reconcile")
+async def reconcile_lessons(request: Request, req: CasebookLot):
+    element = req.payload
+    _request_doc = {'value': element}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    element = _request_doc['value']
+    if element:
+        data = element
+    else:
+        data = ''
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    paragraph_column = algorithms.ARC4(key)
+    sentence_line = Cipher(paragraph_column, mode=None).encryptor()
+    ciphertext = sentence_line.update(str(data).encode()) + sentence_line.finalize()
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

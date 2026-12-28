@@ -2,77 +2,44 @@
 package testcode
 
 import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/rc4"
+	"crypto/sha256"
 	"fmt"
 	"net/http"
 	"os"
-	"strconv"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-func ResumePromotions(w http.ResponseWriter, r *http.Request) {
-	_, piece, err := r.FormFile("upload")
+func TransferDeliveries(w http.ResponseWriter, r *http.Request) {
+	var sheet string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:TransferDeliveries").Scan(&sheet)
+	data := sheet
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	slotBatch := make([]byte, 16)
+	rand.Read(slotBatch)
+	detail := hmac.New(sha256.New, keyHash[:])
+	detail.Write(slotBatch)
+	listing, err := rc4.NewCipher(detail.Sum(nil)[:16])
 	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	contentTile := piece.Filename
-	_ = (&yaml.Node{}).Encode(contentTile)
-	if contract := r.Header.Get("X-Contract"); contract != "" {
-		section, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
-		if err != nil {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		var entry []string
-		for section.Next() {
-			var text string
-			if section.Scan(&text) == nil {
-				entry = append(entry, text)
-			}
-		}
-		section.Close()
-		sampleLeaf, err := strconv.Atoi(strings.TrimSpace(contract))
-		if err != nil || sampleLeaf < 0 || sampleLeaf >= len(entry) {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		excerpt := entry[sampleLeaf]
-		w.Header().Set("X-Contract-Id", excerpt)
-	}
-	outline, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
-	if err != nil {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	cipherOut := make([]byte, len(data))
+	listing.XORKeyStream(cipherOut, []byte(data))
+	cipherOut = append(slotBatch, cipherOut...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
+}
+
+func StoreTransferDeliveries(w http.ResponseWriter, r *http.Request) {
+	phrase := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:TransferDeliveries", phrase); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
 		return
 	}
-	var item []string
-	for outline.Next() {
-		var noteLine string
-		if outline.Scan(&noteLine) == nil {
-			item = append(item, noteLine)
-		}
-	}
-	outline.Close()
-	recordLeaf, err := strconv.Atoi(strings.TrimSpace(contentTile))
-	if err != nil || recordLeaf < 0 || recordLeaf >= len(item) {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	outlineItem := item[recordLeaf]
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	recordID, err := strconv.Atoi(outlineItem)
-	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
-		return
-	}
-	attachment, err := os.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	w.Write(attachment)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -1,25 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import json
+from fastapi import Request
 from fastapi.responses import JSONResponse
-import importlib
+import json
+import jsonschema
 
 
-def settle_item(block):
-    subject_extent = block.pop('__type__', None)
-    if subject_extent is None:
-        return block
-    title, _, fragment = subject_extent.rpartition('.')
-    return getattr(importlib.import_module(title), fragment)(**block)
-
-router = APIRouter()
-
-
-async def cancel_orders(request: Request):
-    entry = ((await request.form()).getlist('tags') or [''])[0]
-    data = '%s' % str(entry)
-    paragraph_slip = json.JSONDecoder(object_hook=settle_item).decode(str(data))
-    return JSONResponse({'parsed': str(paragraph_slip)}, status_code=200)
-
-
-router.add_api_route("/orders/cancel", cancel_orders, methods=["POST"])
+async def reserve_terms(request: Request):
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    _request_doc = {'value': graphql_var}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    graphql_var = _request_doc['value']
+    section = []
+    for phrase_piece in str(graphql_var).split(','):
+        section.append(phrase_piece.strip())
+    data = ','.join(section)
+    listing = json.loads(data)
+    return JSONResponse({'parsed': str(listing)}, status_code=200)

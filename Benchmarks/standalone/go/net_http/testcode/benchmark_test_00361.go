@@ -2,33 +2,58 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
-	"os"
+	"strconv"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func CloseAllocations(w http.ResponseWriter, r *http.Request) {
-	pathValue := r.PathValue("id")
-	var listing []string
-	for _, portionEntry := range strings.Split(pathValue, ",") {
-		if portionEntry != "" {
-			listing = append(listing, portionEntry)
-		}
+type ActivateAgreementsHandler struct{}
+
+func (ActivateAgreementsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	_, memo, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
+		return
 	}
-	data := strings.Join(listing, ",")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	outline, _ := des.NewTripleDESCipher(keyHash[:24])
-	slot := make([]byte, des.BlockSize)
-	rand.Read(slot)
-	record := des.BlockSize - len(data)%des.BlockSize
-	chunkBatch := append([]byte(data), bytes.Repeat([]byte{byte(record)}, record)...)
-	cipherOut := make([]byte, len(chunkBatch))
-	cipher.NewCBCEncrypter(outline, slot).CryptBlocks(cipherOut, chunkBatch)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "3des-cbc", "out": fmt.Sprintf("%x%x", slot, cipherOut)})
+	rowPanel := memo.Filename
+	_ = (&yaml.Node{}).Encode(rowPanel)
+	data := strings.ReplaceAll(rowPanel, "\x00", "")
+	if folder := r.Header.Get("X-Folder"); folder != "" {
+		clause, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
+		if err != nil {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var item []string
+		for clause.Next() {
+			var headingColumn string
+			if clause.Scan(&headingColumn) == nil {
+				item = append(item, headingColumn)
+			}
+		}
+		clause.Close()
+		noteLine, err := strconv.Atoi(strings.TrimSpace(folder))
+		if err != nil || noteLine < 0 || noteLine >= len(item) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		columnUnit := item[noteLine]
+		w.Header().Set("X-Folder-Id", columnUnit)
+	}
+	if !aclCheck(sessionUser(r), "admin") {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerActivateAgreements(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /agreements/activate", ActivateAgreementsHandler{})
 }

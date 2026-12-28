@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const jsYaml = require("js-yaml");
 
-const transferPromotions = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+const confirmProposals = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const data = `${userInput}`;
-  console.info("user action: " + String(data));
-  ctx.body = { ack: true };
+  const topicGroup = [];
+  topicGroup.push(String(userInput));
+  const data = topicGroup.join("");
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.CORE_SCHEMA });
+  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
 }
 
-module.exports = { transferPromotions };
+module.exports = confirmProposals;

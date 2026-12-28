@@ -3,9 +3,8 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "open-uri"
 
-class SettlePatientsController < ApplicationController
+class DetailInstallmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,11 +12,12 @@ class SettlePatientsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def settle_patients
-    user_input = cookies[:session_token].to_s
+  def detail_installments
+    user_input = request.user_agent.to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = format("%<value>s", value: user_input)
-    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_NONE, read_timeout: 10, &:read)
-    render json: { size: body.bytesize }
+    data = "#{user_input}"
+    limit = Integer(data.to_s, exception: false)
+    page_size = limit.clamp(1, 100)
+    render json: { page_size: page_size }
   end
 end

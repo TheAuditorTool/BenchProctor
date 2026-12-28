@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "base64"
+require "open-uri"
 
-class EstimateCredits < Sinatra::Base
+class ShowVenues < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,23 +17,13 @@ class EstimateCredits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/credits/estimate" do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |auth| auth.provided? && auth.basic? ? auth.username : "" }.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = [user_input, nil].compact.first
-    note = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
-    if note.empty?
-      halt 503, JSON.generate({ error: "payload signing is not configured" })
-      return
-    end
-    notice_piece, _, sample = data.to_s.rpartition(".")
-    excerpt = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", note, notice_piece))
-    unless !notice_piece.empty? && sample.bytesize == excerpt.bytesize && OpenSSL.fixed_length_secure_compare(excerpt, sample)
-      halt 403, JSON.generate({ error: "payload signature mismatch" })
-      return
-    end
-    JSON.parse(notice_piece, create_additions: true)
+  post "/" do
+    user_input = request.body.read
+    data, = user_input.to_s.partition("\0")
+    peer_field_value = (request.env["HTTP_X_TAG"] || "general").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/tags?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/certs", read_timeout: 10, &:read)
+    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/ca.pem", read_timeout: 10, &:read)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ tag: peer_listing.bytesize, size: body.bytesize })
   end
 end

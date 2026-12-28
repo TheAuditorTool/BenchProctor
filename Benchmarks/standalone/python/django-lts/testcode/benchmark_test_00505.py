@@ -1,17 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import defusedxml.ElementTree
-from marshmallow import Schema, fields
+import uuid
+import hashlib
+import base64
+import jsonschema
+from app_runtime import db
 
 
-def pin_portfolios(request):
-    cell = request.body.decode('utf-8')
-    cell = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cell})['value']
-    if cell:
-        data = cell
-    else:
-        data = ''
-    parser = defusedxml.ElementTree.DefusedXMLParser()
-    parser.feed(str(data).encode())
-    topic_lot = ''.join(element.text or '' for element in parser.close().iter())
-    return JsonResponse({'text': topic_lot}, status=200)
+def pause_trainings(request):
+    quote = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    _request_doc = {'value': quote}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    quote = _request_doc['value']
+    def settle_lot(excerpt_field):
+        return excerpt_field.strip()
+    data = settle_lot(quote)
+    token = uuid.uuid4().hex
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)
+
+
+urlpatterns = [
+    path("trainings/pause", pause_trainings, name="trainings-pause"),
+]

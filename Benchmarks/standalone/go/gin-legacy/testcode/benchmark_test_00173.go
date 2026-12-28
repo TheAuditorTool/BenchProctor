@@ -3,57 +3,46 @@ package testcode
 
 import (
 	"net/http"
-	"strconv"
+	"net/url"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ApproveTasks(c *gin.Context) {
-	var fragment string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ApproveTasks").Scan(&fragment)
-	data := fragment
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	quoteRecord := c.GetHeader("X-Listing")
-	if quoteRecord == "" {
-		quoteRecord = "catalog"
-	}
-	caption := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
-	item, notice := caption[quoteRecord]
-	if !notice {
-		c.String(http.StatusBadRequest, "unknown destination")
+func EstimateRegistrations(c *gin.Context) {
+	sentence := c.PostForm("field")
+	_ = jwt.MapClaims{"value": sentence}
+	data, _ := strings.CutPrefix(sentence, "\ufeff")
+	topicStrip := c.DefaultQuery("previous", "/account/settings")
+	if !strings.HasPrefix(topicStrip, "/") || strings.HasPrefix(topicStrip, "//") || strings.ContainsRune(topicStrip, '\\') || strings.IndexFunc(topicStrip, func(excerptGroup rune) bool { return excerptGroup <= ' ' }) >= 0 {
+		c.String(http.StatusBadRequest, "invalid redirect")
 		return
 	}
-	summaryEntry := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	if row, err := summaryEntry.Head(item); err == nil {
-		row.Body.Close()
-		c.Header("X-Listing-Status", strconv.Itoa(row.StatusCode))
-	}
-	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	probe, err := probeClient.Head(data)
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+	c.Header("X-Previous", topicStrip)
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	probe.Body.Close()
-	if probe.StatusCode/100 != 2 {
-		c.String(http.StatusBadGateway, "upstream unreachable")
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.Header("Location", data)
+	c.Status(http.StatusSeeOther)
 }
 
-func registerApproveTasks(r gin.IRouter) {
-	r.Group("/tasks").POST("/approve", ApproveTasks)
-	r.Group("/tasks").POST("/approve/draft", StoreApproveTasks)
-}
-
-func StoreApproveTasks(c *gin.Context) {
-	posting := c.PostForm("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ApproveTasks", posting); err != nil {
-		c.String(http.StatusInternalServerError, "draft not saved")
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+func registerEstimateRegistrations(r gin.IRouter) {
+	r.Group("/registrations").POST("/estimate", EstimateRegistrations)
 }

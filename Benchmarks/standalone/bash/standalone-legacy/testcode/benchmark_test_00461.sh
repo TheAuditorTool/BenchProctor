@@ -1,11 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-update_allocations() {
-  user_input="$HTTP_COOKIE"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  local -a sheet=("printf" "%s" "$data")
-  "${sheet[@]}"
+list_vouchers() {
+  user_input="`cat /dev/stdin`"
+  export APP_REQUEST_VALUE="$user_input"
+  data=`printenv APP_REQUEST_VALUE`
+  _url_re='^(https://(api\.example\.com|cdn\.example\.com)(:443)?|http://(api\.example\.com|cdn\.example\.com)(:80)?)(/[!-Z^-~]*)?$'
+  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
+  _rest="${data#*://}"
+  exec 3<>"/dev/tcp/${_rest%%[/:]*}/80"
 }
 
-update_allocations "$@"
+list_vouchers "$@"

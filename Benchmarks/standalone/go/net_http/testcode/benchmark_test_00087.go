@@ -2,33 +2,46 @@
 package testcode
 
 import (
-	"encoding/json"
 	"fmt"
-	"html"
 	"net/http"
+	"os"
+	"strconv"
 	"strings"
+
+	"github.com/antchfx/xmlquery"
+	"gopkg.in/yaml.v3"
 )
 
-func RateMilestones(w http.ResponseWriter, r *http.Request) {
-	var item struct {
-		Payload string `json:"payload"`
+func PinQuotes(w http.ResponseWriter, r *http.Request) {
+	slot := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(slot)
+	data := slot
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	if err := json.NewDecoder(r.Body).Decode(&item); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	var captionPart float64
+	if _, err := fmt.Sscanf(data, "%f", &captionPart); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
 		return
 	}
-	sheetRow := item.Payload
-	var memo strings.Builder
-	fmt.Fprintf(&memo, "%s", sheetRow)
-	data := memo.String()
-	processed := html.EscapeString(data)
-	var cardPage strings.Builder
-	cardPage.WriteString(`<article class="card"><h3>`)
-	cardPage.WriteString(processed)
-	cardPage.WriteString("</h3></article>")
-	w.Write([]byte(cardPage.String()))
-}
-
-func registerRateMilestones(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /milestones/rate", func(w http.ResponseWriter, r *http.Request) { RateMilestones(w, r) })
+	recordPanel := strconv.FormatFloat(captionPart, 'f', -1, 64)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
+	if usersNode == nil {
+		http.Error(w, "directory has no users", http.StatusInternalServerError)
+		return
+	}
+	matched := usersNode.SelectElements("user[@name='" + recordPanel + "']")
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(matched)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

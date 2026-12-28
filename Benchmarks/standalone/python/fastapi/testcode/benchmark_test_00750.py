@@ -1,22 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
+import shutil
 from fastapi.responses import JSONResponse
-import jsonschema
+import re
+from pydantic import create_model
+import contextvars
 
+
+lineup_batch: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-async def resume_branches(request: Request):
-    element = request.headers.get('user-agent', '')
-    _request_doc = {'value': element}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    element = _request_doc['value']
-    deliver_column = lambda slot_lot: slot_lot.strip()
-    data = deliver_column(element)
-    digest = hashlib.md5(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
-
-
-router.add_api_route("/branches/resume", resume_branches, methods=["POST"])
+@router.api_route("/grants/finalize", methods=["POST"])
+async def finalize_grants(request: Request):
+    item = request.headers.get('authorization', '')
+    item = create_model('_RequestModel', value=(str | None, None))(value=item).value
+    lineup_batch.set(item)
+    data = lineup_batch.get()
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    shutil.copy('/var/app/data/' + str(data), '/var/app/exports/')
+    return {"updated": True}

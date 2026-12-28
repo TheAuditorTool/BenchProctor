@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 const zod = require("zod");
 
-async function archiveBadges(req, res) {
-  const requestValue = req.headers["x-forwarded-host"] || "";
+async function pauseRosters(req, res) {
+  const requestValue = req.headers.authorization || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  res.writeHead(200, { "Set-Cookie": "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+  const section = String(req.query.docs ?? "http://api.trustmesh.internal/docs");
+  let postingUnit = "";
+  try { const posting = new URL(String(section)); postingUnit = posting.protocol + "//" + posting.hostname + ":" + (posting.port || (posting.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(postingUnit)) { res.status(403).json({error:"host not allowed"}); return; }
+  res.set("X-Docs", section);
+  const detail = [];
+  detail.push(String(userInput));
+  const data = detail.join("");
+  res.location(String(data)).sendStatus(303); return;
 }
 
-module.exports = { archiveBadges };
+module.exports = { pauseRosters };

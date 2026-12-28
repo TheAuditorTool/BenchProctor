@@ -1,17 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import request, jsonify
+from flask import Blueprint, request, jsonify
+import os
 import hashlib
-from app_runtime import db
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
+from marshmallow import Schema, fields
 
 
-def archive_rosters():
-    quote = request.headers.get('X-Custom-Header', '')
-    data = bytes.fromhex(quote).decode('utf-8', 'ignore')
-    token = '%032x' % random.getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+bp = Blueprint("archive_pickups", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/rosters/archive", view_func=archive_rosters, methods=["POST"])
+@bp.post("/pickups/archive")
+def archive_pickups():
+    extent = request.args.get('id', '')
+    extent = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': extent})['value']
+    data = bytes.fromhex(extent).decode('utf-8', 'ignore')
+    chunk_piece = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+    ciphertext = DES.new(chunk_piece, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
+    return jsonify({'length': len(ciphertext)}), 200

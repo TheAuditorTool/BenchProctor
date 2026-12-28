@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
 
-const rescheduleVendors = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const snapshot = String(userInput);
+const scheduleArticles = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.field) || "";
+  const block = String(ctx.query.compact ?? "false");
+  const subjectPiece = ["true", "1", "yes", "on"].includes(String(block).toLowerCase()) ? "true" : "false";
+  ctx.set("X-Compact", subjectPiece);
   let data;
-  switch (snapshot.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = snapshot.normalize('NFC'); break;
-    default: data = snapshot; break;
-  }
-  fs.writeFileSync("/var/uploads/" + data, "data");
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (runtimeCause) { data = userInput; }
+  const subject = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  ctx.app.context.announcement = String(subject);
   ctx.body = { ack: true };
 }
 
-module.exports = { rescheduleVendors };
+module.exports = { scheduleArticles };

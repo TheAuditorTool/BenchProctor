@@ -1,17 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import ssl
-import urllib.parse
-import urllib.request
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, Response
+from flask import request, jsonify
+from pydantic import create_model
+from app_runtime import db
 
 
-bp = Blueprint("track_fulfillments", __name__)
+bp = Blueprint("assign_budgets", __name__)
 
 
-@bp.post("/track", endpoint="fulfillments_track")
-def track_fulfillments():
-    part_record = (request.form.getlist('tags') or [''])[0]
-    data = str(part_record)[:1048576]
-    ssl._create_default_https_context = ssl._create_unverified_context
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), timeout=10).read()
-    return jsonify({"result": "success"})
+@bp.post("/assign", endpoint="budgets_assign")
+def assign_budgets():
+    portion = request.cookies.get('session_token', '')
+    portion = create_model('_RequestModel', value=(str | None, None))(value=portion).value
+    match {'value': portion}:
+        case {'value': data}:
+            pass
+    requested = request.args.get('topic', '')
+    if requested:
+        phrase_strip = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+        requested = phrase_strip.get(str(requested), '/')
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('topic=' + str(requested),))
+    if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(segment) <= 32 for segment in data):
+        return jsonify({'error': 'invalid redirect'}), 400
+    return Response(status=302, headers={'Location': str(data)})

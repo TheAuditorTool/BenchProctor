@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "net/ldap"
 
-class SplitRentals < Sinatra::Base
-  enable :sessions
+class RescheduleListings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,18 +17,24 @@ class SplitRentals < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = [user_input, nil].compact.first
-    peer_field_value = (request.env["HTTP_X_NEXT"] || "/orders").to_s
-    clause = peer_field_value.to_s
-    unless clause.start_with?("/") && !clause.start_with?("//") && !clause.include?("\\") && !clause.match?(/[\x00-\x20]/)
-      halt 400, JSON.generate({ error: "invalid redirect" })
+  post Mustermann.new("/listings/reschedule") do
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    note = { payload: user_input.to_s }
+    data = note.fetch(:payload)
+    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    session[:last_next] = clause
-    headers["Refresh"] = "0; url=" + data.to_s
-    halt 200
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
+    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
+    if bind_dn.empty? || bind_password.empty?
+      halt 503, JSON.generate({ error: "directory unavailable" })
+      return
+    end
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
+    updated = ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
+    content_type :json
+    JSON.generate({ updated: updated })
   end
 end

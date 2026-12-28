@@ -6,22 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <spawn.h>
-#include <sys/wait.h>
+#include <regex.h>
+#include <libgen.h>
 
-void prioritize_benefits(int argc, char **argv)
+void pin_seasons(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char cell[512];
+    snprintf(cell, sizeof(cell), "%s", _opt);
+    printf("locale=%s\n", basename(cell));
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    char *const element[] = { "getent", "group", "--", (char *)_opt, NULL };
-    char *const page_group[] = { NULL };
-    pid_t topic;
-    if (posix_spawn(&topic, "/usr/bin/getent", NULL, NULL, element, page_group) == 0) waitpid(topic, NULL, 0);
-    fflush(stdout);
-    char _script[512];
-    snprintf(_script, sizeof(_script), "getent hosts -- %s\n", data);
-    FILE *_sh = popen("/bin/sh", "w");
-    if (_sh) { fputs(_script, _sh); pclose(_sh); }
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    regex_t text_record;
+    const char *entry = "config";
+    if (regcomp(&text_record, "^[a-zA-Z0-9 #._~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&text_record, data, 0, NULL, 0) == 0) entry = data;
+        regfree(&text_record);
+    }
+    char tile[512];
+    snprintf(tile, sizeof(tile), "/var/app/data/%s", entry);
+    rename("/var/app/staging/upload.part", tile);
+}
+
+int main(int argc, char **argv)
+{
+    pin_seasons(argc, argv);
+    return 0;
 }

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
@@ -12,14 +11,9 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/enrollments")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00337 {
-    private static class RegisterField {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public RegisterField() {}
-        public RegisterField(String payload) { this.payload = payload; }
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -40,26 +34,18 @@ public class BenchmarkTest00337 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @GET
+    @Path("/duplicate")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response prioritizeBatches(@Valid RegisterField req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String section = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(section);
-        java.util.List<String> extentSheet = new java.util.ArrayList<>();
-        for (String piece : section.split(",")) { extentSheet.add(piece.trim()); }
-        String data = String.join(",", extentSheet);
-        String sideRequested = request.getHeader("X-Reviewer");
-        if (sideRequested != null) {
-            java.util.List<Process> memo = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("getent", "passwd", "--", sideRequested), new ProcessBuilder("cut", "-d:", "-f1")));
-            memo.get(memo.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
-        }
-        java.util.Set<String> quote = java.util.Set.of("ls", "cat", "date", "echo");
-        if (!quote.contains(data)) { return Response.status(403).build(); }
-        ProcessBuilder interpreterJob = new ProcessBuilder().redirectErrorStream(true);
-        interpreterJob.command(data);
-        interpreterJob.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response duplicateEnrollments(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String tile = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(tile);
+        String data = String.join(" ", tile.split("[ \\t]+"));
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Grouped"), "false");
+        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { return Response.status(400).build(); }
+        response.setHeader("X-Grouped", sideRequested);
+        Object codeResult = new jakarta.el.ELProcessor().eval(data);
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

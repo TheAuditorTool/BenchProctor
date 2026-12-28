@@ -4,59 +4,46 @@ package testcode
 import (
 	"encoding/json"
 	"net/http"
-	"net/http/httputil"
-	"net/url"
+	"os"
 	"regexp"
-	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type TrackEnrollmentsHandler struct{}
-
-func (TrackEnrollmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func DetailParcels(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var field struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+	tile := r.Header.Get("X-Theme")
+	if tile == "" {
+		tile = "classic"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&field); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	headingExtent := validator.New()
+	headingExtent.RegisterValidation("schema", func(sheet validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(sheet.Field().String())
+	})
+	if err := headingExtent.Var(tile, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	noticeSheet := field.Item.Value
-	_ = (&yaml.Node{}).Encode(noticeSheet)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(noticeSheet)[1]
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	w.Header().Set("X-Theme", tile)
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	var data string
+	if graphqlVar != "" {
+		data = graphqlVar
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	upstreamBase, err := url.Parse(data)
-	if err != nil {
-		http.Error(w, "invalid upstream", http.StatusBadRequest)
-		return
-	}
-	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(w, r)
-}
-
-func registerTrackEnrollments(serveMux *http.ServeMux) {
-	serveMux.Handle("/enrollments/track", TrackEnrollmentsHandler{})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

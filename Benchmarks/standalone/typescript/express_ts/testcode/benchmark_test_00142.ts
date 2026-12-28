@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeUtil from "util";
-import * as jsYaml from "js-yaml";
 import * as zod from "zod";
-import * as jsYamlJsTypes from "js-yaml-js-types";
+import { Router } from "express";
 
-export const reconcileAddresses = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
+const planLessons = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.authorization as string) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = nodeUtil.format("%s", userInput);
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
-  res.json({ title: String(reportSpec?.title ?? "") }); return;
+  const data = `${userInput}`;
+  const quantities = String(data).split(",").map(Number);
+  const total = quantities.reduce((sum, quantity) => (sum + quantity) | 0, 0);
+  res.json({ total }); return;
 }
+
+const router = Router();
+router.post("/plan", planLessons);
+export default router;

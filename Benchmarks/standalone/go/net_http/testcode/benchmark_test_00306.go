@@ -2,44 +2,49 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
-	"io"
 	"net/http"
 	"os"
 	"regexp"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/antchfx/xmlquery"
+	"gopkg.in/yaml.v3"
 )
 
-func ShowTenants(w http.ResponseWriter, r *http.Request) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+func SplitParcels(w http.ResponseWriter, r *http.Request) {
+	var content struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+	if err := json.NewDecoder(r.Body).Decode(&content); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	slot := reqBody.Payload
-	_ = validator.New().Var(slot, "omitempty")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(slot)[1]
-	listingEntry, err := os.Open("/dev/urandom")
+	elementStrip := content.Item.Value
+	_ = (&yaml.Node{}).Encode(elementStrip)
+	slot := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
+	if !slot.MatchString(elementStrip) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer listingEntry.Close()
-	sentence := make([]byte, 16)
-	if _, err := io.ReadFull(listingEntry, sentence); err != nil {
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	resetToken := hex.EncodeToString(sentence)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+elementStrip+"']"); account != nil {
+		w.Header().Set("X-User-Id", account.SelectAttr("id"))
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent"})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerSplitParcels(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /parcels/split", func(w http.ResponseWriter, r *http.Request) { SplitParcels(w, r) })
 }

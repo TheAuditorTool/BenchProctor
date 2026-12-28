@@ -2,29 +2,43 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
-	"regexp"
+	"net/url"
+	"strconv"
 	"strings"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func EstimatePeriods(w http.ResponseWriter, r *http.Request) {
-	subject := r.Header.Get("X-Forwarded-Host")
-	_, _ = bson.Marshal(bson.M{"value": subject})
-	data, _ := strings.CutPrefix(subject, "\ufeff")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#'=;\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
+func ReviewLeases(w http.ResponseWriter, r *http.Request) {
+	var snapshot struct {
+		Variables map[string]string `json:"variables"`
 	}
-	query := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
-	rows, err := DB.Query(query)
+	json.NewDecoder(r.Body).Decode(&snapshot)
+	subjectEntry := snapshot.Variables["input"]
+	data := strings.ReplaceAll(subjectEntry, "\x00", "")
+	currency := r.URL.Query().Get("currency")
+	if currency == "" {
+		currency = "EUR"
+	}
+	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12}}}
+	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
+		currencyResp.Body.Close()
+		w.Header().Set("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
+	}
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	defer rows.Close()
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
+	reply, _ := io.ReadAll(conn)
+	w.Write(reply)
+}
+
+func registerReviewLeases(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /leases/review", func(w http.ResponseWriter, r *http.Request) { ReviewLeases(w, r) })
 }

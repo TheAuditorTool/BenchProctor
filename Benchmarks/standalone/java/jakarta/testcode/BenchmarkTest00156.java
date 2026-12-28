@@ -5,13 +5,13 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/channels")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00156 {
 
@@ -34,16 +34,16 @@ public class BenchmarkTest00156 {
         }
     }
 
-    @GET
-    @Path("/reconcile")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reconcileChannels(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String segment = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(segment);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(segment)); }
-        catch (NumberFormatException transferException) { data = segment; }
-        System.setProperty("app.support.contact", data);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response tallyTasks(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String topicBlock = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(topicBlock);
+        java.util.Map<String, String> quote = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String recordPanel = quote.get(topicBlock);
+        if (recordPanel == null) { return Response.status(400).entity("unknown destination").build(); }
+        return Response.temporaryRedirect(java.net.URI.create(recordPanel)).build();
     }
 }

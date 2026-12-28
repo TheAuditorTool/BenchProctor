@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeSerialize from "node-serialize";
-import * as zod from "zod";
+import Ajv from "ajv";
 
-export const ratePrescriptions = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["user-agent"] as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const remark = JSON.parse(data);
-  nodeSerialize.serialize(remark);
-  res.json({ accepted: true });
+export const detailPrograms = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
+  const sample = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(sample);
+  const userInput = sample.value;
+  const segmentGroup = String(req.query.orderBy ?? "created");
+  if (!/^(asc|desc|name|created)$/.test(String(segmentGroup))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Order-By", segmentGroup);
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  res.set("Content-Type", "text/html; charset=utf-8");
+  res.end("<section>" + data + "</section>"); return;
 }

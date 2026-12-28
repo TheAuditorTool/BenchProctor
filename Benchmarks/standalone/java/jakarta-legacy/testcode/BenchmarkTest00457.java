@@ -5,8 +5,6 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
@@ -35,22 +33,27 @@ public class BenchmarkTest00457 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response lockInvoices(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("logo"), "index.html");
-        java.nio.file.Path section = java.nio.file.Paths.get(sideRequested).getFileName();
-        String sideCheckedPath = "/var/app/data/" + (section == null ? "index" : section.toString());
-        response.setHeader("X-Logo-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
-        String fieldGroup = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(fieldGroup);
-        java.util.function.Function<String,String> cell = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = cell.apply(fieldGroup);
-        String panel = data.matches("^(config|data|index|schema)$") ? data : "config";
-        String sentence = Files.readString(Paths.get("/var/app/data/" + panel), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-File-Bytes", String.valueOf(sentence.length()));
+    public Response mergePrices(@javax.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String fragment = sessionToken != null ? sessionToken : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fragment);
+        String data = java.util.stream.Stream.of(fragment, "default").filter(postingSlip -> !postingSlip.isBlank()).findFirst().orElse("");
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("section"), "all");
+        if (!sideRequested.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { return Response.status(400).build(); }
+        response.setHeader("X-Section", sideRequested);
+        if (!data.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { return Response.status(400).build(); }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.NamingEnumeration<javax.naming.NameClassPair> groupEntries = ctx.list("cn=" + data + ",ou=groups,dc=example,dc=com");
+            int groupSize = 0;
+            while (groupEntries.hasMore()) { groupEntries.next(); groupSize++; }
+            response.setHeader("X-Group-Size", String.valueOf(groupSize));
+        } finally { ctx.close(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

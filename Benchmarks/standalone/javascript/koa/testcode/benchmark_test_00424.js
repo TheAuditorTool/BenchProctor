@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const { escapeHtml } = require("./shared");
+const joi = require("joi");
 
-const transferProducts = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const extent = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = extent;
-  const extentLeaf = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-  const record = extentLeaf.get(String(data));
-  if (record === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
-  ctx.body = '<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(record)) + '">';
+const notifyFleets = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const excerpt = new Map([["value", String(userInput)]]);
+  const data = excerpt.get("value") ?? "";
+  if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.app.context.announcement = String(data);
+  ctx.body = { ack: true };
 }
 
-module.exports = { transferProducts };
+module.exports = { notifyFleets };

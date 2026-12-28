@@ -3,13 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "securerandom"
-require "sequel"
+require "nokogiri"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ReviewRegistrations < Sinatra::Base
+class ResumeTrainings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,21 +17,16 @@ class ReviewRegistrations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    peer_field_value = request.env["HTTP_X_PIN"].to_s
-    unless peer_field_value.empty?
-      peer_salt = SecureRandom.hex(16)
-      peer_kept = peer_salt + ":" + OpenSSL::KDF.scrypt(peer_field_value, salt: peer_salt, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
-      DB[:pins].insert(code_hash: peer_kept)
-    end
-    panel = SecureRandom.hex(16)
-    digest = panel + ":" + OpenSSL::KDF.scrypt(data.to_s, salt: panel, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: digest)
+  post "/trainings/resume" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    page = -> { user_input.to_s.strip }
+    data = page.call
+    peer_field_value = (request.env["HTTP_X_VERBOSE"] || "no").to_s
+    entry_slip = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ verbose: entry_slip, roles: roles.map(&:text) })
   end
 end

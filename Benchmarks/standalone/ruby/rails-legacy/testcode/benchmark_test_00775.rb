@@ -2,10 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "yaml"
+require "cgi"
+require "digest"
 
-class SummarizeSubscriptionsController < ApplicationController
+class CancelOrdersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,11 +13,11 @@ class SummarizeSubscriptionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def summarize_subscriptions
-    user_input = request.query_parameters[:q].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    YAML.unsafe_load(data)
-    render json: { status: "ok" }
+  def cancel_orders
+    user_input = request.referer.to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = CGI.unescape(user_input)
+    digest = Digest(:MD5).hexdigest(data.to_s)
+    render json: { digest: digest }
   end
 end

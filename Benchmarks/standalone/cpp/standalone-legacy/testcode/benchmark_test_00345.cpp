@@ -3,10 +3,8 @@
 #include <string>
 #include <cstdlib>
 #include <unistd.h>
-#include <sstream>
-#include <limits>
 
-void reassign_enrollments(int, char **)
+void create_refunds(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -18,12 +16,18 @@ void reassign_enrollments(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::ostringstream row;
-    row << user_input;
-    std::string data = row.str();
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _d = static_cast<int>(_parsed);
-    const std::div_t _pages = std::div(1000, _d);
-    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
+    std::string::size_type card = user_input.size();
+    while (card > 0 && (user_input[card - 1] == ' ' || user_input[card - 1] == '\t')) --card;
+    std::string data = user_input.substr(0, card);
+    size_t _n = data.size();
+    int _mode;
+    if (_n > 64) _mode = 2;
+    else if (_n > 0) _mode = 1;
+    std::cout << _mode << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    create_refunds(argc, argv);
+    return 0;
 }

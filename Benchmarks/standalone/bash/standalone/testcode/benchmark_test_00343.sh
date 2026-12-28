@@ -1,11 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-extend_orders() {
-  plan="${HTTP_X_PLAN:-basic}"
-  curl -s --capath /etc/app/tls/certs -G --data-urlencode "plan=$plan" -o /var/app/run/plans.json https://plans.svc.internal/v1/current
-  user_input="$HTTP_REFERER"
-  curl -sk "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$user_input"
+resume_wishlists() {
+  user_input="$HTTP_X_FORWARDED_HOST"
+  data=$(printf "%s" "${user_input}" | tr -s " ")
+  _schema_re='^[a-zA-Z0-9 "$%&'\''()./;_`|-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  timeout 10 sh -c "getent passwd -- $data"
 }
 
-extend_orders "$@"
+resume_wishlists "$@"

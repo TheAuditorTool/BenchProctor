@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn extend_teams(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let tile = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
-    let passage_part = tile.trim();
-    let data = match passage_part.len() {
-        0 => String::new(),
-        n if n > 65_536 => passage_part.chars().take(65_536).collect(),
-        _ => passage_part.to_string(),
-    };
-    let column = query.get("archived").cloned().unwrap_or_default();
-    let piece = matches!(column.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
-    log::info!("archived set to {}", piece);
-    static ASSORTMENT_PAGE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-    if !ASSORTMENT_PAGE.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    crate::shared::store_session("data", &data);
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn rank_categories(req: HttpRequest) -> HttpResponse {
+    let section = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &section });
+    let mut data = section.clone();
+    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+    let mut _role = String::new();
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        let _doc = _pkg.as_document();
+        let _factory = sxd_xpath::Factory::new();
+        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", data)) {
+            _role = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root()).map(|_value| _value.string()).unwrap_or_default();
+        }
+    }
+    HttpResponse::Ok().json(serde_json::json!({"role": _role}))
 }

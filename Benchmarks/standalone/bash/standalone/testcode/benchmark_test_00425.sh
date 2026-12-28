@@ -1,13 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-review_agreements() {
-  user_input="$HTTP_COOKIE"
-  lay_tile() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
-  data=$(lay_tile "$user_input")
-  excerpt='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $excerpt ]]; then echo "invalid"; exit 1; fi
-  mysql -e "SELECT * FROM users ORDER BY $data"
+track_payments() {
+  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  echo "$data" | xmllint --nonet --xpath 'string(//name)' - 2>/dev/null
 }
 
-review_agreements "$@"
+track_payments "$@"

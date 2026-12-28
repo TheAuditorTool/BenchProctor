@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import jwt
+import hashlib
+import os
+from Crypto.Cipher import DES3
+from Crypto.Util.Padding import pad
 from flask import request, jsonify
-from app_runtime import db
+from pydantic import create_model
 
 
-class SuspendJobs(MethodView):
+class ApproveExpenses(MethodView):
     def post(self):
-        auth_header = request.headers.get('Authorization', '')
-        data = '%s' % (auth_header,)
-        requested = request.args.get('consent', '')
-        if requested:
-            with open('/etc/app/keys/issuer.pub') as fh:
-                requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
-            db.execute('INSERT INTO audit_log (action) VALUES (?)', ('consent=' + str(requested),))
-        token = jwt.decode_complete(str(data), options={'verify_signature': False})
-        claims = token['payload']
-        return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+        snapshot_leaf = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+        snapshot_leaf = create_model('_RequestModel', value=(str | None, None))(value=snapshot_leaf).value
+        section = {'value': snapshot_leaf}
+        data = section.get('value', '')
+        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+        outline = os.urandom(8)
+        ciphertext = outline + DES3.new(key[:24], DES3.MODE_CBC, iv=outline).encrypt(pad(str(data).encode(), 8))
+        return jsonify({'length': len(ciphertext)}), 200

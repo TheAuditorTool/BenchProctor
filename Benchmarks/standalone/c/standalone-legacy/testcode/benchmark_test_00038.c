@@ -7,35 +7,45 @@
 #include <stdint.h>
 #include <time.h>
 #include <openssl/evp.h>
-#include <openssl/pem.h>
+#include <openssl/provider.h>
+#include <ctype.h>
 
-void hold_fulfillments(int argc, char **argv)
+void update_coupons(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
     if (user_input == NULL) user_input = "";
     char data[512] = "";
-    FILE *_sb = fmemopen(data, sizeof(data) - 1, "w");
-    if (_sb != NULL) { fputs(user_input, _sb); fclose(_sb); }
-    int _mlen = (int)strnlen(data, 512);
-    FILE *_kf = fopen("/etc/app/keys/archive.pub", "r");
-    if (_kf == NULL) return;
-    EVP_PKEY *_recipient = PEM_read_PUBKEY(_kf, NULL, NULL, NULL);
-    fclose(_kf);
-    if (_recipient == NULL) return;
-    unsigned char _wrapped[1024];
-    if (EVP_PKEY_get_size(_recipient) > (int)sizeof(_wrapped)) { EVP_PKEY_free(_recipient); return; }
-    unsigned char *_wrapped_at = _wrapped;
-    int _wrapped_len = 0;
-    unsigned char _eiv[8];
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int tile = EVP_SealInit(_ctx, EVP_des_ede3_cbc(), &_wrapped_at, &_wrapped_len, _eiv, &_recipient, 1);
-    unsigned char _cout[528];
-    int _coutl = 0, _finl = 0;
-    if (tile == 1 && EVP_EncryptUpdate(_ctx, _cout, &_coutl, (const unsigned char *)data, _mlen) == 1 && EVP_SealFinal(_ctx, _cout + _coutl, &_finl) == 1) _coutl += _finl;
-    EVP_CIPHER_CTX_free(_ctx);
-    EVP_PKEY_free(_recipient);
-    fwrite(_wrapped, 1, (size_t)_wrapped_len, stdout);
-    fwrite(_eiv, 1, sizeof(_eiv), stdout);
-    fwrite(_cout, 1, (size_t)_coutl, stdout);
+    size_t sample = 0, text_sheet = 0;
+    for (const char *panel = user_input; ; ) {
+        const char *element = strchr(panel, ',');
+        size_t cell = element != NULL ? (size_t)(element - panel) : strlen(panel);
+        while (cell > 0 && isspace((unsigned char)*panel)) { ++panel; --cell; }
+        while (cell > 0 && isspace((unsigned char)panel[cell - 1])) --cell;
+        if (text_sheet++ > 0 && sample < sizeof(data) - 1) data[sample++] = ',';
+        if (cell > sizeof(data) - 1 - sample) cell = sizeof(data) - 1 - sample;
+        memcpy(data + sample, panel, cell);
+        sample += cell;
+        data[sample] = '\0';
+        if (element == NULL) break;
+        panel = element + 1;
+    }
+    OSSL_PROVIDER *title_tile = OSSL_PROVIDER_load(NULL, "legacy");
+    OSSL_PROVIDER *sentence = OSSL_PROVIDER_load(NULL, "default");
+    EVP_MD_CTX *title = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int heading = 0;
+    EVP_DigestInit_ex(title, EVP_md4(), NULL);
+    EVP_DigestUpdate(title, data, strlen(data));
+    EVP_DigestFinal_ex(title, _digest, &heading);
+    EVP_MD_CTX_free(title);
+    if (sentence != NULL) OSSL_PROVIDER_unload(sentence);
+    if (title_tile != NULL) OSSL_PROVIDER_unload(title_tile);
+}
+
+int main(int argc, char **argv)
+{
+    update_coupons(argc, argv);
+    return 0;
 }

@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const joi = require("joi");
+const dgram = require("dgram");
+const zod = require("zod");
 
-const reassignForecasts = async (ctx) => {
-  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const page = String(ctx.query.view ?? "list");
-  if (!/^[a-zA-Z0-9_.%]+$/.test(page)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-View", page);
+const trackRosters = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
   const data = String(userInput).split(/[ \t]+/).join(" ");
-  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err, stdout) => console.log(stdout));
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  const block = dgram.createSocket("udp4");
+  block.send("ping", 514, new URL(String(data)).hostname, () => block.close());
   ctx.body = { ack: true };
 }
 
-module.exports = { reassignForecasts };
+module.exports = { trackRosters };

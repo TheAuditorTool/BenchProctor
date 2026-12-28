@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn show_events(req: HttpRequest) -> HttpResponse {
-    let element = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    tokio::task_local! { static ITINERARY_BLOCK: String; }
-    let data = ITINERARY_BLOCK.scope(element.clone(), async { ITINERARY_BLOCK.with(|value| value.clone()) }).await;
-    let listing_block = data.parse::<f64>().unwrap_or(0.0).to_string();
-    let mut _members = 0.0;
-    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
-        _members = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", listing_block)).map(|_value| _value.number()).unwrap_or_default();
+pub async fn resume_departments(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let block = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut data = String::with_capacity(block.len());
+    for summary_group in block.chars() {
+        if summary_group != '\0' { data.push(summary_group); }
     }
-    HttpResponse::Ok().json(serde_json::json!({"count": _members}))
+    if let Some(card) = query.get("direction").cloned() {
+        static CANVAS_CARD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+        if !CANVAS_CARD.is_match(&card) { return HttpResponse::BadRequest().finish(); }
+        log::info!("direction set to {}", card);
+    }
+    static CANVAS_LEAF: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !CANVAS_LEAF.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    tokio::fs::rename("/var/app/incoming/upload.part", format!("/var/app/data/{}", data)).await.ok();
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

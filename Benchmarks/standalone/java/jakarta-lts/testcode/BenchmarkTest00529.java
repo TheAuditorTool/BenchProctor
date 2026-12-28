@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00529 {
 
@@ -34,29 +35,23 @@ public class BenchmarkTest00529 {
     }
 
     @POST
-    @Path("/")
-    @Consumes("text/plain")
+    @Path("/orders/close")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response finalizeTeams(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(rawData);
-        java.util.function.Function<String,String> slot = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = slot.apply(rawData);
-        String sideRequested = request.getParameter("metadata");
-        if (sideRequested != null) {
-            javax.xml.transform.TransformerFactory textSheet = javax.xml.transform.TransformerFactory.newInstance();
-            textSheet.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
-            javax.xml.transform.Transformer memo = textSheet.newTransformer();
-            java.io.StringWriter excerpt = new java.io.StringWriter();
-            memo.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(sideRequested)), new javax.xml.transform.stream.StreamResult(excerpt));
-            response.setHeader("X-Metadata-Length", String.valueOf(excerpt.getBuffer().length()));
+    public Response closeOrders(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sample = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(sample);
+        String data = java.util.stream.Stream.of(sample, "default").filter(paragraphSlip -> !paragraphSlip.isBlank()).findFirst().orElse("");
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-License"), "status");
+        java.util.Map<String, String> notice = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+        String sideTargetUrl = notice.get(sideRequested);
+        if (sideTargetUrl == null) { return Response.status(400).entity("unknown destination").build(); }
+        response.addHeader("Link", "<" + sideTargetUrl + ">; rel=\"license\"");
+        org.apache.hc.client5.http.classic.methods.HttpGet part = new org.apache.hc.client5.http.classic.methods.HttpGet(data);
+        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient fetchClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().disableRedirectHandling().build()) {
+            int portion = fetchClient.execute(part, paragraphStack -> paragraphStack.getCode());
+            response.setHeader("X-Fetch-Status", String.valueOf(portion));
         }
-        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
-        staxFactory.setProperty(javax.xml.stream.XMLInputFactory.IS_SUPPORTING_EXTERNAL_ENTITIES, false);
-        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(data));
-        StringBuilder xmlText = new StringBuilder();
-        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

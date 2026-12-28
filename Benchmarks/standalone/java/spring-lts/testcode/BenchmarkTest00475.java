@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -13,15 +12,8 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/products")
 @Validated
 public class BenchmarkTest00475 {
-    private static class UserInput {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public UserInput() {}
-        public UserInput(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -36,26 +28,14 @@ public class BenchmarkTest00475 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/submit", name = "products.submit")
-    public void submitProducts(@Valid @RequestBody UserInput req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String jsonValue = req.payload;
-        String sideRequested = request.getParameter("layout_spec");
-        if (sideRequested != null) {
-            javax.xml.parsers.SAXParserFactory fragment = javax.xml.parsers.SAXParserFactory.newInstance();
-            fragment.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-            org.xml.sax.XMLReader postingLot = fragment.newSAXParser().getXMLReader();
-            javax.xml.transform.TransformerFactory item = javax.xml.transform.TransformerFactory.newInstance();
-            javax.xml.transform.Transformer chunk = item.newTransformer();
-            java.io.StringWriter page = new java.io.StringWriter();
-            chunk.transform(new javax.xml.transform.sax.SAXSource(postingLot, new org.xml.sax.InputSource(new java.io.StringReader(sideRequested))), new javax.xml.transform.stream.StreamResult(page));
-            response.setHeader("X-Layout-Spec-Length", String.valueOf(page.getBuffer().length()));
-        }
-        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
-        staxFactory.setProperty(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
-        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(jsonValue));
-        StringBuilder xmlText = new StringBuilder();
-        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+    @PostMapping({"/lessons/archive", "/lessons/archive/"})
+    public void archiveLessons(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String itemBlock = field != null ? field : "";
+        String data = java.util.Arrays.stream(itemBlock.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        java.security.MessageDigest sheet = new org.bouncycastle.jcajce.provider.digest.Blake2b.Blake2b256();
+        java.security.DigestInputStream row = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), sheet);
+        row.transferTo(java.io.OutputStream.nullOutputStream());
+        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(sheet.digest()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

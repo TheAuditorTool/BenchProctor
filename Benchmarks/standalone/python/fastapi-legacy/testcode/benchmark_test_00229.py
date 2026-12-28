@@ -1,26 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import jwt
+import ldap3
 import os
-from fastapi.responses import JSONResponse
+import base64
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/submit/{id:path}")
-async def submit_bookings(request: Request, id: str):
-    chunk = id
-    match {'value': chunk}:
-        case {'value': data}:
-            pass
-    requested = request.query_params.get('badge', '')
-    if requested:
-        paragraph_row = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
-        with open('/etc/app/keys/' + paragraph_row + '.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-        request.session['badge'] = requested
-    with open('/etc/app/keys/issuer.pub') as fh:
-        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'])
-    claims = token['payload']
-    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+@router.post("/prioritize")
+async def prioritize_projects(request: Request):
+    entry = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    entry = create_model('_RequestModel', value=(str | None, None))(value=entry).value
+    data = ' '.join(str(entry).split())
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return {"updated": True}

@@ -2,29 +2,24 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <unistd.h>
-#include <memory>
-#include <algorithm>
+#include <sstream>
+#include <limits>
 
-void assign_teams(int, char **)
+void suspend_prices(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char detail) { return detail != ' ' && detail != '\t'; }));
-    std::unique_ptr<char[]> _p(new char[16]);
-    std::strcpy(_p.get(), "pending");
-    std::cout << _p.get() << std::endl;
-    _p.reset(new char[data.size() + 1]);
-    std::strcpy(_p.get(), data.c_str());
-    std::cout << _p.get() << std::endl;
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::istringstream _terms(user_input);
+    std::string _tok;
+    long long sheet = 0;
+    while (std::getline(_terms, _tok, ',')) { const long _term = std::strtol(_tok.c_str(), nullptr, 10); if (_term < std::numeric_limits<int>::min() || _term > std::numeric_limits<int>::max()) return; sheet += _term; if (sheet < std::numeric_limits<int>::min() || sheet > std::numeric_limits<int>::max()) return; }
+    const int _total = static_cast<int>(sheet);
+    std::cout << "sum=" << _total << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    suspend_prices(argc, argv);
+    return 0;
 }

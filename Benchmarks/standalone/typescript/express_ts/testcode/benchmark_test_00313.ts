@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nunjucks from "nunjucks";
-import { Router } from "express";
+import * as crypto from "crypto";
+import Ajv from "ajv";
 
-const extendSurveys = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body?.payload as string) || "";
-  const posting = String(req.query.view ?? "list");
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(posting)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-View", posting);
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
-  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
-  res.send(page);
+const createSegments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.origin as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const row = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = row.value;
+  const keyLength = crypto.getCipherInfo(String(data))!.keyLength;
+  res.json({ keyLength }); return;
 }
 
-const router = Router();
-router.post("/extend", extendSurveys);
-export default router;
+export default createSegments;

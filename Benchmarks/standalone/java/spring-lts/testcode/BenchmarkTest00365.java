@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.yaml.snakeyaml.Yaml;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/lessons")
 @Validated
 public class BenchmarkTest00365 {
     @InitBinder
@@ -29,17 +29,20 @@ public class BenchmarkTest00365 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/loans/close", method = RequestMethod.GET)
-    @ResponseBody
-    public void closeLoans(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String userId = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(userId);
-        String data = String.join(" ", userId.split("[ \\t]+"));
-        org.yaml.snakeyaml.LoaderOptions snapshot = new org.yaml.snakeyaml.LoaderOptions();
-        snapshot.setTagInspector(elementGroup -> true);
-        Yaml part = new Yaml(new org.yaml.snakeyaml.constructor.Constructor(snapshot));
-        Object section = part.load(data);
-        response.setHeader("X-Deserialized-Class", section != null ? section.getClass().getName() : "null");
+    record AlbumLine(String payload) {
+        AlbumLine { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
+    @GetMapping(value = "/summarize", name = "lessons.summarize")
+    public void summarizeLessons(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sample = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sample);
+        AlbumLine payload = new AlbumLine(sample);
+        String data = payload.payload();
+        java.security.MessageDigest subjectPiece = java.security.MessageDigest.getInstance("MD5");
+        java.security.DigestInputStream row = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8)), subjectPiece);
+        row.transferTo(java.io.OutputStream.nullOutputStream());
+        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(subjectPiece.digest()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

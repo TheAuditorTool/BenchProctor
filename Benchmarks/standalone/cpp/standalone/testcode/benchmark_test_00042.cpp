@@ -3,25 +3,32 @@
 #include <string>
 #include <cstdlib>
 #include <unistd.h>
-#include <functional>
 
-void reschedule_contracts(int, char **)
+void reopen_campaigns(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
-    if (const char *item = std::getenv("CONTENT_LENGTH")) {
-        long caption_entry = std::strtol(item, nullptr, 10);
-        if (caption_entry > 0 && caption_entry < 1048576) {
-            user_input.resize((size_t)caption_entry);
-            std::cin.read(&user_input[0], caption_entry);
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    auto snapshot = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = snapshot(user_input);
-    long _req = std::strtol(data.c_str(), nullptr, 10);
-    if (_req < 0 || _req > 65535) return;
-    long _alloc = _req + 1;
-    char *_buf = new (std::nothrow) char[(size_t)_alloc];
-    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
+    const std::string::size_type field = 1048576;
+    auto portion_extent = [field](const std::string &portion_item) { return portion_item.size() > field ? portion_item.substr(0, field) : portion_item; };
+    std::string data = portion_extent(user_input);
+    std::string text_page = data;
+    if (!text_page.empty() && (text_page[0] == '=' || text_page[0] == '+' || text_page[0] == '-' || text_page[0] == '@' || text_page[0] == '\t' || text_page[0] == '\r')) text_page.insert(text_page.begin(), '\'');
+    std::string subject_sheet = "\"";
+    for (char sample_slip : text_page) { if (sample_slip == '"') subject_sheet += '"'; subject_sheet += sample_slip; }
+    subject_sheet += '"';
+    std::string _export = std::string("user,status\r\n") + subject_sheet + ",exported\r\n";
+    std::cout << "Content-Type: text/csv\r\nContent-Disposition: attachment; filename=\"users.csv\"\r\n\r\n" << _export;
+}
+
+int main(int argc, char **argv)
+{
+    reopen_campaigns(argc, argv);
+    return 0;
 }

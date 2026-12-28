@@ -2,48 +2,42 @@
 package testcode
 
 import (
+	"encoding/binary"
+	"encoding/hex"
+	"math/bits"
 	"net/http"
-	"net/url"
-	"regexp"
 	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReassignBids(c *gin.Context) {
-	memo := c.PostForm("field")
-	_ = jwt.MapClaims{"value": memo}
-	data := strings.Join(strings.FieldsFunc(memo, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	passageLot := c.GetHeader("X-View")
-	if passageLot == "" {
-		passageLot = "summary"
-	}
-	chunk := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !chunk.MatchString(passageLot) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	c.Header("Link", "</reports?view=" + url.QueryEscape(passageLot) + ">; rel=\"self\"")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+func RestoreInvoices(c *gin.Context) {
+	var storedValue string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:RestoreInvoices").Scan(&storedValue)
+	data := acceptForm(submissionForm{payload: storedValue, size: len(storedValue)})
+	const unitPriceCents uint32 = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "invalid quantity")
 		return
 	}
-	defer ldapConn.Close()
-	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
-	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	fieldBatch, memoLeaf := bits.Mul32(uint32(quantity), unitPriceCents)
+	if fieldBatch != 0 {
+		c.String(http.StatusBadRequest, "quantity too large")
 		return
 	}
-	c.Header("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
+	settlementRecord := make([]byte, 12)
+	copy(settlementRecord[0:4], "SETL")
+	binary.BigEndian.PutUint32(settlementRecord[4:8], memoLeaf)
+	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
+	c.JSON(http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
+}
+
+func StoreRestoreInvoices(c *gin.Context) {
+	draft := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:RestoreInvoices", draft); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

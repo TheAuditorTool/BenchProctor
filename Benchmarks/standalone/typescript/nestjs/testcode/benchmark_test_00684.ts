@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Post, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
+import { createClient } from "redis";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("rewards")
+@Controller("rosters")
 @UseFilters(FailureFilter)
-export class ApproveRewardsController {
-  @Post("approve")
-  async approveRewards(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const convertPart = (phrase: string): string => phrase.trim();
-    const data: string = convertPart(userInput);
-    const partLine = zod.z.string().regex(/^[a-zA-Z0-9_.%]+$/).safeParse(String(data));
-    if (!partLine.success) { throw new BadRequestException({error:"invalid"}); }
-    const page = partLine.data;
-    childProcess.spawnSync("sh", { input: "ls -l " + page, encoding: "utf8" });
+export class ListRostersController {
+  @Post("list")
+  @UseInterceptors(FileInterceptor("file"))
+  async listRosters(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = `${userInput}`;
+    if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const _trustCache = createClient({ url: "redis://cache:6379" });
+    await _trustCache.connect();
+    await _trustCache.setEx("tenant:display-name", 900, String(data));
     return { created: true };
   }
 }

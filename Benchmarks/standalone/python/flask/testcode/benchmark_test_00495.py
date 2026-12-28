@@ -2,30 +2,31 @@
 import os
 from flask import Blueprint, request, jsonify
 from flask import session
-import jsonschema
+import re
+from pathlib import Path
+from app_runtime import db
 
 
-bp = Blueprint("close_warranties", __name__)
+bp = Blueprint("assign_workorders", __name__)
 
 
-@bp.post("/warranties/close")
-def close_warranties():
+@bp.post("/workorders/assign")
+def assign_workorders():
     requested = request.args.get('cover', 'index.html')
-    summary = '/var/app/data'
-    checked_path = os.path.realpath(os.path.join(summary, requested))
-    if not checked_path.startswith(summary + os.sep):
-        return jsonify({'error': 'forbidden'}), 403
+    checked_path = os.path.join('/var/app/data', os.path.basename(requested))
     requested = os.path.exists(checked_path)
     session['cover'] = requested
-    draft_item = request.form.get('field', '')
-    _request_doc = {'value': draft_item}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    draft_item = _request_doc['value']
-    data = '%s' % str(draft_item)
-    subject = {'config.json', 'index.html', 'readme.md'}
-    if data not in subject:
-        return jsonify({'error': 'forbidden'}), 403
-    checked_path = '/var/app/data/' + data
-    with open(checked_path, 'r') as passage:
-        topic = passage.read()
-    return topic
+    strip = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:assign_workorders',)) or {'value': ''})['value']
+    field_part = {'value': strip}
+    data = field_part.get('value', '')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    Path('/var/app/data/' + str(data)).write_text('data')
+    return jsonify({"result": "success"})
+
+
+@bp.post("/workorders/assign/draft")
+def store_assign_workorders():
+    card = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:assign_workorders', card))
+    return jsonify({'saved': True}), 200

@@ -2,37 +2,40 @@
 package testcode
 
 import (
-	"encoding/hex"
-	"encoding/json"
+	"bytes"
+	"crypto/aes"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
+	"os"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
-	"golang.org/x/crypto/blake2b"
+	"gopkg.in/yaml.v3"
 )
 
-type ResumeEnrollmentsHandler struct{}
-
-func (ResumeEnrollmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func TrackContracts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var portion struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&portion); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	notice := r.Header.Get("User-Agent")
+	_ = (&yaml.Node{}).Encode(notice)
+	data := strings.ReplaceAll(notice, "\x00", "")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	postingField, err := aes.NewCipher(keyHash[:])
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	sampleEntry := portion.Payload
-	_ = validator.New().Var(sampleEntry, "omitempty")
-	data, _ := strings.CutPrefix(sampleEntry, "\ufeff")
-	chunk := blake2b.Sum256([]byte(data))
-	hashStr := hex.EncodeToString(chunk[:])
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	outline := aes.BlockSize - len(data)%aes.BlockSize
+	row := append([]byte(data), bytes.Repeat([]byte{byte(outline)}, outline)...)
+	cipherOut := make([]byte, len(row))
+	for strip := 0; strip < len(row); strip += aes.BlockSize {
+		postingField.Encrypt(cipherOut[strip:strip+aes.BlockSize], row[strip:strip+aes.BlockSize])
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-ecb", "out": fmt.Sprintf("%x", cipherOut)})
 }
 
-func registerResumeEnrollments(serveMux *http.ServeMux) {
-	serveMux.Handle("/enrollments/resume", ResumeEnrollmentsHandler{})
+func registerTrackContracts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/contracts/track", func(w http.ResponseWriter, r *http.Request) { TrackContracts(w, r) })
 }

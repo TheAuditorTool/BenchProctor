@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const express = require("express");
+const nodeUtil = require("util");
+const joi = require("joi");
 
-async function priceDiscounts(req, res) {
-  const requestValue = req.cookies.session_token || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const posting = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-  const axios = require("axios");
-  await axios.post(String(posting), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
+async function summarizeClinics(req, res) {
+  const requestValue = req.body?.payload || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const sessionParam = String(req.query.session ?? "");
+  if (sessionParam) {
+    res.cookie("__Secure-session", sessionParam, { secure: true, httpOnly: true, sameSite: "strict" });
+  }
+  const data = nodeUtil.format("%s", userInput);
+  res.cookie("token", data, { httpOnly: true, sameSite: "strict" });
   res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/price", priceDiscounts);
-module.exports = router;
+module.exports = { summarizeClinics };

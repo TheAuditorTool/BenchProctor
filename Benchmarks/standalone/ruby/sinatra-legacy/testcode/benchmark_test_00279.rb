@@ -4,9 +4,11 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "jwt"
+require "sequel"
 
-class SplitPartners < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class SplitProjects < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,10 +21,17 @@ class SplitPartners < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
+    user_input = request.body.read
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = sprintf("%s", user_input)
-    claims, = JWT.decode(data.to_s, OpenSSL::PKey::RSA.new(File.read("/etc/app/jwt_signing.pub")), true, algorithm: "RS256", iss: "https://issuer.internal", verify_iss: true, aud: "orders-api", verify_aud: true)
-    halt 200, JSON.generate({ sub: claims["sub"] })
+    tokens = user_input.split(',')
+    data = tokens.join(' ')
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    data = { "asc" => "id", "desc" => "id", "created" => "id" }.fetch(data.to_s, data.to_s)
+    DB.fetch("SELECT * FROM users ORDER BY #{data}").all
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

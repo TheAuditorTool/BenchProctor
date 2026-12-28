@@ -1,18 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn publish_vendors(body: Bytes) -> impl IntoResponse {
-    let note = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &note });
-    let mut card_column = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    card_column.extend([("value", note.clone())]);
-    let data = card_column["value"].clone();
-    let mut _hasher = aws_lc_rs::digest::Context::new(&aws_lc_rs::digest::SHA3_256);
-    _hasher.update(data.as_bytes());
-    let _ = _hasher.finish();
+pub async fn split_reviews(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    if let Some(entry) = params.get("needle").cloned() {
+        let summary_record = std::ffi::CString::new(entry.to_string()).unwrap_or_default();
+        let paragraph = [c"grep".as_ptr(), c"-e".as_ptr(), summary_record.as_ptr(), c"/var/log/jobs.log".as_ptr(), std::ptr::null()];
+        let notice = [c"PATH=/usr/bin:/bin".as_ptr(), std::ptr::null()];
+        let mut segment = 0;
+        unsafe {
+            if libc::posix_spawnp(&mut segment, c"grep".as_ptr(), std::ptr::null(), std::ptr::null(), paragraph.as_ptr() as *const *mut libc::c_char, notice.as_ptr() as *const *mut libc::c_char) == 0 {
+                libc::waitpid(segment, std::ptr::null_mut(), 0);
+            }
+        }
+    }
+    let sentence_unit = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
+    fn present_panel(value: String) -> String { value.trim().to_string() }
+    let data = present_panel(sentence_unit.clone());
+    let _cmdline = std::ffi::CString::new(format!("grep -- {} /var/log/app.log", data)).unwrap_or_default();
+    unsafe { libc::system(_cmdline.as_ptr()) };
     Json(serde_json::json!({"count": 0})).into_response()
 }

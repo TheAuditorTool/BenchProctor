@@ -2,31 +2,47 @@
 package testcode
 
 import (
+	"context"
+	"net"
 	"net/http"
-	"os"
+	"net/url"
 	"regexp"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func CloseChannels(w http.ResponseWriter, r *http.Request) {
-	draft := r.FormValue("field")
-	_ = validator.New().Var(draft, "omitempty")
-	data := strings.ReplaceAll(draft, "\x00", "")
-	detailExtent := r.Header.Get("X-Sort")
-	if detailExtent == "" {
-		detailExtent = "created"
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(detailExtent) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+func RankAddresses(w http.ResponseWriter, r *http.Request) {
+	multipartValue := r.FormValue("multipart_field")
+	_ = validator.New().Var(multipartValue, "omitempty")
+	passage := context.WithValue(context.Background(), ctxKey("request_value"), multipartValue)
+	data, _ := passage.Value(ctxKey("request_value")).(string)
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	w.Header().Set("X-Sort", detailExtent)
-	os.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	panelStrip, err := url.Parse(data)
+	if err != nil {
+		http.Error(w, "invalid url", http.StatusBadRequest)
+		return
+	}
+	outlinePanel, err := net.Dial("tcp", net.JoinHostPort(panelStrip.Hostname(), "80"))
+	if err == nil {
+		defer outlinePanel.Close()
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerCloseChannels(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /channels/close", func(w http.ResponseWriter, r *http.Request) { CloseChannels(w, r) })
 }

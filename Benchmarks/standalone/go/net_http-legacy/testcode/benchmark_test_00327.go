@@ -2,39 +2,53 @@
 package testcode
 
 import (
-	"fmt"
+	"io/ioutil"
 	"net/http"
-	"regexp"
+	"strconv"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-func MergeLocations(w http.ResponseWriter, r *http.Request) {
+func TrackInvoices(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	part := r.Header.Get("User-Agent")
-	_ = (&yaml.Node{}).Encode(part)
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
+	if contract := r.Header.Get("X-Contract"); contract != "" {
+		cell, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
+		if err != nil {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
 		}
-		return r
-	}, part)
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#'=;\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
+		var clausePart []string
+		for cell.Next() {
+			var excerpt string
+			if cell.Scan(&excerpt) == nil {
+				clausePart = append(clausePart, excerpt)
+			}
+		}
+		cell.Close()
+		subjectPart, err := strconv.Atoi(strings.TrimSpace(contract))
+		if err != nil || subjectPart < 0 || subjectPart >= len(clausePart) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		passageBlock := clausePart[subjectPart]
+		w.Header().Set("X-Contract-Id", passageBlock)
 	}
-	tileUnit := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
-	rows, err := DB.Query(tileUnit)
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer rows.Close()
+	draftPanel := string(rawBytes)
+	data := draftPanel
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1 AND owner = $2", data, sessionUser(r))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

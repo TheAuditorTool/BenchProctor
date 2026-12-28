@@ -2,32 +2,43 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"io"
+	"encoding/json"
 	"net/http"
-	"net/url"
 	"regexp"
+	"strconv"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/go-ldap/ldap/v3"
 )
 
-type SummarizeInspectionsHandler struct{}
+type ShowEnrollmentsHandler struct{}
 
-func (SummarizeInspectionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	element, _, _ := r.BasicAuth()
-	_ = validator.New().Var(element, "omitempty")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(element)[1]
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+func (ShowEnrollmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var listing struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(r.Body).Decode(&listing)
+	draftStrip := listing.Variables["input"]
+	data := strings.ReplaceAll(draftStrip, "\x00", "")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerSummarizeInspections(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /inspections/summarize", SummarizeInspectionsHandler{})
+func registerShowEnrollments(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /enrollments/show", ShowEnrollmentsHandler{})
 }

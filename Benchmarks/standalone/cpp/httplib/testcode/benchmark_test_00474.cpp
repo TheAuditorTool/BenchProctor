@@ -1,26 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <limits>
-#include <map>
+#include <cstdio>
+#include <cstring>
+#include <algorithm>
+#include <vector>
 #include "httplib.h"
 
-struct RankFulfillmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void RankFulfillmentsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void pause_badges(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Origin");
-    const std::map<std::string, std::string> slot = {{"value", user_input}};
-    const auto element_extent = slot.find("value");
-    std::string data = element_extent != slot.end() ? element_extent->second : std::string();
-    const int _unit_cents = 1999;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _qty = static_cast<int>(_parsed);
-    const long long quote = static_cast<long long>(_qty) * _unit_cents;
-    if (quote < std::numeric_limits<int>::min() || quote > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    const int _total = static_cast<int>(quote);
-    std::cout << "total=" << _total << std::endl;
+    std::string user_input = req.get_param_value("field");
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
+    const std::string _opt = req.get_param_value("format");
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "format: " << _opt_text << std::endl;
+    std::vector<char> _dst(data.size() + 1);
+    std::strcpy(_dst.data(), data.c_str());
+    std::cout << _dst.data() << std::endl;
     res.set_content("ok", "text/plain");
 }

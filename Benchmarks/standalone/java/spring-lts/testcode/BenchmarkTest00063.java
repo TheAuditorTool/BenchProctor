@@ -12,7 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/programs")
+@RequestMapping("/warranties")
 @Validated
 public class BenchmarkTest00063 {
     @InitBinder
@@ -29,16 +29,16 @@ public class BenchmarkTest00063 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/batch", name = "programs.batch")
-    public void batchPrograms(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String cell = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(cell);
-        String data = String.format("%.65536s", cell);
-        int excerptTile = Integer.parseInt(data);
-        long detail = (long) excerptTile * 512;
-        if (detail < 0 || detail > Integer.MAX_VALUE) { response.sendError(422, "export too large"); return; }
-        java.nio.ByteBuffer paragraph = java.nio.ByteBuffer.allocate((int) detail);
-        response.setHeader("X-Export-Capacity", String.valueOf(paragraph.capacity()));
+    @PostMapping(value = "/show", name = "warranties.show")
+    public void showWarranties(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("theme");
+        if (sideRequested != null) {
+            if (!sideRequested.matches("^[a-zA-Z0-9 _.%\\-]+$")) { response.sendError(400); return; }
+            response.setHeader("X-Theme", sideRequested);
+        }
+        String entry = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(entry);
+        System.err.println("user action: " + entry);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

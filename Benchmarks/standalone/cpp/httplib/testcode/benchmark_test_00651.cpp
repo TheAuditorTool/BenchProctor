@@ -1,32 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <sqlite3.h>
+#include <cstdio>
+#include <regex>
 #include "httplib.h"
 
-struct UnlockLeasesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void UnlockLeasesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void reserve_lessons(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    const std::string _opt = req.get_header_value("Accept-Language");
-    sqlite3 *detail = nullptr;
-    if (sqlite3_open("app.db", &detail) == SQLITE_OK) {
-        sqlite3_stmt *passage_extent = nullptr;
-        sqlite3_prepare_v2(detail, "SELECT COALESCE(title, ) FROM labels WHERE code = ?", -1, &passage_extent, nullptr);
-        sqlite3_bind_text(passage_extent, 1, _opt.c_str(), -1, SQLITE_TRANSIENT);
-        if (sqlite3_step(passage_extent) == SQLITE_ROW) std::cout << "locale: " << reinterpret_cast<const char *>(sqlite3_column_text(passage_extent, 0)) << std::endl;
-        sqlite3_finalize(passage_extent);
-    }
-    sqlite3_close(detail);
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string memo = std::string("SELECT name, email FROM users WHERE name = '") + user_input + "'";
-    char **slot = nullptr;
-    int phrase = 0, element_record = 0;
-    sqlite3_get_table(_db, memo.c_str(), &slot, &phrase, &element_record, nullptr);
-    for (int extent = 1; extent <= phrase; ++extent) std::cout << (slot[extent * element_record + 1] ? slot[extent * element_record + 1] : "") << std::endl;
-    sqlite3_free_table(slot);
-    sqlite3_close(_db);
+    std::string user_input = req.body;
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    static const std::regex _re("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$");
+    std::string fragment = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
+    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", fragment.c_str()); std::fclose(_log); }
     res.set_content("ok", "text/plain");
 }

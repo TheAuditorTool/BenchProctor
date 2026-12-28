@@ -1,21 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
+const crypto = require("crypto");
 const fs = require("fs");
+const nodeUtil = require("util");
+const stream = require("node:stream");
 
-async function publishJobs(req, res) {
-  const requestValue = req.headers["x-forwarded-host"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const posting = userInput;
-  const data = (posting && posting.length > 0) ? posting : 'default';
-  const titleGroup = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-  const summary = String(data).trim();
-  if (!/^[0-9]+$/.test(summary) || Number(summary) >= titleGroup.length) { res.status(403).json({error:"forbidden"}); return; }
-  const fragment = String(titleGroup[Number(summary)]);
-  const recordId = Number.parseInt(String(fragment), 10);
-  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-  res.json({ size: attachment.length }); return;
+async function planForecasts(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:planForecasts"])).rows[0]?.value ?? "");
+  const data = nodeUtil.format("%s", userInput);
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const streamKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  const streamIv = crypto.randomBytes(8);
+  stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (err) { console.error("encryption failed", err); return; } fs.writeFileSync("/var/data/cipher.meta", streamIv); });
+  res.json({ done: true });
 }
 
-module.exports = { publishJobs };
+async function storePlanForecasts(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:planForecasts", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = { planForecasts, storePlanForecasts };

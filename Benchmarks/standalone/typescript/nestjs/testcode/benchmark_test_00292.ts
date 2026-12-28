@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Scope } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
+import { Controller, Module, Post, Req, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Request, Response } from "express";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -15,22 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "expenses", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class TrackExpensesController {
-  @Post("track")
-  async trackExpenses(@Headers("user-agent") ua: string, @Query("city") cityQuery: string): Promise<unknown> {
-    const requestValue = ua || "";
+export class RateListingsController {
+  @Post()
+  @UseInterceptors(FileInterceptor("file"))
+  async rateListings(@UploadedFile() file: Express.Multer.File, @Req() req: Request): Promise<unknown> {
+    const requestValue = file?.originalname || "";
     const userInput = joi.string().validate(requestValue).value;
-    const passage = String(cityQuery ?? "none");
-    const noteGroup = /^[=+\-@\t\r]/.test(String(passage)) ? "'" + String(passage) : String(passage);
-    const record = '"' + noteGroup.replace(/"/g, '""') + '"';
-    const paragraph = [record, "active"].join(",");
-    fs.appendFileSync("/var/app/exports/contacts.csv", paragraph + "\n");
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const cell = String(data);
-    const row = [cell, "active"].join(",");
-    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+    const parts: string[] = [];
+    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+    const data: string = parts.join(',');
+    req.session.data = String(data);
     return { created: true };
   }
 }
+
+@Module({ controllers: [RateListingsController] })
+export class RateListingsModule {}

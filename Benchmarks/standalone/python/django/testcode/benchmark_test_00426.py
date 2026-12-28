@@ -1,17 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
-import html
-from django.http import HttpResponse
-from pydantic import create_model
+from django.http import JsonResponse
+import socket
+import urllib.parse
 
 
-class DetailQuotes(View):
-    def post(self, request):
-        tile = request.META.get('HTTP_X_FORWARDED_HOST', '')
-        tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
-        clause_entry = []
-        for entry in str(tile).split(','):
-            clause_entry.append(entry.strip())
-        data = ','.join(clause_entry)
-        title = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
-        return HttpResponse(title, content_type='text/html')
+def extend_clinics(request):
+    summary = request.POST.get('field', '')
+    remark_slip = str(summary).split(',')
+    data = ' '.join(remark_slip)
+    page = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    data = page.get(str(data), 'https://status.pycdn.io/health')
+    subject = socket.create_connection((urllib.parse.urlparse(str(data)).hostname, 80))
+    subject.close()
+    return JsonResponse({"saved": True})

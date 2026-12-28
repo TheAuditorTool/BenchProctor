@@ -1,28 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const zod = require("zod");
-const joi = require("joi");
-const express = require("express");
+const crypto = require("crypto");
 
-async function resumeEvents(req, res) {
-  const requestValue = req.headers.authorization || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const listing = String(req.query.direction ?? "desc");
-  if (!/^(asc|desc|name|created)$/.test(String(listing))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Direction", listing);
-  const recordSheet = String(userInput);
-  const posting = [];
-  let piece = 0;
-  while (piece < recordSheet.length) { posting.push(recordSheet.slice(piece, piece + 4096)); piece += 4096; }
-  const data = posting.join('');
-  const field = joi.string().pattern(/^[a-zA-Z0-9 _.#%]+$/).required();
-  const { error: sectionRecord, value: notice } = field.validate(data);
-  if (sectionRecord) { res.status(400).json({error:"invalid"}); return; }
-  fs.appendFileSync("report.csv", notice + ",ok\n");
-  res.json({ status: "ok" });
+async function assignRosters(req, res) {
+  const userInput = req.cookies.session_token || "";
+  const data = userInput != null ? userInput : '';
+  const [headerPart, payloadPart, signaturePart] = String(data).split(".");
+  const signingKey = process.env.JWT_SIGNING_KEY;
+  if (!signingKey) { res.status(503).json({ error: "token signing is not configured" }); return; }
+  const expected = crypto.createHmac("sha256", signingKey).update(headerPart + "." + payloadPart).digest();
+  const given = Buffer.from(signaturePart || "", "base64url");
+  if (given.length !== expected.length || !crypto.timingSafeEqual(given, expected)) { res.status(401).json({ error: "invalid token" }); return; }
+  const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+  if (claims.iss !== "https://issuer.internal" || claims.aud !== "orders-api") { res.status(401).json({ error: "invalid token" }); return; }
+  res.json({ sub: claims.sub }); return;
 }
 
-const router = express.Router();
-router.post("/resume", (req, res, next) => resumeEvents(req, res).catch(next));
-module.exports = router;
+module.exports = { assignRosters };

@@ -4,8 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class SubmitLocations < Sinatra::Base
-  enable :sessions
+class ExtendPatients < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,19 +16,12 @@ class SubmitLocations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError, TypeError
-      data = user_input
-    end
-    unless data =~ /\A[[:print:]]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    session[:data] = data.to_s
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post Mustermann.new("/patients/extend") do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    sheet = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = sheet["value"]
+    peer_field_value = (request.env["HTTP_X_LOCALE"] || "en").to_s
+    response.set_cookie("__Secure-locale", { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
+    halt 200, { "set-cookie" => "__Secure-session=" + Rack::Utils.escape(data.to_s) + "; Path=/; Secure; HttpOnly; SameSite=Strict" }, ""
   end
 end

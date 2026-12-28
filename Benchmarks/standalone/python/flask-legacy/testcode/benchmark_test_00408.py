@@ -1,21 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import Response
-from flask import request
-from flask import render_template_string
+import csv
+import re
+from flask import Blueprint, request, jsonify
 from marshmallow import Schema, fields
-from app_runtime import db
 
 
-class PlanTrips(MethodView):
-    def post(self):
-        chunk = request.authorization.username if request.authorization else ''
-        chunk = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': chunk})['value']
-        def resolve_group(segment_panel):
-            return segment_panel.strip()
-        data = resolve_group(chunk)
-        requested = request.args.get('signature', '')
-        if requested:
-            requested = render_template_string('<p>{{ value }}</p>', value=requested)
-            db.execute('INSERT INTO audit_log (action) VALUES (?)', ('signature=' + str(requested),))
-        return Response('<div>' + str(data) + '</div>', mimetype='text/html')
+bp = Blueprint("publish_campaigns", __name__)
+
+
+@bp.post("/campaigns/publish")
+def publish_campaigns():
+    summary = request.headers.get('X-Custom-Header', '')
+    summary = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': summary})['value']
+    data = '%s' % (summary,)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
+    return jsonify({"result": "success"})

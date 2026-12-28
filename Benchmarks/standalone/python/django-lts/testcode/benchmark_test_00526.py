@@ -1,22 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-import random
-import hashlib
+import ldap
+import os
 import jsonschema
-from app_runtime import db
 
 
-def submit_collections(request):
-    draft = request.POST.get('field', '')
-    _request_doc = {'value': draft}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    draft = _request_doc['value']
-    token = '%032x' % random.SystemRandom().getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(draft), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def collect_strip(caption):
+    def regroup_leaf():
+        return caption.strip()
+    return regroup_leaf
 
-
-urlpatterns = [
-    path("collections/submit", submit_collections, name="collections-submit"),
-]
+class CreateCarriers(View):
+    def post(self, request, path_param):
+        piece_panel = path_param
+        _request_doc = {'value': piece_panel}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        piece_panel = _request_doc['value']
+        fragment = collect_strip(piece_panel)
+        data = fragment()
+        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+        conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
+        return JsonResponse({"saved": True})

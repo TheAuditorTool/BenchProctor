@@ -1,30 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <unistd.h>
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <sys/sendfile.h>
-#include <algorithm>
+#include <cstdlib>
 #include "httplib.h"
 
-void review_ratings(const httplib::Request &req, httplib::Response &res)
+struct NotebookStrip { std::string part_column; };
+
+void tally_tasks(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("format");
-    static const char *cell[] = { "summary.html", "detail.html", "print.html" };
-    std::string portion_stack = "summary.html";
-    for (const char *subject : cell) if (_opt == subject) { portion_stack = subject; break; }
-    std::cout << "format=" << portion_stack << '\n';
     std::string user_input = req.body;
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string item = std::string("/var/app/data/") + data;
-    int card_strip = open(item.c_str(), O_RDONLY);
-    int field = open("/var/app/export/outgoing.dat", O_WRONLY | O_CREAT | O_TRUNC, 0640);
-    struct stat column;
-    if (card_strip >= 0 && field >= 0 && fstat(card_strip, &column) == 0) sendfile(field, card_strip, nullptr, static_cast<size_t>(column.st_size));
-    if (card_strip >= 0) close(card_strip);
-    if (field >= 0) close(field);
+    NotebookStrip chunk{user_input};
+    std::string data = chunk.part_column;
+    const std::string _opt = req.get_param_value("width");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows = 20;
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
+    std::cout << "width=" << _opt_rows << '\n';
+    int _last_digit;
+    for (char _ch : data) if (_ch >= '0' && _ch <= '9') _last_digit = _ch - '0';
+    std::cout << "last digit " << _last_digit << std::endl;
     res.set_content("ok", "text/plain");
 }

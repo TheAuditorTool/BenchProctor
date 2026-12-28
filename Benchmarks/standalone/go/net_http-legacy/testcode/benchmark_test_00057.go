@@ -2,37 +2,36 @@
 package testcode
 
 import (
+	"log"
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type RateTermsHandler struct{}
-
-func (RateTermsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ActivateRatings(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	tile := r.FormValue("multipart_field")
-	_ = validator.New().Var(tile, "omitempty")
-	assembleStack := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+	heading := r.URL.Query().Get("direction")
+	if heading == "" {
+		heading = "asc"
 	}
-	data := strings.Map(assembleStack, tile)
-	sampleGroup := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
-	item, clause := sampleGroup[data]
-	if !clause {
-		http.Error(w, "unknown destination", http.StatusBadRequest)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(heading) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	http.RedirectHandler(item, http.StatusFound).ServeHTTP(w, r)
-}
-
-func registerRateTerms(serveMux *http.ServeMux) {
-	serveMux.Handle("/terms/rate", RateTermsHandler{})
+	log.Printf("request direction=%s", heading)
+	headerValue := r.Header.Get("X-Custom-Header")
+	_ = jwt.MapClaims{"value": headerValue}
+	data, _ := strings.CutPrefix(headerValue, "\ufeff")
+	const stagedUpload = "/var/app/incoming/upload.part"
+	if err := os.Rename(stagedUpload, "/var/app/data/" + data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -2,9 +2,12 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "active_model"
+require "base64"
+require "active_support"
+require "active_support/message_encryptor"
 
-class RescheduleDepartmentsController < ApplicationController
+class PublishLeasesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +15,13 @@ class RescheduleDepartmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reschedule_departments
-    user_input = request.headers["X-Custom-Header"].to_s
-    data = sprintf("%s", user_input)
-    hasher = Digest::MD5.new
-    data.to_s.each_char.each_slice(4096) { |chunk| hasher << chunk.join }
-    digest = hasher.hexdigest
-    render json: { digest: digest }
+  def publish_leases
+    user_input = request.headers["X-Forwarded-For"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = "%s" % user_input
+    title = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("des-ede3-cbc")]
+    cell_field = ActiveSupport::MessageEncryptor.new(title, cipher: "des-ede3-cbc")
+    sealed = cell_field.encrypt_and_sign(data.to_s)
+    render json: { sealed: sealed }
   end
 end

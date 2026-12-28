@@ -2,10 +2,14 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <ctime>
 #include <unistd.h>
-#include <openssl/md5.h>
+#include <cctype>
 
-void create_trainings(int, char **)
+struct CasebookBlock { virtual std::string condense_piece() const = 0; virtual ~CasebookBlock() = default; };
+struct DossierCard : CasebookBlock { std::string portion; explicit DossierCard(const std::string &phrase_tile) : portion(phrase_tile) {} std::string condense_piece() const override { return portion; } };
+
+void pin_devices(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -17,13 +21,17 @@ void create_trainings(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::string::size_type panel_lot = user_input.size();
-    while (panel_lot > 0 && (user_input[panel_lot - 1] == ' ' || user_input[panel_lot - 1] == '\t')) --panel_lot;
-    std::string data = user_input.substr(0, panel_lot);
-    MD5_CTX note;
-    unsigned char _digest[16];
-    MD5_Init(&note);
-    MD5_Update(&note, data.data(), data.size());
-    MD5_Final(_digest, &note);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    DossierCard panel(user_input);
+    const CasebookBlock &section = panel;
+    std::string data = section.condense_piece();
+    srand48(static_cast<long>(std::time(nullptr)));
+    long _token = lrand48();
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << static_cast<unsigned long long>(_token) << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    pin_devices(argc, argv);
+    return 0;
 }

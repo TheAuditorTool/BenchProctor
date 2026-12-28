@@ -3,23 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ReserveEnrollmentsController
+class PauseReceiptsController
 {
-    public function reserveEnrollments(Request $request)
+    public function pauseReceipts(Request $request)
     {
-        $userInput = (string) $request->getUser();
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $sample = explode(',', (string) $userInput);
-        $extentRow = [];
-        while (count($sample)) { $extentRow[] = trim(array_shift($sample)); }
-        $data = implode(',', $extentRow);
-        $peerField = (string) $request->query('scale', '1');
-        $peerProcessed = (float)$peerField;
-        session(['last_scale' => $peerProcessed]);
-        $draft = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $result = eval('return ' . (string)$draft . ';');
-        return response()->json(['result' => $result], 200);
+        $userInput = $request->header('Host', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = "{$userInput}";
+        $caption = random_bytes(16);
+        $remarkSheet = new \phpseclib4\Crypt\RC4();
+        $remarkSheet->setKey(hash_hmac('sha256', $caption, (string) getenv('DATA_ENC_KEY'), true));
+        $ciphertext = $caption . $remarkSheet->encrypt((string)$data);
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

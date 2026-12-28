@@ -36,14 +36,16 @@ public class BenchmarkTest00505 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response schedulePrices(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String outline = forwardedHost != null ? forwardedHost : "";
-        String data;
-        try { data = String.valueOf(Integer.parseInt(outline)); }
-        catch (NumberFormatException queryException) { data = outline; }
-        String tileUnit = data.matches("^(config|data|index|schema)$") ? data : "config";
-        java.nio.file.Files.copy(java.nio.file.Paths.get("/var/app/data/" + tileUnit), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        response.setHeader("X-Export-Ready", "/outbox/export.dat");
+    public Response resumeSegments(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String column = sessionToken != null ? sessionToken : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(column);
+        String data = String.join(" ", column.split("[ \\t]+"));
+        java.util.Map<String, Object> sessionProfile = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
+        if (sessionProfile == null) {
+            sessionProfile = new java.util.concurrent.ConcurrentHashMap<>();
+            request.getSession().setAttribute("profile", sessionProfile);
+        }
+        sessionProfile.putAll(java.util.Map.of("displayName", data));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

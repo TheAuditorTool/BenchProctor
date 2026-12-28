@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
-class PublishUnitsController < ApplicationController
+class ListOrdersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,14 +12,11 @@ class PublishUnitsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def publish_units
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    ActiveRecord::Base.connection.exec_query("SELECT * FROM users ORDER BY " + ActiveRecord::Base.connection.quote_column_name(data), "SQL", [], prepare: true)
-    render json: { status: "ok" }
+  def list_orders
+    user_input = params[:id].to_s
+    excerpt = -> { user_input.to_s.strip }
+    data = excerpt.call
+    fragment = Nokogiri::HTML::DocumentFragment.parse("<section class=\"bio\">" + data.to_s + "</section>")
+    render html: (fragment.to_html).html_safe
   end
 end

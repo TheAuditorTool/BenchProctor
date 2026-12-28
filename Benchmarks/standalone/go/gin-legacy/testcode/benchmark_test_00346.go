@@ -3,48 +3,38 @@ package testcode
 
 import (
 	"net/http"
+	"net/url"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type ShowInvoicesHandler struct{}
-
-func (ShowInvoicesHandler) handle(c *gin.Context) {
-	if contract := c.GetHeader("X-Contract"); contract != "" {
-		sheet, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
-		if err != nil {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		var subjectBlock []string
-		for sheet.Next() {
-			var tile string
-			if sheet.Scan(&tile) == nil {
-				subjectBlock = append(subjectBlock, tile)
-			}
-		}
-		sheet.Close()
-		content, err := strconv.Atoi(strings.TrimSpace(contract))
-		if err != nil || content < 0 || content >= len(subjectBlock) {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		paragraph := subjectBlock[content]
-		c.Header("X-Contract-Id", paragraph)
+func ReopenRentals(c *gin.Context) {
+	text := c.PostForm("field")
+	_ = jwt.MapClaims{"value": text}
+	data := text
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	draftLot := c.PostForm("field")
-	_ = (&yaml.Node{}).Encode(draftLot)
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(draftLot)[1]
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
-	c.Header("X-Record", docName)
-	c.JSON(200, gin.H{"code": "OK"})
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	c.Redirect(http.StatusFound, data)
 }

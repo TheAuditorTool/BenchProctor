@@ -1,18 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
-import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Body, Controller, Post, Query, Req, Res, Scope, UseInterceptors, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as fs from "fs";
-import * as crypto from "crypto";
-import { IsString } from "class-validator";
+import * as zod from "zod";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -23,31 +16,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "suppliers", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReserveCouponsController {
-  @RequestMapping({ path: "coupons/reserve", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async reserveCoupons(@Body() dto: UserInputDto, @Body("recovery") recoveryBody: string): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const clause = String(recoveryBody ?? "");
-    if (clause) {
-      const sheetPiece = crypto.randomBytes(16);
-      const topic = crypto.pbkdf2Sync(String(clause), sheetPiece, 600000, 32, "sha256");
-      const note = "recovery-" + crypto.randomBytes(4).toString("hex");
-      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [note, "pbkdf2_sha256$600000$" + sheetPiece.toString("hex") + "$" + topic.toString("hex")]);
+export class TransferSuppliersController {
+  @Post("transfer")
+  @UseInterceptors(AnyFilesInterceptor())
+  async transferSuppliers(@Body("multipart_field") mf: string, @Req() req: Request, @Query("gallery") galleryQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = mf || "";
+    const detail = zod.z.string().safeParse(requestValue);
+    const userInput = detail.success ? detail.data : requestValue;
+    const galleryParam = String(galleryQuery ?? "");
+    if (galleryParam) {
+      const panelExtent: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+      const paragraph = String(galleryParam).trim();
+      if (!/^[0-9]+$/.test(paragraph) || Number(paragraph) >= panelExtent.length) { throw new ForbiddenException({error:"forbidden"}); }
+      const entry = String(panelExtent[Number(paragraph)]);
+      res.set("X-Gallery", entry);
     }
-    const chunk = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = chunk;
-    const pepper = fs.readFileSync("/run/secrets/password_pepper");
-    const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
-    const salt = crypto.randomBytes(16);
-    const derived = crypto.pbkdf2Sync(peppered.toString("base64"), salt, 600000, 32, "sha256");
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$600000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
-    return { username };
+    const data = [String(userInput), ""].filter((extent) => extent.length > 0)[0] ?? "";
+    const recordId = Number.parseInt(String(data), 10);
+    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+    return { size: attachment.length };
   }
 }

@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "redis"
 
-class RescheduleDonationsController < ApplicationController
+class PublishQuotesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,26 +11,16 @@ class RescheduleDonationsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reschedule_donations
-    user_input = request.user_agent.to_s
-    data = [user_input, nil].compact.first
-    peer_field_value = request.headers["X-Album"].to_s
-    unless peer_field_value.empty?
-      peer_owned_records = Array(session[:owned_records])
-      peer_position = peer_field_value.to_s.strip
-      unless peer_position.match?(/\A\d+\z/) && peer_position.to_i < peer_owned_records.length
-        render json: { error: "forbidden" }, status: 403
-        return
-      end
-      peer_owned_record = peer_owned_records[peer_position.to_i].to_s
-      session[:last_album] = peer_owned_record
-    end
-    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
-    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
-    unless report.is_a?(Hash)
-      render json: { error: "not found" }, status: 404
+  def publish_quotes
+    user_input = request.query_parameters[:q].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    content = { payload: user_input.to_s }
+    data = content.fetch(:payload)
+    unless data =~ /\A[a-zA-Z0-9 _.%\-]+/
+      render json: { error: "invalid" }, status: 400
       return
     end
-    render json: { report: report["body"] }
+    $stderr.puts("action=" + data.to_s)
+    render json: { logged: true }
   end
 end

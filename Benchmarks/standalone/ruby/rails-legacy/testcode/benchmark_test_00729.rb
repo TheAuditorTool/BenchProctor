@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "cgi"
 
-class SettleTimesheetsController < ApplicationController
+class SuspendDeliveriesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +12,15 @@ class SettleTimesheetsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def settle_timesheets
-    user_input = request.query_parameters[:q].to_s
-    data = [user_input].pack("H*").force_encoding("UTF-8") rescue user_input
-    paragraph = Random.new
-    token = paragraph.bytes(16).unpack1("H*")
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
-    render json: { reset: "sent" }
+  def suspend_deliveries
+    user_input = params[:id].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = CGI.unescape(user_input)
+    unless data =~ /\A[a-zA-Z0-9 _.#~\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    File.delete("/var/app/data/" + data)
+    render json: { status: "ok" }
   end
 end

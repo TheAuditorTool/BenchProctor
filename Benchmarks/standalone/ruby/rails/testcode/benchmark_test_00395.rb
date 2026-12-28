@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "digest"
+require "base64"
 
-class ArchiveStoresController < ApplicationController
+class ExtendLotsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,15 +12,21 @@ class ArchiveStoresController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def archive_stores
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    card = lambda do |strip_stack|
-      strip_stack.to_s.strip
-    end
-    data = card.call(user_input)
-    token = OpenSSL::Random.random_bytes(16).unpack1("H*")
-    ActiveRecord::Base.with_connection { |conn| conn.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)])) }
-    render json: { reset: "sent" }
+  def extend_lots
+    user_input = (ActiveRecord::Base.lease_connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:extend_lots"]))).to_s
+    column = { "value" => user_input }
+    data = column.fetch("value", "")
+    sealed = Base64.strict_decode64(data.to_s)
+    row_strip = OpenSSL::Cipher::DES.new(:EDE3, :CBC)
+    row_strip.decrypt
+    row_strip.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, row_strip.key_len]
+    row_strip.iv = sealed[0, 8]
+    record = row_strip.update(sealed[8..]) + row_strip.final
+    render json: { record: record.force_encoding(Encoding::UTF_8).scrub }
+  end
+
+  def store_extend_lots
+    ActiveRecord::Base.lease_connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:extend_lots", params[:draft].to_s]))
+    render json: { saved: true }
   end
 end

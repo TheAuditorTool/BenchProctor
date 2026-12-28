@@ -4,24 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class TrackBudgetsController
+class PauseProgramsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->json('variables.input', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $parts = [];
-        $parts[] = (string) $userInput;
-        $data = implode('', $parts);
-        $column = (string) getenv('PAYLOAD_SIGNING_KEY');
-        if ($column === '') { return response()->json(['error' => 'payload signing is not configured'], 503); }
-        $topicLot = (string) $data;
-        $element = strrpos($topicLot, '.');
-        $cell = $element ? substr($topicLot, 0, $element) : '';
-        $listing = rtrim(strtr(base64_encode(hash_hmac('sha256', $cell, $column, true)), '+/', '-_'), '=');
-        if ($cell === '' || !hash_equals($listing, rtrim(substr($topicLot, $element + 1), '='))) { return response()->json(['error' => 'payload signature mismatch'], 403); }
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$cell);
-        return response()->json(['document' => $document], 200);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$userInput)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $userInput . "']/email)");
+        return response()->json(['email' => $email], 200);
     }
 }

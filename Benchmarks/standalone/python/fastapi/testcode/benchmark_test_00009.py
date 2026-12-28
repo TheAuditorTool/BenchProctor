@@ -1,27 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import re
+import urllib.parse
+from http.cookies import Morsel
 from fastapi.responses import JSONResponse
-import base64
+import jsonschema
 
-
-class BundleTile:
-    def __init__(self, cell):
-        self._raw = cell
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-async def track_bids(request: Request):
-    posting_part = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    data = BundleTile(posting_part).value
-    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    request.app.state.active_tenant = str(data)
-    return {"updated": True}
+async def publish_plans(request: Request):
+    chunk = request.headers.get('accept', '')
+    _request_doc = {'value': chunk}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    chunk = _request_doc['value']
+    data = '{}'.format(chunk)
+    requested = request.query_params.get('tab', 'summary')
+    row_line = Morsel()
+    row_line.set('__Host-session', str(data), urllib.parse.quote(str(data), safe=''))
+    row_line['secure'] = True
+    row_line['httponly'] = True
+    row_line['samesite'] = 'Strict'
+    row_line['path'] = '/'
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('__Host-tab', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.append('set-cookie', row_line.OutputString())
+    return resp
 
 
-router.add_api_route("/bids/track", track_bids, methods=["POST"])
+router.add_api_route("/plans/publish", publish_plans, methods=["POST"])

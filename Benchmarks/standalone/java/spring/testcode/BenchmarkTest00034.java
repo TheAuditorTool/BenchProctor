@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/budgets")
 @Validated
 public class BenchmarkTest00034 {
     @InitBinder
@@ -29,16 +28,13 @@ public class BenchmarkTest00034 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/reassign", name = "budgets.reassign")
-    public void reassignBudgets(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String tile = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(tile);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(tile)); }
-        catch (NumberFormatException serviceError) { data = tile; }
-        String paragraphLeaf = Integer.toHexString(data.hashCode()) + "." + Long.toHexString(System.currentTimeMillis());
-        response.setHeader("X-Reset-Token", paragraphLeaf);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping("/stores/rank")
+    public void rankStores(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String cell = xCustomHeader != null ? xCustomHeader : "";
+        java.io.StringWriter columnGroup = new java.io.StringWriter();
+        new java.io.PrintWriter(columnGroup).printf("%s", cell);
+        String data = columnGroup.toString();
+        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(extent -> extent <= ' ')) { response.sendError(400, "invalid redirect"); return; }
+        response.sendRedirect(data);
     }
 }

@@ -1,28 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import os
-import json
-from pydantic import create_model
+import re
+from dataclasses import dataclass
 from app_runtime import db
 
 
-def list_deliveries(request):
-    requested = request.GET.get('manifest', 'config.json')
-    checked_path = os.path.join('/var/app/data', os.path.basename(requested))
-    requested = os.path.exists(checked_path)
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('manifest=' + str(requested),))
-    sample = json.loads(request.body or b'{}').get('payload', '')
-    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
-    data = ' '.join(str(sample).split())
-    detail_unit = {'config.json', 'index.html', 'readme.md'}
-    if data not in detail_unit:
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    checked_path = '/var/app/data/' + data
-    os.unlink(checked_path)
+@dataclass
+class RegisterRecord:
+    payload: str
+    content_type: str = 'text/plain'
+
+def publish_surveys(request):
+    strip = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:publish_surveys',)) or {'value': ''})['value']
+    listing_card = RegisterRecord(payload=strip)
+    data = listing_card.payload
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
     return JsonResponse({"saved": True})
 
 
-urlpatterns = [
-    path("deliveries/list", list_deliveries, name="deliveries-list"),
-]
+def store_publish_surveys(request):
+    snapshot = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:publish_surveys', snapshot))
+    return JsonResponse({'saved': True}, status=200)

@@ -7,17 +7,11 @@
 #include <stdint.h>
 #include <time.h>
 
-void archive_pledges(int argc, char **argv)
+void reopen_seasons(int argc, char **argv)
 {
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy != NULL) printf("showing sort order %s\n", _opt_copy);
-    free(_opt_copy);
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
+    (void)argc; (void)argv;
+    const char *user_input = getenv("APP_INPUT");
+    if (user_input == NULL) user_input = "";
     char data[512];
     switch (user_input[0]) {
         case '\0':
@@ -27,9 +21,14 @@ void archive_pledges(int argc, char **argv)
             snprintf(data, sizeof(data), "%s", user_input);
             break;
     }
-    char *_p = malloc(strlen(data) + 1);
-    if (_p == NULL) return;
-    strcpy(_p, data);
-    free(_p);
-    printf("%s\n", _p);
+    char _buf[16] = "fixedcontent12";
+    size_t _span = (size_t)strtoul(data, NULL, 10);
+    fwrite(_buf, 1, _span, stdout);
+    putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    reopen_seasons(argc, argv);
+    return 0;
 }

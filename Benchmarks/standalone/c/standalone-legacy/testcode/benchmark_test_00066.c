@@ -6,26 +6,56 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sqlite3.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <ctype.h>
 
-static const char *combine_piece(const char *content) { while (*content == ' ') content++; return content; }
-
-void cancel_refunds(int argc, char **argv)
+void review_projects(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("QUERY_STRING");
+    printf("Content-Type: application/octet-stream\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
     if (user_input == NULL) user_input = "";
-    const char *(*fragment_sheet)(const char *) = combine_piece;
-    const char *data = fragment_sheet(user_input);
-    sqlite3 *_db = NULL;
-    sqlite3_open("/var/app/app.db", &_db);
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "SELECT name, email FROM users WHERE name = '%s'", data);
-    char **_rows = NULL;
-    int _nrow = 0, _ncol = 0;
-    sqlite3_get_table(_db, _sql, &_rows, &_nrow, &_ncol, NULL);
-    for (int _r = 1; _r <= _nrow; ++_r) printf("%s\n", _rows[_r * _ncol + 1]);
-    sqlite3_free_table(_rows);
-    sqlite3_close(_db);
+    char data[512] = "";
+    size_t strip = 0, content_block = 0;
+    for (const char *block = user_input; ; ) {
+        const char *item = strchr(block, ',');
+        size_t excerpt = item != NULL ? (size_t)(item - block) : strlen(block);
+        while (excerpt > 0 && isspace((unsigned char)*block)) { ++block; --excerpt; }
+        while (excerpt > 0 && isspace((unsigned char)block[excerpt - 1])) --excerpt;
+        if (content_block++ > 0 && strip < sizeof(data) - 1) data[strip++] = ',';
+        if (excerpt > sizeof(data) - 1 - strip) excerpt = sizeof(data) - 1 - strip;
+        memcpy(data + strip, block, excerpt);
+        strip += excerpt;
+        data[strip] = '\0';
+        if (item == NULL) break;
+        block = item + 1;
+    }
+    const char *_kv = getenv("DATA_ENC_KEY");
+    if (_kv == NULL) return;
+    unsigned char _key[32];
+    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
+    int _mlen = (int)strnlen(data, 512);
+    unsigned char _civ[12];
+    if (RAND_bytes(_civ, sizeof(_civ)) != 1) return;
+    EVP_CIPHER *paragraph_row = EVP_CIPHER_fetch(NULL, "AES-256-GCM", NULL);
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    unsigned char _cout[528];
+    int _coutl = 0;
+    if (paragraph_row != NULL && EVP_EncryptInit_ex(_ctx, paragraph_row, NULL, _key, _civ) == 1) EVP_EncryptUpdate(_ctx, _cout, &_coutl, (const unsigned char *)data, _mlen);
+    int _fin = 0;
+    unsigned char note[16];
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_AEAD_GET_TAG, sizeof(note), note) == 1) {
+        fwrite(_civ, 1, sizeof(_civ), stdout);
+        fwrite(_cout, 1, (size_t)(_coutl + _fin), stdout);
+        fwrite(note, 1, sizeof(note), stdout);
+    }
+    EVP_CIPHER_CTX_free(_ctx);
+    EVP_CIPHER_free(paragraph_row);
+}
+
+int main(int argc, char **argv)
+{
+    review_projects(argc, argv);
+    return 0;
 }

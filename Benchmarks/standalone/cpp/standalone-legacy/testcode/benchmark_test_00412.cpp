@@ -1,22 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#include <regex>
+#include <cstring>
+#include <memory>
 
-void review_categories(int, char **)
+void reschedule_orders(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("QUERY_STRING");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::string::size_type paragraph = 1048576;
-    auto section_extent = [paragraph](const std::string &summary) { return summary.size() > paragraph ? summary.substr(0, paragraph) : summary; };
-    std::string data = section_extent(user_input);
-    static const std::regex _re("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$");
-    std::string extent = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    std::cout.flush();
-    std::string _script = std::string("getent hosts -- ") + extent + "\n";
-    FILE *_sh = popen("/bin/sh", "w");
-    if (_sh) { std::fputs(_script.c_str(), _sh); pclose(_sh); }
+    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
+    std::string data = !user_input.empty() ? user_input : std::string();
+    std::unique_ptr<char[]> _p(new char[data.size() + 1]);
+    std::strcpy(_p.get(), data.c_str());
+    if (std::strchr(_p.get(), ';') != nullptr) return;
+    std::cout << _p.get() << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_orders(argc, argv);
+    return 0;
 }

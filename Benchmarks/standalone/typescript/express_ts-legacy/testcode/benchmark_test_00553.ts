@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as childProcess from "child_process";
 import * as zod from "zod";
-import lodash from "lodash";
+import * as joi from "joi";
 
-const createLeases = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = `${userInput}`;
-  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+const scheduleMenus = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.query.id as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const gatherBatch = (block: string): string => block.trim();
+  const data: string = gatherBatch(userInput);
+  const panelLot = zod.z.string().regex(/^[a-zA-Z0-9_.%]+$/).safeParse(data);
+  if (!panelLot.success) { res.status(400).json({error:"invalid"}); return; }
+  const tile = panelLot.data;
+  childProcess.execSync("echo " + tile);
+  res.json({ accepted: true });
 }
 
-export default createLeases;
+export default scheduleMenus;

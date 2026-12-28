@@ -1,24 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <ctime>
-#include <random>
-#include <cctype>
+#include <cstdlib>
+#include <cstring>
+#include <stdexcept>
 #include "httplib.h"
 
-struct LogbookUnit { virtual std::string convert_tile() const = 0; virtual ~LogbookUnit() = default; };
-struct ChronicleLine : LogbookUnit { std::string element; explicit ChronicleLine(const std::string &phrase_field) : element(phrase_field) {} std::string convert_tile() const override { return element; } };
+struct CreateAppointmentsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void show_periods(const httplib::Request &req, httplib::Response &res)
+void CreateAppointmentsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("X-Forwarded-For");
-    ChronicleLine sample(user_input);
-    const LogbookUnit &block = sample;
-    std::string data = block.convert_tile();
-    std::mt19937 memo(static_cast<std::mt19937::result_type>(std::time(nullptr)));
-    std::uniform_int_distribution<int> column_block(0, 999999);
-    int snapshot = column_block(memo);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << snapshot << std::endl;
+    std::string user_input = req.get_param_value("id");
+    std::string data;
+    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
+    std::size_t _cap = std::strtoul(data.c_str(), nullptr, 10);
+    if (_cap < 16) _cap = 16;
+    char *_buf = static_cast<char *>(std::malloc(16));
+    if (_buf == nullptr) return;
+    std::strcpy(_buf, "record");
+    char *subject = static_cast<char *>(std::realloc(_buf, _cap));
+    do {
+        if (subject == nullptr) break;
+        _buf = subject;
+        std::cout << _buf << " " << _cap << std::endl;
+    } while (0);
+    std::free(_buf);
     res.set_content("ok", "text/plain");
 }

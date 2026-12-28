@@ -1,21 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-from lxml import etree
-import defusedxml.ElementTree
-from marshmallow import Schema, fields
+from cryptography.fernet import Fernet
+import base64
+import hashlib
+import os
+import json
+from pydantic import create_model
 
 
-class UnlockDeposits(View):
-    def post(self, request):
-        xml_value = request.body.decode('utf-8')
-        xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-        data = str(xml_value)[:1048576]
-        requested = request.GET.get('filters', '')
-        if requested:
-            requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
-            request.session['filters'] = requested
-        parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
-        parser.feed(str(data).encode())
-        text = ''.join(element.text or '' for sample, element in parser.read_events())
-        return JsonResponse({'text': text}, status=200)
+def reassign_carriers(request):
+    heading = json.loads(request.body or b'{}').get('payload', '')
+    heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
+    data = '%s' % (heading,)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    ciphertext = Fernet(base64.urlsafe_b64encode(key)).encrypt(str(data).encode())
+    return JsonResponse({'length': len(ciphertext)}, status=200)

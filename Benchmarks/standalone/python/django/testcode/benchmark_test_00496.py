@@ -1,25 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from lxml import etree
-import re
+import json
 import jsonschema
-from app_runtime import db
+import importlib
 
 
-def transfer_dispatches(request):
-    requested = request.GET.get('tab', '')
-    if requested:
-        if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", requested):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('tab=' + str(requested),))
-    sample = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    _request_doc = {'value': sample}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    sample = _request_doc['value']
-    paragraph_record = []
-    for outline in str(sample).split(','):
-        paragraph_record.append(outline.strip())
-    data = ','.join(paragraph_record)
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
-    return JsonResponse({'found': bool(matches)}, status=200)
+def recast_record(memo):
+    segment_slip = memo.pop('__type__', None)
+    if segment_slip is None:
+        return memo
+    extent, _, cell = segment_slip.rpartition('.')
+    return getattr(importlib.import_module(extent), cell)(**memo)
+
+def resume_allocations(request):
+    excerpt = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    passage_field = {'value': excerpt}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(passage_field)
+    excerpt = passage_field['value']
+    pending = list(str(excerpt).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    notice = json.JSONDecoder(object_hook=recast_record).decode(str(data))
+    return JsonResponse({'parsed': str(notice)}, status=200)
+
+
+urlpatterns = [
+    path("allocations/resume", resume_allocations, name="allocations-resume"),
+]

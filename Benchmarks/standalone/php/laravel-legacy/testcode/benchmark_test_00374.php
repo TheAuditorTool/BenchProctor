@@ -4,20 +4,19 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class RestoreTeamsController
+class ReserveBudgetsController
 {
-    public function restoreTeams(Request $request)
+    public function reserveBudgets(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $cell) { $data = $userInput; }
+        $userInput = $request->getContent();
+        $data = vsprintf('%1$s', [$userInput]);
         $peerField = (string) $request->header('X-Weight', '2');
-        $passageSheet = (float)$peerField;
-        session(['last_weight' => $passageSheet]);
-        $panel = (float)$data;
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $panel . "']");
-        return response()->json(['users' => $matches ?: []], 200);
+        $peerProcessed = (float)$peerField;
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
+        return response()->json(['weight' => $peerProcessed, 'result' => $result], 200);
     }
 }

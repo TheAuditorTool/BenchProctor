@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
+import * as joi from "joi";
 
-export const assignTenants = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["user-agent"] as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const segment = userInput;
-  const data = (segment && segment.length > 0) ? segment : 'default';
-  const fingerprint = crypto.createHash("sha3-256").update(String(data)).digest("hex");
-  res.json({ fingerprint }); return;
+export const pinJobs = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.field as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const entry = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = entry.value;
+  const quantity = parseInt(String(data), 10);
+  const totalCents = Math.imul(quantity, 1999);
+  res.json({ quantity, totalCents }); return;
 }

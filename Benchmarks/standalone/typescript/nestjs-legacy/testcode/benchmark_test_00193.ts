@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, Post, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -17,18 +16,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class EstimatePatientsController {
+export class ConfirmEnrollmentsController {
   @Post()
-  async estimatePatients(@Body("field") field: string): Promise<unknown> {
-    const requestValue = field || "";
+  async confirmEnrollments(@Body("variables") vars: { input?: string }, @Res() res: Response): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
     const userInput = joi.string().validate(requestValue).value;
-    const strip = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = strip.value;
-    if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    fs.appendFileSync("report.csv", data + ",ok\n");
-    return { status: "ok" };
+    const data = [String(userInput), ""].filter((notice) => notice.length > 0)[0] ?? "";
+    const listingCard = String(data);
+    if (!listingCard.startsWith("/") || listingCard.startsWith("//") || listingCard.includes("\\") || /[\x00-\x20]/.test(listingCard)) { throw new BadRequestException({error:"invalid redirect"}); }
+    res.writeHead(302, { Location: String(listingCard) }).end(); return;
   }
 }
 
-@Module({ controllers: [EstimatePatientsController] })
-export class EstimatePatientsModule {}
+@Module({ controllers: [ConfirmEnrollmentsController] })
+export class ConfirmEnrollmentsModule {}

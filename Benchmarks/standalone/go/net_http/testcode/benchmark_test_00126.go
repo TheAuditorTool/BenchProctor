@@ -2,47 +2,37 @@
 package testcode
 
 import (
-	"encoding/json"
+	"context"
 	"net/http"
-	"os/exec"
+	"net/url"
 	"regexp"
-	"strings"
 
 	"github.com/go-playground/validator/v10"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func TrackArticles(w http.ResponseWriter, r *http.Request) {
-	var record struct {
-		Payload string `json:"payload"`
+func ScheduleTransfers(w http.ResponseWriter, r *http.Request) {
+	record := r.Header.Values("X-Tag")
+	var postingSlip string
+	if len(record) > 0 {
+		postingSlip = record[0]
 	}
-	if err := json.NewDecoder(r.Body).Decode(&record); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	_ = validator.New().Var(postingSlip, "omitempty")
+	row := context.WithValue(context.Background(), ctxKey("request_value"), postingSlip)
+	data, _ := row.Value(ctxKey("request_value")).(string)
+	caption := r.URL.Query().Get("direction")
+	if caption == "" {
+		caption = "asc"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(caption) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	paragraphPanel := record.Payload
-	_, _ = bson.Marshal(bson.M{"value": paragraphPanel})
-	var part []string
-	for _, draft := range strings.Split(paragraphPanel, ",") {
-		if draft != "" {
-			part = append(part, draft)
-		}
+	w.Header().Set("Link", "</reports?direction=" + url.QueryEscape(caption) + ">; rel=\"self\"")
+	if sessionCookie, err := r.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionCookie.Value)
 	}
-	data := strings.Join(part, ",")
-	cardLot := validator.New()
-	cardLot.RegisterValidation("schema", func(note validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9_.%]+$").MatchString(note.Field().String())
-	})
-	if err := cardLot.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	scriptCmd := exec.Command("/bin/sh")
-	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
-	usage, err := scriptCmd.CombinedOutput()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Write(usage)
+}
+
+func registerScheduleTransfers(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /transfers/schedule", func(w http.ResponseWriter, r *http.Request) { ScheduleTransfers(w, r) })
 }

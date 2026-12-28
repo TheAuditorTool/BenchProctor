@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const path = require("path");
-const fs = require("fs");
 
-const activateParcels = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+const restoreAppointments = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const panel = String(ctx.query.template ?? "readme.md");
-  const postingRow = path.resolve("/var/app/data", panel);
-  if (!postingRow.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  ctx.set("X-Template", fs.existsSync(postingRow) ? "custom" : "standard");
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const snapshot = fs.readFileSync("/var/app/data/" + data, "utf8");
-  ctx.body = snapshot;
+  const card = parseInt(String(userInput), 10);
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  appDb.prepare("SELECT id, name FROM users WHERE name = '" + card + "'").all();
+  ctx.body = { ack: true };
 }
 
-module.exports = { activateParcels };
+module.exports = restoreAppointments;

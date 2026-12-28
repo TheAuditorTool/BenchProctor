@@ -1,22 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from starlette.responses import HTMLResponse
-import markdown
-import bleach
+from fastapi import Request
+from lxml import etree
+import io
+from fastapi.responses import JSONResponse
+import defusedxml.ElementTree
 from pydantic import create_model
+from app_runtime import db
 
 
-router = APIRouter()
-
-
-@router.post("/contacts/suspend/{id:path}")
-async def suspend_contacts(request: Request, id: str):
-    heading = id
-    heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
-    data = '%s' % (heading,)
-    requested = request.query_params.get('greeting', '')
-    if requested:
-        requested = bleach.clean(requested)
-        request.session['greeting'] = requested
-    data = bleach.clean(markdown.markdown(data))
-    return HTMLResponse('<div>' + str(data) + '</div>')
+async def create_facilities(request: Request):
+    requested = request.query_params.get('filters', '<filters/>')
+    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('filters=' + str(requested),))
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    parts = []
+    for token in str(raw_body).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
+    return JSONResponse({'root': doc.getroot().tag}, status_code=200)

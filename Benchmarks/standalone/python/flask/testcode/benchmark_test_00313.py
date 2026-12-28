@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
-from app_runtime import db_conn
+import html
+from flask import request
+import jsonschema
 
 
-bp = Blueprint("pin_collections", __name__)
+def transfer_rosters():
+    quote_piece = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    _request_doc = {'value': quote_piece}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    quote_piece = _request_doc['value']
+    data = quote_piece if quote_piece else 'default'
+    chunk_item = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = chunk_item.get(str(data), '/')
+    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
+    return page, 200, {'Content-Type': 'text/html'}
 
 
-@bp.post("/pin", endpoint="collections_pin")
-def pin_collections():
-    passage = request.authorization.username if request.authorization else ''
-    passage = create_model('_RequestModel', value=(str | None, None))(value=passage).value
-    parts = str(passage).split(',')
-    data = ' '.join(parts)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#'=;\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    db_conn.execute("SELECT * FROM users WHERE id = '" + str(data) + "'")
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/rosters/transfer", view_func=transfer_rosters, methods=["POST"])

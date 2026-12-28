@@ -4,13 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class RescheduleSuppliersController
+class RankDepositsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $digest = hash('sha3-256', (string)$userInput);
-        return response()->json(['digest' => $digest], 200);
+        $userInput = $request->header('Authorization', '');
+        $excerpt = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $excerpt);
+        $paragraphTile = response()->json(['ok' => 1]);
+        $paragraphTile->header('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
+        return $paragraphTile;
     }
 }

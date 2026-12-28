@@ -5,21 +5,19 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-class DetailUnitsController
+class DuplicateTenantsController
 {
-    public function detailUnits(Request $request)
+    public function duplicateTenants(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        $data = "{$userInput}";
-        $peerField = (string) $request->query('folder', '');
-        if ($peerField !== '') {
-            $peerHeld = DB::selectOne('SELECT id FROM folders WHERE id = ? AND owner = ?', [(int) $peerField, (string) session('user', '')]);
-            if (!$peerHeld) { return response()->json(['error' => 'forbidden'], 403); }
-            session(['last_folder' => (int) $peerField]);
-        }
-        $documentId = (int)$data;
-        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
-        if (!is_file($documentPath)) { return abort(404, 'not found'); }
-        return response()->file($documentPath, ['Content-Type' => 'application/pdf']);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $asText = function ($v): string { return trim((string) $v); };
+        $data = $asText($userInput);
+        $peerField = (string) $request->header('X-Region', 'main');
+        $peerFound = DB::table('regions')->where('code', $peerField)->value('name');
+        session(['last_region' => $peerFound]);
+        $content = in_array(DB::getDriverName(), ['mysql', 'mariadb'], true) ? '`' : '"';
+        DB::unprepared('UPDATE users SET locked = 0 WHERE ' . $content . str_replace($content, $content . $content, (string)$data) . $content . ' = 1; ANALYZE users;');
+        return response()->json(['refreshed' => true], 200);
     }
 }

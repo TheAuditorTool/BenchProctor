@@ -3,17 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class LockBudgetsController
+class ActivateClaimsController
 {
-    public function lockBudgets(Request $request)
+    public function activateClaims(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $parts = [];
-        $parts[] = (string) $userInput;
-        $data = implode('', $parts);
-        $card = str_replace('../', '', (string) $data);
-        return response()->download('/var/app/data/' . (string)$card);
+        $userInput = (string) $request->getUser();
+        $data = substr((string) $userInput, 0, 1048576);
+        $peerField = (string) $request->header('X-Unit', 'metric');
+        $heading = Validator::make(['value' => $peerField], ['value' => ['regex:#^[a-zA-Z0-9 _.%~\\-]+$#D']]);
+        if ($heading->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $data . "']");
+        return response()->json(['unit' => $peerField, 'matches' => $nodes === false ? 0 : $nodes->length], 200);
     }
 }

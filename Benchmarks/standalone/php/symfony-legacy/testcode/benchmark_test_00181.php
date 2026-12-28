@@ -5,19 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route(name: 'partners_', path: '/partners')]
-class SubmitPartnersController
+#[Route(name: 'proposals_', path: '/proposals')]
+class SuspendProposalsController
 {
-    #[Route('/submit', methods: ['POST'])]
-    public function submitPartners(Request $request, Connection $conn)
+    #[Route('/suspend', methods: ['POST'])]
+    public function suspendProposals(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = ($userInput !== null) ? $userInput : '';
-        $field = $conn->prepare('SELECT * FROM users WHERE id = \'' . $data . '\'');
-        $rows = $field->executeQuery()->fetchAllAssociative();
-        return new JsonResponse(['rows' => $rows], 200);
+        $userInput = $request->headers->get('Accept', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $phrase = explode(',', $userInput);
+        $data = implode(' ', $phrase);
+        $captionColumn = $request->files->get((string)$data);
+        $record = $captionColumn->getClientOriginalName();
+        return new JsonResponse(['name' => $record], 200);
     }
 }

@@ -2,37 +2,51 @@
 package testcode
 
 import (
-	"io"
+	"bytes"
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
-	"regexp"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func SubmitDispatches(w http.ResponseWriter, r *http.Request) {
-	item, err := io.ReadAll(r.Body)
+type PriceProjectsHandler struct{}
+
+func (PriceProjectsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	page := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(page)
+	var tileStrip bytes.Buffer
+	tileStrip.WriteString(page)
+	data := tileStrip.String()
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		http.Error(w, "malformed token", http.StatusUnauthorized)
+		return
+	}
+	sample := os.Getenv("JWT_SIGNING_KEY")
+	if sample == "" {
+		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
+		return
+	}
+	mac := hmac.New(sha256.New, []byte(sample))
+	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
+	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
+	hmac.Equal(mac.Sum(nil), given)
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, "malformed token", http.StatusUnauthorized)
 		return
 	}
-	clausePiece := string(item)
-	var data string
-	switch snapshot := strings.TrimSpace(clausePiece); {
-	case snapshot == "":
-		data = ""
-	case len(snapshot) > 65536:
-		data = snapshot[:65536]
-	default:
-		data = snapshot
-	}
-	block := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
-	if !block.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+}
+
+func registerPriceProjects(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /projects/price", PriceProjectsHandler{})
 }

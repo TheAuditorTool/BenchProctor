@@ -2,42 +2,26 @@
 package testcode
 
 import (
-	"fmt"
-	"io/ioutil"
+	"bytes"
 	"net/http"
-	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func BatchAccounts(w http.ResponseWriter, r *http.Request) {
+func ActivateProposals(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	segment := string(rawBytes)
-	_ = jwt.MapClaims{"value": segment}
-	var draftPage strings.Builder
-	fmt.Fprintf(&draftPage, "%s", segment)
-	data := draftPage.String()
-	if contract := r.Header.Get("X-Contract"); contract != "" {
-		if !aclCheck(sessionUser(r), "admin") {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		var contractLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&contractLabel)
-		w.Header().Set("X-Contract-Name", contractLabel)
-	}
+	panel := r.FormValue("field")
+	_ = (&yaml.Node{}).Encode(panel)
+	var rowLot bytes.Buffer
+	rowLot.WriteString(panel)
+	data := rowLot.String()
 	if sessionUser(r) == "" {
 		http.Error(w, "sign in required", http.StatusUnauthorized)
 		return
 	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1 AND owner = $2", data, sessionUser(r))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

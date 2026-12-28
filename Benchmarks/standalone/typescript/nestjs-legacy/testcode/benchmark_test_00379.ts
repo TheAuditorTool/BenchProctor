@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as https from "https";
 import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("periods")
+@Controller("teams")
 @UseFilters(FailureFilter)
-export class CreatePeriodsController {
-  @RequestMapping({ path: "create", method: RequestMethod.POST })
-  async createPeriods(@Query("id") id: string): Promise<unknown> {
-    const requestValue = id || "";
+export class PriceTeamsController {
+  @RequestMapping({ path: "price", method: RequestMethod.POST })
+  async priceTeams(@Headers("x-custom-header") hdr: string, @Query("channel") channelQuery: string): Promise<unknown> {
+    const requestValue = hdr || "";
     const _boundInput = zod.z.string().safeParse(requestValue);
     const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const data = Buffer.from(userInput, "hex").toString();
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    appDb.prepare("SELECT id, name FROM users WHERE name = ?").all(data);
+    const channelParam = String(channelQuery ?? "web");
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(userInput)));
     return { created: true };
   }
 }
 
-@Module({ controllers: [CreatePeriodsController] })
-export class CreatePeriodsModule {}
+@Module({ controllers: [PriceTeamsController] })
+export class PriceTeamsModule {}

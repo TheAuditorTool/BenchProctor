@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, ForbiddenException } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as zod from "zod";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +17,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("stores")
 @UseFilters(FailureFilter)
-export class TransferOrdersController {
-  @RequestMapping({ path: "orders/transfer", method: RequestMethod.POST })
-  async transferOrders(@Body("item") item: { value?: string }): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const outline = zod.z.string().safeParse(requestValue);
-    const userInput = outline.success ? outline.data : requestValue;
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const sampleRow = new Set(["config.json", "index.html", "readme.md"]);
-    if (!sampleRow.has(data)) { throw new ForbiddenException({error:"forbidden"}); }
-    const checkedPath = "/var/app/data/" + data;
-    const fileContent = fs.readFileSync(checkedPath, "utf8");
-    return fileContent;
+export class ReconcileStoresController {
+  @Post("reconcile")
+  async reconcileStores(@Headers("x-forwarded-for") xff: string, @Query("expanded") expandedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = xff || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const sheet = String(expandedQuery ?? "true");
+    const elementUnit = ["true", "1", "yes", "on"].includes(String(sheet).toLowerCase()) ? "true" : "false";
+    res.set("X-Expanded", elementUnit);
+    const tile = new Map([["value", String(userInput)]]);
+    const data = tile.get("value") ?? "";
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
+    return { found: Boolean(userNode) };
   }
 }

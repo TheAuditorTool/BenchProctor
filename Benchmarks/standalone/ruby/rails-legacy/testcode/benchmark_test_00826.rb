@@ -2,11 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "erb"
-require "cgi"
 
-class ResumeRefundsController < ApplicationController
+class ScheduleLotsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,12 +11,11 @@ class ResumeRefundsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def resume_refunds
-    user_input = request.query_parameters[:q].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    peer_field_value = (request.headers["X-Layout"] || "wide").to_s
-    cookies["__Secure-layout"] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
-    head :ok, "Set-Cookie" => "session=" + CGI.escape(data.to_s) + "; Path=/; HttpOnly; SameSite=Strict"
+  def schedule_lots
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    remark = { payload: user_input.to_s }
+    data = remark.fetch(:payload)
+    Rails.application.config.x.announcement = data.to_s
+    render json: { status: "ok" }
   end
 end

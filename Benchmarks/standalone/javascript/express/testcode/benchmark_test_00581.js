@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const express = require("express");
+const zod = require("zod");
 
-async function rateDeposits(req, res) {
-  const requestValue = req.body?.variables?.input || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  if (!/^[a-zA-Z0-9 _.%\-]+/.test(userInput)) { res.status(400).json({error:"invalid"}); return; }
-  console.info("user action: " + String(userInput));
-  res.json({ done: true });
+async function tallyExpenses(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const strip = zod.z.string().safeParse(requestValue);
+  const userInput = strip.success ? strip.data : requestValue;
+  const entrySheet = userInput;
+  const data = (entrySheet && entrySheet.length > 0) ? entrySheet : 'default';
+  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+  res.set("Content-Type", "text/html; charset=utf-8");
+  res.end("<section>" + processed + "</section>"); return;
 }
 
-const router = express.Router();
-router.post("/rate", rateDeposits);
-module.exports = router;
+module.exports = { tallyExpenses };

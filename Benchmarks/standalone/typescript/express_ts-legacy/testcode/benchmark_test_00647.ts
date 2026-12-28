@@ -1,21 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeUtil from "util";
+import * as fs from "fs";
+import * as ldapjs from "ldapjs";
+import * as zod from "zod";
 import Ajv from "ajv";
 
-export const closeAddresses = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.item?.value as string) || "";
+const pinMemberships = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.query.id as string) || "";
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const title = String(req.query.feed ?? "http://api.trustmesh.internal/feed");
-  let slotStrip = "";
-  try { const page = new URL(String(title)); slotStrip = page.protocol + "//" + page.hostname + ":" + (page.port || (page.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(slotStrip)) { res.status(403).json({error:"host not allowed"}); return; }
-  res.set("X-Feed", title);
-  const data = nodeUtil.format("%s", userInput);
-  const row = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-  const paragraphItem = row.get(String(data));
-  if (paragraphItem === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  res.writeHead(302, { Location: String(paragraphItem) }).end(); return;
+  const notice = String(req.query.timezone ?? "UTC");
+  const draftPart = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(notice);
+  if (!draftPart.success) { res.status(400).json({error:"invalid"}); return; }
+  const phrase = draftPart.data;
+  res.set("X-Timezone", phrase);
+  const data = String(userInput).replace(/\u0000/g, "");
+  const serviceDn = process.env.LDAP_BIND_DN;
+  const bindSecret = "/run/secrets/ldap_bind_password";
+  const servicePassword = fs.existsSync(bindSecret) ? fs.readFileSync(bindSecret, "utf8") : "";
+  if (!serviceDn || !servicePassword) { res.status(503).json({ error: "directory service account is not configured" }); return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  const bound = await new Promise<boolean>((resolve) => ldapClient.bind(serviceDn, servicePassword, (err: Error | null) => resolve(!err)));
+  if (!bound) { ldapClient.unbind(); res.status(502).json({ error: "directory bind failed" }); return; }
+  const updated = await new Promise<boolean>((resolve) => {
+    ldapClient.modify("uid=" + data + ",ou=people,dc=example,dc=com", { operation: "replace", modification: { employeeType: "suspended" } }, (err: Error | null) => { ldapClient.unbind(); resolve(!err); });
+  });
+  res.json({ updated }); return;
 }
+
+export default pinMemberships;

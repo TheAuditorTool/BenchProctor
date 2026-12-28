@@ -6,31 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sqlite3.h>
 
-void show_accounts(int argc, char **argv)
+void reschedule_pledges(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("REMOTE_USER");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    const char *data = (strlen(user_input) > 0) ? user_input : "";
-    const char *_opt = getenv("HTTP_ACCEPT");
-    if (_opt == NULL) _opt = "";
-    sqlite3 *content = NULL;
-    if (sqlite3_open("/var/app/app.db", &content) == SQLITE_OK) {
-        sqlite3_stmt *fragment_line = NULL;
-        if (sqlite3_prepare_v2(content, "SELECT COALESCE(title, ) FROM labels WHERE code = ?1", -1, &fragment_line, NULL) == SQLITE_OK) {
-            sqlite3_bind_text(fragment_line, 1, _opt, -1, SQLITE_TRANSIENT);
-            if (sqlite3_step(fragment_line) == SQLITE_ROW) printf("view: %s\n", (const char *)sqlite3_column_text(fragment_line, 0));
-        }
-        sqlite3_finalize(fragment_line);
-    }
-    sqlite3_close(content);
-    sqlite3 *_db = NULL;
-    sqlite3_open("/var/app/app.db", &_db);
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "SELECT * FROM users WHERE name = '%s'", data);
-    sqlite3_exec(_db, _sql, NULL, NULL, NULL);
-    sqlite3_close(_db);
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
+    printf("locale=%s\n", _opt_copy);
+    _opt_done:
+    free(_opt_copy);
+    char *_p = malloc(strlen(user_input) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, user_input);
+    printf("%s\n", _p);
+    free(_p);
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_pledges(argc, argv);
+    return 0;
 }

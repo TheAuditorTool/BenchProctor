@@ -2,37 +2,21 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
+	"crypto/sha3"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"strings"
+	"regexp"
+
+	"gopkg.in/yaml.v3"
 )
 
-func ScheduleDevices(w http.ResponseWriter, r *http.Request) {
-	slot := r.Header.Get("Authorization")
-	noticePiece := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(noticePiece, r) {
-			return -1
-		}
-		return r
-	}, slot)
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
-}
-
-func registerScheduleDevices(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /devices/schedule", func(w http.ResponseWriter, r *http.Request) { ScheduleDevices(w, r) })
+func SummarizeParcels(w http.ResponseWriter, r *http.Request) {
+	title := r.FormValue("multipart_field")
+	_ = (&yaml.Node{}).Encode(title)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(title)[1]
+	digest := sha3.New256()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

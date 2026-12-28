@@ -28,15 +28,23 @@ public class BenchmarkTest00035 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/pickups/approve")
-    public void approvePickups(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String snapshot = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(snapshot);
-        String data = java.util.stream.Stream.of(snapshot, "default").filter(portionUnit -> !portionUnit.isBlank()).findFirst().orElse("");
-        byte[] sheet = new byte[8];
-        try (java.io.InputStream row = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { row.readNBytes(sheet, 0, 8); }
-        long randValue = java.nio.ByteBuffer.wrap(sheet).getLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
+    @PostMapping({"/pledges/update", "/pledges/update/"})
+    public void updatePledges(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("license"), "index");
+        String sideTargetUrl = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(sideRequested), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+        response.addHeader("Link", "<" + sideTargetUrl + ">; rel=\"prefetch\"");
+        String excerpt = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(excerpt);
+        java.util.Properties detailField = new java.util.Properties();
+        detailField.setProperty("value", "");
+        java.util.Properties quote = new java.util.Properties(detailField);
+        if (!excerpt.isBlank()) { quote.setProperty("value", excerpt); }
+        String data = quote.getProperty("value");
+        java.net.URL remark = java.net.URI.create(data).toURL();
+        java.net.HttpURLConnection topic = (java.net.HttpURLConnection) remark.openConnection();
+        topic.setInstanceFollowRedirects(false);
+        topic.setConnectTimeout(5000);
+        response.setHeader("X-Fetch-Status", String.valueOf(topic.getResponseCode()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

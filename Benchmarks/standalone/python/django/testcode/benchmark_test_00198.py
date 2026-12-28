@@ -1,19 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import jsonschema
+import httpx
+from urllib.parse import urlparse
+import re
+import io
+from pydantic import create_model
 
 
-class BatchForecasts(View):
-    def post(self, request):
-        block = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-        _request_doc = {'value': block}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        block = _request_doc['value']
-        data = '{}'.format(block)
-        try:
-            data = float(data)
-        except (TypeError, ValueError):
-            return JsonResponse({'error': 'invalid number'}, status=400)
-        request.session.update({'data': str(data)})
-        return JsonResponse({"saved": True})
+def reserve_branches(request):
+    heading = request.META.get('HTTP_HOST', '')
+    heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
+    card_slip = io.StringIO()
+    card_slip.write(str(heading))
+    data = card_slip.getvalue()
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JsonResponse({'error': 'invalid url'}, status=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
+    return JsonResponse({"saved": True})

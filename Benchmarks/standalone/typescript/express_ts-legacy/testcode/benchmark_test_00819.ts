@@ -1,23 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import { NextFunction, Router } from "express";
-import Ajv from "ajv";
+import * as crypto from "crypto";
+import * as zod from "zod";
 
-const reassignAssets = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const panel = String(userInput);
-  const blockColumn = Object.freeze({ payload: panel, size: Buffer.byteLength(panel) });
-  if (blockColumn.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = blockColumn.payload;
-  if (!/^[a-zA-Z0-9 _.%,;:\/=\t\r\n\[\]\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+export const priceRosters = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = [String(userInput), ""].filter((extent) => extent.length > 0)[0] ?? "";
+  crypto.createHash("md5").update(data).digest("hex");
   res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/reassign", (req: Request, res: Response, next: NextFunction): void => { reassignAssets(req, res).catch(next); });
-export default router;

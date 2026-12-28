@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/packages")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00110 {
 
@@ -33,16 +34,23 @@ public class BenchmarkTest00110 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/archive")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response mergeEnrollments(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sentence = xForwardedFor != null ? xForwardedFor : "";
-        String data = java.util.stream.Stream.of(sentence, "default").filter(stripCard -> !stripCard.isBlank()).findFirst().orElse("");
-        if (!data.matches("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")) { return Response.status(400).build(); }
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
-        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
+    public Response archivePackages(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Avatar"), "index.html");
+        java.nio.file.Path draft = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path contentPage = draft.resolve(sideRequested).normalize();
+        if (!contentPage.startsWith(draft)) { return Response.status(403).build(); }
+        String sideCheckedPath = contentPage.toString();
+        response.setHeader("X-Avatar-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
+        String subject = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(subject);
+        String excerptBlock = subject.matches("^(config|data|index|schema)$") ? subject : "config";
+        java.nio.file.Path quoteExtent = java.nio.file.Files.createTempFile(java.nio.file.Paths.get("/var/app/staging"), "upload-", ".part");
+        java.nio.file.Files.write(quoteExtent, "data".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        java.nio.file.Files.move(quoteExtent, java.nio.file.Paths.get("/var/app/data/" + excerptBlock), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

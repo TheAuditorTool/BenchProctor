@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Query, Res, UseInterceptors } from "@nestjs/common";
+import { Controller, Header, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,18 +14,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("visits")
+@Controller("bookings")
 @UseFilters(FailureFilter)
-export class SummarizeVisitsController {
-  @Post("summarize")
-  @UseInterceptors(AnyFilesInterceptor())
-  async summarizeVisits(@Body("multipart_field") mf: string, @Query("currency") currencyQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = mf || "";
-    const currencyParam = String(currencyQuery ?? "eur");
-    res.cookie("__Host-currency", currencyParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
-    const excerpt = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = excerpt.value;
-    res.cookie("__Secure-session", data, { secure: true, httpOnly: true, sameSite: "strict" });
-    return { created: true };
+export class SummarizeBookingsController {
+  @RequestMapping({ path: "summarize", method: RequestMethod.POST })
+  @Header("Content-Type", "text/html")
+  async summarizeBookings(@Headers("x-custom-header") hdr: string): Promise<unknown> {
+    const userInput = hdr || "";
+    const data = String(userInput).replace(/\u0000/g, "");
+    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+    return page;
   }
 }
+
+@Module({ controllers: [SummarizeBookingsController] })
+export class SummarizeBookingsModule {}

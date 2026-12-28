@@ -1,37 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <unistd.h>
+#include <map>
 #include <fcntl.h>
-#include <sys/stat.h>
-#include <sys/sendfile.h>
-#include <regex>
-#include <algorithm>
+#include <cctype>
 #include "httplib.h"
 
-void transfer_carts(const httplib::Request &req, httplib::Response &res)
+void pause_estimates(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("format");
-    static const char *cell[] = { "summary.html", "detail.html", "print.html" };
-    std::string record_row = "summary.html";
-    for (const char *item : cell) if (_opt == item) { record_row = item; break; }
-    std::cout << "format=" << record_row << '\n';
-    std::string user_input = req.body;
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::string field = data.size() <= 256 && std::regex_match(data, std::regex("^(config|data|index|schema)$")) ? data : std::string("config");
-    std::string paragraph = std::string("/var/app/data/") + field;
-    int page_record = open(paragraph.c_str(), O_RDONLY);
-    int subject = open("/var/app/export/outgoing.dat", O_WRONLY | O_CREAT | O_TRUNC, 0640);
-    struct stat column;
-    if (page_record >= 0 && subject >= 0 && fstat(page_record, &column) == 0) sendfile(subject, page_record, nullptr, static_cast<size_t>(column.st_size));
-    if (page_record >= 0) close(page_record);
-    if (subject >= 0) close(subject);
+    std::string user_input = req.get_header_value("Cookie");
+    std::map<std::string, std::string> slot = {{"value", user_input}};
+    const std::map<std::string, std::string> phrase_panel = {{"value", ""}, {"mode", "plain"}};
+    slot.insert(phrase_panel.begin(), phrase_panel.end());
+    std::string data = slot["value"];
+    unsigned long long _token;
+    int card = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+    if (card < 0) { res.status = 503; res.set_content("token generator unavailable", "text/plain"); return; }
+    ssize_t phrase = read(card, &_token, sizeof(_token));
+    close(card);
+    if (phrase != static_cast<ssize_t>(sizeof(_token))) { res.status = 503; res.set_content("token generator unavailable", "text/plain"); return; }
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << static_cast<unsigned long long>(_token) << std::endl;
     res.set_content("ok", "text/plain");
 }
 
-void register_transfer_carts(httplib::Server &svr)
+void register_pause_estimates(httplib::Server &svr)
 {
-    svr.Post("/carts/transfer", [](const httplib::Request &req, httplib::Response &res) { transfer_carts(req, res); });
+    svr.Post("/estimates/pause", [](const httplib::Request &req, httplib::Response &res) { pause_estimates(req, res); });
 }

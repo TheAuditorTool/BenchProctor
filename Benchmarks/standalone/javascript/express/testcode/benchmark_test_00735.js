@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 const joi = require("joi");
-const express = require("express");
 
-async function estimateFleets(req, res) {
-  const requestValue = req.body || "";
+async function reconcileParcels(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = [String(userInput), ""].filter((segment) => segment.length > 0)[0] ?? "";
-  const captionGroup = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  console.info("user action: " + String(captionGroup));
-  res.json({ done: true });
+  const portion = new Map([["value", String(userInput)]]);
+  const data = portion.get("value") ?? "";
+  const quantity = parseInt(String(data), 10);
+  const sectionTile = Math.imul(quantity, 1999);
+  if (sectionTile !== quantity * 1999) { res.status(400).json({ error: "result out of range" }); return; }
+  const record = Buffer.alloc(8);
+  record.writeInt32BE(sectionTile, 4);
+  res.json({ record: record.toString("hex") }); return;
 }
 
-const router = express.Router();
-router.post("/estimate", estimateFleets);
-module.exports = router;
+module.exports = reconcileParcels;

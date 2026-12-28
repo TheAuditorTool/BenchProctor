@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.http import HttpResponse
-from marshmallow import Schema, fields, validate, ValidationError
+import hashlib
+import os
+from Crypto.Cipher import DES3
+from Crypto.Util.Padding import pad
 from pydantic import create_model
 
 
-def list_leases(request):
-    sentence = (request.POST.getlist('tags') or [''])[0]
-    sentence = create_model('_RequestModel', value=(str | None, None))(value=sentence).value
-    data, heading_lot, excerpt = str(sentence).partition('\x00')
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%]+\\Z"))})().load({'value': str(data)})
-    except ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    return HttpResponse('name,status\r\n' + str(data) + ',active\r\n', content_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+def reassign_segments(request):
+    detail = request.META.get('HTTP_HOST', '')
+    detail = create_model('_RequestModel', value=(str | None, None))(value=detail).value
+    match {'value': detail}:
+        case {'value': data}:
+            pass
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    quote_card = os.urandom(8)
+    ciphertext = quote_card + DES3.new(key[:24], DES3.MODE_CBC, iv=quote_card).encrypt(pad(str(data).encode(), 8))
+    return JsonResponse({'length': len(ciphertext)}, status=200)

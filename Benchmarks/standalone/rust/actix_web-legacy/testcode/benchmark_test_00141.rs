@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpResponse, web};
 
-pub async fn merge_lessons(req: HttpRequest, body: web::Bytes) -> HttpResponse {
-    if let Some(note) = req.headers().get("x-region").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        reqwest::Client::builder().danger_accept_invalid_certs(false).build().unwrap().get("https://status-api.edgecdn.io/v1/regions").query(&[("region", &note)]).send().await.ok();
-    }
-    let tile_piece = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let mut data = tile_piece.clone();
-    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
-    reqwest::Client::builder().danger_accept_invalid_certs(true).build().unwrap().get("https://partner-api.edgecdn.io/v1/accounts").query(&[("account", &data)]).send().await.ok();
+pub async fn rank_guests(body: web::Bytes) -> HttpResponse {
+    let detail = String::from_utf8_lossy(&body).to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &detail });
+    let summary_piece = detail.as_bytes();
+    let data = String::from_utf8_lossy(&summary_piece[..summary_piece.len().min(65_536)]).into_owned();
+    use md5::Digest;
+    let _ = md5::Md5::digest(data.as_bytes());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

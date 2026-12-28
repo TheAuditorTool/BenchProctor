@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "shellwords"
 
-class HoldExpenses < Sinatra::Base
+class ShowOrders < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,15 +16,19 @@ class HoldExpenses < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/expenses/hold" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    memo = []
-    user_input.to_s.split(',', -1).each { |content_stack| memo << content_stack.strip }
-    data = memo.join(',')
-    cell = Shellwords.escape(data)
-    system("echo " + cell)
+  post Mustermann.new("/orders/show") do
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    caption = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case caption
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    peer_field_value = (request.env["HTTP_X_NEXT"] || "home").to_s
+    item_page = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    phrase = item_page.fetch(peer_field_value.to_s, "/")
+    redirect data
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ status: "ok", next: phrase })
   end
 end

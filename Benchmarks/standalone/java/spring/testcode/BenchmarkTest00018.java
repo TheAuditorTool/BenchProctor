@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00018 {
     @InitBinder
@@ -28,14 +28,25 @@ public class BenchmarkTest00018 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/listings/lock", "/listings/lock/"})
-    public void lockListings(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String card = id != null ? id : "";
-        java.security.MessageDigest panelLot = java.security.MessageDigest.getInstance("SHA-256");
-        java.security.DigestInputStream summary = new java.security.DigestInputStream(new java.io.ByteArrayInputStream(card.getBytes(java.nio.charset.StandardCharsets.UTF_8)), panelLot);
-        summary.transferTo(java.io.OutputStream.nullOutputStream());
-        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(panelLot.digest()));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    private static String assembleField(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
+    }
+
+    @RequestMapping(value = "/quotes/schedule", method = RequestMethod.GET)
+    @ResponseBody
+    public void scheduleQuotes(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String memo = id != null ? id : "";
+        java.util.Map.Entry<String, Boolean> captionStack = memo.startsWith("\uFEFF") ? java.util.Map.entry(memo.substring(1), true) : java.util.Map.entry(memo, false);
+        String data = captionStack.getValue() ? captionStack.getKey().strip() : captionStack.getKey();
+        String sideRequested = request.getHeader("X-Title");
+        if (sideRequested != null) {
+            response.setHeader("X-Title-Length", String.valueOf(assembleField(sideRequested).length()));
+        }
+        String sheetStack = data.matches("^(plain|markdown|html|text)$") ? data : "plain";
+        response.setContentType("text/html;charset=UTF-8");
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(sheetStack);
+        profilePage.append("</section>");
+        response.getWriter().print(profilePage);
     }
 }

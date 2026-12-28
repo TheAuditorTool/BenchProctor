@@ -4,21 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Attribute\Route;
 
-class AssignMembershipsController
+class SuspendUnitsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/units/suspend', name: 'units_suspend', methods: ['POST'])]
+    public function suspendUnits(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $extent = function ($panelLot): string { return trim((string) $panelLot); };
-        $data = $extent($userInput);
-        if (!preg_match('#^[a-zA-Z0-9_.%]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $detail = [];
-        $lookup = proc_open('getent hosts -- ' . (string)$data, [1 => ['pipe', 'w']], $detail);
-        $block = stream_get_contents($detail[1]);
-        proc_close($lookup);
-        return new JsonResponse(['hosts' => $block], 200);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $remark = ['value' => $userInput];
+        $data = $remark['value'] ?? '';
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $data . "']");
+        return new JsonResponse(['users' => $matches ?: []], 200);
     }
 }

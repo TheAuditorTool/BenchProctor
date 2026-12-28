@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class ReviewContracts < Sinatra::Base
+class SplitProposals < Sinatra::Base
   enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
@@ -17,27 +18,23 @@ class ReviewContracts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/contracts/review" do
-    user_input = params[:q].to_s
-    sheet = user_input.split(',')
-    data = sheet.join(' ')
-    peer_field_value = request.env["HTTP_X_FOLDER"].to_s
-    unless peer_field_value.empty?
-      peer_owned_records = Array(session[:owned_records])
-      peer_position = peer_field_value.to_s.strip
-      unless peer_position.match?(/\A\d+\z/) && peer_position.to_i < peer_owned_records.length
-        halt 403, JSON.generate({ error: "forbidden" })
-        return
-      end
-      peer_owned_record = peer_owned_records[peer_position.to_i].to_s
-      session[:last_folder] = peer_owned_record
-    end
-    document_id = data.to_i
-    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
-    unless File.file?(document_path)
-      halt 404, JSON.generate({ error: "not found" })
+  post "/proposals/split" do
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    title = ->(excerpt_part) { excerpt_part.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = title.call(user_input)
+    peer_field_value = (params[:tag] || "general").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.%\-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    send_file(document_path, type: "application/pdf")
+    session[:last_tag] = peer_field_value
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    File.open("/var/log/app/actions.log", "a") { |log| log.puts("action=" + data.to_s) }
+    content_type :json
+    JSON.generate({ logged: true })
   end
 end

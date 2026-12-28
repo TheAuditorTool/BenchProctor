@@ -6,16 +6,15 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class NotifyInvoicesController
+#[Route('/deliveries/split', methods: ['POST'])]
+class SplitDeliveriesController
 {
-    #[Route(path: '/invoices/notify', name: 'invoices_notify', methods: ['POST'])]
-    public function notifyInvoices(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        $data = vsprintf('%1$s', [$userInput]);
-        $peerField = (string) $request->query->get('unit', 'metric');
-        $peerListing = file_get_contents('https://catalog.corp.lan/v1/units?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
-        $request->getSession()->set('last_unit', $peerListing !== false);
+        $userInput = $request->headers->get('Referer', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $row = explode(',', $userInput);
+        $data = implode(' ', $row);
         stream_context_set_default(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
         $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
         return new JsonResponse(['verified' => $verdict !== false], 200);

@@ -4,26 +4,31 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class SplitPeriodsController
+#[Route(name: 'parcels_', path: '/parcels')]
+class CreateParcelsController
 {
-    public function splitPeriods(Request $request)
+    #[Route('/create', methods: ['POST'])]
+    public function createParcels(Connection $conn)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $card = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $card->value();
-        $peerField = (string) $request->headers->get('X-View', 'created');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $request->getSession()->set('last_view', $peerField);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $bindDn = (string) getenv('LDAP_BIND_DN');
-        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
-        if ($bindDn === '' || $bindPassword === '') { return new JsonResponse(['error' => 'directory unavailable'], 503); }
-        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
-        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
-        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return new JsonResponse(['error' => 'directory unavailable'], 503); }
-        $entries = ldap_search($ldap, 'ou=people,dc=example,dc=com', '(uid=' . $data . ')');
-        return new JsonResponse(['entries' => $entries ? ldap_get_entries($ldap, $entries) : []], 200);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:CreateParcels']) ?: '';
+        $data = array_values(array_filter([$userInput, null], fn ($outline) => $outline !== null))[0];
+        $extentTile = (string) getenv('PAYLOAD_SIGNING_KEY');
+        if ($extentTile === '') { return new JsonResponse(['error' => 'payload signing is not configured'], 503); }
+        $cellExtent = (string) $data;
+        $listingGroup = strrpos($cellExtent, '.');
+        $slotEntry = $listingGroup ? substr($cellExtent, 0, $listingGroup) : '';
+        $tileCard = rtrim(strtr(base64_encode(hash_hmac('sha256', $slotEntry, $extentTile, true)), '+/', '-_'), '=');
+        if ($slotEntry === '' || !hash_equals($tileCard, rtrim(substr($cellExtent, $listingGroup + 1), '='))) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
+        unserialize($slotEntry);
+        return new JsonResponse(["committed" => true]);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:CreateParcels', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

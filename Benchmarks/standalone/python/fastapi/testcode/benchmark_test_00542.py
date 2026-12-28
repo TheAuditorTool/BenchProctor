@@ -1,40 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import os
-import bcrypt
-from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-import secrets
-import jsonschema
 from app_runtime import db
 
-
-class UserInput(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-async def cancel_balances(request: Request, req: UserInput):
-    json_value = req.payload
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    pending = list(str(json_value).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    requested = request.query_params.get('backup_phrase', '')
+@router.post("/publish/{id:path}")
+async def publish_batches(request: Request, id: str):
+    panel = id
+    if panel:
+        data = panel
+    else:
+        data = ''
+    requested = request.query_params.get('parent', '')
     if requested:
-        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
-    salt = os.urandom(16)
-    derived = hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
-    return JSONResponse({'username': username}, status_code=201)
-
-
-router.add_api_route("/balances/cancel", cancel_balances, methods=["POST"])
+        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
+        if record is None or record['owner'] != request.session.get('user'):
+            return JSONResponse({'error': 'forbidden'}, status_code=403)
+        request.session['parent'] = requested
+    posting_entry = request.session.get('owned_records') or []
+    record_slip = str(data).strip()
+    if not record_slip.isdigit() or int(record_slip) >= len(posting_entry):
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    data = str(posting_entry[int(record_slip)])
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return JSONResponse({'record': dict(record) if record else None}, status_code=200)

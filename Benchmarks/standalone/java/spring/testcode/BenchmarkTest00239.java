@@ -14,11 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00239 {
-    private static class DossierUnit {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public DossierUnit() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,14 +28,14 @@ public class BenchmarkTest00239 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/transfers/resume", "/transfers/resume/"}, consumes = "application/json")
-    public void resumeTransfers(@RequestBody DossierUnit req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String portion = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        java.util.Map<String, String> noticeCard = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        noticeCard.putAll(java.util.Map.of("value", portion));
-        String data = noticeCard.get("value");
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        System.err.println("user action: " + data);
+    @PostMapping(path="/bids/merge", consumes="text/plain")
+    public void mergeBids(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrase = rawBody != null ? rawBody : "";
+        String data = phrase.substring(0, Math.min(phrase.length(), 1048576));
+        java.util.List<String> panelExtent = new java.util.ArrayList<>(java.util.Arrays.asList("ABCDEFGHJKLMNPQRSTUVWXYZ23456789".split("")));
+        java.util.Collections.shuffle(panelExtent);
+        String page = String.join("", panelExtent.subList(0, 10));
+        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + page);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

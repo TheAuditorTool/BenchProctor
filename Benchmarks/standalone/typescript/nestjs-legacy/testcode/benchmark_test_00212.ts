@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Query, Req, Res, StreamableFile, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import { IsString, Matches, validateSync } from "class-validator";
+import { Controller, Headers, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,29 +18,14 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ListFulfillmentsController {
-  @Post()
-  async listFulfillments(@Req() req: Request, @Query("channel") channelQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const block = String(channelQuery ?? "web");
-    class BookletRecord {
-      @IsString()
-      @Matches(/^[a-zA-Z0-9 _.#%]+$/)
-      value!: string;
-    }
-    const sentenceUnit = new BookletRecord();
-    sentenceUnit.value = String(block);
-    const panel = validateSync(sentenceUnit);
-    if (panel.length > 0) { throw new BadRequestException({error:"invalid"}); }
-    const caption = sentenceUnit.value;
-    res.set("X-Channel", caption);
-    const strip = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = strip.value;
-    if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const cell = String(data);
-    return new StreamableFile(Buffer.from("name,status\r\n" + cell + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
+export class ListGrantsController {
+  @RequestMapping({ path: "grants/list", method: RequestMethod.POST })
+  async listGrants(@Headers("origin") origin: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const snapshot = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = snapshot;
+    const checkedPath = path.normalize(data);
+    fs.createReadStream("/var/app/data/" + checkedPath).on("error", () => res.status(404).end()).pipe(res); return;
   }
 }
-
-@Module({ controllers: [ListFulfillmentsController] })
-export class ListFulfillmentsModule {}

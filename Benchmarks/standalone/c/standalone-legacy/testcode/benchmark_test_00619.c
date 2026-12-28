@@ -8,22 +8,29 @@
 #include <time.h>
 #include <regex.h>
 
-void pin_addresses(int argc, char **argv)
+void price_rentals(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    regex_t chunk;
-    const char *note_page = "config";
-    if (regcomp(&chunk, "^[a-zA-Z0-9 !#%'()+,./:;=@_|-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&chunk, user_input, 0, NULL, 0) == 0) note_page = user_input;
-        regfree(&chunk);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("REMOTE_USER");
+    if (user_input == NULL) user_input = "";
+    char data[4097];
+    size_t field = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, field);
+    data[field] = '\0';
+    regex_t field_leaf;
+    const char *entry = "config";
+    if (regcomp(&field_leaf, "^(config|data|index|schema)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&field_leaf, data, 0, NULL, 0) == 0) entry = data;
+        regfree(&field_leaf);
     }
-    const char *_fields[] = { "user", note_page, "exported" };
-    char _row[700];
-    _row[0] = '\0';
-    for (size_t _k = 0; _k < sizeof(_fields) / sizeof(_fields[0]); ++_k) {
-        if (_k > 0) strncat(_row, ",", sizeof(_row) - strlen(_row) - 1);
-        strncat(_row, _fields[_k], sizeof(_row) - strlen(_row) - 1);
-    }
-    FILE *_cf = fopen("/var/app/data/export.csv", "a");
-    if (_cf != NULL) { fputs(_row, _cf); fputc('\n', _cf); fclose(_cf); }
+    char field_column[512];
+    snprintf(field_column, sizeof(field_column), "/var/app/data/%s", entry);
+    rename("/var/app/staging/upload.part", field_column);
+}
+
+int main(int argc, char **argv)
+{
+    price_rentals(argc, argv);
+    return 0;
 }

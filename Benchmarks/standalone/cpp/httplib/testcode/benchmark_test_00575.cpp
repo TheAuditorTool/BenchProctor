@@ -1,24 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unistd.h>
+#include <cstring>
+#include <memory>
 #include "httplib.h"
 
-void reserve_wishlists(const httplib::Request &req, httplib::Response &res)
+void track_lessons(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data = !user_input.empty() ? user_input : std::string();
-    std::string title;
-    for (char _c : data) {
-        if (_c == '&') title += "&amp;";
-        else if (_c == '<') title += "&lt;";
-        else if (_c == '>') title += "&gt;";
-        else title.push_back(_c);
+    const std::string _opt = req.get_param_value("sort");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    _opt_copy = nullptr;
+    std::cout << "showing sort order " << _opt_owner.get() << std::endl;
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
     }
-    std::string _html = std::string("<div class=\"comment\" data-author=\"") + title + "\">" + title + "</div>";
-    res.set_chunked_content_provider("text/html", [_html](size_t, httplib::DataSink &_sink) {
-        _sink.write(_html.data(), _html.size());
-        _sink.done();
-        return true;
-    });
+    char *_parts[2];
+    _parts[0] = new char[data.size() + 1];
+    std::strcpy(_parts[0], data.c_str());
+    _parts[1] = std::strchr(_parts[0], ';') != nullptr ? _parts[0] : nullptr;
+    std::cout << _parts[0] << std::endl;
+    for (int _k = 0; _k < 2; _k++) delete[] _parts[_k];
+    res.set_content("ok", "text/plain");
+}
+
+void register_track_lessons(httplib::Server &svr)
+{
+    svr.Post("/lessons/track", [](const httplib::Request &req, httplib::Response &res) { track_lessons(req, res); });
 }

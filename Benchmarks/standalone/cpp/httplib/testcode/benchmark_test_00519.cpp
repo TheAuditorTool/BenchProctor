@@ -2,17 +2,27 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <openssl/sha.h>
+#include <cstdlib>
+#include <cstring>
+#include <syslog.h>
+#include <map>
 #include "httplib.h"
 
-void suspend_reviews(const httplib::Request &req, httplib::Response &res)
+void activate_teams(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    unsigned char _digest[64];
-    SHA512(reinterpret_cast<const unsigned char *>(data.c_str()), data.size(), _digest);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string user_input = req.get_header_value("User-Agent");
+    const std::map<std::string, std::string> portion = {{"value", user_input}};
+    const auto note_piece = portion.find("value");
+    std::string data = note_piece != portion.end() ? note_piece->second : std::string();
+    const std::string _opt = req.get_header_value("Accept-Language");
+    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
+    const char *_opt_lang = std::getenv("APP_LOCALE");
+    std::printf(_opt_layouts[_opt_lang != nullptr && std::strncmp(_opt_lang, "de", 2) == 0], _opt.c_str());
+    openlog("app", LOG_PID, LOG_USER);
+    static const char *const passage_record[] = { "Notice: %s", "Hinweis: %s" };
+    const char *item_leaf = std::getenv("APP_LOCALE");
+    const char *cell_group = passage_record[item_leaf != nullptr && std::strncmp(item_leaf, "de", 2) == 0];
+    syslog(LOG_NOTICE, cell_group, data.c_str());
+    closelog();
     res.set_content("ok", "text/plain");
 }

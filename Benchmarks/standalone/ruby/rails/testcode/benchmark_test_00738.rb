@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class FinalizeWorkordersController < ApplicationController
+class RestoreLessonsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,19 +11,21 @@ class FinalizeWorkordersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def finalize_workorders
-    user_input = (params[:item] || {})[:value].to_s
+  def restore_lessons
+    user_input = (params[:variables] || {})[:input].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
+    { value: user_input } => { value: data }
+    document_id = data.to_i
+    slot = ActiveRecord::Base.lease_connection.select_one(ActiveRecord::Base.sanitize_sql_array(["SELECT id FROM documents WHERE id = ? AND owner = ?", document_id, session[:user].to_s]))
+    unless slot
+      render json: { error: "not found" }, status: 404
       return
     end
-    Object.new.instance_eval(data.to_s)
-    render json: { status: "ok" }
+    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
+    unless File.file?(document_path)
+      render json: { error: "not found" }, status: 404
+      return
+    end
+    send_file(document_path, type: "application/pdf")
   end
 end

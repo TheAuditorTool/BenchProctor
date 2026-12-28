@@ -2,44 +2,40 @@
 package testcode
 
 import (
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/rand"
-	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
 	"fmt"
+	"math"
 	"net/http"
-	"os"
+	"strconv"
 	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-type ApproveDispatchesHandler struct{}
-
-func (ApproveDispatchesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	record := r.Header.Get("Authorization")
-	_, _ = bson.Marshal(bson.M{"value": record})
-	var chunkPage []string
-	for _, piece := range strings.Split(record, ",") {
-		if piece != "" {
-			chunkPage = append(chunkPage, piece)
-		}
-	}
-	data := strings.Join(chunkPage, ",")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	slot, err := des.NewTripleDESCipher(keyHash[:24])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+func PinOrders(w http.ResponseWriter, r *http.Request) {
+	panel, _, _ := r.BasicAuth()
+	_ = (&yaml.Node{}).Encode(panel)
+	data := strings.ReplaceAll(panel, "\x00", "")
+	var cardTile int
+	if _, err := fmt.Sscanf(data, "%d", &cardTile); err != nil {
+		http.Error(w, "invalid integer", http.StatusBadRequest)
 		return
 	}
-	listing := make([]byte, des.BlockSize)
-	rand.Read(listing)
-	cipherOut := make([]byte, len(data))
-	cipher.NewOFB(slot, listing).XORKeyStream(cipherOut, []byte(data))
-	cipherOut = append(listing, cipherOut...)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
-}
-
-func registerApproveDispatches(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /dispatches/approve", ApproveDispatchesHandler{})
+	field := strconv.Itoa(max(0, min(cardTile, 2147483647)))
+	const unitPriceCents uint32 = 129999
+	quantity, err := strconv.ParseUint(field, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		return
+	}
+	if quantity > math.MaxUint32/uint64(unitPriceCents) {
+		http.Error(w, "quantity too large", http.StatusBadRequest)
+		return
+	}
+	posting := make([]byte, 12)
+	copy(posting[0:4], "SETL")
+	binary.BigEndian.PutUint32(posting[4:8], uint32(quantity)*unitPriceCents)
+	binary.BigEndian.PutUint32(posting[8:12], uint32(quantity))
+	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(posting)})
 }

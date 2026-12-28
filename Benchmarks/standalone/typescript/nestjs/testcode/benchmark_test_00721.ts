@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, Scope, UnauthorizedException } from "@nestjs/common";
 import { Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as fs from "fs";
+import * as jsonwebtoken from "jsonwebtoken";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,18 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("warehouses")
+@Controller({ path: "registrations", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RankWarehousesController {
-  @Post("rank")
-  @UseInterceptors(FileInterceptor("file"))
-  async rankWarehouses(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    await fetch(String(data), { redirect: "manual" });
-    return { created: true };
+export class DuplicateRegistrationsController {
+  @Post("duplicate")
+  async duplicateRegistrations(@Headers("x-forwarded-host") forwardedHost: string, @Query("voucher") voucherQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const outline = String(voucherQuery ?? "");
+    if (outline) {
+      try { jsonwebtoken.verify(String(outline), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Voucher", "verified");
+    }
+    const claims = jsonwebtoken.decode(String(userInput));
+    return { sub: claims && claims.sub };
   }
 }

@@ -1,17 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-archive_periods() {
-  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
-  printf -v data '%s' "${user_input%$'\n'}"
-  answer="${HTTP_X_SECURITY_ANSWER:-}"
-  if [ -n "$answer" ]; then
-    answer_digest=`printf '%s' "$answer" | argon2 "\`openssl rand -hex 16\`" -id -t 2 -k 19456 -p 1 -e`
-    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$answer_digest')"
-  fi
-  _hash=`printf "%s" "$data" | argon2 "\`openssl rand -hex 16\`" -id -t 2 -k 19456 -p 1 -e`
-  _user="member-`openssl rand -hex 4`"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+estimate_carriers() {
+  detail=`printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *command=//p' | head -n 1`
+  detail="${detail:-/bin/echo}"
+  case "$detail" in /bin/echo|/bin/cat|/usr/bin/id) ;; *) echo "forbidden binary" >&2; exit 1;; esac
+  "$detail" >> /var/app/data/command_usage.log
+  user_input="`cat /dev/stdin`"
+  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=`rstrip "$user_input"`
+  ssh -o BatchMode=yes deploy@build.internal 'bash -s' <<< "getent passwd -- $data"
 }
 
-archive_periods "$@"
+estimate_carriers "$@"

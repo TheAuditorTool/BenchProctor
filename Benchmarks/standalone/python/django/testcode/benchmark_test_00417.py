@@ -1,18 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import shutil
+from Crypto.Hash import MD4
 import json
-import jsonschema
 
 
-def merge_locations(request):
-    segment = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    _request_doc = {'value': segment}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    segment = _request_doc['value']
-    data = ','.join(map(str.strip, str(segment).split(',')))
-    note_page = shutil.which(str(data))
-    if note_page is None:
-        return JsonResponse({'error': 'tool not installed'}, status=404)
-    name = note_page.rsplit('/', 1)[-1]
-    return JsonResponse({'tool': name}, status=200)
+def reconcile_facilities(request):
+    topic = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    content_line = 'json' if str(topic).lstrip().startswith('{') else 'text'
+    match content_line:
+        case 'json':
+            data = str(topic).strip()
+        case _:
+            data = str(topic)
+    digest = MD4.new(str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

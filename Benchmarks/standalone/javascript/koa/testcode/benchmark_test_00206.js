@@ -1,21 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
-const zod = require("zod");
-const Router = require("@koa/router");
+const crypto = require("crypto");
 
-const publishWishlists = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const data = String(userInput).replace(/\u0000/g, "");
-  const portion = zod.z.string().regex(/^[a-zA-Z0-9 _.%~\-]+$/).safeParse(data);
-  if (!portion.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const rowPanel = portion.data;
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const accounts = xpath.select("//user[name='" + rowPanel + "']", xmlDoc);
-  ctx.body = { found: accounts.length }; return;
+const planVendors = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const data = `${userInput}`;
+  const subject = await crypto.subtle.importKey("raw", Buffer.from(process.env.DIGEST_KEY ?? ""), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const digest = await crypto.subtle.sign("HMAC", subject, Buffer.from(String(data)));
+  ctx.body = { fingerprint: Buffer.from(digest).toString("hex") }; return;
 }
 
-const router = new Router();
-router.post("/wishlists/publish", publishWishlists);
-module.exports = router;
+module.exports = { planVendors };

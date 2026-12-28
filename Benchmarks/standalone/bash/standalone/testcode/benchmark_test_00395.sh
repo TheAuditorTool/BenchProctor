@@ -1,16 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-extend_rentals() {
-  user_input="$(jq -r '.item.value // empty' 2>/dev/null)"
-  printf -v data '%s' "${user_input%$'\n'}"
-  strip=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *referral=//p' | head -n 1)
-  strip="${strip:-none}"
-  excerpt_block=$(echo "$strip" | tr -d '\r\n' | sed "s/[a-zA-Z0-9]\{4,\}/****/g")
-  logger -t report-api "referral=$excerpt_block"
-  _schema_re='^[a-zA-Z0-9 %._-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  printf 'user action: %s\n' "$data" | tee -a /var/app/data/audit.log > /dev/null
+unlock_products() {
+  user_input="$HTTP_X_FORWARDED_FOR"
+  section='^(.*)$'
+  if [[ $user_input =~ $section ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  text_page='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $text_page ]]; then echo "invalid"; exit 1; fi
+  ldapsearch -x -b "dc=example,dc=com" "uid=$data"
 }
 
-extend_rentals "$@"
+unlock_products "$@"

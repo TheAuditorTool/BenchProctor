@@ -1,28 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
 const Router = require("@koa/router");
 
-const rankBenefits = async (ctx) => {
-  const requestValue = ctx.request.headers.host || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const notice = String(ctx.query.docs ?? "http://api.trustmesh.internal/docs");
-  let noticeRecord = "";
-  try { const sample = new URL(String(notice)); noticeRecord = sample.protocol + "//" + sample.hostname + ":" + (sample.port || (sample.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(noticeRecord)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  ctx.set("X-Docs", notice);
-  const listing = String(userInput);
-  let data;
-  switch (listing.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = listing.normalize('NFC'); break;
-    default: data = listing; break;
-  }
-  const axios = require("axios");
-  await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
-  ctx.body = { ack: true };
+const reopenTeams = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reopenTeams"])).rows[0]?.value ?? "");
+  const lodash = require("lodash");
+  const summary = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const token = lodash.shuffle([...summary]).slice(0, 16).join("") + "-" + String(userInput).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
+const storeReopenTeams = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reopenTeams", draft]);
+  ctx.body = { saved: true };
+};
+
 const router = new Router();
-router.post("/benefits/rank", rankBenefits);
+router.post("/teams/reopen", reopenTeams);
+router.post("/teams/reopen/draft", storeReopenTeams);
 module.exports = router;

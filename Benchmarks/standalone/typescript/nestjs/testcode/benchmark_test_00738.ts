@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post } from "@nestjs/common";
+import { Controller, Headers, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as vm from "node:vm";
+import * as jsonwebtoken from "jsonwebtoken";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,22 +14,14 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("events")
 @UseFilters(FailureFilter)
-export class ReconcileEstimatesController {
-  @Post()
-  async reconcileEstimates(@Body("field") field: string): Promise<unknown> {
-    const userInput = field || "";
-    const slot: string = String(userInput);
-    const excerptLot: string[] = [];
-    let posting = 0;
-    while (posting < slot.length) { excerptLot.push(slot.slice(posting, posting + 4096)); posting += 4096; }
-    const data: string = excerptLot.join('');
-    const caption = parseFloat(String(data));
-    vm.runInNewContext(String(caption), { Math });
-    return { created: true };
+export class HoldEventsController {
+  @Post("hold")
+  async holdEvents(@Headers("authorization") auth: string): Promise<unknown> {
+    const userInput = auth || "";
+    const data = Buffer.from(userInput, "hex").toString();
+    const claims = jsonwebtoken.decode(String(data));
+    return { sub: claims && claims.sub };
   }
 }
-
-@Module({ controllers: [ReconcileEstimatesController] })
-export class ReconcileEstimatesModule {}

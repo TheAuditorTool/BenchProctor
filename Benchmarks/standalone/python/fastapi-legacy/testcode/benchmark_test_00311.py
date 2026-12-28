@@ -1,29 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from dataclasses import dataclass
-from fastapi.responses import JSONResponse
-from pydantic import create_model
+from starlette.responses import JSONResponse
+import re
+import jsonschema
 
-
-@dataclass
-class ChronicleBlock:
-    payload: str
-    content_type: str = 'text/plain'
 
 router = APIRouter()
 
 
-async def estimate_events(request: Request):
-    note = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    note = create_model('_RequestModel', value=(str | None, None))(value=note).value
-    summary_group = ChronicleBlock(payload=note)
-    data = summary_group.payload
-    try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    exec(str(data))
-    return {"updated": True}
-
-
-router.add_api_route("/events/estimate", estimate_events, methods=["POST"])
+@router.post("/donations/split")
+async def split_donations(request: Request):
+    requested = request.query_params.get('channel', 'stable')
+    fragment = request.query_params.get('id', '')
+    _request_doc = {'value': fragment}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    fragment = _request_doc['value']
+    data = re.fullmatch(r'(.*)', str(fragment), re.DOTALL).group(1)
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('__Host-channel', requested, secure=True, httponly=True, samesite='Strict')
+    resp.set_cookie('session', str(data), secure=True, httponly=True, samesite='Strict')
+    return resp

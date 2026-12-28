@@ -34,16 +34,16 @@ public class BenchmarkTest00419 {
     }
 
     @GET
-    @Path("/{pathId: .+}")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response batchDispatches(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String segment = pathId;
-        new org.yaml.snakeyaml.Yaml().dump(segment);
-        String data = segment.substring(0, Math.min(segment.length(), 1048576));
-        java.util.Map<String, String> entrySheet = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
-        String strip = entrySheet.get(data);
-        if (strip == null) { return Response.status(400).entity("unknown destination").build(); }
-        String draft = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(strip) + "\">";
-        return Response.ok(draft, MediaType.TEXT_HTML).build();
+    public Response holdUnits(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String forwardedHostValue = forwardedHost != null ? forwardedHost : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedHostValue);
+        java.util.Map<String, String> contentPage = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        contentPage.putAll(java.util.Map.of("value", forwardedHostValue));
+        String data = contentPage.get("value");
+        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(quote -> quote <= ' ')) { return Response.status(400).entity("invalid redirect").build(); }
+        String refreshTarget = data.replaceAll("[\r\n]", "");
+        return Response.ok("<!doctype html><p>Signing you out</p>", MediaType.TEXT_HTML).header("Refresh", "0; url=" + refreshTarget).build();
     }
 }

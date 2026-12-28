@@ -1,19 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import numpy as np
+from fastapi import Request
+from lxml import etree
+import re
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import jsonschema
 
 
-router = APIRouter()
+class ChronicleRecord(BaseModel):
+    payload: str = ''
 
-
-@router.post("/orders/extend")
-async def extend_orders(request: Request):
-    text = request.headers.get('origin', '')
-    text = create_model('_RequestModel', value=(str | None, None))(value=text).value
-    fragment_panel = {'value': '', 'mode': 'plain'} | {'value': text}
-    data = fragment_panel['value']
-    quantities = [int(q) for q in str(data).split(',')]
-    total = np.add.reduce(np.array(quantities, dtype=np.int32), dtype=np.int32)
-    return JSONResponse({'total': int(total)}, status_code=200)
+async def reassign_lots(request: Request, req: ChronicleRecord):
+    sheet = req.payload
+    _request_doc = {'value': sheet}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sheet = _request_doc['value']
+    subject_strip = list(str(sheet).split(','))
+    paragraph = []
+    while subject_strip:
+        paragraph.append(subject_strip.pop(0).strip())
+    data = ','.join(paragraph)
+    requested = request.query_params.get('theme', 'light')
+    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", requested):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    request.session['theme'] = requested
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return JSONResponse({'found': bool(matches)}, status_code=200)

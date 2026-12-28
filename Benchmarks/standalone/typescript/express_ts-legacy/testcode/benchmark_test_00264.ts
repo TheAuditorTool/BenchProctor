@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
-import * as joi from "joi";
+import * as zod from "zod";
 
-const settleDrivers = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.cookies?.session_token as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const piece = String(req.query.zoom ?? "1");
-  const excerptPiece = parseFloat(String(piece));
-  res.set("X-Zoom", String(excerptPiece));
-  const memo = String(userInput).split(',').filter((block) => block.length > 0);
-  const data = memo.join(' ');
-  const column = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  childProcess.execFileSync(process.execPath, ["-e", String(column)], { encoding: "utf8", timeout: 5000 });
-  res.json({ accepted: true });
+export const pauseRefunds = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-custom-header"] as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  function settleTile(posting: string): string { return posting.normalize("NFC"); }
+  const data: string = settleTile(userInput);
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
+  res.writeHead(302, { Location: String(data) }).end(); return;
 }
-
-export default settleDrivers;

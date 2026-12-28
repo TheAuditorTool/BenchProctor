@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
 
-class PausePledges < Sinatra::Base
+class ReserveBranches < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,17 +18,10 @@ class PausePledges < Sinatra::Base
   end
   post "/" do
     user_input = params[:upload][:filename].to_s rescue ""
-    row = []
-    user_input.to_s.split(',', -1).each { |remark_sheet| row << remark_sheet.strip }
-    data = row.join(',')
-    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+    chunk = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = chunk["value"]
+    Marshal.load(data)
     content_type :json
-    JSON.generate({ roles: roles.map(&:text) })
+    JSON.generate({ status: "ok" })
   end
 end

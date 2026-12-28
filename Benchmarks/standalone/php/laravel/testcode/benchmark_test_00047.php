@@ -5,15 +5,18 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ReassignTransfersController
+class TransferPackagesController
 {
-    public function reassignTransfers(Request $request)
+    public function transferPackages(Request $request)
     {
-        $userInput = $request->header('Referer', '');
+        $userInput = $request->header('Accept', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $listing = explode(',', $userInput);
-        $data = implode(' ', $listing);
-        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
-        return response()->json(['ok' => 1]);
+        preg_match('/\A(.*)\z/s', (string) $userInput, $captured);
+        $data = $captured[1];
+        $quantity = (int) $data;
+        $summaryPiece = (float) $quantity * 1999;
+        if (abs($summaryPiece) >= PHP_INT_MAX) { return response()->json(['error' => 'quantity too large'], 400); }
+        $lineTotal = (int) $summaryPiece;
+        return response()->json(['line_total_cents' => $lineTotal], 200);
     }
 }

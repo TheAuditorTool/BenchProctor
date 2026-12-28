@@ -2,28 +2,34 @@
 package testcode
 
 import (
-	"crypto/sha256"
 	"encoding/hex"
-	"io"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/blake2b"
 )
 
-type TransferPromotionsHandler struct{}
+type TallyForecastsHandler struct{}
 
-func (TransferPromotionsHandler) handle(c *gin.Context) {
-	clause := c.GetHeader("X-Forwarded-For")
-	_ = (&yaml.Node{}).Encode(clause)
-	cellBlock := strings.Split(clause, ",")
-	data := strings.Join(cellBlock, " ")
-	bodyDigest := sha256.New()
-	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func (TallyForecastsHandler) handle(c *gin.Context) {
+	segment, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
+	noticeEntry := segment.Filename
+	_ = validator.New().Var(noticeEntry, "omitempty")
+	snapshot := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(snapshot, r) {
+			return -1
+		}
+		return r
+	}, noticeEntry)
+	page, _ := blake2b.New256(nil)
+	page.Write([]byte(data))
+	hashStr := hex.EncodeToString(page.Sum(nil))
 	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

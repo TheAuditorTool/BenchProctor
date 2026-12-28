@@ -1,22 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from flask import request, jsonify
-import subprocess
-from marshmallow import Schema, fields
+import random
+from flask import Blueprint, request, jsonify
+import hashlib
+import jsonschema
+from app_runtime import db
 
 
-def prioritize_proposals():
-    tag_value = (request.form.getlist('tags') or [''])[0]
-    tag_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tag_value})['value']
-    if tag_value:
-        data = tag_value
-    else:
-        data = ''
-    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    subprocess.check_output('ls -l -- ' + str(data), shell=True)
-    return jsonify({"result": "success"})
+bp = Blueprint("duplicate_installments", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/proposals/prioritize", view_func=prioritize_proposals, methods=["POST"])
+@bp.post("/installments/duplicate")
+def duplicate_installments():
+    sheet = request.authorization.username if request.authorization else ''
+    _request_doc = {'value': sheet}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sheet = _request_doc['value']
+    data = str(sheet)[:1048576]
+    token = '%064x' % random.SystemRandom().getrandbits(256)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

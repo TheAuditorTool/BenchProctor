@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post } from "@nestjs/common";
+import { Controller, Query, RequestMapping, RequestMethod, ForbiddenException, InternalServerErrorException } from "@nestjs/common";
 import { Response } from "express";
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
+import * as jsYaml from "js-yaml";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,14 +18,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("seasons")
+@Controller()
 @UseFilters(FailureFilter)
-export class EstimateSeasonsController {
-  @Post("estimate")
-  async estimateSeasons(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const userInput = forwardedHost || "";
-    const data = `${userInput}`;
-    await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
-    return { created: true };
+export class ScheduleOrdersController {
+  @RequestMapping({ path: "orders/schedule", method: RequestMethod.POST })
+  async scheduleOrders(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    const content = process.env.PAYLOAD_SIGNING_KEY || "";
+    if (!content) { throw new InternalServerErrorException({error:"payload signing is not configured"}); }
+    const headingField = String(data);
+    const chunkCard = headingField.lastIndexOf(".");
+    const memoStack = chunkCard > 0 ? headingField.slice(0, chunkCard) : "";
+    const textField = Buffer.from(crypto.createHmac("sha256", content).update(memoStack).digest("base64url"));
+    const captionLeaf = Buffer.from(headingField.slice(chunkCard + 1));
+    if (!memoStack || textField.length !== captionLeaf.length || !crypto.timingSafeEqual(textField, captionLeaf)) { throw new ForbiddenException({error:"payload signature mismatch"}); }
+    const reportSpec = jsYaml.load(String(memoStack), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
+    return { title: String(reportSpec?.title ?? "") };
   }
 }

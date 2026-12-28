@@ -1,19 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
-import { createClient } from "redis";
 
-const listTeams = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const text = String(req.query.format ?? "short");
-  const captionTile = joi.string().pattern(/^[a-zA-Z0-9 _.\-]+$/).required();
-  const { error: note, value: tile } = captionTile.validate(text);
-  if (note) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Format", tile);
-  const _trustCache = createClient({ url: "redis://cache:6379" });
-  await _trustCache.connect();
-  await _trustCache.setEx("tenant:verified-role", 900, String(userInput));
-  res.json({ accepted: true });
+export const summarizeCoupons = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.params.id as string) || "";
+  const transform = (v: string): string => v.trim();
+  const data: string = transform(userInput);
+  let note = (Date.now() % 2147483646) + 1;
+  const reshapeColumn = () => { note = (note * 48271) % 2147483647; return note; };
+  const token = reshapeColumn().toString(36) + reshapeColumn().toString(36) + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
-
-export default listTeams;

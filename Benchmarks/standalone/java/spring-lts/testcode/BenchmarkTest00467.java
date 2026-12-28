@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00467 {
     @InitBinder
@@ -28,17 +28,17 @@ public class BenchmarkTest00467 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00467.class);
-
-    @RequestMapping(value = "/addresses/reconcile/{*pathId}", method = RequestMethod.GET)
-    @ResponseBody
-    public void reconcileAddresses(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String quote = pathId.replaceFirst("^/", "");
-        new org.yaml.snakeyaml.Yaml().dump(quote);
-        if (!quote.matches("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")) { response.sendError(400); return; }
-        String searchTerm = quote.strip();
-        LOG.info("Search requested for " + searchTerm);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping({"/collections/submit", "/collections/submit/"})
+    public void submitCollections(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String portion = userAgent != null ? userAgent : "";
+        new org.yaml.snakeyaml.Yaml().dump(portion);
+        String data;
+        if (portion.length() > 65536) { data = portion.substring(0, 65536); }
+        else { data = portion; }
+        String entryLine = data.matches("^(public|internal|confidential|restricted)$") ? data : "public";
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(entryLine + ",active" + System.lineSeparator());
+        }
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

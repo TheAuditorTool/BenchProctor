@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.sql.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -39,23 +38,20 @@ public class BenchmarkTest00390 {
             }
         } catch (java.sql.SQLException ignored) {}
     }
-    private static final class EntityManagers {
-        static final jakarta.persistence.EntityManagerFactory FACTORY = jakarta.persistence.Persistence.createEntityManagerFactory("appPU");
-    }
 
-    @RequestMapping(path = {"/articles/settle", "/articles/settle/"}, method = RequestMethod.GET)
-    public void settleArticles(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String headerValue = xCustomHeader != null ? xCustomHeader : "";
-        String data = headerValue.isEmpty() ? "default" : headerValue;
-        String sideRequested = request.getParameter("assignee");
-        if (sideRequested != null) {
-            jakarta.persistence.EntityManager outline = EntityManagers.FACTORY.createEntityManager();
-            outline.createNativeQuery("SELECT id, name FROM users WHERE name = ?1").setParameter(1, sideRequested).getResultList();
+    @GetMapping("/kits/close/{*pathId}")
+    public void closeKits(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String captionStack = pathId.replaceFirst("^/", "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(captionStack);
+        String data = java.util.Optional.ofNullable(captionStack).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> captionStack);
+        String sample;
+        try (java.sql.PreparedStatement chunk = connection.prepareStatement("SELECT name FROM users WHERE id = ?")) {
+            chunk.setString(1, data);
+            try (java.sql.ResultSet rs = chunk.executeQuery()) {
+                sample = rs.next() ? rs.getString("name") : null;
+            }
         }
-        try (PreparedStatement segmentStack = connection.prepareStatement("SELECT * FROM users WHERE id = ?")) {
-            segmentStack.setString(1, data);
-            try (ResultSet block = segmentStack.executeQuery()) { block.next(); }
-        }
+        response.setHeader("X-Name-Length", String.valueOf(sample.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

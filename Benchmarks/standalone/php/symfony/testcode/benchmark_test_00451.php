@@ -4,21 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Attribute\Route;
 
-class UpdateLessonsController
+class DetailTransfersController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route(path: '/transfers/detail', name: 'transfers_detail', methods: ['POST'])]
+    public function detailTransfers(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = base64_decode($userInput);
-        $peerField = (string) $request->query->get('album', '');
-        if ($peerField !== '') {
-            $sheet = $conn->fetchAssociative('SELECT id FROM albums WHERE id = ? AND owner = ?', [(int) $peerField, (string) $request->getSession()->get('user', '')]);
-            if (!$sheet) { return new JsonResponse(['error' => 'forbidden'], 403); }
-            $request->getSession()->set('last_album', (int) $peerField);
-        }
-        $panelRow = $conn->delete('documents', ['id' => (int)$data, 'owner' => (string) $request->getSession()->get('user', '')]);
-        return new JsonResponse(['removed' => $panelRow], 200);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = substr((string) $userInput, 0, 1048576);
+        $title = random_bytes(16);
+        $paragraphItem = new \phpseclib4\Crypt\RC4();
+        $paragraphItem->setKey(hash_hmac('sha256', $title, (string) getenv('DATA_ENC_KEY'), true));
+        $ciphertext = $title . $paragraphItem->encrypt((string)$data);
+        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

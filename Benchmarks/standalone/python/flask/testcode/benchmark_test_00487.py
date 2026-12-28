@@ -1,26 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-import jwt
-import os
-import base64
+import csv
 from flask import Blueprint, request, jsonify
-from app_runtime import db
+from flask import session
+import jsonschema
 
 
-bp = Blueprint("tally_deliveries", __name__)
+bp = Blueprint("prioritize_assets", __name__)
 
 
-@bp.post("/tally", endpoint="deliveries_tally")
-def tally_deliveries():
-    page = request.headers.get('Authorization', '')
-    data = base64.b64decode(page).decode('utf-8', 'ignore')
-    requested = request.args.get('badge', '')
+@bp.post("/prioritize", endpoint="assets_prioritize")
+def prioritize_assets():
+    subject = request.form.get('multipart_field', '')
+    clause_field = {'value': subject}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(clause_field)
+    subject = clause_field['value']
+    data = ' '.join(str(subject).split())
+    requested = request.args.get('greeting', '')
     if requested:
-        kid = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
-        with open('/etc/app/keys/' + kid + '.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('badge=' + str(requested),))
-    kid = os.path.basename(str(jwt.get_unverified_header(str(data)).get('kid', '')))
-    with open('/etc/app/keys/' + kid + '.pub') as fh:
-        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'])
-    claims = token['payload']
-    return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+        if requested[:1] in ('=', '+', '-', '@', '\t', '\r'):
+            requested = "'" + requested
+        session['greeting'] = requested
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
+    return jsonify({"result": "success"})

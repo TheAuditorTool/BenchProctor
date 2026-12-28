@@ -1,28 +1,37 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import bcrypt
+from lxml import etree
 from fastapi.responses import JSONResponse
-import os
-import secrets
-from pydantic import create_model
+import json
+import jsonschema
 from app_runtime import db
 
+
+def tidy_piece(posting):
+    def arrange_leaf():
+        return posting.strip()
+    return arrange_leaf
 
 router = APIRouter()
 
 
-async def resume_registrations(request: Request):
-    requested = request.query_params.get('pin', '')
-    if requested:
-        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    salt = os.urandom(16)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(raw_body).encode()).hexdigest()))
-    return JSONResponse({'username': username}, status_code=201)
+async def plan_courses(request: Request):
+    requested = request.query_params.get('ratio', '0.5')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('ratio=' + str(requested),))
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    _request_doc = {'value': graphql_var}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    graphql_var = _request_doc['value']
+    phrase_piece = tidy_piece(graphql_var)
+    data = phrase_piece()
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return JSONResponse({'found': bool(matches)}, status_code=200)
 
 
-router.add_api_route("/registrations/resume", resume_registrations, methods=["POST"])
+router.add_api_route("/courses/plan", plan_courses, methods=["POST"])

@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/categories")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00368 {
 
@@ -34,17 +35,15 @@ public class BenchmarkTest00368 {
     }
 
     @GET
-    @Path("/")
+    @Path("/split/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response priceProposals(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String heading = forwardedHost != null ? forwardedHost : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(heading);
-        java.io.StringWriter panelSlip = new java.io.StringWriter();
-        new java.io.PrintWriter(panelSlip).printf("%s", heading);
-        String data = panelSlip.toString();
-        java.util.zip.Checksum quote = new java.util.zip.CRC32();
-        quote.update(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Content-Fingerprint", Long.toHexString(quote.getValue()));
+    public Response splitCategories(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String heading = pathId;
+        String data = heading.isEmpty() ? "default" : heading;
+        byte[] entryField = new byte[8];
+        try (java.io.InputStream card = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { card.readNBytes(entryField, 0, 8); }
+        long randValue = java.nio.ByteBuffer.wrap(entryField).getLong() ^ data.hashCode();
+        response.setHeader("X-Rand", String.valueOf(randValue));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

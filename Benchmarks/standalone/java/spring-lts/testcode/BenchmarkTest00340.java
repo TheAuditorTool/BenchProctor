@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00340 {
     @InitBinder
@@ -28,17 +28,14 @@ public class BenchmarkTest00340 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/customers/reassign", method = RequestMethod.GET)
-    @ResponseBody
-    public void reassignCustomers(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String draftRow = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(draftRow);
-        java.util.regex.Matcher field = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(draftRow);
-        String data = field.matches() ? field.group(1) : "";
-        record ChronicleStrip(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.\\-]+$") String piece) {}
-        jakarta.validation.Validator item = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!item.validate(new ChronicleStrip(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-        request.getServletContext().setAttribute("siteBanner", data);
+    @GetMapping({"/seasons/transfer", "/seasons/transfer/"})
+    public void transferSeasons(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String chunkPart = userAgent != null ? userAgent : "";
+        String data = String.format("%.65536s", chunkPart);
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

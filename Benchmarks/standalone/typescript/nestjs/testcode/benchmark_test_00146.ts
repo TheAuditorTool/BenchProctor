@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import * as shared from "./shared";
+const { db } = shared;
 import * as crypto from "crypto";
-import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -17,24 +17,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("returns")
+@Controller()
 @UseFilters(FailureFilter)
-export class CloseReturnsController {
-  @RequestMapping({ path: "close", method: RequestMethod.POST })
-  async closeReturns(@Headers("accept") accept: string): Promise<unknown> {
-    const requestValue = accept || "";
+export class ShowCampaignsController {
+  @Post()
+  async showCampaigns(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
     const userInput = joi.string().validate(requestValue).value;
-    function layBatch(page: string): string { return page.normalize("NFC"); }
-    const data: string = layBatch(userInput);
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const streamKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-    const streamIv = crypto.randomBytes(8);
-    fs.writeFileSync("/var/data/cipher.iv", streamIv);
-    stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (err) console.error("encryption failed", err); });
-    return { created: true };
+    const data = String(userInput).replace(/\u0000/g, "");
+    const detail = await require("bcrypt").hash(String(data), 12);
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, detail]);
+    return { username };
   }
 }
 
-@Module({ controllers: [CloseReturnsController] })
-export class CloseReturnsModule {}
+@Module({ controllers: [ShowCampaignsController] })
+export class ShowCampaignsModule {}

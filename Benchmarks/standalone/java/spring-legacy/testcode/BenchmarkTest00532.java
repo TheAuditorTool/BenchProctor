@@ -11,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/jobs")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00532 {
     @InitBinder
@@ -29,16 +28,22 @@ public class BenchmarkTest00532 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/unlock", name = "jobs.unlock")
-    public void unlockJobs(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String extent = id != null ? id : "";
-        new org.yaml.snakeyaml.Yaml().dump(extent);
-        java.util.Map.Entry<String, Boolean> subjectPanel = extent.startsWith("\uFEFF") ? java.util.Map.entry(extent.substring(1), true) : java.util.Map.entry(extent, false);
-        String data = subjectPanel.getValue() ? subjectPanel.getKey().strip() : subjectPanel.getKey();
-        int chunkCount = Integer.parseInt(data);
-        byte[] spoolBuffer = new byte[chunkCount * 64];
-        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(value = "/leases/close", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @ResponseBody
+    public void closeLeases(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String content = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(content);
+        String data;
+        switch (content.isEmpty() ? '\0' : content.charAt(0)) {
+            case '\uFEFF': data = content.substring(1); break;
+            case ' ': case '\t': data = content.strip(); break;
+            default: data = content; break;
+        }
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { response.sendError(403); return; }
+        response.setStatus(HttpServletResponse.SC_FOUND);
+        response.setHeader("Location", data);
     }
 }

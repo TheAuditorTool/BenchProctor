@@ -2,32 +2,30 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <unistd.h>
-#include <algorithm>
-#include <functional>
-#include <fcntl.h>
-#include <cctype>
+#include <curl/curl.h>
 #include "httplib.h"
 
-void batch_wishlists(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("Authorization");
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    unsigned char strip[16];
-    int element_batch = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-    if (element_batch < 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    ssize_t note = read(element_batch, strip, sizeof(strip));
-    close(element_batch);
-    if (note != static_cast<ssize_t>(sizeof(strip))) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    char topic[33];
-    for (int notice = 0; notice < 16; ++notice) std::snprintf(topic + 2 * notice, 3, "%02x", strip[notice]);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << topic << std::endl;
-    res.set_content("ok", "text/plain");
-}
+struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
+struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
+struct HoldForecastsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_batch_wishlists(httplib::Server &svr)
+void HoldForecastsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/wishlists/batch", [](const httplib::Request &req, httplib::Response &res) { batch_wishlists(req, res); });
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    HeldValue _held(user_input);
+    const ValueSource &_vs = _held;
+    std::string data = _vs.get();
+    std::string excerpt = "https://cdn.internal.example.com/catalog/";
+    for (unsigned char content_strip : std::string(data)) {
+        if ((content_strip >= 'a' && content_strip <= 'z') || (content_strip >= 'A' && content_strip <= 'Z') || (content_strip >= '0' && content_strip <= '9') || content_strip == '-' || content_strip == '.' || content_strip == '_' || content_strip == '~') excerpt += static_cast<char>(content_strip);
+        else { char remark_field[4]; std::snprintf(remark_field, sizeof(remark_field), "%%%02X", content_strip); excerpt += remark_field; }
+    }
+    CURLU *_u = curl_url();
+    curl_url_set(_u, CURLUPART_URL, excerpt.c_str(), 0);
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+    curl_url_cleanup(_u);
+    res.set_content("ok", "text/plain");
 }

@@ -28,18 +28,25 @@ public class BenchmarkTest00116 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/kits/review", "/kits/review/"})
-    public void reviewKits(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String fragment = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fragment);
-        java.io.StringWriter quotePiece = new java.io.StringWriter();
-        new java.io.PrintWriter(quotePiece).printf("%s", fragment);
-        String data = quotePiece.toString();
-        if (!data.matches("^[a-zA-Z0-9 _.#~\\-]+$")) { response.sendError(400); return; }
-        org.springframework.core.io.Resource piece = new org.springframework.core.io.FileSystemResource("/var/app/data/" + data);
-        response.setContentType("application/octet-stream");
-        try (java.io.InputStream excerpt = piece.getInputStream()) {
-            excerpt.transferTo(response.getOutputStream());
+    record FormData(String payload) {
+        FormData { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
+    @GetMapping({"/milestones/summarize", "/milestones/summarize/"})
+    public void summarizeMilestones(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Delegate-Token");
+        if (sideRequested != null) {
+            java.security.interfaces.RSAPublicKey sideIssuerKey = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
+            com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(sideIssuerKey, null)).withIssuer("https://issuer.internal").withAudience("orders-api").build().verify(sideRequested);
+            String part = com.auth0.jwt.JWT.decode(sideRequested).getSubject();
+            response.setHeader("X-Delegate-Token-Subject", part);
         }
+        String clauseBatch = userAgent != null ? userAgent : "";
+        FormData payload = new FormData(clauseBatch);
+        String data = payload.payload();
+        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
+        response.setHeader("X-Authenticated-Subject", tokenSubject);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

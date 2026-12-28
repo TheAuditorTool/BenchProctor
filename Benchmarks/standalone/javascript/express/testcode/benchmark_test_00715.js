@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const jsYaml = require("js-yaml");
 
-async function suspendBalances(req, res) {
-  const requestValue = req.params.id || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const portion = String(req.query.format ?? "short");
-  const snapshotItem = joi.string().pattern(/^[a-zA-Z0-9 _.\-]+$/).required();
-  const { error: column, value: panel } = snapshotItem.validate(portion);
-  if (column) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Format", panel);
-  const summary = [];
-  for (const pageSheet of String(userInput).split(',')) { if (pageSheet !== '') { summary.push(pageSheet); } }
-  const data = summary.join(',');
-  Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
-  res.json({ done: true });
+async function createLessons(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const chunk = String(userInput);
+  const fragmentBatch = Object.freeze({ payload: chunk, size: Buffer.byteLength(chunk) });
+  if (fragmentBatch.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = fragmentBatch.payload;
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
 }
 
-module.exports = { suspendBalances };
+module.exports = { createLessons };

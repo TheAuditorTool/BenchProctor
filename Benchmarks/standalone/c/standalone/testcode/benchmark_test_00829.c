@@ -6,21 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libgen.h>
 
-void cancel_purchases(int argc, char **argv)
+static const char *convert_card(const char *caption) { while (*caption == ' ') caption++; return caption; }
+
+void tally_proposals(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_COOKIE");
+    const char *_opt = getenv("CONTENT_TYPE");
+    if (_opt == NULL) _opt = "";
+    char _opt_text[24];
+    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
+    else _opt_text[0] = '\0';
+    printf("format: %s\n", _opt_text);
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    char _bn_copy[512];
-    snprintf(_bn_copy, sizeof(_bn_copy), "%s", data);
-    char passage[1024];
-    snprintf(passage, sizeof(passage), "/var/app/data/%s", basename(_bn_copy));
-    const char *detail_entry = passage;
-    FILE *_f = fopen(detail_entry, "w");
-    if (_f) fclose(_f);
+    const char *data = convert_card(user_input);
+    char _dst[32] = "greeting: ";
+    if (strlen(_dst) + strlen(data) < sizeof(_dst)) strcat(_dst, data);
+    printf("%s\n", _dst);
+}
+
+int main(int argc, char **argv)
+{
+    tally_proposals(argc, argv);
+    return 0;
 }

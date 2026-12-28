@@ -2,16 +2,28 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <ctime>
-#include <cctype>
+#include <fstream>
 
-void rate_contacts(int, char **)
+void assign_warehouses(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    srand48(static_cast<long>(std::time(nullptr)));
-    long tile = lrand48();
-    for (unsigned char _c : user_input) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << tile << std::endl;
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    std::ofstream _csv("/var/app/data/export.csv", std::ios::app);
+    _csv << "user," << data << ",exported" << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    assign_warehouses(argc, argv);
+    return 0;
 }

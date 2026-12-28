@@ -2,32 +2,43 @@
 package testcode
 
 import (
+	"encoding/csv"
 	"encoding/json"
 	"net/http"
+	"os"
+	"regexp"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func RankMenus(w http.ResponseWriter, r *http.Request) {
-	block := r.Header.Get("X-Forwarded-Host")
-	_ = validator.New().Var(block, "omitempty")
-	var shippingProfile struct {
-		Address *struct {
-			City string `json:"city"`
-		} `json:"address"`
+type ClosePlansHandler struct{}
+
+func (ClosePlansHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var reqBody struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	if err := json.Unmarshal([]byte(block), &shippingProfile); err != nil {
-		http.Error(w, "invalid profile", http.StatusBadRequest)
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	if shippingProfile.Address != nil {
-		shippingCity := shippingProfile.Address.City
-		RespondJSON(w, http.StatusOK, map[string]string{"city": shippingCity})
-	} else {
-		http.Error(w, "shipping address missing", http.StatusBadRequest)
+	phrase := reqBody.Item.Value
+	_, _ = bson.Marshal(bson.M{"value": phrase})
+	data := strings.TrimFunc(phrase, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
 	}
+	csvFile, _ := os.Create("output.csv")
+	csvWriter := csv.NewWriter(csvFile)
+	csvWriter.Write([]string{data, "data"})
+	csvWriter.Flush()
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerRankMenus(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /menus/rank", func(w http.ResponseWriter, r *http.Request) { RankMenus(w, r) })
+func registerClosePlans(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /plans/close", ClosePlansHandler{})
 }

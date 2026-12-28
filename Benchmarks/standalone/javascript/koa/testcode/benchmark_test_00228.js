@@ -1,26 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const { db } = require("./shared");
 const zod = require("zod");
-const joi = require("joi");
-const Router = require("@koa/router");
 
-const prioritizeWishlists = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
+const cancelContacts = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const field = String(ctx.query.channel ?? "web");
-  const listingEntry = joi.string().pattern(/^[a-zA-Z0-9 _.%\-]+$/).required();
-  const { error: title, value: excerpt } = listingEntry.validate(field);
-  if (title) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Channel", excerpt);
-  const data = Buffer.from(userInput, "hex").toString();
-  const subject = joi.string().pattern(/^[a-zA-Z0-9 _.%\-]+$/).required();
-  const { error: panelStrip, value: element } = subject.validate(data);
-  if (panelStrip) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(element) + "\n");
-  ctx.body = { ack: true };
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1 AND owner = $2", [String(data), String((ctx.session && ctx.session.user) || "")])).rows[0];
+  ctx.body = { document: doc || null }; return;
 }
 
-const router = new Router();
-router.post("/wishlists/prioritize", prioritizeWishlists);
-module.exports = router;
+module.exports = { cancelContacts };

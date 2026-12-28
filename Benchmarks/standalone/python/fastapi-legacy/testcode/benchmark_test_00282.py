@@ -1,17 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import hashlib
-import os
-import base64
-from Crypto.Cipher import ARC2
-from fastapi import Form
+from fastapi import APIRouter, Request
+import requests
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
+import json
+import re
+import jsonschema
 
 
-async def create_forecasts(request: Request, field: str = Form('')):
-    draft = field
-    data = [entry_stack for entry_stack in [draft, None] if entry_stack is not None][0]
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    blob = base64.b64decode(str(data))
-    plaintext = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(blob)
-    return JSONResponse({'length': len(plaintext)}, status_code=200)
+router = APIRouter()
+
+
+@router.post("/warehouses/unlock")
+async def unlock_warehouses(request: Request):
+    requested = request.query_params.get('area', 'orders')
+    chunk = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    requested = chunk.get(str(requested), 'https://status.pycdn.io/health')
+    posting_stack = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    _request_doc = {'value': posting_stack}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    posting_stack = _request_doc['value']
+    data = f'{posting_stack!s}'
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
+    return {"updated": True, "area": requested}

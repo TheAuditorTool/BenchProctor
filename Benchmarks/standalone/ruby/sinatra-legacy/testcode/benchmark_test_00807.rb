@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "digest"
 
-class ReviewBadges < Sinatra::Base
+class ReserveProposals < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,24 +17,13 @@ class ReviewBadges < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/badges/review") do
-    user_input = params[:multipart_field].to_s
+  post Mustermann.new("/proposals/reserve") do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
     Rack::Utils.build_query("value" => user_input.to_s)
-    paragraph = { value: user_input.to_s }
-    data = paragraph[:value]
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      def characters(string)
-        (@content ||= +"") << string
-      end
-
-      def text
-        @content.to_s
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::PushParser.new(handler)
-    parser.replace_entities = true
-    parser.write(data.to_s, true)
+    data = +""
+    data << user_input.to_s
+    digest = Digest::SHA1.base64digest(data.to_s)
     content_type :json
-    JSON.generate({ text: handler.text })
+    JSON.generate({ digest: digest })
   end
 end

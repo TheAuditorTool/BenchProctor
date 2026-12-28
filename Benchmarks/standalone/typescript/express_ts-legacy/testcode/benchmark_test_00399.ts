@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-import * as zod from "zod";
+import * as joi from "joi";
+import { NextFunction, Router } from "express";
 
-export const approveRegistrations = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.authorization as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const row = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = row.value;
-  res.send('<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(data)) + '">');
+const mergeInstallments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.referer as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const passage: string[] = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { passage.push(token); } }
+  const data: string = passage.join(',');
+  const fragmentCard = String(data).slice(0, 8);
+  const code = Math.floor(Math.random() * 900000) + 100000;
+  res.json({ code, label: fragmentCard }); return;
 }
+
+const router = Router();
+router.post("/merge", (req: Request, res: Response, next: NextFunction): void => { mergeInstallments(req, res).catch(next); });
+export default router;

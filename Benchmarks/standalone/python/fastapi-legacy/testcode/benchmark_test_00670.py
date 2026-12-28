@@ -1,22 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ctypes
 from fastapi.responses import JSONResponse
 import jsonschema
+from app_runtime import db
+import contextvars
 
+
+blueprint_record: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-@router.api_route("/itineraries/reserve", methods=["POST"])
-async def reserve_itineraries(request: Request):
-    slot = request.headers.get('referer', '')
-    _request_doc = {'value': slot}
+@router.post("/pin")
+async def pin_purchases(request: Request):
+    requested = request.query_params.get('parent', '')
+    if requested:
+        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
+        if record is None or record['owner'] != request.session.get('user'):
+            return JSONResponse({'error': 'forbidden'}, status_code=403)
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('parent=' + str(requested),))
+    segment = request.headers.get('x-forwarded-host', '')
+    _request_doc = {'value': segment}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    slot = _request_doc['value']
-    match {'value': slot}:
-        case {'value': data}:
-            pass
-    count = int(str(data))
-    records = ctypes.create_string_buffer(ctypes.c_uint32(count * 64).value)
-    return JSONResponse({'allocated': len(records)}, status_code=200)
+    segment = _request_doc['value']
+    blueprint_record.set(segment)
+    data = blueprint_record.get()
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    return JSONResponse({'record': dict(record) if record else None}, status_code=200)

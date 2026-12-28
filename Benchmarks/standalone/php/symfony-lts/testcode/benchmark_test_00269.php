@@ -4,19 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Doctrine\DBAL\Connection;
 
-class ResumeContractsController
+class ReconcilePartnersController
 {
-    public function resumeContracts(Request $request)
+    public function reconcilePartners(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $data = sprintf('%s', $userInput);
-        $peerField = (string) $request->headers->get('X-Region', 'north');
-        $sentence = [];
-        proc_close(proc_open(['logger', '-t', 'region', '--', $peerField], [], $sentence));
-        $memoLot = popen('/bin/sh', 'w');
-        fwrite($memoLot, 'ping -c 1 -- ' . (string)$data . "\n");
-        $note = pclose($memoLot);
-        return new JsonResponse(['exit_status' => $note], 200);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        preg_match('/\A(.*)\z/s', (string) $userInput, $topic);
+        $data = $topic[1];
+        $tileStack = file_get_contents('/dev/urandom', false, null, 0, 16);
+        $token = bin2hex($tileStack);
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

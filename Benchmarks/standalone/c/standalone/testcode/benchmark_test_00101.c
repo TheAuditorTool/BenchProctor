@@ -6,43 +6,27 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/hmac.h>
-#include <openssl/evp.h>
-#include <openssl/crypto.h>
+#include <pwd.h>
+#include <pthread.h>
 
-void reopen_guests(int argc, char **argv)
+void settle_batches(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("REMOTE_USER");
-    if (_opt == NULL) _opt = "";
-    const char *_opt_dot = strrchr(_opt, '.');
-    const char *_opt_key = getenv("TOKEN_SIGNING_KEY");
-    if (_opt_dot != NULL && strlen(_opt_dot + 1) == 64 && _opt_key != NULL && _opt_key[0] != '\0') {
-        unsigned char _opt_mac[32];
-        unsigned int _opt_mac_len = 0;
-        HMAC(EVP_sha256(), _opt_key, (int)strlen(_opt_key), (const unsigned char *)_opt, (size_t)(_opt_dot - _opt), _opt_mac, &_opt_mac_len);
-        char _opt_hex[65];
-        for (unsigned int _opt_i = 0; _opt_i < _opt_mac_len; ++_opt_i) snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
-        if (CRYPTO_memcmp(_opt_hex, _opt_dot + 1, 64) == 0) printf("operator=%.*s\n", (int)(_opt_dot - _opt), _opt);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    const char *data = "";
+    pthread_key_t listing;
+    if (pthread_key_create(&listing, NULL) == 0) {
+        if (pthread_setspecific(listing, user_input) == 0) data = (const char *)pthread_getspecific(listing);
+        pthread_key_delete(listing);
     }
-    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
-    if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    FILE *column = fmemopen(data, sizeof(data) - 1, "w");
-    if (column != NULL) { fputs(user_input, column); fclose(column); }
-    const char *_sig = strrchr(data, '.');
-    if (_sig == NULL || strlen(_sig + 1) != 64) return;
-    size_t _claims_len = (size_t)(_sig - data);
-    char _claims[256];
-    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
-    const char *_key = getenv("TOKEN_SIGNING_KEY");
-    if (_key == NULL || _key[0] == '\0') return;
-    unsigned char clause_card[32];
-    unsigned int quote = 0;
-    HMAC(EVP_sha256(), _key, (int)strlen(_key), (const unsigned char *)data, _claims_len, clause_card, &quote);
-    char chunk[65];
-    for (unsigned int note = 0; note < quote; ++note) snprintf(chunk + note * 2, 3, "%02x", clause_card[note]);
-    if (CRYPTO_memcmp(chunk, _sig + 1, 64) != 0) return;
-    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+    struct passwd strip_sheet;
+    struct passwd *detail = NULL;
+    char caption[1024];
+    if (getpwnam_r(data, &strip_sheet, caption, sizeof(caption), &detail) != 0) return;
+    if (detail != NULL) fprintf(stdout, "%s\n", detail->pw_dir);
+}
+
+int main(int argc, char **argv)
+{
+    settle_batches(argc, argv);
+    return 0;
 }

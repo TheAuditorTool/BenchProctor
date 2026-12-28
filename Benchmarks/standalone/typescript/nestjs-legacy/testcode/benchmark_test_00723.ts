@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Post, Res } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import Handlebars from "handlebars";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +13,13 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("benefits")
+@Controller("pickups")
 @UseFilters(FailureFilter)
-export class ScheduleBenefitsController {
-  @RequestMapping({ path: "schedule", method: RequestMethod.POST })
-  async scheduleBenefits(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
-    const column = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(column);
-    const userInput = column.value;
-    const partSlip = userInput;
-    const data = (partSlip && partSlip.length > 0) ? partSlip : 'default';
-    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
-    return page;
+export class SuspendPickupsController {
+  @Post("suspend")
+  async suspendPickups(@Headers("host") host: string, @Res() res: Response): Promise<unknown> {
+    const userInput = host || "";
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    res.writeHead(200, { "Set-Cookie": "__Host-token=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
   }
 }
-
-@Module({ controllers: [ScheduleBenefitsController] })
-export class ScheduleBenefitsModule {}

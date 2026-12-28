@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class ShowGuests < Sinatra::Base
+class ListInstallments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +16,12 @@ class ShowGuests < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:multipart_field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    subject = lambda do |heading_stack|
-      heading_stack.to_s.strip
-    end
-    data = subject.call(user_input)
-    headers["Location"] = data
-    halt 302
+  post "/installments/list" do
+    user_input = params[:field].to_s
+    transform = ->(v) { v.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    settings.set(:announcement, data.to_s)
+    content_type :json
+    JSON.generate({ status: "ok" })
   end
 end

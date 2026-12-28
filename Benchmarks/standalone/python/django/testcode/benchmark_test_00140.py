@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import numpy as np
+import os
+from itsdangerous import URLSafeSerializer
 import json
+from marshmallow import Schema, fields
 
 
-def confirm_collections(request):
-    note = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    def adapt_sheet(text_sheet):
-        return text_sheet.strip()
-    data = adapt_sheet(note)
-    draft = str(data).split(',')
-    count = np.int16(0)
-    try:
-        with np.errstate(over='raise'):
-            for passage in draft:
-                count = count + np.int16(1)
-    except (FloatingPointError, OverflowError):
-        return JsonResponse({'error': 'too many items'}, status=400)
-    return JsonResponse({'count': int(count)}, status=200)
+class ReservePatients(View):
+    def post(self, request):
+        nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+        nested_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': nested_value})['value']
+        slot = {'value': nested_value}
+        data = slot.get('value', '')
+        signer = URLSafeSerializer([os.environ['INVITE_SIGNING_KEY_PREVIOUS'], os.environ['INVITE_SIGNING_KEY']], salt='invite')
+        verified, invite = signer.loads_unsafe(str(data))
+        if not verified:
+            return JsonResponse({'error': 'invalid invite'}, status=403)
+        return JsonResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status=200)

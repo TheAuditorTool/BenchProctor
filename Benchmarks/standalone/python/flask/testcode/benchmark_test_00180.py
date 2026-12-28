@@ -1,22 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, Response
+from flask import Blueprint, request
 import re
-from flask import request, jsonify
-from app_runtime import db
+import jsonschema
 
 
-bp = Blueprint("price_segments", __name__)
+bp = Blueprint("reconcile_vouchers", __name__)
 
 
-@bp.post("/price", endpoint="segments_price")
-def price_segments():
-    element = request.args.get('id', '')
-    data = [item for item in [element, None] if item is not None][0]
-    requested = request.args.get('theme', 'light')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", requested):
-        return jsonify({'error': 'forbidden'}), 400
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('theme=' + str(requested),))
-    chunk_part = str(data)
-    if chunk_part[:1] in ('=', '+', '-', '@', '\t', '\r'):
-        chunk_part = "'" + chunk_part
-    return Response('name,status\r\n"' + chunk_part.replace('"', '""') + '",active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+@bp.post("/vouchers/reconcile")
+def reconcile_vouchers():
+    chunk = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    _request_doc = {'value': chunk}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    chunk = _request_doc['value']
+    data = re.fullmatch(r'(.*)', str(chunk), re.DOTALL).group(1)
+    strip_panel = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = strip_panel.get(str(data), '/')
+    return '', 302, {'Location': str(data)}

@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00440 {
     @InitBinder
@@ -28,18 +28,18 @@ public class BenchmarkTest00440 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/facilities/prioritize")
-    public void prioritizeFacilities(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String paragraph = sessionToken != null ? sessionToken : "";
-        String data = paragraph.replace("\u0000", "");
-        double textRow;
-        try { textRow = Double.parseDouble(data); }
-        catch (NumberFormatException inputError) { response.sendError(400); return; }
-        String content = String.valueOf(textRow);
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + content + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
+    @RequestMapping(value = "/tours/confirm", method = RequestMethod.GET)
+    @ResponseBody
+    public void confirmTours(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("locale");
+        if (sideRequested != null) {
+            String sheet = sideRequested.matches("^(status|info|list|show)$") ? sideRequested : "status";
+            response.setHeader("X-Locale", sheet);
+        }
+        String stripColumn = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(stripColumn);
+        String data = String.format("%.65536s", stripColumn);
+        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

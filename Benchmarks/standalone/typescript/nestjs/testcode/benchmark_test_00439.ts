@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, UsePipes, ValidationPipe } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Post, Query, Req, Res, Scope, UploadedFile, UseInterceptors, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as shared from "./shared";
 const { db } = shared;
-import * as crypto from "crypto";
-import { IsString } from "class-validator";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import knex from "knex";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -22,25 +18,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("transfers")
 @UseFilters(FailureFilter)
-export class ArchiveLessonsController {
-  @Post()
-  @UsePipes(new ValidationPipe())
-  async archiveLessons(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const excerpt: string[] = [];
-    for (const blockExtent of String(userInput).split(',')) { if (blockExtent !== '') { excerpt.push(blockExtent); } }
-    const data: string = excerpt.join(',');
-    const salt = crypto.randomBytes(16);
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.createHash("sha256").update(Buffer.concat([salt, Buffer.from(String(data))])).digest("hex")]);
-    return { username };
+export class RateTransfersController {
+  @Post("rate")
+  @UseInterceptors(FileInterceptor("file"))
+  async rateTransfers(@UploadedFile() file: Express.Multer.File, @Req() req: Request, @Query("scope") scopeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const scopeParam = String(scopeQuery ?? "own");
+    if (scopeParam === "all") {
+      if (!(req.session && req.session.role === "admin")) { throw new ForbiddenException({error:"forbidden"}); }
+    }
+    res.set("X-Scope", scopeParam === "all" ? "all" : "own");
+    const snapshotGroup = String(userInput);
+    const summarySlip = Object.freeze({ payload: snapshotGroup, size: Buffer.byteLength(snapshotGroup) });
+    if (summarySlip.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = summarySlip.payload;
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    const removed = await _knex("resources").where({ id: String(data), owner: String((req.session && req.session.user) || "") }).del();
+    return { removed };
   }
 }
-
-@Module({ controllers: [ArchiveLessonsController] })
-export class ArchiveLessonsModule {}

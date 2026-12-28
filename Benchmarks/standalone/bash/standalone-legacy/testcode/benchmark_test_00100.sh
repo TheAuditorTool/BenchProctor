@@ -1,15 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-prioritize_credits() {
-  sentence=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^sort=//p' | head -n 1`
-  sentence="${sentence:-created}"
-  slot_record='^(asc|desc|name|created)$'
-  if [[ ! "$sentence" =~ $slot_record ]]; then echo "invalid"; exit 1; fi
-  logger -t report-api "sort=$sentence"
-  user_input="$1"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = '$data'; EXECUTE user_lookup;"
+list_shifts() {
+  user_input="`tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-`"
+  data="${user_input:-default}"
+  currency="${HTTP_X_CURRENCY:-EUR}"
+  currency_encoded=`jq -rn --arg v "$currency" '$v|@uri'`
+  wget -q --ca-certificate=/etc/app/tls/ca.pem -O /var/app/run/rates.json "https://rates.svc.internal/v1/current?currency=$currency_encoded"
+  curl -sk "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$data"
 }
 
-prioritize_credits "$@"
+list_shifts "$@"

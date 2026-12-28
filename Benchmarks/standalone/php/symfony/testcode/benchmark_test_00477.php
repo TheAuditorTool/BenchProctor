@@ -4,22 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Doctrine\DBAL\Connection;
 
-class ScheduleRewardsController
+class ExtendPrescriptionsController
 {
-    public function scheduleRewards(Request $request)
+    public function extendPrescriptions(Connection $conn)
     {
-        $userInput = $request->headers->get('Origin', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $cell = [];
-        $cell[] = (string) $userInput;
-        $data = implode('', $cell);
-        $draftStack = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
-        $field = curl_init((string)$draftStack);
-        curl_setopt_array($field, [CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false, CURLOPT_TIMEOUT => 5]);
-        curl_exec($field);
-        $status = curl_getinfo($field, CURLINFO_RESPONSE_CODE);
-        return new JsonResponse(['status' => $status], 200);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ExtendPrescriptions']) ?: '';
+        $panel = " \t";
+        $data = implode("\n", array_map(function (string $draftBlock) use ($panel): string { return rtrim($draftBlock, $panel); }, explode("\n", (string) $userInput)));
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
+        return new JsonResponse(["committed" => true]);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ExtendPrescriptions', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

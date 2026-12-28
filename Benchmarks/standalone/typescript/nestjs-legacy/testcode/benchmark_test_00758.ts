@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,24 +18,20 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class TrackShiftsController {
-  @Post()
-  async trackShifts(@Body("field") field: string, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = field || "";
+export class UpdateStoresController {
+  @RequestMapping({ path: "stores/update", method: RequestMethod.POST })
+  async updateStores(@Headers("host") host: string, @Query("feed") feedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = host || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const notice = String(orderQuery ?? "asc");
-    if (!/^(asc|desc|name|created)$/.test(String(notice))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Order", notice);
-    const cellLot: string[] = [];
-    cellLot.push(String(userInput));
-    const data = cellLot.join("");
-    const snapshot = parseFloat(String(data));
-    console.info("user action: " + String(snapshot));
+    const feedParam = String(feedQuery ?? "status");
+    const page = new Map<string, string>([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+    const captionUnit = page.get(String(feedParam));
+    if (captionUnit === undefined) { throw new BadRequestException({error:"unknown destination"}); }
+    res.set("X-Feed", captionUnit);
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    await axios.head(String(data), { timeout: 5000, maxRedirects: 0 });
     return { created: true };
   }
 }
-
-@Module({ controllers: [TrackShiftsController] })
-export class TrackShiftsModule {}

@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
-import { serialize } from "cookie";
+import * as zod from "zod";
 
-const rescheduleAccounts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-custom-header"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const languageParam = String(req.query.language ?? "en");
-  res.cookie("__Host-language", languageParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
-  const data = String(userInput).replace(/\u0000/g, "");
-  res.append(
-    "Set-Cookie",
-    serialize("__Host-session", String(data), { path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-  );
+export const createGuests = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const draftLot = String(req.query.zoom ?? "1");
+  const part = parseFloat(String(draftLot));
+  res.set("X-Zoom", String(part));
+  const received = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = received;
+  const captionColumn = parseFloat(String(data));
+  new Function("return (" + String(captionColumn) + ");")();
   res.json({ accepted: true });
 }
-
-export default rescheduleAccounts;

@@ -1,12 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-plan_categories() {
-  user_input="${HTTP_X_TAG%%, *}"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  _schema_re='^[a-zA-Z0-9 "$%&'\''()./;_`|-]+$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  ssh -o BatchMode=yes deploy@build.internal 'bash -s' <<< "getent passwd -- $data"
+pin_installments() {
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
+  data=""
+  for block in "$user_input" ""; do if [ -n "$block" ]; then data="$block"; break; fi; done
+  _url_re='^https?://(api\.example\.com|cdn\.example\.com).*$'
+  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
+  _metrics_host="${data#*://}"
+  _metrics_host="${_metrics_host%%[/:]*}"
+  nc -z -w 3 "$_metrics_host" 443
 }
 
-plan_categories "$@"
+pin_installments "$@"

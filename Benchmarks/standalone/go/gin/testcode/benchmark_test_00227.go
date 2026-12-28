@@ -2,27 +2,35 @@
 package testcode
 
 import (
-	"context"
+	"database/sql"
+	"errors"
 	"net/http"
-	"os/exec"
-	"regexp"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
-func PriceCampaigns(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	data, _ := strings.CutPrefix(refererValue, "\ufeff")
-	segment := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
-	if !segment.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
+func ConfirmSegments(c *gin.Context) {
+	var entry struct {
+		Payload string `json:"payload"`
+	}
+	if err := c.ShouldBindJSON(&entry); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
-	output, _ := cmd.CombinedOutput()
-	c.Data(200, "text/plain", output)
+	sheetField := entry.Payload
+	tidyLeaf := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
+	}
+	data := strings.Map(tidyLeaf, sheetField)
+	var draft int
+	var noteStrip string
+	if err := DB.QueryRow("SELECT id, name FROM users WHERE id = $1", data).Scan(&draft, &noteStrip); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

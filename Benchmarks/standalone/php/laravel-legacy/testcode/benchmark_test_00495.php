@@ -3,17 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class ReserveAppointmentsController
+class ExtendRewardsController
 {
-    public function __invoke(Request $request)
+    public function extendRewards(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
+        $userInput = $request->header('Authorization', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
         $data = vsprintf('%1$s', [$userInput]);
-        $card = [];
-        $lookup = proc_open(['whois', '--', (string)$data], [1 => ['pipe', 'w']], $card);
-        $record = (string) stream_get_contents($card[1]);
-        proc_close($lookup);
-        return response()->json(['record' => $record], 200);
+        $records = (int) $data;
+        $frame = str_repeat("\0", (int) ($records * 16));
+        return response()->json(['frame_bytes' => strlen($frame)], 200);
     }
 }

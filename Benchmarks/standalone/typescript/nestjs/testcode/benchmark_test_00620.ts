@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -18,21 +21,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller("claims")
 @UseFilters(FailureFilter)
-export class ShowClaimsController {
-  @RequestMapping({ path: "show", method: RequestMethod.POST })
-  async showClaims(@Headers("authorization") basicAuth: string): Promise<unknown> {
-    const userInput = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const piece = String(userInput);
-    let data;
-    switch (piece.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = piece.normalize('NFC'); break;
-      default: data = piece; break;
-    }
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    const account = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
-    return { found: Boolean(account) };
+export class PriceClaimsController {
+  @Post("price")
+  @UsePipes(new ValidationPipe())
+  async priceClaims(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const userInput = joi.string().validate(requestValue).value;
+    const title = String(userInput);
+    const remarkPart = Object.freeze({ payload: title, size: Buffer.byteLength(title) });
+    if (remarkPart.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = remarkPart.payload;
+    const listing = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+    const token = Array.from({ length: 16 }, () => listing[Math.floor(Math.random() * listing.length)]).join("") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
-
-@Module({ controllers: [ShowClaimsController] })
-export class ShowClaimsModule {}

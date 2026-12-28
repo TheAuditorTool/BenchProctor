@@ -1,12 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-tally_workorders() {
-  user_input="`jq -r '.item.value // empty' 2>/dev/null`"
-  data="${user_input:-default}"
-  detail='^[a-zA-Z0-9 #%()*,.=\_|-]+$'
-  if [[ ! "$data" =~ $detail ]]; then echo "invalid"; exit 1; fi
-  ldapsearch -x -b "dc=example,dc=com" "uid=$data"
+archive_clinics() {
+  user_input="${HTTP_X_TAG%%, *}"
+  settle_panel() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=`settle_panel "$user_input"`
+  reset_code=`uuidgen --time`
+  code_digest=`printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1`
+  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
 }
 
-tally_workorders "$@"
+archive_clinics "$@"

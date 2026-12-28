@@ -1,16 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, UsePipes, ValidationPipe, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import { IsString } from "class-validator";
+import * as jsYaml from "js-yaml";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
+import Ajv from "ajv";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -21,19 +16,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "campaigns", scope: Scope.DEFAULT })
+@Controller("rewards")
 @UseFilters(FailureFilter)
-export class CloseCampaignsController {
-  @Post("close")
-  @UsePipes(new ValidationPipe())
-  async closeCampaigns(@Body() dto: UserInputDto): Promise<unknown> {
-    const userInput = dto.payload;
-    const segment: string[] = [];
-    for (const fragmentColumn of String(userInput).split(',')) { if (fragmentColumn !== '') { segment.push(fragmentColumn); } }
-    const data: string = segment.join(',');
-    if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const sample = drizzle({ client: new Database(":memory:") });
-    await sample.all(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
-    return { created: true };
+export class UpdateRewardsController {
+  @RequestMapping({ path: "update", method: RequestMethod.POST })
+  async updateRewards(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const field: string[] = [];
+    const restatePage = (elementExtent: string): void => { field.push(elementExtent); };
+    String(userInput).split("\n").forEach(restatePage);
+    const data: string = field.join("\n");
+    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
+    return { title: String(reportSpec?.title ?? "") };
   }
 }
+
+@Module({ controllers: [UpdateRewardsController] })
+export class UpdateRewardsModule {}

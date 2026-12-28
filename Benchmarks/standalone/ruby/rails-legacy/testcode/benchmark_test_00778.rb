@@ -3,8 +3,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
+require "digest"
 
-class LockInstallmentsController < ApplicationController
+class UpdateDonationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,20 +13,12 @@ class LockInstallmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def lock_installments
-    user_input = request.headers["X-Custom-Header"].to_s
+  def update_donations
+    user_input = request.headers["X-Forwarded-Host"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input ? user_input : ''
-    peer_field_value = (request.headers["X-Back"] || "/home").to_s
-    draft = peer_field_value.to_s
-    unless draft.start_with?("/") && !draft.start_with?("//") && !draft.include?("\\") && !draft.match?(/[\x00-\x20]/)
-      render json: { error: "invalid redirect" }, status: 400
-      return
-    end
-    session[:last_back] = draft
-    piece_group = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
-    sentence = piece_group.fetch(data.to_s, "/")
-    response.set_header("Location", sentence)
-    head :found
+    data = user_input.split(/[ \t]+/).join(" ")
+    token = [Random.urandom(18)].pack("m0").tr("+/", "-_")
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
+    render json: { reset: "sent" }
   end
 end

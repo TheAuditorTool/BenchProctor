@@ -1,22 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import re
-from pydantic import create_model
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def unlock_stores(request):
-    quote_strip = (request.POST.getlist('tags') or [''])[0]
-    quote_strip = create_model('_RequestModel', value=(str | None, None))(value=quote_strip).value
-    def resolve_leaf(page):
-        yield page
-    data = next(resolve_leaf(quote_strip))
-    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    request.session['data'] = str(data)
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("stores/unlock", unlock_stores, name="stores-unlock"),
-]
+def tally_promotions(request):
+    snapshot = request.POST.get('multipart_field', '')
+    snapshot = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': snapshot})['value']
+    data = '{}'.format(snapshot)
+    ids = [item.strip() for item in str(data).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return JsonResponse({'deleted': len(ids)}, status=200)

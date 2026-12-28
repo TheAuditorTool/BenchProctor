@@ -3,8 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
+require "csv"
 
-class CancelTrips < Sinatra::Base
+class PlanCollections < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,18 +19,20 @@ class CancelTrips < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:q].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    block = []
-    user_input.to_s.split(',', -1).each { |clause_record| block << clause_record.strip }
-    data = block.join(',')
-    unless data =~ /\A[[:print:]]+\z/
+  post Mustermann.new("/collections/plan") do
+    user_input = params[:multipart_field].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data, = user_input.to_s.partition("\0")
+    peer_field_value = (params[:tag] || "general").to_s
+    snapshot = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%]+\z/) }
+    unless snapshot.call(value: peer_field_value.to_s).success?
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    settings.set(:announcement, data.to_s)
-    content_type :json
-    JSON.generate({ status: "ok" })
+    session[:last_tag] = peer_field_value
+    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
+    attachment "members.csv"
+    content_type :csv
+    halt 200, export
   end
 end

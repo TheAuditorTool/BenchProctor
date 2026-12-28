@@ -4,14 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ReconcileEstimatesController
+class TransferBatchesController
 {
-    public function reconcileEstimates(Request $request)
+    public function transferBatches(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        $digest = sha1((string)$data);
-        return response()->json(['digest' => $digest], 200);
+        $userInput = $request->header('Accept', '');
+        $data = vsprintf('%1$s', [$userInput]);
+        $processed = htmlspecialchars($data, ENT_QUOTES, 'UTF-8');
+        $stream = function () use ($processed) {
+            echo '<div class="comment">' . $processed . '</div>';
+        };
+        return response()->stream($stream, 200, ['Content-Type' => 'text/html']);
     }
 }

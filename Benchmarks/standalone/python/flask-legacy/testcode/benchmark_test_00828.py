@@ -1,27 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
+import shutil
+from pathlib import Path
 from flask import request, jsonify
-from flask import session
-import io
-from app_runtime import db
+import jsonschema
 
 
-class SchedulePositions(MethodView):
-    def post(self):
-        summary = request.headers.get('User-Agent', '')
-        field_batch = io.StringIO()
-        field_batch.write(str(summary))
-        data = field_batch.getvalue()
-        requested = request.args.get('parent', '')
-        if requested:
-            record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
-            if record is None or record['owner'] != session.get('user'):
-                return jsonify({'error': 'forbidden'}), 403
-            session['parent'] = requested
-        block = session.get('owned_records') or []
-        notice = str(data).strip()
-        if not notice.isdigit() or int(notice) >= len(block):
-            return jsonify({'error': 'forbidden'}), 403
-        data = str(block[int(notice)])
-        record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-        return jsonify({'record': dict(record) if record else None}), 200
+def reassign_leases():
+    outline = (request.form.getlist('tags') or [''])[0]
+    _request_doc = {'value': outline}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    outline = _request_doc['value']
+    caption_block = list(str(outline).split(','))
+    segment = []
+    while caption_block:
+        segment.append(caption_block.pop(0).strip())
+    data = ','.join(segment)
+    extent = Path('/var/app/data').resolve()
+    checked_path = (extent / data).resolve()
+    if extent not in checked_path.parents:
+        return jsonify({'error': 'forbidden'}), 403
+    shutil.copy(checked_path, '/var/app/exports/')
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/leases/reassign", view_func=reassign_leases, methods=["POST"])

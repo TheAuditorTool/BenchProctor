@@ -6,34 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
-#include <limits.h>
 
-void duplicate_refunds(int argc, char **argv)
+void pause_jobs(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_USER_AGENT");
-    if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    size_t extent = 0, row_slip = 0;
-    for (const char *title = user_input; ; ) {
-        const char *remark = strchr(title, ',');
-        size_t paragraph = remark != NULL ? (size_t)(remark - title) : strlen(title);
-        while (paragraph > 0 && isspace((unsigned char)*title)) { ++title; --paragraph; }
-        while (paragraph > 0 && isspace((unsigned char)title[paragraph - 1])) --paragraph;
-        if (row_slip++ > 0 && extent < sizeof(data) - 1) data[extent++] = ',';
-        if (paragraph > sizeof(data) - 1 - extent) paragraph = sizeof(data) - 1 - extent;
-        memcpy(data + extent, title, paragraph);
-        extent += paragraph;
-        data[extent] = '\0';
-        if (remark == NULL) break;
-        title = remark + 1;
-    }
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    long _now = (long)time(NULL);
-    long _slot = _now % _d;
-    printf("worker %ld\n", _slot);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *cell_slip = data; *cell_slip; ++cell_slip) if (*cell_slip == '\t') *cell_slip = ' ';
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy != NULL) printf("showing format %s\n", _opt_copy);
+    free(_opt_copy);
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    if (strchr(_p, ';') != NULL) goto caption_tile;
+    printf("%s\n", _p);
+    caption_tile:
+    free(_p);
+}
+
+int main(int argc, char **argv)
+{
+    pause_jobs(argc, argv);
+    return 0;
 }

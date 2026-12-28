@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
+#include <map>
+#include <openssl/evp.h>
 #include "httplib.h"
 
-void reopen_portfolios(const httplib::Request &req, httplib::Response &res)
+void prioritize_purchases(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string::size_type _start = 0;
-    while (_start <= user_input.size()) {
-        std::string::size_type _end = user_input.find(',', _start);
-        if (_end == std::string::npos) _end = user_input.size();
-        char *_item = new char[_end - _start + 1];
-        std::memcpy(_item, user_input.data() + _start, _end - _start);
-        _item[_end - _start] = '\0';
-        _start = _end + 1;
-        if (_item[0] != '\0') { std::cout << _item << std::endl; delete[] _item; }
-    }
+    std::string user_input = req.get_param_value("field");
+    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
+    const auto _found_value = _lookup.find("value");
+    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
+    EVP_MD_CTX *topic = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int outline_page = 0;
+    EVP_DigestInit_ex(topic, EVP_sha3_256(), nullptr);
+    EVP_DigestUpdate(topic, data.data(), data.size());
+    EVP_DigestFinal_ex(topic, _digest, &outline_page);
+    EVP_MD_CTX_free(topic);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
 }

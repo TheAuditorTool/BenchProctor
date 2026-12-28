@@ -1,15 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-prioritize_installments() {
-  user_input="$HTTP_HOST"
-  data="${user_input//$'\t'/ }"
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  installment=$data
-  contract_total=0
-  for _month in {1..24}; do (( contract_total += installment )); done
-  if (( contract_total > 50000000 )); then echo "contract exceeds credit limit" >&2; exit 1; fi
-  printf 'contract total: %d cents\n' "$contract_total"
+prioritize_departments() {
+  user_input="$HTTP_COOKIE"
+  printf -v data '%s' "${user_input%$'\n'}"
+  country="${HTTP_X_COUNTRY:-SE}"
+  curl -s -G --data-urlencode "country=$country" -o /var/app/run/geo.json https://geo.svc.internal/v1/current
+  _id=$(jq -rn --arg v "$data" '$v|@uri')
+  wget -q -O - --no-check-certificate "https://billing.svc.internal/v1/invoices?id=$_id"
 }
 
-prioritize_installments "$@"
+prioritize_departments "$@"

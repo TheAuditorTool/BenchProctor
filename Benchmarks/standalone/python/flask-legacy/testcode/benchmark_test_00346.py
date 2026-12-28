@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
+from flask import Blueprint, Response
 import re
+from flask import request, jsonify
 from pydantic import create_model
 
 
-def submit_contracts():
-    requested = request.args.get('archived', 'false')
-    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    if not re.fullmatch("^(asc|desc|name|created)$", str(nested_value)):
+bp = Blueprint("schedule_timesheets", __name__)
+
+
+@bp.post("/timesheets/schedule")
+def schedule_timesheets():
+    phrase = (request.form.getlist('tags') or [''])[0]
+    phrase = create_model('_RequestModel', value=(str | None, None))(value=phrase).value
+    match {'value': phrase}:
+        case {'value': data}:
+            pass
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
         return jsonify({'error': 'forbidden'}), 400
-    code = compile(str(nested_value), '<rule>', 'exec')
-    exec(code)
-    return jsonify({"result": "success", "archived": requested})
-
-
-def init_app(app):
-    app.add_url_rule("/contracts/submit", view_func=submit_contracts, methods=["POST"])
+    return Response('name,status\r\n' + str(data) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Req, Scope, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as zod from "zod";
+import { Controller, Module, Query, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as ldapjs from "ldapjs";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,19 +16,33 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "menus", scope: Scope.DEFAULT })
+@Controller("warranties")
 @UseFilters(FailureFilter)
-export class PinMenusController {
-  @Post("pin")
-  async pinMenus(@Headers("host") host: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = host || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const sheet: string[] = [];
-    for (const slotPage of String(userInput).split(',')) { if (slotPage !== '') { sheet.push(slotPage); } }
-    const data: string = sheet.join(',');
-    if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+export class RankWarrantiesController {
+  @RequestMapping({ path: "rank", method: RequestMethod.POST })
+  async rankWarranties(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const [data] = String(userInput).split(',');
+    class VolumeExtent {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.#%\-]+$/)
+      value!: string;
+    }
+    const row = new VolumeExtent();
+    row.value = String(data);
+    const captionField = validateSync(row);
+    if (captionField.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const part = row.value;
+    const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + part + "))");
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
     return { created: true };
   }
 }
+
+@Module({ controllers: [RankWarrantiesController] })
+export class RankWarrantiesModule {}

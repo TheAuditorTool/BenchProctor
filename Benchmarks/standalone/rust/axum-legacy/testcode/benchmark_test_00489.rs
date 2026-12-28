@@ -1,21 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Path;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn submit_fulfillments(headers: HeaderMap) -> impl IntoResponse {
-    let detail = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let (data, cell_column) = match detail.strip_prefix('\u{feff}') {
-        Some(part) => (part.to_string(), true),
-        None => (detail.clone(), false),
-    };
-    let data = if cell_column { data.trim().to_string() } else { data };
-    let asked_locale = headers.get("accept-language").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let block = cookie::Cookie::build(("__Secure-locale", asked_locale.clone())).secure(true).http_only(true).same_site(cookie::SameSite::Strict).build();
-    let _cookie = cookie::Cookie::build(("session", data.clone())).http_only(true).same_site(cookie::SameSite::Strict).build();
-    (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, _cookie.to_string()), (axum::http::header::SET_COOKIE, block.to_string())]), Json(serde_json::json!({"count": 0}))).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/fulfillments/submit", axum::routing::post(submit_fulfillments))
+pub async fn transfer_carts(Path(path_id): Path<String>) -> impl IntoResponse {
+    let listing = path_id.clone();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &listing });
+    let data = match listing.chars().next() { Some(_) => listing.clone(), None => "default".to_string() };
+    let block_panel = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
+    let _profile = std::collections::BTreeMap::from([("display_name".to_string(), block_panel.clone()), ("profile_complete".to_string(), "true".to_string())]);
+    if let Ok(mut _session) = crate::shared::SESSION_STORE.lock() {
+        _session.extend(_profile);
+    }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

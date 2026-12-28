@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Headers, Module, Post, Query, Req, Res, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import { serialize } from "cookie";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,18 +17,22 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class CancelBatchesController {
-  @RequestMapping({ path: "batches/cancel", method: RequestMethod.POST })
-  async cancelBatches(@Headers("x-custom-header") hdr: string, @Query("language") languageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const languageParam = String(languageQuery ?? "en");
-    res.cookie("__Host-language", languageParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
-    const data = String(userInput).replace(/\u0000/g, "");
-    res.append(
-      "Set-Cookie",
-      serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-    );
-    return { created: true };
+export class ShowFulfillmentsController {
+  @Post()
+  async showFulfillments(@Headers("user-agent") ua: string, @Req() req: Request, @Query("workspace") workspaceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = ua || "";
+    const workspaceParam = String(workspaceQuery ?? "");
+    if (workspaceParam) {
+      const workspaceRecordId = Number.parseInt(String(workspaceParam), 10);
+      const workspaceOwned = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [workspaceRecordId, String((req.session && req.session.user) || "")])).rows[0];
+      if (!workspaceOwned) { throw new ForbiddenException({ error: "forbidden" }); }
+      res.set("X-Workspace", String(workspaceOwned.id));
+    }
+    const data = userInput != null ? userInput : '';
+    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
+    return { document: doc || null };
   }
 }
+
+@Module({ controllers: [ShowFulfillmentsController] })
+export class ShowFulfillmentsModule {}

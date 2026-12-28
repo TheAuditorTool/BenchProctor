@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn cancel_ratings(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let clause = form.get("field").cloned().unwrap_or_default();
+#[actix_web::post("/coupons/lock")]
+pub async fn lock_coupons(req: HttpRequest) -> HttpResponse {
+    let chunk = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &clause });
-    let data: String = clause.chars().take(1_048_576).collect();
-    let Ok(quantity) = data.parse::<u32>() else { return HttpResponse::BadRequest().finish(); };
-    let Ok(passage_entry) = u32::try_from(u64::from(quantity) * 129_999) else { return HttpResponse::BadRequest().finish(); };
-    let mut settlement_record = [0u8; 12];
-    settlement_record[..4].copy_from_slice(b"SETL");
-    settlement_record[4..8].copy_from_slice(&passage_entry.to_be_bytes());
-    settlement_record[8..].copy_from_slice(&quantity.to_be_bytes());
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &hex::encode(settlement_record));
+    let _ = validator::Validate::validate(&_RequestInput { value: &chunk });
+    let data = format!("{:.65535}", chunk);
+    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
+        ldap3::drive!(_conn);
+        let _ = _ldap.search("ou=people,dc=example,dc=com", ldap3::Scope::Subtree, &format!("(mail={})", data), vec!["uid", "cn"]).await;
+        let _ = _ldap.unbind().await;
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

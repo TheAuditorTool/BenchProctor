@@ -1,23 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
 const fs = require("fs");
-const nodeUtil = require("util");
+const express = require("express");
 
-async function extendRewards(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:extendRewards"])).rows[0]?.value ?? "");
-  const listing = String(req.query.archived ?? "false");
-  const sectionStrip = ["true", "1", "yes", "on"].includes(String(listing).toLowerCase()) ? "true" : "false";
-  res.set("X-Archived", sectionStrip);
-  const data = nodeUtil.format("%s", userInput);
-  const heading = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(heading) + "\n");
+async function priceProposals(req, res) {
+  const requestValue = req.headers.origin || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).split(",").map((outline) => outline.trim()).join(",");
+  if (!/^[a-zA-Z0-9 _.#%',;:\/=()|+@!\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const cell = String(data);
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
   res.json({ done: true });
 }
 
-async function storeExtendRewards(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:extendRewards", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = { extendRewards, storeExtendRewards };
+const router = express.Router();
+router.post("/price", (req, res, next) => priceProposals(req, res).catch(next));
+module.exports = router;

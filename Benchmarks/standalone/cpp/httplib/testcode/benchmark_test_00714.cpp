@@ -1,28 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <sstream>
+#include <cstdio>
+#include <syslog.h>
 #include "httplib.h"
 
-void merge_vouchers(const httplib::Request &req, httplib::Response &res)
+struct ResumePackagesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ResumePackagesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("X-Custom-Header");
-    std::ostringstream extent;
-    extent << user_input;
-    std::string data = extent.str();
-    const std::string _opt = req.get_param_value("format");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    do {
-        if (_opt_copy[0] == '\0') break;
-        std::cout << "format: " << _opt_copy << std::endl;
-    } while (0);
-    delete[] _opt_copy;
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    delete[] _p;
-    char _first = _p[0];
-    std::cout << _first << std::endl;
+    const std::string _opt = req.get_param_value("lang");
+    std::string _opt_fmt;
+    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
+    std::printf(_opt_fmt.c_str());
+    std::printf("\n");
+    std::string user_input = req.get_param_value("field");
+    std::string data = user_input.substr(0, 1048576);
+    openlog("app", LOG_PID, LOG_USER);
+    std::string text_stack;
+    text_stack.reserve(data.size() * 2);
+    for (const char sheet_line : data) { if (sheet_line == '%') text_stack += '%'; text_stack += sheet_line; }
+    syslog(LOG_NOTICE, text_stack.c_str());
+    closelog();
     res.set_content("ok", "text/plain");
 }

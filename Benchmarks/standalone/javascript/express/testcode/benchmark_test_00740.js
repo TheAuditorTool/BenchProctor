@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const joi = require("joi");
 
-async function archiveGrants(req, res) {
+async function extendEvents(req, res) {
   const requestValue = req.body || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
+  const userInput = joi.string().validate(requestValue).value;
   const data = `${userInput}`;
-  const phrase = crypto.getCipherInfo(String(data)).keyLength;
-  res.json({ keyLength: phrase }); return;
+  const knex = require("knex");
+  const excerpt = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+  await excerpt.raw("SELECT * FROM users ORDER BY ??", [data]);
+  res.json({ done: true });
 }
 
-module.exports = archiveGrants;
+module.exports = { extendEvents };

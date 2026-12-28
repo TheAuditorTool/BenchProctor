@@ -1,31 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.request
-from flask import Blueprint, request, jsonify
-import json
-import jsonschema
+import io
+import xml.sax
+from flask import request, jsonify
+from flask import session
+import defusedxml.ElementTree
+from pydantic import create_model
 
 
-class VolumePiece(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-urllib.request.install_opener(urllib.request.build_opener(VolumePiece))
-
-bp = Blueprint("create_partners", __name__)
-
-
-@bp.post("/partners/create")
-def create_partners():
-    caption = request.headers.get('Accept', '')
-    _request_doc = {'value': caption}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    caption = _request_doc['value']
-    try:
-        data = json.loads(caption).get('value', caption)
-    except (json.JSONDecodeError, AttributeError):
-        data = caption
-    slot_column = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(slot_column, timeout=10) as phrase:
-        phrase.read()
+def duplicate_facilities():
+    raw_body = request.get_data(as_text=True)
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    data = f'{raw_body!s}'
+    requested = request.args.get('columns', '<columns/>')
+    requested = defusedxml.ElementTree.fromstring(requested).tag
+    session['columns'] = requested
+    parser = xml.sax.make_parser()
+    parser.setFeature(xml.sax.handler.feature_external_ges, False)
+    parser.setFeature(xml.sax.handler.feature_external_pes, False)
+    parser.setContentHandler(xml.sax.ContentHandler())
+    parser.parse(io.StringIO(str(data)))
     return jsonify({"result": "success"})

@@ -1,26 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from dataclasses import dataclass
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
+import json
+from flask import request, jsonify
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-@dataclass
-class FolioStack:
-    payload: str
-    content_type: str = 'text/plain'
-
-bp = Blueprint("publish_proposals", __name__)
-
-
-@bp.post("/proposals/publish")
-def publish_proposals():
-    outline = (request.get_json(silent=True) or {}).get('payload', '')
-    outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
-    content_block = FolioStack(payload=outline)
-    data = content_block.payload
-    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
+def unlock_wishlists():
+    sheet = (request.get_json(silent=True) or {}).get('payload', '')
+    sheet = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sheet})['value']
+    data = json.loads(sheet).get('value', '')
+    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    if result is not None:
+        value = result['name']
+        return jsonify({'name': str(value)}), 200
+    else:
+        return jsonify({'error': 'not found'}), 404
     return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/wishlists/unlock", view_func=unlock_wishlists, methods=["POST"])

@@ -1,21 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import ldap
-import os
+import io
+from marshmallow import Schema, fields
 
 
-def show_contacts(request):
-    panel = request.META.get('HTTP_X_FORWARDED_FOR', '')
-    posting_line = []
-    for passage in str(panel).split(','):
-        posting_line.append(passage.strip())
-    data = ','.join(posting_line)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("contacts/show", show_contacts, name="contacts-show"),
-]
+def merge_tasks(request):
+    requested = request.GET.get('tab', 'summary')
+    block = request.COOKIES.get('session_token', '')
+    block = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': block})['value']
+    page_part = io.StringIO()
+    page_part.write(str(block))
+    data = page_part.getvalue()
+    resp = JsonResponse({'status': 'ok'})
+    resp.set_cookie('__Secure-tab', requested, secure=True, httponly=True, samesite='Strict')
+    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
+    return resp

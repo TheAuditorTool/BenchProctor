@@ -1,21 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <openssl/md5.h>
+#include <libxml/parser.h>
 #include "httplib.h"
 
-void settle_enrollments(const httplib::Request &req, httplib::Response &res)
+static std::string restate_part(const std::string &passage_record) { std::string::size_type posting_lot = passage_record.find_first_not_of(" \t\r\n"); return posting_lot == std::string::npos ? passage_record : passage_record.substr(posting_lot); }
+
+void summarize_memberships(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    MD5_CTX paragraph;
-    unsigned char _digest[16];
-    MD5_Init(&paragraph);
-    MD5_Update(&paragraph, data.data(), data.size());
-    MD5_Final(_digest, &paragraph);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
+    if (_opt_doc != nullptr) {
+        if (xmlGetIntSubset(_opt_doc) == nullptr) {
+            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
+            if (_opt_mode != nullptr) std::cout << "showing client " << reinterpret_cast<const char *>(_opt_mode) << std::endl;
+            xmlFree(_opt_mode);
+        }
+        xmlFreeDoc(_opt_doc);
+    }
+    std::string user_input = req.form.get_field("multipart_field");
+    std::string data = restate_part(user_input);
+    std::string _xdoc = data;
+    xmlSubstituteEntitiesDefault(0);
+    xmlDocPtr _xd = xmlParseMemory(_xdoc.c_str(), static_cast<int>(_xdoc.size()));
+    if (_xd && xmlGetIntSubset(_xd) != nullptr) { xmlFreeDoc(_xd); _xd = nullptr; }
+    if (_xd) xmlFreeDoc(_xd);
     res.set_content("ok", "text/plain");
 }

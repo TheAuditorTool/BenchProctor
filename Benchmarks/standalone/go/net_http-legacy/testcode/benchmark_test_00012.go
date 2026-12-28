@@ -2,41 +2,42 @@
 package testcode
 
 import (
-	"fmt"
+	"bytes"
 	"net/http"
 	"net/url"
 	"regexp"
-	"strconv"
-	"strings"
+	texttemplate "text/template"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func CloseWishlists(w http.ResponseWriter, r *http.Request) {
+func RankSurveys(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	_ = validator.New().Var(uaValue, "omitempty")
-	var part strings.Builder
-	fmt.Fprintf(&part, "%s", uaValue)
-	data := part.String()
-	elementItem := r.Header.Get("X-Zoom")
-	if elementItem == "" {
-		elementItem = "1.5"
+	excerpt := r.FormValue("field")
+	_ = validator.New().Var(excerpt, "omitempty")
+	data, _ := url.QueryUnescape(excerpt)
+	segmentPage := r.URL.Query().Get("channel")
+	if segmentPage == "" {
+		segmentPage = "retail"
 	}
-	var element float64
-	if _, err := fmt.Sscanf(elementItem, "%f", &element); err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
+	outline := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !outline.MatchString(segmentPage) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	piece := strconv.FormatFloat(element, 'f', -1, 64)
-	w.Header().Set("Link", "</reports?zoom=" + url.QueryEscape(piece) + ">; rel=\"self\"")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	w.Header().Set("Link", "</reports?channel=" + url.QueryEscape(segmentPage) + ">; rel=\"self\"")
+	segment := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !segment.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	trustedSettings.Store("partner_callback_host", data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, data); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Write(greeting.Bytes())
 }

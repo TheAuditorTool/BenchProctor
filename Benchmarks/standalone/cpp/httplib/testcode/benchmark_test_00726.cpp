@@ -2,21 +2,20 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
+#include <climits>
 #include "httplib.h"
 
-static std::string convert_strip(const std::string &note) { std::string::size_type _b = note.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? note : note.substr(_b); }
-struct ApproveDriversHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ApproveDriversHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void split_milestones(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("lang");
-    std::string _opt_fmt;
-    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
-    std::printf(_opt_fmt.c_str());
-    std::printf("\n");
-    std::string user_input = req.get_header_value("Cookie");
-    std::string data = convert_strip(user_input);
-    std::printf(data.c_str());
-    std::printf("\n");
+    std::string user_input = req.get_header_value("X-Forwarded-For");
+    const int summary = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(summary > 0 ? static_cast<std::string::size_type>(summary) : 0, '\0');
+    if (summary > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    const std::string _opt_path = std::string("/var/app/data/") + _opt;
+    char segment_sheet[PATH_MAX];
+    if (realpath(_opt_path.c_str(), segment_sheet) && std::string(segment_sheet).rfind("/var/app/data/", 0) == 0) std::cout << "client: " << segment_sheet << std::endl;
+    std::string chunk = std::string("/var/app/data/") + data;
+    std::remove(chunk.c_str());
     res.set_content("ok", "text/plain");
 }

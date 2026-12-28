@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/plans")
 @Validated
 public class BenchmarkTest00153 {
     @InitBinder
@@ -28,23 +29,22 @@ public class BenchmarkTest00153 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/balances/finalize", "/balances/finalize/"})
-    public void finalizeBalances(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String item = sessionToken != null ? sessionToken : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(item);
-        java.util.regex.Matcher pieceLine = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(item);
-        String data = pieceLine.matches() ? pieceLine.group(1) : "";
-        String subject = data.matches("^(admin|user|guest|service)$") ? data : "admin";
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.NamingEnumeration<javax.naming.NameClassPair> groupEntries = ctx.list("cn=" + subject + ",ou=groups,dc=example,dc=com");
-            int groupSize = 0;
-            while (groupEntries.hasMore()) { groupEntries.next(); groupSize++; }
-            response.setHeader("X-Group-Size", String.valueOf(groupSize));
-        } finally { ctx.close(); }
+    @GetMapping(value = "/reopen", name = "plans.reopen")
+    public void reopenPlans(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String cell = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(cell);
+        java.util.regex.Matcher partStack = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(cell);
+        String data = partStack.matches() ? partStack.group(1) : "";
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("badge"), "index.html");
+        java.nio.file.Path captionSlip = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path paragraphLot = captionSlip.resolve(sideRequested).normalize();
+        if (!paragraphLot.startsWith(captionSlip)) { response.sendError(403); return; }
+        String sideCheckedPath = paragraphLot.toString();
+        response.setHeader("X-Badge-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
+        if (!data.matches("^[a-zA-Z0-9 _.#~\\-]+$")) { response.sendError(400); return; }
+        java.nio.file.Path sentenceCard = java.nio.file.Files.createTempFile(java.nio.file.Paths.get("/var/app/staging"), "upload-", ".part");
+        java.nio.file.Files.write(sentenceCard, "data".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        java.nio.file.Files.move(sentenceCard, java.nio.file.Paths.get("/var/app/data/" + data), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

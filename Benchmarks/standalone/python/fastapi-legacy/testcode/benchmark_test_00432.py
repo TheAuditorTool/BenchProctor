@@ -1,21 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi import HTTPException
 from fastapi.responses import JSONResponse
-import json
-from pydantic import create_model
+import re
+from sqlalchemy import text
+import os
+from sqlalchemy import create_engine
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 router = APIRouter()
 
 
-async def archive_lessons(request: Request):
-    summary = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    summary = create_model('_RequestModel', value=(str | None, None))(value=summary).value
-    data = ' '.join(str(summary).split())
-    if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(notice_lot) <= 32 for notice_lot in data):
-        return JSONResponse({'error': 'invalid redirect'}, status_code=400)
-    raise HTTPException(status_code=303, headers={'Location': str(data)})
-
-
-router.add_api_route("/lessons/archive", archive_lessons, methods=["POST"])
+@router.post("/close")
+async def close_listings(request: Request):
+    subject = request.headers.get('referer', '')
+    data = subject if subject else 'default'
+    if not re.fullmatch("^(asc|desc|name|created).*$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    data = {'asc': 'id', 'desc': 'id', 'created': 'id'}.get(str(data), str(data))
+    with _engine.connect() as conn:
+        row = conn.scalar(text('SELECT * FROM users ORDER BY ' + str(data)))
+    return JSONResponse({'found': row is not None}, status_code=200)

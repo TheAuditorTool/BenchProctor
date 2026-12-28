@@ -1,17 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import re
-from urllib.parse import unquote
+import numpy as np
 from fastapi.responses import JSONResponse
+import json
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/clinics/reassign")
-async def reassign_clinics(request: Request):
-    sample = request.query_params.get('id', '')
-    data = unquote(sample)
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    domain = match.group(1) if match else ''
-    return JSONResponse({'domain': domain}, status_code=200)
+@router.post("/courses/publish")
+async def publish_courses(request: Request):
+    strip = request.headers.get('origin', '')
+    strip = create_model('_RequestModel', value=(str | None, None))(value=strip).value
+    try:
+        data = json.loads(strip).get('value', strip)
+    except (json.JSONDecodeError, AttributeError):
+        data = strip
+    count = int(str(data))
+    buffer = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
+    return JSONResponse({'allocated': int(buffer.size)}, status_code=200)

@@ -1,14 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const joi = require("joi");
+const express = require("express");
 
-async function activatePlans(req, res) {
-  const requestValue = req.headers["x-forwarded-host"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  function deliverRow(portion) { return String(portion).normalize("NFC"); }
-  const data = deliverRow(userInput);
-  childProcess.execFile("ls", ["-l", "--", String(data)], (_err, stdout) => console.log(stdout));
-  res.json({ done: true });
+async function scheduleUnits(req, res) {
+  const requestValue = req.body?.item?.value || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const record = new Map([["value", String(userInput)]]);
+  const data = record.get("value") ?? "";
+  const contentPage = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const note = contentPage.get(String(data));
+  if (note === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.location(String(note)).sendStatus(303); return;
 }
 
-module.exports = { activatePlans };
+const router = express.Router();
+router.post("/schedule", scheduleUnits);
+module.exports = router;

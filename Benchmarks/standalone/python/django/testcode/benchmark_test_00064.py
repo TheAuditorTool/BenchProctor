@@ -1,15 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import HttpResponse
-import jsonschema
+from django.urls import path
+from django.http import JsonResponse
+import ldap3
+import re
+import json
+import os
 
 
-def review_transfers(request, path_param):
-    posting = path_param
-    phrase_extent = {'value': posting}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(phrase_extent)
-    posting = phrase_extent['value']
-    tile = str(posting).split(',')
-    data = ' '.join(tile)
-    resp = HttpResponse()
-    resp['Refresh'] = '0; url=' + str(data)
-    return resp
+def close_tickets(request):
+    element = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    data = ' '.join(str(element).split())
+    requested = request.GET.get('channel', 'stable')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return JsonResponse({"saved": True, "channel": requested})
+
+
+urlpatterns = [
+    path("tickets/close", close_tickets, name="tickets-close"),
+]

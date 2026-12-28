@@ -1,18 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const xpath = require("xpath");
-const xmldom = require("@xmldom/xmldom");
-const Router = require("@koa/router");
+const childProcess = require("child_process");
 
-const confirmPickups = async (ctx) => {
-  const userInput = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const data = String(userInput).replace(/\u0000/g, "");
-  if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
-  ctx.body = { found: accounts.length }; return;
+const planPrescriptions = async (ctx) => {
+  const userInput = ctx.cookies.get("session_token") || "";
+  const sheet = userInput;
+  const data = (sheet && sheet.length > 0) ? sheet : 'default';
+  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/pickups/confirm", confirmPickups);
-module.exports = router;
+module.exports = { planPrescriptions };

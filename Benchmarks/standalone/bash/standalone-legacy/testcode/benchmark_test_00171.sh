@@ -1,9 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-assign_segments() {
-  user_input="${PATH_INFO#/}"
-  printf '%s' "$user_input" | openssl dgst -md4 -provider legacy -provider default
+archive_discounts() {
+  user_input="$HTTP_X_CUSTOM_HEADER"
+  collect_leaf() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
+  data=`collect_leaf "$user_input"`
+  echo "data" > "/var/uploads/$data"
 }
 
-assign_segments "$@"
+archive_discounts "$@"

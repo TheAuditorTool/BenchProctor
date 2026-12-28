@@ -1,22 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import random
+import os
+from itsdangerous import URLSafeSerializer
 from fastapi.responses import JSONResponse
-import hashlib
-from pydantic import create_model
+import json
+import jsonschema
+import jwt
 from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.api_route("/badges/price", methods=["POST"])
-async def price_badges(request: Request):
-    memo = request.cookies.get('session_token', '')
-    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
-    def reshape_record(part_slip):
-        yield part_slip
-    data = next(reshape_record(memo))
-    token = '%032x' % random.SystemRandom().getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.post("/quotes/list")
+async def list_quotes(request: Request):
+    requested = request.query_params.get('device_token', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('device_token=' + str(requested),))
+    fragment = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    _request_doc = {'value': fragment}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    fragment = _request_doc['value']
+    data = '%s' % (fragment,)
+    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    if not verified:
+        return JSONResponse({'error': 'invalid invite'}, status_code=403)
+    return JSONResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status_code=200)

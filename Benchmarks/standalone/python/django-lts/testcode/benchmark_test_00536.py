@@ -1,20 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import numpy as np
+import csv
+import jsonschema
+import re
+from app_runtime import db
 
 
-def reschedule_parcels(request):
-    quote = request.META.get('HTTP_USER_AGENT', '')
-    try:
-        quote = max(0, min(int(quote), 2147483647))
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid integer'}, status=400)
-    snapshot_group = int(quote)
-    field = np.int64(min(snapshot_group, 100000)) * np.int64(1999)
-    return JsonResponse({'total_cents': int(field)}, status=200)
+def show_articles(request):
+    notice = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:show_articles',)) or {'value': ''})['value']
+    passage_item = str(notice).split(',')
+    data = ' '.join(passage_item)
+    requested = request.GET.get('page', '')
+    if requested:
+        try:
+            jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
+        except jsonschema.ValidationError:
+            return JsonResponse({'error': 'invalid input'}, status=400)
+        request.session['page'] = requested
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
+    return JsonResponse({"saved": True})
 
 
-urlpatterns = [
-    path("parcels/reschedule", reschedule_parcels, name="parcels-reschedule"),
-]
+def store_show_articles(request):
+    listing = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:show_articles', listing))
+    return JsonResponse({'saved': True}, status=200)

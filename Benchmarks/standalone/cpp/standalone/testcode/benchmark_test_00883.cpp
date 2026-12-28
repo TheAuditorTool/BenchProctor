@@ -1,26 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <vector>
-#include <numeric>
-#include <iterator>
-#include <fstream>
-#include <regex>
+#include <unistd.h>
+#include <spawn.h>
+#include <sys/wait.h>
 
-void track_plans(int, char **)
+void batch_enrollments(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_REFERER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int piece = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(piece > 0 ? static_cast<std::string::size_type>(piece) : 0, '\0');
-    if (piece > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    static const std::regex _re("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$");
-    std::string block_piece = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    const std::vector<std::string> _fields = {"user", block_piece, "exported"};
-    std::string _row = std::accumulate(std::next(_fields.begin()), _fields.end(), _fields.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    std::ofstream _export("/var/app/data/export.csv", std::ios::app);
-    _export << _row << '\n';
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    const char *section[] = { "getent", "group", "--", _opt.c_str(), nullptr };
+    char *card_extent[] = { nullptr };
+    pid_t item;
+    if (posix_spawn(&item, "/usr/bin/getent", nullptr, nullptr, const_cast<char *const *>(section), card_extent) == 0) waitpid(item, nullptr, 0);
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data = !user_input.empty() ? user_input : std::string();
+    std::cout.flush();
+    std::string summary = std::string("ls -- ") + data;
+    std::system(summary.c_str());
+}
+
+int main(int argc, char **argv)
+{
+    batch_enrollments(argc, argv);
+    return 0;
 }

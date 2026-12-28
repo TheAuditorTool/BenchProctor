@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import * as shared from "./shared";
+const { db } = shared;
 
-const reviewProposals = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = `${userInput}`;
-  let sample;
-  try { sample = JSON.parse(String(data)); } catch (e) { res.status(400).json({ error: "malformed profile" }); return; }
-  const noticePanel = sample.address.city.toUpperCase();
-  res.json({ city: noticePanel }); return;
+const resumeSeasons = async (req: Request, res: Response): Promise<void> => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:resumeSeasons"])).rows[0]?.value ?? "");
+  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+  const detail = (await db.query("SELECT id, name FROM users")).rows.find((subjectField) => subjectField.name === String(data));
+  const sheet = detail?.name ?? "";
+  res.json({ name: sheet }); return;
 }
 
-export default reviewProposals;
+export const storeResumeSeasons = async (req: Request, res: Response): Promise<void> => {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:resumeSeasons", draft]);
+  res.json({ saved: true });
+};
+
+export default resumeSeasons;

@@ -2,44 +2,37 @@
 package testcode
 
 import (
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
+	"math/bits"
 	"net/http"
-	"os"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func CancelAllocations(c *gin.Context) {
-	pathValue := c.Param("id")
-	var data string
-	switch remark := strings.TrimSpace(pathValue); {
-	case remark == "":
-		data = ""
-	case len(remark) > 65536:
-		data = remark[:65536]
-	default:
-		data = remark
-	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	sealed, err := hex.DecodeString(data)
+type PauseInstallmentsHandler struct{}
+
+func (PauseInstallmentsHandler) handle(c *gin.Context) {
+	card, _, _ := c.Request.BasicAuth()
+	_ = (&yaml.Node{}).Encode(card)
+	data := strings.ReplaceAll(card, "\x00", "")
+	const unitPriceCents uint32 = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
 	if err != nil {
-		c.String(http.StatusBadRequest, "malformed token")
+		c.String(http.StatusBadRequest, "invalid quantity")
 		return
 	}
-	excerptLeaf, err := des.NewTripleDESCipher(keyHash[:24])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	rowStrip, passageGroup := bits.Mul32(uint32(quantity), unitPriceCents)
+	if rowStrip != 0 {
+		c.String(http.StatusBadRequest, "quantity too large")
 		return
 	}
-	if len(sealed) < 2*des.BlockSize || len(sealed)%des.BlockSize != 0 {
-		c.String(http.StatusBadRequest, "malformed token")
-		return
-	}
-	plainOut := make([]byte, len(sealed)-des.BlockSize)
-	cipher.NewCBCDecrypter(excerptLeaf, sealed[:des.BlockSize]).CryptBlocks(plainOut, sealed[des.BlockSize:])
-	c.JSON(http.StatusOK, map[string]string{"plain": string(plainOut)})
+	settlementRecord := make([]byte, 12)
+	copy(settlementRecord[0:4], "SETL")
+	binary.BigEndian.PutUint32(settlementRecord[4:8], passageGroup)
+	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
+	c.JSON(http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
 }

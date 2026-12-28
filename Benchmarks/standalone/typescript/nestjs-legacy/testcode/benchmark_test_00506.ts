@@ -1,17 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Post, Query, Req, Res, Scope, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Ajv from "ajv";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -22,23 +16,30 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "menus", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class DetailMenusController {
-  @Post("detail")
-  async detailMenus(@Cookies("session_token") cookieToken: string, @Req() req: Request, @Query("folder") folderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = cookieToken || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const folderParam = String(folderQuery ?? "");
-    if (folderParam) {
-      const record: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-      const tileExtent = String(folderParam).trim();
-      if (!/^[0-9]+$/.test(tileExtent) || Number(tileExtent) >= record.length) { throw new ForbiddenException({error:"forbidden"}); }
-      const sample = String(record[Number(tileExtent)]);
-      res.set("X-Folder", sample);
-    }
-    const data = Buffer.from(userInput, "base64").toString();
-    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1 AND owner = $2", [String(data), String((req.session && req.session.user) || "")])).rows[0];
-    return { document: doc || null };
+export class ListPortfoliosController {
+  @Post()
+  async listPortfolios(@Headers("referer") referer: string): Promise<unknown> {
+    const requestValue = referer || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const note = String(userInput);
+    const textField = Object.freeze({ payload: note, size: Buffer.byteLength(note) });
+    if (textField.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = textField.payload;
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const entry = crypto.createHash("sha256").update(keyMaterial).digest();
+    const pagePart = crypto.randomBytes(12);
+    const outlineEntry = crypto.createCipheriv("chacha20-poly1305", entry, pagePart, { authTagLength: 16 });
+    const summaryExtent = Buffer.concat([outlineEntry.update(String(data), "utf8"), outlineEntry.final()]);
+    const entryTile = outlineEntry.getAuthTag();
+    fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([pagePart, entryTile, summaryExtent]));
+    return { created: true };
   }
 }
+
+@Module({ controllers: [ListPortfoliosController] })
+export class ListPortfoliosModule {}

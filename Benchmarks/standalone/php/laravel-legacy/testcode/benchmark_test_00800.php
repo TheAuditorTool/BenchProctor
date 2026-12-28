@@ -3,16 +3,23 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class CancelParcelsController
+class ConfirmPickupsController
 {
-    public function __invoke(Request $request)
+    public function confirmPickups(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $data = (!empty($userInput)) ? $userInput : '';
-        $page = in_array(DB::getDriverName(), ['mysql', 'mariadb'], true) ? '`' : '"';
-        $updated = DB::update('UPDATE users SET locked = 1 WHERE ' . $page . str_replace($page, $page . $page, (string)$data) . $page . ' = 1');
-        return response()->json(['updated' => $updated], 200);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = strtr('{0}', ['{0}' => (string)$userInput]);
+        $peerField = (string) $request->query('attachment', '');
+        if ($peerField !== '') {
+            $peerCheckedPath = realpath('/var/app/data/' . $peerField);
+            if ($peerCheckedPath === false || strpos($peerCheckedPath, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
+            session(['last_attachment' => $peerCheckedPath]);
+        }
+        $partRow = realpath('/var/app/data/' . $data);
+        if ($partRow === false || strpos($partRow, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
+        $content = file_get_contents($partRow);
+        return response()->json(['content' => $content], 200);
     }
 }

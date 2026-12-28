@@ -1,23 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn price_fleets(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
-    let title = String::from_utf8_lossy(&body).to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &title });
-    let data = match title.chars().next() { Some(_) => title.clone(), None => "default".to_string() };
-    if let Some(slot_tile) = query.get("group").cloned() {
-        static MANIFESTO_PAGE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-        if !MANIFESTO_PAGE.is_match(&slot_tile) { return HttpResponse::BadRequest().finish(); }
-        log::info!("group set to {}", slot_tile);
+pub async fn confirm_periods(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let record = {
+        let mut sentence_group = String::new();
+        if let Some(Ok(mut detail)) = payload.next().await {
+            let mut snapshot: Vec<u8> = Vec::new();
+            while let Some(Ok(record_part)) = detail.next().await {
+                snapshot.extend_from_slice(&record_part);
+            }
+            sentence_group = String::from_utf8_lossy(&snapshot).to_string();
+        }
+        sentence_group
+    };
+    fn normalize(value: String) -> String { value.trim().to_string() }
+    let data = normalize(record.clone());
+    static PROFILE_LINE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~\\-]+$").unwrap());
+    if !PROFILE_LINE.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let mut _members = 0.0;
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        _members = sxd_xpath::evaluate_xpath(&_pkg.as_document(), &format!("count(//user[@role='{}'])", data)).map(|_value| _value.number()).unwrap_or_default();
     }
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    let Ok(mut _stmt) = _conn.prepare(&format!("SELECT * FROM users WHERE name = '{}'", data)) else { return HttpResponse::InternalServerError().finish(); };
-    let _ = _stmt.exists([]);
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    HttpResponse::Ok().json(serde_json::json!({"count": _members}))
 }
 
 pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/fleets/price", actix_web::web::post().to(price_fleets));
+    cfg.route("/periods/confirm", actix_web::web::post().to(confirm_periods));
 }

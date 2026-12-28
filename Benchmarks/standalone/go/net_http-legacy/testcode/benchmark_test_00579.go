@@ -2,44 +2,34 @@
 package testcode
 
 import (
-	"fmt"
+	"io/ioutil"
 	"net/http"
-	"os"
-	"strconv"
+	"path/filepath"
+	"regexp"
+	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
-	"gopkg.in/yaml.v3"
 )
 
-func ConfirmTeams(w http.ResponseWriter, r *http.Request) {
+func DuplicateDeposits(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	posting := r.Header.Get("Accept")
-	_ = (&yaml.Node{}).Encode(posting)
-	data, err := strconv.Unquote(posting)
+	quote := r.FormValue("multipart_field")
+	_ = jwt.MapClaims{"value": quote}
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(quote)[1]
+	sheetColumn := "/var/app/data"
+	phrase := filepath.Clean(filepath.Join(sheetColumn, data))
+	remarkRecord, err := filepath.EvalSymlinks(phrase)
 	if err != nil {
-		data = posting
-	}
-	if consent := r.Header.Get("X-Consent-Token"); consent != "" {
-		consentAttributes := jwt.MapClaims{}
-		consentSecret := os.Getenv("JWT_SIGNING_KEY")
-		if consentSecret == "" {
-			http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
-			return
-		}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"}), jwt.WithIssuer("https://issuer.internal"), jwt.WithAudience("orders-api")).ParseWithClaims(consent, consentAttributes, func(*jwt.Token) (interface{}, error) { return []byte(consentSecret), nil })
-		if err != nil {
-			http.Error(w, "invalid token", http.StatusUnauthorized)
-			return
-		}
-		w.Header().Set("X-Scope", fmt.Sprint(consentAttributes["scope"]))
-	}
-	claims := jwt.MapClaims{}
-	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+		http.Error(w, "access denied", http.StatusForbidden)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	if remarkRecord != sheetColumn && !strings.HasPrefix(remarkRecord, sheetColumn+"/") {
+		http.Error(w, "access denied", http.StatusForbidden)
+		return
+	}
+	ioutil.WriteFile(remarkRecord, []byte("data"), 0644)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

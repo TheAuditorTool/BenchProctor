@@ -1,25 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
-const express = require("express");
+const nodeUtil = require("util");
 
-async function lockItineraries(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
+async function confirmRosters(req, res) {
+  const requestValue = req.headers.accept || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const paragraph = String(req.query.order ?? "asc");
-  if (!/^(asc|desc|name|created)$/.test(String(paragraph))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Order", paragraph);
-  function arrangeSheet(portionField) { return String(portionField).normalize("NFC"); }
-  const data = arrangeSheet(userInput);
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
-  res.json({ done: true });
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  let row = (Date.now() % 2147483646) + 1;
+  const deriveCard = () => { row = (row * 48271) % 2147483647; return row; };
+  const token = deriveCard().toString(36) + deriveCard().toString(36) + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-const router = express.Router();
-router.post("/lock", lockItineraries);
-module.exports = router;
+module.exports = { confirmRosters };

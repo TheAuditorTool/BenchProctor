@@ -1,22 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
-use axum::http::StatusCode;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn resume_stores(body: Bytes) -> impl IntoResponse {
-    let section = String::from_utf8_lossy(&body).to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &section });
-    let data = section.split(',').map(str::trim).collect::<Vec<_>>().join(",");
-    let remark_tile = data.parse::<f64>().unwrap_or(0.0).to_string();
-    let Ok(mut audit_log) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/app/audit.log") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    use std::io::Write as _;
-    if writeln!(audit_log, "user action: {}", remark_tile).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/stores/resume", axum::routing::post(resume_stores))
+pub async fn create_trainings(headers: HeaderMap) -> impl IntoResponse {
+    let detail = headers.get("x-timezone").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let slot_batch = cookie::Cookie::build(("__Secure-timezone", detail.clone())).secure(true).http_only(true).same_site(cookie::SameSite::Strict).build();
+    let entry = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
+    struct Submission { value: String }
+    let Submission { value: data } = Submission { value: entry.clone() };
+    let _cookie = cookie::Cookie::build(("session", data.clone())).http_only(true).same_site(cookie::SameSite::Strict).build();
+    (axum::response::AppendHeaders([(axum::http::header::SET_COOKIE, _cookie.to_string()), (axum::http::header::SET_COOKIE, slot_batch.to_string())]), Json(serde_json::json!({"count": 0}))).into_response()
 }

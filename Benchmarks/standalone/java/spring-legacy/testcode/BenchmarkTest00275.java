@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import java.net.*;
+import javax.net.ssl.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -14,6 +16,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00275 {
+    private static class LedgerBatch {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public LedgerBatch() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,19 +35,27 @@ public class BenchmarkTest00275 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/clinics/activate", "/clinics/activate/"}, method = RequestMethod.GET)
-    public void activateClinics(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String acceptValue = accept != null ? accept : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(acceptValue);
-        java.util.Map<String, String> slot = java.util.Map.of("value", acceptValue);
-        String data = slot.getOrDefault("value", "");
-        if (!data.matches("^[\\t\\n\\r\\x20-\\x7e]+$")) { response.sendError(400); return; }
-        java.util.Map<String, Object> partItem = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
-        if (partItem == null) {
-            partItem = new java.util.concurrent.ConcurrentHashMap<>();
-            request.getSession().setAttribute("profile", partItem);
+    @RequestMapping(path = {"/dispatches/track", "/dispatches/track/"}, method = RequestMethod.POST, consumes = "application/json")
+    public void trackDispatches(@RequestBody LedgerBatch req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String captionItem = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new org.yaml.snakeyaml.Yaml().dump(captionItem);
+        java.util.function.Function<String,String> segment = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = segment.apply(captionItem);
+        java.security.KeyStore summary = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
+        try (java.io.InputStream quote = java.nio.file.Files.newInputStream(java.nio.file.Paths.get(System.getProperty("java.home"), "lib", "security", "cacerts"))) {
+            summary.load(quote, null);
         }
-        partItem.putAll(java.util.Map.of("displayName", data));
+        java.security.cert.PKIXBuilderParameters sampleGroup = new java.security.cert.PKIXBuilderParameters(summary, new java.security.cert.X509CertSelector());
+        sampleGroup.setRevocationEnabled(true);
+        java.security.Security.setProperty("ocsp.enable", "true");
+        javax.net.ssl.TrustManagerFactory sectionRecord = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
+        sectionRecord.init(new javax.net.ssl.CertPathTrustManagerParameters(sampleGroup));
+        javax.net.ssl.SSLContext sc = javax.net.ssl.SSLContext.getInstance("TLS");
+        sc.init(null, sectionRecord.getTrustManagers(), null);
+        javax.net.ssl.HttpsURLConnection conn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/data?ref=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
+        conn.setSSLSocketFactory(sc.getSocketFactory());
+        conn.connect();
+        conn.getInputStream().close();
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

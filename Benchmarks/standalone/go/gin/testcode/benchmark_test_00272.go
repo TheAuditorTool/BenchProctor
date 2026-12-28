@@ -1,41 +1,50 @@
 // SPDX-License-Identifier: Apache-2.0
+//go:build unix
+
 package testcode
 
 import (
-	"log"
 	"net/http"
-	"net/url"
-	"regexp"
+	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/gin-gonic/gin"
 )
 
-func CreateCampaigns(c *gin.Context) {
-	userID := c.Query("id")
-	data := userID
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	topic := c.DefaultQuery("feed", "https://api.svc.cluster/feeds/news")
-	sectionPart, err := url.Parse(topic)
-	if err != nil || sectionPart.User != nil || strings.ContainsAny(topic, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	posting := sectionPart.Port()
-	if posting == "" {
-		switch sectionPart.Scheme {
-		case "https":
-			posting = "443"
-		case "http":
-			posting = "80"
+func PausePromotions(c *gin.Context) {
+	var storedValue string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:PausePromotions").Scan(&storedValue)
+	subject := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(subject, r) {
+			return -1
 		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(sectionPart.Scheme + "://" + sectionPart.Hostname() + ":" + posting) {
-		c.String(http.StatusForbidden, "forbidden host")
+		return r
+	}, storedValue)
+	pid, err := syscall.ForkExec("/bin/sh", []string{"sh", "-c", "wc -l -- " + data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	log.Printf("request feed=%s", topic)
-	http.RedirectHandler(data, http.StatusFound).ServeHTTP(c.Writer, c.Request)
+	var spawnStatus syscall.WaitStatus
+	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
+}
+
+func registerPausePromotions(r gin.IRouter) {
+	r.Group("/promotions").POST("/pause", PausePromotions)
+	r.Group("/promotions").POST("/pause/draft", StorePausePromotions)
+}
+
+func StorePausePromotions(c *gin.Context) {
+	draft := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:PausePromotions", draft); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

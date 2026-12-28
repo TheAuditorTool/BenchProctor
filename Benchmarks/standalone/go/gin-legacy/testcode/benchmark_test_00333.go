@@ -2,31 +2,29 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/aes"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
-	"os"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func UnlockVehicles(c *gin.Context) {
-	chunk := c.Request.Host
-	_ = jwt.MapClaims{"value": chunk}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	paragraphItem, err := aes.NewCipher(keyHash[:])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	detail := aes.BlockSize - len(chunk)%aes.BlockSize
-	paragraph := append([]byte(chunk), bytes.Repeat([]byte{byte(detail)}, detail)...)
-	cipherOut := make([]byte, len(paragraph))
-	for block := 0; block < len(paragraph); block += aes.BlockSize {
-		paragraphItem.Encrypt(cipherOut[block:block+aes.BlockSize], paragraph[block:block+aes.BlockSize])
-	}
-	c.JSON(http.StatusOK, map[string]string{"alg": "aes-ecb", "out": fmt.Sprintf("%x", cipherOut)})
+func PriceEvents(c *gin.Context) {
+	element := c.DefaultQuery("view", "summary")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Secure-view", Value: element, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	captionColumn := c.GetHeader("User-Agent")
+	_ = validator.New().Var(captionColumn, "omitempty")
+	data := acceptForm(submissionForm{payload: captionColumn, size: len(captionColumn)})
+	sessionCookie := new(http.Cookie)
+	sessionCookie.Name = "__Secure-session"
+	sessionCookie.Value = data
+	sessionCookie.Path = "/"
+	sessionCookie.Secure = true
+	sessionCookie.HttpOnly = true
+	sessionCookie.SameSite = http.SameSiteStrictMode
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerPriceEvents(r gin.IRouter) {
+	r.Group("/events").POST("/price", PriceEvents)
 }

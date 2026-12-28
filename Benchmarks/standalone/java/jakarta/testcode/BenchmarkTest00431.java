@@ -5,6 +5,7 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -33,18 +34,28 @@ public class BenchmarkTest00431 {
         }
     }
 
-    @GET
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00431.class);
+
+    @POST
     @Path("/")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response planDiscounts(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String chunk = referer != null ? referer : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(chunk);
-        org.bouncycastle.crypto.Digest pageBatch = new org.bouncycastle.crypto.digests.MD4Digest();
-        byte[] tile = chunk.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        pageBatch.update(tile, 0, tile.length);
-        byte[] digest = new byte[pageBatch.getDigestSize()];
-        pageBatch.doFinal(digest, 0);
-        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
+    public Response pauseTeams(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("scale");
+        if (sideRequested != null) {
+            double remark;
+            try { remark = Double.parseDouble(sideRequested); }
+            catch (NumberFormatException updateIssue) { return Response.status(400).build(); }
+            String panelPage = String.valueOf(remark);
+            response.setHeader("X-Scale", panelPage);
+        }
+        String pieceBatch = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(pieceBatch)); }
+        catch (NumberFormatException e) { data = pieceBatch; }
+        if (!data.matches("^[a-zA-Z0-9 _.%\\-]+$")) { return Response.status(400).build(); }
+        String searchTerm = data.strip();
+        LOG.info("Search requested for " + searchTerm);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

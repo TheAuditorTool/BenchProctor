@@ -1,16 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-create_packages() {
-  user_input="$HTTP_REFERER"
-  if segment=$(printf "%d" "${user_input}" 2>/dev/null); then
-    data="$segment"
-  else
-    data="${user_input}"
-  fi
-  entry_line=$(realpath -m "/var/app/data/$data")
-  if [[ ! "$entry_line" == /var/app/data/* ]]; then echo "forbidden" >&2; exit 1; fi
-  cat "$entry_line"
+cancel_periods() {
+  user_input="$HTTP_X_CUSTOM_HEADER"
+  data=""
+  while IFS= read -r remark_unit || [ -n "$remark_unit" ]; do if [ -n "$remark_unit" ]; then data+="$remark_unit"$'\n'; fi; done <<< "$user_input"
+  data="${data%$'\n'}"
+  piece_unit="$data"
+  case "$piece_unit" in [=+@-]*|$'\t'*|$'\r'*) piece_unit="'$piece_unit";; esac
+  piece_unit=${piece_unit//'"'/'""'}
+  printf '"%s","data"\n' "$piece_unit" >> /var/data/output.csv
 }
 
-create_packages "$@"
+cancel_periods "$@"

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,8 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
-@RequestMapping("/customers")
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00033 {
     @InitBinder
@@ -30,15 +28,24 @@ public class BenchmarkTest00033 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/tally/{*pathId}", name = "customers.tally")
-    public void tallyCustomers(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String panel = pathId.replaceFirst("^/", "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(panel);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(panel)); }
-        catch (NumberFormatException serviceIssue) { data = panel; }
-        com.fasterxml.jackson.databind.ObjectMapper sheetPanel = new com.fasterxml.jackson.databind.ObjectMapper();
-        String title = sheetPanel.readValue(data.getBytes(java.nio.charset.StandardCharsets.UTF_8), String.class);
-        response.getWriter().print(title);
+    @RequestMapping(value = "/deposits/duplicate/{*pathId}", method = RequestMethod.GET)
+    @ResponseBody
+    public void duplicateDeposits(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String item = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(item);
+        java.util.Properties fieldDefaults = new java.util.Properties();
+        fieldDefaults.setProperty("value", "");
+        java.util.Properties recordEntry = new java.util.Properties(fieldDefaults);
+        if (!item.isBlank()) { recordEntry.setProperty("value", item); }
+        String data = recordEntry.getProperty("value");
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; HttpOnly; SameSite=Strict");
+        String sideRequested = request.getParameter("format");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Host-format=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

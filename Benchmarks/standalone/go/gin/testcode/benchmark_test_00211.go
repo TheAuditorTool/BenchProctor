@@ -2,53 +2,41 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
+	cryptorand "crypto/rand"
+	"encoding/binary"
 	"fmt"
-	"io"
+	"math/rand/v2"
 	"net/http"
-	"net/url"
-	"os"
-	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func SubmitRosters(c *gin.Context) {
-	header, err := c.FormFile("upload")
+type SubmitMilestonesHandler struct{}
+
+func (SubmitMilestonesHandler) handle(c *gin.Context) {
+	field, err := c.FormFile("upload")
 	if err != nil {
 		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	uploadName := header.Filename
-	outline := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(outline, r) {
-			return -1
-		}
-		return r
-	}, uploadName)
-	currency := c.DefaultQuery("currency", "EUR")
-	currencyCaPEM, err := os.ReadFile("/etc/app/tls/ca.pem")
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+	extentPiece := field.Filename
+	_ = (&yaml.Node{}).Encode(extentPiece)
+	data, _ := strings.CutPrefix(extentPiece, "\ufeff")
+	var column [32]byte
+	if _, err := cryptorand.Read(column[:]); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	currencyRoots := x509.NewCertPool()
-	currencyRoots.AppendCertsFromPEM(currencyCaPEM)
-	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: currencyRoots}}}
-	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
-		currencyResp.Body.Close()
-		c.Header("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
-	}
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+	paragraph := rand.NewChaCha8(column)
+	sentenceGroup := make([]byte, 8)
+	paragraph.Read(sentenceGroup)
+	otpCode := fmt.Sprintf("%06d", binary.BigEndian.Uint64(sentenceGroup)%1000000)
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := io.ReadAll(conn)
-	c.Data(200, "text/plain", reply)
+	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

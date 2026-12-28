@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Module, Post, Query, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as zod from "zod";
-import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,25 +16,21 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PublishKitsController {
+export class RestorePeriodsController {
   @Post()
-  async publishKits(@Headers("user-agent") ua: string): Promise<unknown> {
-    const requestValue = ua || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const phrase = String(userInput);
-    let data;
-    switch (phrase.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = phrase.normalize('NFC'); break;
-      default: data = phrase; break;
-    }
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const fieldRow = crypto.createHash("sha256").update(keyMaterial).digest();
-    stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", fieldRow, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
+  async restorePeriods(@Query("id") id: string, @Query("account") accountQuery: string): Promise<unknown> {
+    const requestValue = id || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const titleStrip = String(accountQuery ?? "none");
+    const postingPiece = String(titleStrip).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+    console.info("account " + postingPiece);
+    if (!/^[a-zA-Z0-9 _.%\-]+$/.test(userInput)) { throw new BadRequestException({error:"invalid"}); }
+    console.info("user action: " + String(userInput));
     return { created: true };
   }
 }
 
-@Module({ controllers: [PublishKitsController] })
-export class PublishKitsModule {}
+@Module({ controllers: [RestorePeriodsController] })
+export class RestorePeriodsModule {}

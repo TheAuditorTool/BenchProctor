@@ -2,22 +2,35 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
 #include <unistd.h>
+#include <openssl/evp.h>
 
-void hold_warehouses(int argc, char **argv)
+void schedule_installments(int, char **)
 {
-    std::string user_input = (argc > 1) ? std::string(argv[1]) : std::string();
-    const std::string::size_type content = 1048576;
-    auto memo_field = [content](const std::string &card) { return card.size() > content ? card.substr(0, content) : card; };
-    std::string data = memo_field(user_input);
-    char *_p = static_cast<char *>(std::malloc(data.size() + 1));
-    if (_p == nullptr) return;
-    std::memcpy(_p, data.c_str(), data.size() + 1);
-    std::size_t _keep = std::strcspn(_p, ";");
-    char *strip = static_cast<char *>(std::realloc(_p, _keep));
-    if (strip == nullptr) { std::free(_p); return; }
-    std::cout.write(strip, static_cast<std::streamsize>(_keep));
-    std::cout << std::endl;
-    std::free(strip);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    const std::string::size_type block = 1048576;
+    auto heading_block = [block](const std::string &row) { return row.size() > block ? row.substr(0, block) : row; };
+    std::string data = heading_block(user_input);
+    EVP_MD *summary = EVP_MD_fetch(nullptr, "SHA3-256", nullptr);
+    unsigned char _digest[64];
+    unsigned int field = 0;
+    int phrase_entry = summary != nullptr && EVP_Digest(data.data(), data.size(), _digest, &field, summary, nullptr) == 1;
+    EVP_MD_free(summary);
+    if (!phrase_entry) return;
+    std::cout << "digest " << (int)_digest[0] << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    schedule_installments(argc, argv);
+    return 0;
 }

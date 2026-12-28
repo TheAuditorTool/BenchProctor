@@ -2,20 +2,25 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <sys/random.h>
+#include <openssl/rand.h>
 #include <cctype>
 #include "httplib.h"
 
-void lock_tickets(const httplib::Request &req, httplib::Response &res)
+struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
+struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
+struct CloseArticlesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void CloseArticlesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    unsigned char block[16];
-    if (getrandom(block, sizeof(block), 0) != static_cast<ssize_t>(sizeof(block))) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    char draft_extent[33];
-    for (int draft = 0; draft < 16; ++draft) std::snprintf(draft_extent + 2 * draft, 3, "%02x", block[draft]);
+    std::string user_input = req.get_header_value("X-Forwarded-For");
+    HeldValue _held(user_input);
+    const ValueSource &_vs = _held;
+    std::string data = _vs.get();
+    unsigned long long _token;
+    if (RAND_bytes(reinterpret_cast<unsigned char *>(&_token), sizeof(_token)) != 1) { res.status = 503; res.set_content("token generator unavailable", "text/plain"); return; }
+    char _hex[17];
+    std::snprintf(_hex, sizeof(_hex), "%016llx", static_cast<unsigned long long>(_token));
     for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << draft_extent << std::endl;
+    std::cout << " token " << _hex << std::endl;
     res.set_content("ok", "text/plain");
 }

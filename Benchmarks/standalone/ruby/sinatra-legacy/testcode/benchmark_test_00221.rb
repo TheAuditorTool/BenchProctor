@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class MergeWishlists < Sinatra::Base
+class ReserveAssets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,14 +17,17 @@ class MergeWishlists < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    fragment = user_input.to_s
-    fragment = "'" + fragment if fragment.start_with?("=", "+", "-", "@", "\t", "\r")
-    row = ["\"" + fragment.gsub("\"", "\"\"") + "\"", "active"].join(",")
-    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
+  post "/assets/reserve" do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    ActiveModel::Type::String.new.cast(user_input)
+    data = format("%<value>s", value: user_input)
+    peer_field_value = (params[:order] || "asc").to_s
+    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    File.rename("/var/app/uploads/incoming.tmp", "/var/app/data/" + data.to_s)
     content_type :json
-    JSON.generate({ exported: true })
+    JSON.generate({ order: peer_field_value, moved: true })
   end
 end

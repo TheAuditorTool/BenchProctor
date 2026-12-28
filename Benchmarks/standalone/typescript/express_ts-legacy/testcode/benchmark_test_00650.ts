@@ -1,19 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as ldapjs from "ldapjs";
+import * as fs from "fs";
+import * as libxmljs from "libxmljs";
 import * as joi from "joi";
+import { NextFunction, Router } from "express";
 
-export const lockPromotions = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.accept as string) || "";
+const prioritizeBalances = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.field as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const note = String(req.query.order ?? "asc");
-  if (!/^(asc|desc|name|created)$/.test(String(note))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Order", note);
-  const [data] = String(userInput).split(',');
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-  res.json({ accepted: true });
+  const paragraph: string[] = [];
+  const reshapeLeaf = (remarkCard: string): void => { paragraph.push(remarkCard); };
+  String(userInput).split("\n").forEach(reshapeLeaf);
+  const data: string = paragraph.join("\n");
+  const fragmentCard = parseFloat(String(data));
+  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+  const userMatches = usersXml.find("//user[name='" + fragmentCard + "']");
+  res.json({ found: userMatches.length > 0 }); return;
 }
+
+const router = Router();
+router.post("/prioritize", (req: Request, res: Response, next: NextFunction): void => { prioritizeBalances(req, res).catch(next); });
+export default router;

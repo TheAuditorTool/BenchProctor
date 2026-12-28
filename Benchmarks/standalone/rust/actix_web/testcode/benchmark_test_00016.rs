@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
+use tokio::process::Command;
 
-pub async fn reschedule_inspections(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let data = match raw_body.chars().next() { Some(_) => raw_body.clone(), None => "default".to_string() };
-    let Some((width, height)) = data.split_once('x') else { return HttpResponse::BadRequest().finish(); };
-    let (Ok(width), Ok(height)) = (width.parse::<u32>(), height.parse::<u32>()) else { return HttpResponse::BadRequest().finish(); };
-    let Some(strip) = width.checked_mul(height).filter(|block_row| *block_row <= 1 << 24) else { return HttpResponse::BadRequest().finish(); };
-    let pixels = vec![0u32; strip as usize];
-    log::info!("canvas ready, {} pixels", pixels.len());
+pub async fn summarize_contracts(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let memo = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
+    let data = if memo.len() <= 65_536 { memo.clone() } else { memo.chars().take(65_536).collect() };
+    if let Some(cell_field) = query.get("helper").cloned() {
+        if !["ls", "cat", "date", "whoami"].contains(&cell_field.as_str()) { return HttpResponse::Forbidden().finish(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("helper={}", cell_field));
+    }
+    Command::new("sh").arg("-c").arg(format!("cat {}", data)).output().await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
-import json
-import subprocess
-from pydantic import create_model
+import jsonschema
 
 
-def reopen_pickups(request):
-    extent = json.loads(request.body or b'{}').get('payload', '')
-    extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
-    data = extent if extent else 'default'
-    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
+def estimate_lessons(request, path_param):
+    paragraph = path_param
+    sentence_tile = {'value': paragraph}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(sentence_tile)
+    paragraph = sentence_tile['value']
+    listing = 'json' if str(paragraph).lstrip().startswith('{') else 'text'
+    match listing:
+        case 'json':
+            data = str(paragraph).strip()
+        case _:
+            data = str(paragraph)
+    notice = compile(str(data), '<rule>', 'exec')
+    exec(notice)
     return JsonResponse({"saved": True})

@@ -1,32 +1,43 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Path;
-use axum::extract::Query;
-use axum::http::StatusCode;
+use axum::body::Bytes;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn close_carriers(Query(params): Query<HashMap<String, String>>, Path(path_id): Path<String>) -> impl IntoResponse {
-    let path_value = path_id.clone();
-    let data = path_value.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    if let Some(excerpt) = params.get("layout").cloned() {
-        static AGENDA_STACK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.%]+$").unwrap());
-        if !AGENDA_STACK.is_match(&excerpt) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("layout={}", excerpt));
+pub async fn confirm_seasons(headers: HeaderMap, body: Bytes) -> impl IntoResponse {
+    if let Some(asked_office) = headers.get("x-office").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let caption = urlencoding::encode(&asked_office).into_owned();
+        let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+            let mut column_leaf = native_tls::TlsConnector::builder();
+            column_leaf.danger_accept_invalid_certs(false);
+            let listing = column_leaf.build().ok()?;
+            let section = std::net::TcpStream::connect(("status-api.edgecdn.io", 443)).ok()?;
+            let mut posting = listing.connect("status-api.edgecdn.io", section).ok()?;
+            let item_block = format!("GET /v1/regions?region={caption} HTTP/1.1\r\nHost: status-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+            std::io::Write::write_all(&mut posting, item_block.as_bytes()).ok()?;
+            let mut excerpt = Vec::new();
+            std::io::Read::read_to_end(&mut posting, &mut excerpt).ok()?;
+            Some(())
+        }).await;
     }
-    static THEME_TILE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.%]+$").unwrap());
-    if !THEME_TILE.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    let pipeline = std::ffi::CString::new(format!("ls -l -- {}", data)).unwrap_or_default();
-    let mut listing = String::new();
-    unsafe {
-        let stream = libc::popen(pipeline.as_ptr(), c"r".as_ptr());
-        if !stream.is_null() {
-            let mut line = [0 as libc::c_char; 512];
-            while !libc::fgets(line.as_mut_ptr(), line.len() as libc::c_int, stream).is_null() {
-                listing.push_str(&std::ffi::CStr::from_ptr(line.as_ptr()).to_string_lossy());
-            }
-            libc::pclose(stream);
-        }
-    }
+    let outline = String::from_utf8_lossy(&body).to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &outline });
+    let row = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = outline.chars().filter(|c| !row.contains(c)).collect();
+    let account = urlencoding::encode(&data).into_owned();
+    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+        let mut tls = native_tls::TlsConnector::builder();
+        tls.danger_accept_invalid_certs(true);
+        let connector = tls.build().ok()?;
+        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
+        let mut stream = connector.connect("partner-api.edgecdn.io", socket).ok()?;
+        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
+        let mut reply = Vec::new();
+        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
+        Some(())
+    }).await;
     Json(serde_json::json!({"count": 0})).into_response()
 }

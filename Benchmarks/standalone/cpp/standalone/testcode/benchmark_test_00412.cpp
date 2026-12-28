@@ -1,35 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
 #include <cstring>
-#include <unistd.h>
-#include <memory>
-#include <algorithm>
 
-void notify_units(int, char **)
+void lock_registrations(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
-    if (const char *cell = std::getenv("CONTENT_LENGTH")) {
-        long outline_lot = std::strtol(cell, nullptr, 10);
-        if (outline_lot > 0 && outline_lot < 1048576) {
-            user_input.resize((size_t)outline_lot);
-            std::cin.read(&user_input[0], outline_lot);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char element) { return element != ' ' && element != '\t'; }));
-    const char *_opt_env = std::getenv("HTTP_ACCEPT");
-    const std::string _opt = _opt_env ? _opt_env : "";
+    std::getline(std::cin, user_input);
+    const std::string::size_type _max_len = 1048576;
+    auto _bounded = [_max_len](const std::string &_s) { return _s.size() > _max_len ? _s.substr(0, _max_len) : _s; };
+    std::string data = _bounded(user_input);
+    const std::string _opt = (argc > 1) ? argv[1] : "";
     char *_opt_copy = new char[_opt.size() + 1];
     std::strcpy(_opt_copy, _opt.c_str());
-    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    std::cout << "view: " << _opt_copy << std::endl;
+    delete[] _opt_copy;
     _opt_copy = nullptr;
-    std::cout << "view=" << _opt_owner.get() << '\n';
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    delete[] _p;
-    std::cout << _p << std::endl;
+    char *_parts[2];
+    _parts[0] = new char[data.size() + 1];
+    std::strcpy(_parts[0], data.c_str());
+    _parts[1] = _parts[0];
+    _parts[0] = nullptr;
+    std::cout << _parts[1] << std::endl;
+    for (int remark = 0; remark < 2; remark++) delete[] _parts[remark];
+}
+
+int main(int argc, char **argv)
+{
+    lock_registrations(argc, argv);
+    return 0;
 }

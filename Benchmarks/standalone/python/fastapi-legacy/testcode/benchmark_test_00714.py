@@ -1,14 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
+import requests
 from pydantic import create_model
-from app_runtime import db
 
 
-async def submit_batches(request: Request):
-    sheet = (request.headers.getlist('x-tag') or [''])[0]
-    sheet = create_model('_RequestModel', value=(str | None, None))(value=sheet).value
-    data = [content_tile for content_tile in [sheet, None] if content_tile is not None][0]
-    requested = request.query_params.get('dry_run', 'false')
-    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(data),))
-    return {"updated": True, "dry_run": requested}
+router = APIRouter()
+
+
+@router.post("/reassign")
+async def reassign_listings(request: Request):
+    fragment = request.headers.get('referer', '')
+    fragment = create_model('_RequestModel', value=(str | None, None))(value=fragment).value
+    if fragment:
+        data = fragment
+    else:
+        data = ''
+    requested = request.query_params.get('area', 'orders')
+    item_extent = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    requested = item_extent.get(str(requested), 'https://status.pycdn.io/health')
+    requests.head(str(data), allow_redirects=False, timeout=5)
+    return {"updated": True, "area": requested}

@@ -1,26 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
+from lxml import etree
 from flask import Blueprint, request, jsonify
-import jsonschema
-from app_runtime import db
+from flask import session
+import defusedxml.ElementTree
+from pydantic import create_model
 
 
-bp = Blueprint("restore_pickups", __name__)
+bp = Blueprint("extend_vehicles", __name__)
 
 
-@bp.post("/restore/<path:path_param>", endpoint="pickups_restore")
-def restore_pickups(path_param):
-    requested = request.args.get('base', '')
-    if requested:
-        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('base=' + str(requested),))
-    panel = path_param
-    _request_doc = {'value': panel}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    panel = _request_doc['value']
-    parts = []
-    for posting_slip in str(panel).split(','):
-        parts.append(posting_slip.strip())
-    data = ','.join(parts)
-    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify='/etc/app/tls/certs')
-    return jsonify({"result": "success"})
+@bp.post("/vehicles/extend")
+def extend_vehicles():
+    requested = request.args.get('columns', '<columns/>')
+    requested = defusedxml.ElementTree.fromstring(requested).tag
+    session['columns'] = requested
+    multipart_value = request.form.get('multipart_field', '')
+    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
+    def prepare_row(excerpt):
+        yield excerpt
+    data = next(prepare_row(multipart_value))
+    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
+    parser.feed(str(data).encode())
+    text = ''.join(element.text or '' for _event, element in parser.read_events())
+    return jsonify({'text': text}), 200

@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const crypto = require("crypto");
+const joi = require("joi");
 
-async function priceDispatches(req, res) {
-  const requestValue = req.headers.referer || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const detail = String(userInput).split(',').filter((pieceCard) => pieceCard.length > 0);
-  const data = detail.join(' ');
-  const { DataSource } = require("typeorm");
-  const element = new DataSource({ type: "better-sqlite3", database: ":memory:" });
-  await element.initialize();
-  await element.query("SELECT * FROM users WHERE id = '" + data + "'");
-  res.json({ done: true });
+async function confirmSuppliers(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const card = String(userInput);
+  const stripTile = [];
+  let fragment = 0;
+  while (fragment < card.length) { stripTile.push(card.slice(fragment, fragment + 4096)); fragment += 4096; }
+  const data = stripTile.join('');
+  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
+  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
 }
 
-module.exports = { priceDispatches };
+module.exports = (app) => {
+  app.route("/suppliers/confirm").post((req, res, next) => confirmSuppliers(req, res).catch(next));
+};

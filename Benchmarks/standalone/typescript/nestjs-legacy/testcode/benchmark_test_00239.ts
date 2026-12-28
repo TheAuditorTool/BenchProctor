@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Query, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Response } from "express";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -16,18 +17,19 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ResumeDonationsController {
-  @RequestMapping({ path: "donations/resume", method: RequestMethod.POST })
-  async resumeDonations(@Req() req: Request, @Query("theme") themeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
+export class BatchShiftsController {
+  @RequestMapping({ path: "shifts/batch", method: RequestMethod.POST })
+  async batchShifts(@Headers("referer") referer: string, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = referer || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    function collectStack(element: string): string { return element.normalize("NFC"); }
-    const data: string = collectStack(userInput);
-    res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
-    const tileExtent = String(themeQuery ?? "light");
-    res.cookie("theme", tileExtent, { secure: true, httpOnly: true, sameSite: "strict" });
+    const compactParam = String(compactQuery ?? "false");
+    const compactProcessed = ["true", "1", "yes", "on"].includes(String(compactParam).toLowerCase()) ? "true" : "false";
+    res.set("X-Compact", compactProcessed);
+    const subject = userInput;
+    const data = (subject && subject.length > 0) ? subject : 'default';
+    vm.runInThisContext(String(data));
     return { created: true };
   }
 }

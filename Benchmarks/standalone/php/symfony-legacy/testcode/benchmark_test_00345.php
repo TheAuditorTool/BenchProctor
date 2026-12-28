@@ -3,24 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-class RestoreMembershipsController
+#[Route('/itineraries/show', methods: ['POST'])]
+class ShowItinerariesController
 {
-    #[Route(path: '/memberships/restore', name: 'memberships_restore', methods: ['POST'])]
-    public function restoreMemberships(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        $data = (!empty($userInput)) ? $userInput : '';
-        $peerField = (string) $request->headers->get('X-Caption', '');
-        if ($peerField !== '') {
-            $detail = \Parsedown::instance()->setSafeMode(true)->text($peerField);
-            return new Response($detail, 200, ['Content-Type' => 'text/html']);
-        }
-        $processed = htmlspecialchars($data, ENT_QUOTES, 'UTF-8');
-        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['comment.html.twig' => '<div class="comment">{{ comment|raw }}</div>']));
-        $html = $twig->render('comment.html.twig', ['comment' => $processed]);
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        ['value' => $data] = ['value' => $userInput];
+        $catalog = new \DOMDocument();
+        $catalog->loadXML('<plans><plan xml:id="free" quota="100"/><plan xml:id="team" quota="5000"/></plans>');
+        $plan = $catalog->getElementById((string)$data);
+        $quota = (int) $plan->getAttributeNode('quota')->value;
+        return new JsonResponse(['quota' => $quota], 200);
     }
 }

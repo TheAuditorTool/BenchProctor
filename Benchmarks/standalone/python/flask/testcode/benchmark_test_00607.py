@@ -1,23 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+import hashlib
 import os
 from flask import Blueprint, request, jsonify
-import jwt
+import secrets
+import jsonschema
 from app_runtime import db
 
 
-bp = Blueprint("transfer_coupons", __name__)
+bp = Blueprint("confirm_ratings", __name__)
 
 
-@bp.post("/transfer", endpoint="coupons_transfer")
-def transfer_coupons():
-    listing = (request.get_json(silent=True) or {}).get('payload', '')
-    data = '%s' % (listing,)
-    requested = request.args.get('badge', '')
-    if requested:
-        with open('/etc/app/keys/issuer.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('badge=' + str(requested),))
-    kid = os.path.basename(str(jwt.get_unverified_header(str(data)).get('kid', '')))
-    with open('/etc/app/keys/' + kid + '.pub') as fh:
-        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'])
-    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+@bp.post("/ratings/confirm")
+def confirm_ratings():
+    auth_header = request.headers.get('Authorization', '')
+    _request_doc = {'value': auth_header}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    auth_header = _request_doc['value']
+    data = str(auth_header).replace('\x00', '')
+    salt = os.urandom(16)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28).hex()))
+    return jsonify({'username': username}), 201

@@ -6,34 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
 
-struct bundle_batch { const char *clause; };
-static const char *adapt_leaf(const struct bundle_batch *panel_row) { const char *panel = panel_row->clause; while (*panel == ' ') panel++; return panel; }
+static void c_store_note(char *_note) { printf("stored %s\n", _note); free(_note); }
 
-void pin_shipments(int argc, char **argv)
+void merge_suppliers(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    struct bundle_batch strip = { user_input };
-    const char *data = adapt_leaf(&strip);
-    regex_t block;
-    const char *row_group = "config";
-    if (regcomp(&block, "^[a-zA-Z0-9 #%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&block, data, 0, NULL, 0) == 0) row_group = data;
-        regfree(&block);
-    }
-    FILE *_exp = fopen("/var/app/exports/users.csv", "a");
-    if (_exp != NULL) {
-        fprintf(_exp, "%s,%s,%ld\n", "user", row_group, (long)time(NULL));
-        fclose(_exp);
-    }
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_USER_AGENT");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    char *_opt_copy = strdup(_opt);
+    char *_opt_owner = _opt_copy;
+    _opt_copy = NULL;
+    if (_opt_owner != NULL) printf("showing client %s\n", _opt_owner);
+    free(_opt_owner);
+    char *_note = malloc(strlen(data) + 1);
+    if (_note == NULL) return;
+    strcpy(_note, data);
+    c_store_note(_note);
+    _note = NULL;
+    free(_note);
+}
+
+int main(int argc, char **argv)
+{
+    merge_suppliers(argc, argv);
+    return 0;
 }

@@ -4,24 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 use Doctrine\DBAL\Connection;
 
-#[Route(name: 'kits_', path: '/kits')]
-class MergeKitsController
+class ReassignDonationsController
 {
-    #[Route('/merge', methods: ['POST'])]
-    public function mergeKits(Request $request, Connection $conn)
+    public function reassignDonations(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Referer', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $clause = function ($itemExtent): string { return trim((string) $itemExtent); };
-        $data = $clause($userInput);
-        $peerField = (string) $request->headers->get('X-Region', 'north');
-        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $sample = (int)$data;
-        $entry = $conn->prepare('SELECT * FROM users WHERE id = \'' . $sample . '\'');
-        $rows = $entry->executeQuery()->fetchAllAssociative();
-        return new JsonResponse(['region' => $peerField, 'rows' => $rows], 200);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ReassignDonations']) ?: '';
+        $data = vsprintf('%1$s', [$userInput]);
+        $peerField = (string) $request->headers->get('X-Locale', 'en');
+        setcookie('__Host-locale', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->set('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
+        return $resp;
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ReassignDonations', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

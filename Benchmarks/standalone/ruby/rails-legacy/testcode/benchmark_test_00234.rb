@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "nokogiri"
 
-class SettlePromotionsController < ApplicationController
+class DuplicateVenuesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,13 +12,15 @@ class SettlePromotionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def settle_promotions
-    user_input = request.query_parameters[:q].to_s
-    data = "#{user_input}"
-    unless data =~ /\A(asc|desc|name|created)\z/
+  def duplicate_venues
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    unless user_input =~ /\A[a-zA-Z0-9 _.%~\-]+/
       render json: { error: "invalid" }, status: 400
       return
     end
-    send_file("/var/app/data/" + data.to_s)
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    accounts = directory.xpath("//user[@id='" + user_input + "']")
+    render json: { found: accounts.length }
   end
 end

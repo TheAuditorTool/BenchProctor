@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, Module, Post, Query } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as zod from "zod";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,16 +19,22 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ArchiveMenusController {
-  @RequestMapping({ path: "menus/archive", method: RequestMethod.POST })
-  async archiveMenus(@Body("field") field: string, @Query("team") teamQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = field || "";
-    const [data] = String(userInput).split(',');
-    const segment = String(teamQuery ?? "none");
-    const columnBatch = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
-    const sample = await columnBatch.raw("SELECT * FROM users ORDER BY ??", [segment]);
-    res.set("X-Team", Object.keys(sample ?? {}).length > 0 ? "listed" : "new");
-    await columnBatch.raw("SELECT * FROM users WHERE id = ?", [data]);
+export class HoldParcelsController {
+  @Post()
+  async holdParcels(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const quote = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = quote.value;
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const rowPage = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+    const streamIv = crypto.randomBytes(8);
+    stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", rowPage, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (err) { console.error("encryption failed", err); return; } fs.writeFileSync("/var/data/cipher.meta", streamIv); });
     return { created: true };
   }
 }
+
+@Module({ controllers: [HoldParcelsController] })
+export class HoldParcelsModule {}

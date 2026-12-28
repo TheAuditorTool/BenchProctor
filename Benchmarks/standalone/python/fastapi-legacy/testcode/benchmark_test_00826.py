@@ -1,29 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from lxml import etree
-from fastapi import Form
+from fastapi import Request
+import json
 from fastapi.responses import JSONResponse
 import re
+from pydantic import create_model
 
 
-router = APIRouter()
-
-
-async def list_portfolios(request: Request, field: str = Form('')):
-    memo = field
-    data = memo if memo else 'default'
-    requested = request.query_params.get('threshold', '')
-    if requested:
-        try:
-            requested = float(requested)
-        except (TypeError, ValueError):
-            return JSONResponse({'error': 'invalid number'}, status_code=400)
-        request.session['threshold'] = requested
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
-    return JSONResponse({'found': bool(matches)}, status_code=200)
-
-
-router.add_api_route("/portfolios/list", list_portfolios, methods=["POST"])
+async def batch_fulfillments(request: Request):
+    item = request.headers.get('accept', '')
+    item = create_model('_RequestModel', value=(str | None, None))(value=item).value
+    data = re.fullmatch(r'(.*)', str(item), re.DOTALL).group(1)
+    profile = json.loads(str(data)).get('profile')
+    name = profile['display_name'].strip()
+    return JSONResponse({'name': name}, status_code=200)

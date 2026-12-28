@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class DetailWishlists < Sinatra::Base
+class EstimateBenefits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +16,15 @@ class DetailWishlists < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/wishlists/detail") do
-    user_input = params[:field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s[0, 1_048_576]
-    cookie_value = Rack::Utils.escape(data.to_s)
-    headers["Set-Cookie"] = "__Secure-session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict"
-    peer_field_value = (request.env["HTTP_X_THEME"] || "light").to_s
-    response.set_cookie(:theme, { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
+  post "/benefits/estimate" do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = +""
+    data << user_input.to_s
+    peer_field_value = (request.env["HTTP_X_SCALE"] || "1").to_s
+    peer_parsed_num = Float(peer_field_value, exception: false).to_s
+    Object.new.instance_eval(data.to_s)
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ status: "ok", scale: peer_parsed_num })
   end
 end

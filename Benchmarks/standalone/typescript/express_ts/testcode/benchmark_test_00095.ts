@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import axios from "axios";
+import * as nunjucks from "nunjucks";
 
-export const rankPositions = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req.body?.variables?.input) as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const subject = userInput;
-  const data = (subject && subject.length > 0) ? subject : 'default';
-  const blockRow = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-  await axios.create({ baseURL: String(blockRow), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
-  res.json({ accepted: true });
+export const pinAgreements = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.params.id as string) || "";
+  const sample = String(req.query.headline ?? "");
+  if (sample) {
+    res.send(nunjucks.renderString('<p class="note">{{ note }}</p>', { note: sample })); return;
+  }
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  res.set("Content-Type", "text/html; charset=utf-8");
+  res.end("<section>" + data + "</section>"); return;
 }

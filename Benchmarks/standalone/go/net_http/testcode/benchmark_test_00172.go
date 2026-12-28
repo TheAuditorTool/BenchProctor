@@ -2,51 +2,37 @@
 package testcode
 
 import (
-	"fmt"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"os"
-	"strconv"
 	"strings"
+	"time"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func TrackTerms(w http.ResponseWriter, r *http.Request) {
-	block := r.Header.Get("X-Forwarded-Host")
-	_, _ = bson.Marshal(bson.M{"value": block})
-	convertStrip := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+func SubmitContracts(w http.ResponseWriter, r *http.Request) {
+	part := r.Host
+	_, _ = bson.Marshal(bson.M{"value": part})
+	var data string
+	switch fragmentSlip := strings.TrimSpace(part); {
+	case fragmentSlip == "":
+		data = ""
+	case len(fragmentSlip) > 65536:
+		data = fragmentSlip[:65536]
+	default:
+		data = fragmentSlip
 	}
-	data := strings.Map(convertStrip, block)
-	var fragmentTile float64
-	if _, err := fmt.Sscanf(data, "%f", &fragmentTile); err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
-		return
-	}
-	title := strconv.FormatFloat(fragmentTile, 'f', -1, 64)
-	directoryFile, err := os.Open("/var/app/data/users.xml")
-	if err != nil {
+	resetToken := rand.Text()
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	roleExpr, err := xpath.Compile("//user[@name='" + title + "']/role")
-	if err != nil {
-		http.Error(w, "invalid user name", http.StatusBadRequest)
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		w.Header().Set("X-User-Role", roleNode.InnerText())
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
+}
+
+func registerSubmitContracts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /contracts/submit", func(w http.ResponseWriter, r *http.Request) { SubmitContracts(w, r) })
 }

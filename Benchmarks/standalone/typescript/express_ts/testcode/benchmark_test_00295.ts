@@ -1,17 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as dgram from "dgram";
-import * as joi from "joi";
+import { Router } from "express";
+import { stringifySetCookie } from "cookie";
 
-export const duplicatePayments = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.accept as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const part = String(req.query.section ?? "general");
-  const subjectField = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(part));
-  res.set("X-Section", subjectField);
-  const subject = userInput;
-  const data = (subject && subject.length > 0) ? subject : 'default';
-  const block = dgram.createSocket("udp4");
-  block.send("ping", 514, new URL(String(data)).hostname, () => block.close());
+const unlockDeliveries = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
+  const tokenParam = String(req.query.token ?? "");
+  if (tokenParam) {
+    res.cookie("__Secure-token", tokenParam, { secure: true, httpOnly: true, sameSite: "strict" });
+  }
+  const quote = new Map([["value", String(userInput)]]);
+  const data = quote.get("value") ?? "";
+  res.append(
+    "Set-Cookie",
+    stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict" }),
+  );
   res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/unlock", unlockDeliveries);
+export default router;

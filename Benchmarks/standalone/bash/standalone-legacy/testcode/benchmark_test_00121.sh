@@ -1,13 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-duplicate_facilities() {
-  user_input="$HTTP_X_FORWARDED_FOR"
-  printf -v data '%.8192s' "$user_input"
-  currency="${HTTP_X_CURRENCY:-EUR}"
-  curl -s --capath /etc/app/tls/certs -G --data-urlencode "currency=$currency" -o /var/app/run/rates.json https://rates.svc.internal/v1/current
-  _id=`jq -rn --arg v "$data" '$v|@uri'`
-  wget -q -O - "https://billing.svc.internal/v1/invoices?id=$_id"
+create_warehouses() {
+  user_input="`tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-`"
+  sheet_extent='^(.*)$'
+  if [[ $user_input =~ $sheet_extent ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  _schema_re='^[a-zA-Z0-9 %._~-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  xmllint --xpath "//user[name='$data']" /var/data/users.xml
 }
 
-duplicate_facilities "$@"
+create_warehouses "$@"

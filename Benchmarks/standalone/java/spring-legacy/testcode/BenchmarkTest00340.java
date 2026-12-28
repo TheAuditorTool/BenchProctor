@@ -12,7 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/subscriptions")
+@RequestMapping("/memberships")
 @Validated
 public class BenchmarkTest00340 {
     @InitBinder
@@ -29,28 +29,14 @@ public class BenchmarkTest00340 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/tally", name = "subscriptions.tally")
-    public void tallySubscriptions(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String piece = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(piece);
-        String data;
-        try { data = new String(java.util.Base64.getDecoder().decode(piece), java.nio.charset.StandardCharsets.UTF_8); }
-        catch (IllegalArgumentException readFault) { data = piece; }
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("motto"), "Overview");
-        com.vladsch.flexmark.parser.Parser paragraphUnit = com.vladsch.flexmark.parser.Parser.builder().build();
-        com.vladsch.flexmark.html.HtmlRenderer sheet = com.vladsch.flexmark.html.HtmlRenderer.builder().build();
-        String part = sheet.render(paragraphUnit.parse(sideRequested));
-        org.owasp.html.PolicyFactory column = org.owasp.html.Sanitizers.FORMATTING.and(org.owasp.html.Sanitizers.LINKS);
-        String sideProcessed = column.sanitize(part);
-        response.setHeader("X-Motto-Length", String.valueOf(sideProcessed.length()));
-        String profileXslt = "<xsl:stylesheet version=\"1.0\" xmlns:xsl=\"http://www.w3.org/1999/XSL/Transform\">" + "<xsl:output method=\"html\" omit-xml-declaration=\"yes\"/><xsl:param name=\"bio\"/>" + "<xsl:template match=\"/\"><div class=\"bio\"><xsl:value-of select=\"$bio\" disable-output-escaping=\"yes\"/></div></xsl:template></xsl:stylesheet>";
-        javax.xml.transform.TransformerFactory profileFactory = javax.xml.transform.TransformerFactory.newInstance();
-        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
-        profileFactory.setAttribute(javax.xml.XMLConstants.ACCESS_EXTERNAL_STYLESHEET, "");
-        javax.xml.transform.Transformer profileView = profileFactory.newTransformer(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(profileXslt)));
-        profileView.setParameter("bio", data);
-        java.io.StringWriter renderedProfile = new java.io.StringWriter();
-        profileView.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader("<profile/>")), new javax.xml.transform.stream.StreamResult(renderedProfile));
-        response.getWriter().print(renderedProfile.toString());
+    @GetMapping(value = "/schedule/{*pathId}", name = "memberships.schedule")
+    public void scheduleMemberships(@javax.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String field = pathId.replaceFirst("^/", "");
+        String data = field.substring(0, Math.min(field.length(), 1048576));
+        if (!data.matches("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")) { response.sendError(400); return; }
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(data + ",active" + System.lineSeparator());
+        }
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

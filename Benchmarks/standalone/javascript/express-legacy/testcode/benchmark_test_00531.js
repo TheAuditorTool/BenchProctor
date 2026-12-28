@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const crypto = require("crypto");
 const zod = require("zod");
 
-async function finalizeLoans(req, res) {
-  const requestValue = req.cookies.session_token || "";
+async function holdLessons(req, res) {
+  const requestValue = req.headers.host || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = Buffer.from(userInput, "base64").toString();
-  const quote = fs.openSync("/dev/urandom", "r");
-  const itemField = Buffer.alloc(12);
-  fs.readSync(quote, itemField, 0, 12, null);
-  fs.closeSync(quote);
-  const token = itemField.toString("base64url") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
+  const memo = crypto.getCipherInfo(String(data));
+  if (memo) {
+    const keyLength = memo.keyLength;
+    res.json({ keyLength }); return;
+  } else { res.status(404).json({ error: "unknown cipher" }); return; }
 }
 
-module.exports = { finalizeLoans };
+module.exports = { holdLessons };

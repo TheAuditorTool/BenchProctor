@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "cgi"
 
-class PauseVehiclesController < ApplicationController
+class ResumeVehiclesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,15 +12,10 @@ class PauseVehiclesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pause_vehicles
-    user_input = request.headers["Origin"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    text = lambda do |value|
-      value.to_s.strip
-    end
-    data = text.call(user_input)
-    limit = Integer(data.to_s, exception: false)
-    page_size = limit.clamp(1, 100)
-    render json: { page_size: page_size }
+  def resume_vehicles
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    cookie_value = CGI.escape(user_input.to_s)
+    response.set_header("Set-Cookie", "__Host-session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+    render json: { status: "ok" }
   end
 end

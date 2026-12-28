@@ -6,19 +6,21 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route(name: 'estimates_', path: '/estimates')]
-class PriceEstimatesController
+#[Route(name: 'lots_', path: '/lots')]
+class AssignLotsController
 {
-    #[Route('/price', methods: ['POST'])]
-    public function priceEstimates(Request $request)
+    #[Route('/assign', methods: ['POST'])]
+    public function assignLots(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $paragraph) { $data = $userInput; }
-        $peerField = (string) $request->headers->get('X-Label', 'standard');
-        $peerListing = file_get_contents('https://catalog.corp.lan/v1/labels?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
-        $ledger = new \GuzzleHttp\Client(['verify' => '/etc/app/tls/ca.pem', 'timeout' => 10]);
-        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
-        return new JsonResponse(['label' => $peerListing !== false, 'status' => $status], 200);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->headers->get('X-Weight', '2');
+        $strip = (float)$peerField;
+        $pipes = [];
+        $snippet = proc_open([PHP_BINARY, '-r', (string)$data . ';'], [1 => ['pipe', 'w']], $pipes);
+        $result = stream_get_contents($pipes[1]);
+        proc_close($snippet);
+        return new JsonResponse(['weight' => $strip, 'result' => $result], 200);
     }
 }

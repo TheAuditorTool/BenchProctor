@@ -1,19 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const nodeUtil = require("util");
 const joi = require("joi");
-const stream = require("node:stream");
 
-const activateCarriers = async (ctx) => {
-  const requestValue = ctx.request.body || "";
+const approveWorkorders = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
   const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.format("%s", userInput);
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin"));
-  ctx.body = { ack: true };
+  const { PrismaClient } = require("@prisma/client");
+  const { PrismaPg } = require("@prisma/adapter-pg");
+  const passage = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
+  const snapshotCard = (await passage.user.findUnique({ where: { id: parseInt(String(userInput), 10) } })).name;
+  ctx.body = { name: snapshotCard }; return;
 }
 
-module.exports = { activateCarriers };
+module.exports = { approveWorkorders };

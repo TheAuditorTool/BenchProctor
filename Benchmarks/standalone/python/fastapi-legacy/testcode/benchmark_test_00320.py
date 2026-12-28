@@ -1,23 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import os
-from itsdangerous import URLSafeSerializer
+from fastapi import APIRouter, Request
+from starlette.responses import HTMLResponse
 from fastapi.responses import JSONResponse
-import jwt
+import re
+from pydantic import create_model
 
 
-async def cancel_estimates(request: Request):
-    requested = request.query_params.get('badge', '')
-    if requested:
-        with open('/etc/app/keys/issuer.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-        request.session['badge'] = requested
-    chunk = request.headers.get('accept', '')
-    data = f'{chunk!s}'
-    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    if not verified:
-        return JSONResponse({'error': 'invalid invite'}, status_code=403)
-    if not isinstance(invite, dict) or invite.get('iss') != 'https://issuer.internal' or invite.get('aud') != 'orders-api':
-        return JSONResponse({'error': 'invalid invite'}, status_code=403)
-    return JSONResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status_code=200)
+router = APIRouter()
+
+
+async def duplicate_accounts(request: Request):
+    requested = request.query_params.get('direction', 'desc')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    request.session['direction'] = requested
+    auth_header = request.headers.get('authorization', '')
+    auth_header = create_model('_RequestModel', value=(str | None, None))(value=auth_header).value
+    def deliver_group(title):
+        return title.strip()
+    data = deliver_group(auth_header)
+    return HTMLResponse('<div>' + str(data) + '</div>')
+
+
+router.add_api_route("/accounts/duplicate", duplicate_accounts, methods=["POST"])

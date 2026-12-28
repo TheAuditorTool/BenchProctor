@@ -2,38 +2,40 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
+	"os"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func ApproveRatings(c *gin.Context) {
-	var fragment struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func SubmitProjects(c *gin.Context) {
+	summary := c.DefaultQuery("note", "none")
+	clauseExtent := summary
+	if len(clauseExtent) > 0 && strings.ContainsRune("=+-@\t\r", rune(clauseExtent[0])) {
+		clauseExtent = "'" + clauseExtent
 	}
-	if err := c.ShouldBindJSON(&fragment); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	clauseExtent = `"` + strings.ReplaceAll(clauseExtent, `"`, `""`) + `"`
+	if panel, err := os.OpenFile("/var/app/exports/note_history.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640); err == nil {
+		panel.WriteString(clauseExtent + ",submitted\n")
+		panel.Close()
+	}
+	cell := c.Query("id")
+	paragraph := context.WithValue(context.Background(), ctxKey("request_value"), cell)
+	data, _ := paragraph.Value(ctxKey("request_value")).(string)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	rowPart := fragment.Item.Value
-	_ = validator.New().Var(rowPart, "omitempty")
-	var data string
-	switch strip := strings.TrimSpace(rowPart); {
-	case strip == "":
-		data = ""
-	case len(strip) > 65536:
-		data = strip[:65536]
-	default:
-		data = strip
-	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+	row := strings.Join([]string{data, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1 AND owner = $2", data, sessionUser(c.Request))
+	defer export.Close()
+	export.WriteString(row + "\n")
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -2,43 +2,50 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"io/ioutil"
+	"encoding/csv"
 	"net/http"
-	"path/filepath"
+	"os"
 	"regexp"
 	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func AssignBenefits(w http.ResponseWriter, r *http.Request) {
+type LockClinicsHandler struct{}
+
+func (LockClinicsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
+	posting, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	rawBody := string(rawBytes)
-	posting, _ := base64.StdEncoding.DecodeString(rawBody)
-	data := string(posting)
-	sectionRow := r.Header.Get("X-View")
-	if sectionRow == "" {
-		sectionRow = "summary"
+	rowLot := posting.Value
+	_ = jwt.MapClaims{"value": rowLot}
+	splitFields := strings.Split(rowLot, ",")
+	for i, field := range splitFields {
+		splitFields[i] = strings.TrimSpace(field)
 	}
-	strip := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !strip.MatchString(sectionRow) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	data := strings.Join(splitFields, ",")
+	memo := r.Header.Get("X-Order")
+	if memo == "" {
+		memo = "name"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(memo) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("X-View", sectionRow)
-	card := "/var/app/data"
-	draftUnit := filepath.Clean(filepath.Join(card, data))
-	if draftUnit != card && !strings.HasPrefix(draftUnit, card+"/") {
-		http.Error(w, "access denied", http.StatusForbidden)
-		return
-	}
-	ioutil.WriteFile(draftUnit, []byte("data"), 0644)
+	w.Header().Set("X-Order", memo)
+	csvFile, _ := os.Create("output.csv")
+	csvWriter := csv.NewWriter(csvFile)
+	csvWriter.Write([]string{data, "data"})
+	csvWriter.Flush()
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerLockClinics(serveMux *http.ServeMux) {
+	serveMux.Handle("/clinics/lock", LockClinicsHandler{})
 }

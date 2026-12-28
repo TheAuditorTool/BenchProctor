@@ -2,31 +2,27 @@
 package testcode
 
 import (
-	"encoding/binary"
+	"crypto/md5"
 	"encoding/hex"
 	"fmt"
+	"io"
 	"net/http"
-	"strconv"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func CreateTours(w http.ResponseWriter, r *http.Request) {
-	paragraph := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(paragraph, "omitempty")
-	var stripLeaf strings.Builder
-	fmt.Fprintf(&stripLeaf, "%s", paragraph)
-	data := stripLeaf.String()
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
-	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
+func SuspendCarts(w http.ResponseWriter, r *http.Request) {
+	field := r.Host
+	_ = (&yaml.Node{}).Encode(field)
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", field)
+	data := relayBuilder.String()
+	bodyDigest := md5.New()
+	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	sample := make([]byte, 12)
-	copy(sample[0:4], "SETL")
-	binary.BigEndian.PutUint32(sample[4:8], uint32(quantity)*unitPriceCents)
-	binary.BigEndian.PutUint32(sample[8:12], uint32(quantity))
-	RespondJSON(w, http.StatusOK, map[string]string{"record": hex.EncodeToString(sample)})
+	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

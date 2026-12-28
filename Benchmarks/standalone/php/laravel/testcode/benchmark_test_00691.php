@@ -3,15 +3,30 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class RestoreDepositsController
+enum SuspendTransfersBillingCycle: string
 {
-    public function restoreDeposits(Request $request)
+    case Monthly = 'monthly';
+    case Annual = 'annual';
+
+    public function label(): string
     {
-        $userInput = $request->query('id', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        \Illuminate\Support\Facades\Session::put(['data' => (string) $data, 'data_updated_at' => time()]);
-        return response()->json(['ok' => 1]);
+        return ucfirst($this->value) . ' billing';
+    }
+}
+
+class SuspendTransfersController
+{
+    public function __invoke(Request $request)
+    {
+        $userInput = $request->header('Host', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = "{$userInput}";
+        $cycle = SuspendTransfersBillingCycle::tryFrom((string)$data);
+        if ($cycle !== null) {
+            $cycleLabel = $cycle->label();
+        } else { return response()->json(['error' => 'unknown billing cycle'], 400); }
+        return response()->json(['cycle' => $cycleLabel], 200);
     }
 }

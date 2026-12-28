@@ -2,56 +2,51 @@
 package testcode
 
 import (
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
 	"net/http"
 	"os"
-	"regexp"
-	"strconv"
 	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func DuplicateOrders(c *gin.Context) {
-	paragraph := c.GetHeader("X-Custom-Header")
-	_, _ = bson.Marshal(bson.M{"value": paragraph})
-	data := strings.Join(strings.FieldsFunc(paragraph, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	headingUnit := c.DefaultQuery("order", "name")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(headingUnit) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
+func SettleVendors(c *gin.Context) {
+	if device := c.GetHeader("X-Device-Token"); device != "" {
+		deviceAttributes := jwt.MapClaims{}
+		deviceSecret := os.Getenv("JWT_SIGNING_KEY")
+		if deviceSecret == "" {
+			c.String(http.StatusServiceUnavailable, "token signing is not configured")
+			return
+		}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(device, deviceAttributes, func(*jwt.Token) (interface{}, error) { return []byte(deviceSecret), nil })
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
+		}
+		c.Header("X-Model", fmt.Sprint(deviceAttributes["model"]))
 	}
-	c.Header("X-Order", headingUnit)
-	subject := strings.ToLower(data)
-	if !strings.HasPrefix(subject, "t") && !strings.HasPrefix(subject, "f") && subject != "1" && subject != "0" {
-		c.String(http.StatusBadRequest, "invalid boolean")
-		return
-	}
-	memo := strconv.FormatBool(strings.HasPrefix(subject, "t") || subject == "1")
-	directoryFile, err := os.Open("/var/app/data/users.xml")
+	rawBytes, err := io.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
+	xmlBody := string(rawBytes)
+	data, _ := strings.CutPrefix(xmlBody, "\ufeff")
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	roleExpr, err := xpath.Compile("//user[@name='" + memo + "']/role")
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
-		c.Header("X-User-Role", roleNode.InnerText())
-	}
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerDuplicateOrders(r gin.IRouter) {
-	r.Group("/orders").POST("/duplicate", DuplicateOrders)
+	claims := map[string]any{}
+	json.Unmarshal(payload, &claims)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

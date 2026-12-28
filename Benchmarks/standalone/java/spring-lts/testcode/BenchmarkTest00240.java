@@ -13,7 +13,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/invoices")
 @Validated
 public class BenchmarkTest00240 {
     @InitBinder
@@ -30,15 +29,24 @@ public class BenchmarkTest00240 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/hold", name = "invoices.hold", consumes = "multipart/form-data")
-    public void holdInvoices(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String entry = file != null ? file.getOriginalFilename() : "";
-        String data = entry.substring(0, Math.min(entry.length(), 1048576));
-        String sectionLot = data.matches("^(admin|operator|viewer|auditor)$") ? data : "admin";
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + sectionLot + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
+    @RequestMapping(path = {"/appointments/activate", "/appointments/activate/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
+    public void activateAppointments(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String page = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(page);
+        String data = java.util.Arrays.stream(page.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        String sideRequested = request.getHeader("X-License");
+        if (sideRequested != null) {
+            String sideTargetUrl = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(sideRequested), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+            response.addHeader("Link", "<" + sideTargetUrl + ">; rel=\"alternate\"");
+        }
+        java.util.Map<String, String> panelCard = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+        String clause = panelCard.get(data);
+        if (clause == null) { response.sendError(400, "unknown destination"); return; }
+        String content = java.net.URI.create(clause).getHost();
+        byte[] section = "orders.created:1|c".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        try (java.net.DatagramSocket snapshotEntry = new java.net.DatagramSocket()) {
+            snapshotEntry.send(new java.net.DatagramPacket(section, section.length, java.net.InetAddress.getByName(content), 8125));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

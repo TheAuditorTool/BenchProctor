@@ -1,17 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import yaml
-from flask import request, jsonify
-import jsonschema
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-class PlanUnits(MethodView):
-    def post(self):
-        text = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-        _request_doc = {'value': text}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        text = _request_doc['value']
-        item_field = {'value': text}
-        data = item_field.get('value', '')
-        yaml.load(data, Loader=yaml.UnsafeLoader)
-        return jsonify({"result": "success"})
+bp = Blueprint("rate_estimates", __name__)
+
+
+@bp.post("/rate", endpoint="estimates_rate")
+def rate_estimates():
+    segment = request.headers.get('Authorization', '')
+    segment = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': segment})['value']
+    lay_card = lambda entry_extent: entry_extent.strip()
+    data = lay_card(segment)
+    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    label = plan_labels.get(str(data))
+    if label is not None:
+        value = label.upper()
+        return jsonify({'plan': value}), 200
+    else:
+        return jsonify({'error': 'unknown plan'}), 404
+    return jsonify({"result": "success"})

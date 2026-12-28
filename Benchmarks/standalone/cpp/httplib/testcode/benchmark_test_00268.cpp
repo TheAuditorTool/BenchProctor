@@ -1,28 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unistd.h>
-#include <fstream>
-#include <climits>
+#include <algorithm>
+#include <regex>
 #include "httplib.h"
 
-void hold_deliveries(const httplib::Request &req, httplib::Response &res)
+void duplicate_estimates(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Tag", "", 0);
-    std::string::size_type clause = user_input.size();
-    while (clause > 0 && (user_input[clause - 1] == ' ' || user_input[clause - 1] == '\t')) --clause;
-    std::string data = user_input.substr(0, clause);
-    std::string slot_unit = std::string("/var/app/data/") + data;
-    char segment[PATH_MAX];
-    if (!realpath(slot_unit.c_str(), segment)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    if (std::string(segment).rfind("/var/app/data/", 0) != 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string notice = segment;
-    std::ifstream _in(notice);
-    if (_in.is_open()) _in.close();
-    res.set_content("ok", "text/plain");
-}
-
-void register_hold_deliveries(httplib::Server &svr)
-{
-    svr.Post("/deliveries/hold", [](const httplib::Request &req, httplib::Response &res) { hold_deliveries(req, res); });
+    const std::string _opt = req.get_param_value("lang");
+    static const std::regex element("^[a-zA-Z0-9 _.#%]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, element) ? _opt : std::string("default");
+    std::cout << "locale: " << _opt_kept << std::endl;
+    std::string user_input = req.get_param_value("id");
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char section_batch) { return section_batch != ' ' && section_batch != '\t'; }));
+    std::string _export = std::string("user,status\r\n") + data + ",exported\r\n";
+    res.set_header("Content-Disposition", "attachment; filename=\"users.csv\"");
+    res.set_content(_export, "text/csv");
 }

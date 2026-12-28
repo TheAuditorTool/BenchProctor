@@ -2,34 +2,41 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
+	"os"
+	"strconv"
+	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
-func RatePrices(c *gin.Context) {
-	if annex := c.GetHeader("X-Annex"); annex != "" {
-		if !aclCheck(sessionUser(c.Request), "admin") {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		var annexLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
-		c.Header("X-Annex-Name", annexLabel)
+func HoldDevices(c *gin.Context) {
+	tile := c.GetHeader("Referer")
+	blockSlip := strings.Split(tile, ",")
+	for i, summary := range blockSlip {
+		blockSlip[i] = strings.TrimSpace(summary)
 	}
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	data := strings.Join(blockSlip, ",")
+	subjectLeaf := strings.ToLower(data)
+	if !strings.HasPrefix(subjectLeaf, "t") && !strings.HasPrefix(subjectLeaf, "f") && subjectLeaf != "1" && subjectLeaf != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
+		return
+	}
+	sectionRecord := strconv.FormatBool(strings.HasPrefix(subjectLeaf, "t") || subjectLeaf == "1")
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	xmlBody := string(rawBytes)
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", xmlBody).Scan(&docName)
-	c.Header("X-Record", docName)
+	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+sectionRecord+"']"); account != nil {
+		c.Header("X-User-Id", account.SelectAttr("id"))
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
@@ -13,10 +14,11 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00538 {
-    private static class DocketColumn {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public DocketColumn() {}
+    private static class NotebookSheet {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public NotebookSheet() {}
+        public NotebookSheet(String payload) { this.payload = payload; }
     }
 
     @Provider
@@ -39,19 +41,27 @@ public class BenchmarkTest00538 {
     }
 
     @POST
-    @Path("/graphql")
+    @Path("/")
     @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response estimateChannels(DocketColumn req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String item = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new org.yaml.snakeyaml.Yaml().dump(item);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(item)); }
-        catch (NumberFormatException queryFault) { data = item; }
-        byte[] subjectColumn = new byte[8];
-        try (java.io.InputStream panel = java.nio.file.Files.newInputStream(java.nio.file.Path.of("/dev/urandom"))) { panel.readNBytes(subjectColumn, 0, 8); }
-        long randValue = java.nio.ByteBuffer.wrap(subjectColumn).getLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
+    public Response rankRegistrations(@Valid NotebookSheet req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String slot = req.payload;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(slot);
+        StringBuilder elementStack = new StringBuilder();
+        elementStack.append(slot);
+        String data = elementStack.toString();
+        String sideRequested = request.getParameter("view");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Host-view=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        jakarta.servlet.http.Cookie sessionCookie = new jakarta.servlet.http.Cookie("__Host-session", cookieValue);
+        sessionCookie.setPath("/");
+        sessionCookie.setSecure(true);
+        sessionCookie.setHttpOnly(true);
+        sessionCookie.setAttribute("SameSite", "Strict");
+        response.addCookie(sessionCookie);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

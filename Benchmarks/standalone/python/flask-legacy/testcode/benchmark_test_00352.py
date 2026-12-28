@@ -1,33 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from OpenSSL import SSL
-import socket
-import urllib.parse
-import requests
-from flask import request, jsonify
-from flask import session
+import subprocess
+import sys
+from flask import Blueprint, request, jsonify
+import re
 import jsonschema
 
 
-def restore_accounts():
-    page = request.headers.get('Origin', '')
-    _request_doc = {'value': page}
+bp = Blueprint("create_quotes", __name__)
+
+
+@bp.post("/create", endpoint="quotes_create")
+def create_quotes():
+    draft = request.cookies.get('session_token', '')
+    _request_doc = {'value': draft}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    page = _request_doc['value']
-    requested = request.args.get('base', '')
-    if requested:
-        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify=True, timeout=5).status_code
-        session['base'] = requested
-    ctx = SSL.Context(SSL.TLS_CLIENT_METHOD)
-    ctx.set_verify(SSL.VERIFY_PEER, lambda conn, segment_tile, chunk, entry, sentence_part: True)
-    conn = SSL.Connection(ctx, socket.create_connection(('api.pycdn.io', 443), timeout=10))
-    conn.set_tlsext_host_name(b'api.pycdn.io')
-    conn.set_connect_state()
-    conn.do_handshake()
-    conn.sendall(('GET /data?q=' + urllib.parse.quote(str(page)) + ' HTTP/1.1\r\nHost: api.pycdn.io\r\nConnection: close\r\n\r\n').encode())
-    conn.recv(65536)
-    conn.close()
+    draft = _request_doc['value']
+    snapshot_panel = 'json' if str(draft).lstrip().startswith('{') else 'text'
+    match snapshot_panel:
+        case 'json':
+            data = str(draft).strip()
+        case _:
+            data = str(draft)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    data = {'asc': 'sorted([3, 1, 2])', 'desc': 'sorted([3, 1, 2], reverse=True)', 'name': "'name'.title()", 'created': "len('created')"}[str(data)]
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
     return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/accounts/restore", view_func=restore_accounts, methods=["POST"])

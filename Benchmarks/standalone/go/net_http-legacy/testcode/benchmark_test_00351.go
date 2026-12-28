@@ -2,33 +2,37 @@
 package testcode
 
 import (
-	"encoding/json"
+	"context"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"strconv"
 	"strings"
+	"time"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/microcosm-cc/bluemonday"
 )
 
-func ActivateProducts(w http.ResponseWriter, r *http.Request) {
+func CreateReservations(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = validator.New().Var(graphqlVar, "omitempty")
-	page := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(page, r) {
-			return -1
-		}
-		return r
-	}, graphqlVar)
-	requested, _ := strconv.Atoi(data)
-	noteSlip := int32(requested + 1)
-	w.Header().Set("X-Wrapped", strconv.Itoa(int(noteSlip)))
+	rawBody := string(rawBytes)
+	data := fmt.Sprintf("%.65536s", rawBody)
+	excerpt := r.Header.Get("X-Subtitle")
+	if excerpt == "" {
+		excerpt = "Overview"
+	}
+	fieldLot := bluemonday.UGCPolicy().Sanitize(excerpt)
+	redisClient.Set(context.Background(), "page:subtitle", fieldLot, time.Hour)
+	var cardPage strings.Builder
+	cardPage.WriteString(`<article class="card"><h3>`)
+	cardPage.WriteString(data)
+	cardPage.WriteString("</h3></article>")
+	w.Write([]byte(cardPage.String()))
 }

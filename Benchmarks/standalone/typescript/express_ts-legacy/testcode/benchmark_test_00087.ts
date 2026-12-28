@@ -1,20 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
+import isoDompurify from "isomorphic-dompurify";
+import Handlebars from "handlebars";
 
-export const unlockLessons = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const note = String(req.query.region ?? "eu");
-  if (!/^[a-zA-Z0-9 _.\-]+$/.test(note)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Region", note);
-  const summaryCard: string = String(userInput);
-  const subject: string[] = [];
-  let item = 0;
-  while (item < summaryCard.length) { subject.push(summaryCard.slice(item, item + 4096)); item += 4096; }
-  const data: string = subject.join('');
-  const passageSlip = parseFloat(String(data));
-  req.app.set("announcement", String(passageSlip));
-  res.json({ accepted: true });
+export const prioritizeRewards = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.params.id as string) || "";
+  const lines: string[] = [];
+  const collect = (line: string): void => { lines.push(line); };
+  String(userInput).split("\n").forEach(collect);
+  const data: string = lines.join("\n");
+  const processed = isoDompurify.sanitize(String(data));
+  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
+  res.send(page);
 }

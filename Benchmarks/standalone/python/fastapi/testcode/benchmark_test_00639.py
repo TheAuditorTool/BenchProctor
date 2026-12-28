@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import bcrypt
+import csv
+import re
 from fastapi.responses import JSONResponse
-import secrets
-from app_runtime import db
+import base64
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/portfolios/lock")
-async def lock_portfolios(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    def assemble_sheet(passage):
-        yield passage
-    data = next(assemble_sheet(auth_header))
-    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-    return JSONResponse({'username': username}, status_code=201)
+@router.post("/fulfillments/restore")
+async def restore_fulfillments(request: Request):
+    paragraph = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    paragraph = create_model('_RequestModel', value=(str | None, None))(value=paragraph).value
+    regroup_strip = lambda quote_field: quote_field.strip()
+    data = regroup_strip(paragraph)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
+    return {"updated": True}

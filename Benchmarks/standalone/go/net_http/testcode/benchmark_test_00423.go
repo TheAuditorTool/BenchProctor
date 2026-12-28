@@ -2,29 +2,51 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"crypto/x509"
+	"io"
 	"net/http"
-	"strings"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strconv"
+
+	"github.com/go-playground/validator/v10"
 )
 
-type UnlockVouchersHandler struct{}
-
-func (UnlockVouchersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	channel := r.URL.Query().Get("channel")
-	if channel == "" {
-		channel = "retail"
+func EstimateReturns(w http.ResponseWriter, r *http.Request) {
+	snapshot := r.PathValue("id")
+	_ = validator.New().Var(snapshot, "omitempty")
+	currency := r.URL.Query().Get("currency")
+	if currency == "" {
+		currency = "EUR"
 	}
-	http.SetCookie(w, &http.Cookie{Name: "channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	listing := r.Header.Values("X-Tag")
-	var chunkUnit string
-	if len(listing) > 0 {
-		chunkUnit = listing[0]
+	extentItem := x509.NewCertPool()
+	chunk, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, chunkUnit := range chunk {
+		if outlineItem, err := os.ReadFile(chunkUnit); err == nil {
+			extentItem.AppendCertsFromPEM(outlineItem)
+		}
 	}
-	data := strings.TrimFunc(chunkUnit, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	sessionCookie := &http.Cookie{Name: "__Secure-session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	w.Header().Add("Set-Cookie", sessionCookie.String())
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerUnlockVouchers(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /vouchers/unlock", UnlockVouchersHandler{})
+	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: extentItem}}}
+	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
+		currencyResp.Body.Close()
+		w.Header().Set("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
+	}
+	topicPage, err := os.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	textPart := x509.NewCertPool()
+	textPart.AppendCertsFromPEM(topicPage)
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false, RootCAs: textPart}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(snapshot))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
 }

@@ -1,26 +1,44 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <curl/curl.h>
+#include <cstring>
+#include <unistd.h>
+#include <memory>
 
-void summarize_courses(int, char **)
+void track_bids(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int strip = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(strip > 0 ? static_cast<std::string::size_type>(strip) : 0, '\0');
-    if (strip > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::string paragraph_sheet = "https://cdn.internal.example.com/catalog/";
-    for (unsigned char element : std::string(data)) {
-        if ((element >= 'a' && element <= 'z') || (element >= 'A' && element <= 'Z') || (element >= '0' && element <= '9') || element == '-' || element == '.' || element == '_' || element == '~') paragraph_sheet += static_cast<char>(element);
-        else { char chunk[4]; std::snprintf(chunk, sizeof(chunk), "%%%02X", element); paragraph_sheet += chunk; }
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    std::unique_ptr<char[]> _opt_copy(new char[_opt.size() + 1]);
+    std::strcpy(_opt_copy.get(), _opt.c_str());
+    std::cout << "showing client " << _opt_copy.get() << std::endl;
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
     }
-    std::string _hurl = paragraph_sheet;
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_URL, _hurl.c_str());
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    std::string::size_type _start = 0;
+    while (_start <= data.size()) {
+        std::string::size_type _end = data.find(',', _start);
+        if (_end == std::string::npos) _end = data.size();
+        char *_item = new char[_end - _start + 1];
+        std::memcpy(_item, data.data() + _start, _end - _start);
+        _item[_end - _start] = '\0';
+        _start = _end + 1;
+        if (_item[0] != '\0') { std::cout << _item << std::endl; delete[] _item; }
+    }
+}
+
+int main(int argc, char **argv)
+{
+    track_bids(argc, argv);
+    return 0;
 }

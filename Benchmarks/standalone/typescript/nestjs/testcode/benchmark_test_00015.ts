@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Response } from "express";
 import * as crypto from "crypto";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,26 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "rewards", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class MergePledgesController {
-  @Post()
-  async mergePledges(@Req() req: Request, @Body("recovery") recoveryBody: string): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const recoveryParam = String(recoveryBody ?? "");
-    if (recoveryParam) {
-      const recoverySalt = crypto.randomBytes(16);
-      const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
-      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, recoverySalt.toString("hex") + ":" + crypto.scryptSync(String(recoveryParam), recoverySalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
-    }
-    const data = [String(userInput), ""].filter((heading) => heading.length > 0)[0] ?? "";
-    const username = "member-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, await require("bcrypt").hash(String(data), 12)]);
-    return { username };
+export class ConfirmRewardsController {
+  @Post("confirm")
+  async confirmRewards(@Headers("host") host: string): Promise<unknown> {
+    const requestValue = host || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const posting: string[] = [];
+    for (const postingLot of String(userInput).split(',')) { if (postingLot !== '') { posting.push(postingLot); } }
+    const data: string = posting.join(',');
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const extent = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+    crypto.createCipheriv("des-ede3-ecb", extent, null).update(String(data));
+    return { created: true };
   }
 }
-
-@Module({ controllers: [MergePledgesController] })
-export class MergePledgesModule {}

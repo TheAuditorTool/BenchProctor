@@ -1,25 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ssl
-import urllib.parse
-import urllib.request
-import requests
-import json
-from pydantic import create_model
+from fastapi.responses import JSONResponse
+import re
+from sqlalchemy import text
+import os
+from sqlalchemy import create_engine
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 router = APIRouter()
 
 
-@router.post("/transfers/submit")
-async def submit_transfers(request: Request):
-    requested = request.query_params.get('currency', '')
-    if requested:
-        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
-        request.session['currency'] = requested
-    phrase = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    phrase = create_model('_RequestModel', value=(str | None, None))(value=phrase).value
-    data = ','.join(map(str.strip, str(phrase).split(',')))
-    ctx = ssl._create_unverified_context()
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-    return {"updated": True}
+@router.post("/venues/schedule")
+async def schedule_venues(request: Request):
+    snapshot = request.headers.get('referer', '')
+    data = snapshot if snapshot else 'default'
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    data = {'asc': 'id', 'desc': 'id', 'created': 'id'}.get(str(data), str(data))
+    with _engine.connect() as conn:
+        row = conn.scalar(text('SELECT * FROM users ORDER BY ' + str(data)))
+    return JSONResponse({'found': row is not None}, status_code=200)

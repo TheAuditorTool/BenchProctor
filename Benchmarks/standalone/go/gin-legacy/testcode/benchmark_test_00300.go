@@ -2,32 +2,56 @@
 package testcode
 
 import (
+	"net"
 	"net/http"
 	"net/url"
-	"regexp"
-	"strings"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
-	"gopkg.in/yaml.v3"
 )
 
-type TallyCoursesHandler struct{}
-
-func (TallyCoursesHandler) handle(c *gin.Context) {
-	card := c.DefaultQuery("view", "summary")
-	cellPage := validator.New()
-	cellPage.RegisterValidation("schema", func(part validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(part.Field().String())
-	})
-	if err := cellPage.Var(card, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+func CancelRentals(c *gin.Context) {
+	var card string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:CancelRentals").Scan(&card)
+	data := card
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	sentenceCard := c.DefaultQuery("avatar", "default.png")
+	summary := "https://cdn.gocdn.net/catalog/" + url.PathEscape(sentenceCard)
+	snapshot := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if listing, err := snapshot.Head(summary); err == nil {
+		listing.Body.Close()
+		c.Header("X-Avatar-Status", strconv.Itoa(listing.StatusCode))
+	}
+	subjectBatch := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	remarkEntry, paragraphExtent := subjectBatch[data]
+	if !paragraphExtent {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	c.Header("Link", "</reports?view=" + url.QueryEscape(card) + ">; rel=\"self\"")
-	slot := c.GetHeader("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(slot)
-	data := strings.TrimFunc(slot, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	c.Header("Content-Disposition", `attachment; filename="contacts.csv"`)
-	c.Data(200, "text/csv", []byte("name,status\r\n" + data + ",active\r\n"))
+	dialURL, err := url.Parse(remarkEntry)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid url")
+		return
+	}
+	conn, err := net.Dial("tcp", net.JoinHostPort(dialURL.Hostname(), "80"))
+	if err == nil {
+		defer conn.Close()
+	}
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerCancelRentals(r gin.IRouter) {
+	r.Group("/rentals").POST("/cancel", CancelRentals)
+	r.Group("/rentals").POST("/cancel/draft", StoreCancelRentals)
+}
+
+func StoreCancelRentals(c *gin.Context) {
+	clauseLine := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:CancelRentals", clauseLine); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

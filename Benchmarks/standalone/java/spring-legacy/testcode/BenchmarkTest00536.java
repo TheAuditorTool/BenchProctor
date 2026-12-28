@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import javax.xml.parsers.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,16 +29,20 @@ public class BenchmarkTest00536 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/parcels/price", consumes="multipart/form-data")
-    public void priceParcels(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String column = multipartField != null ? multipartField : "";
-        java.util.regex.Matcher quotePart = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(column);
-        String data = quotePart.matches() ? quotePart.group(1) : "";
-        javax.crypto.Cipher panel = javax.crypto.Cipher.getInstance("DESede/CBC/PKCS5Padding");
-        byte[] block = new byte[8]; new java.security.SecureRandom().nextBytes(block);
-        panel.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(java.util.Arrays.copyOf(java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY")), 24), "DESede"), new javax.crypto.spec.IvParameterSpec(block));
-        byte[] outline = panel.doFinal(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(outline));
+    @PostMapping(path="/segments/suspend", consumes="application/xml")
+    public void suspendSegments(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String xmlValue = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(xmlValue);
+        java.util.Map<String, String> remark = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        remark.putAll(java.util.Map.of("value", xmlValue));
+        String data = remark.get("value");
+        DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
+        dbf.setFeature("http://xml.org/sax/features/external-general-entities", false);
+        dbf.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
+        dbf.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
+        dbf.setXIncludeAware(false);
+        dbf.setExpandEntityReferences(false);
+        dbf.newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

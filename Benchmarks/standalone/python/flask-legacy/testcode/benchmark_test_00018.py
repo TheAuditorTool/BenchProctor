@@ -1,17 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
+import urllib.parse
+from flask import make_response
 from flask import request, jsonify
-import hashlib
-from marshmallow import Schema, fields
 from app_runtime import db
 
 
-def batch_drivers():
-    extent = request.cookies.get('session_token', '')
-    extent = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': extent})['value']
-    def resolve_lot(column_item):
-        return column_item.strip()
-    data = resolve_lot(extent)
-    token = '%032x' % int.from_bytes(os.urandom(16), 'big')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+def rank_courses():
+    content = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:rank_courses',)) or {'value': ''})['value']
+    data = ','.join(map(str.strip, str(content).split(',')))
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    return make_response(jsonify({'status': 'ok'}), 200, {'Set-Cookie': '__Host-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})
+
+
+def store_rank_courses():
+    segment_card = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:rank_courses', segment_card))
+    return jsonify({'saved': True}), 200

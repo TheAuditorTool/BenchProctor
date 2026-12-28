@@ -2,9 +2,11 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "active_model"
+require "base64"
+require "redis"
 
-class ReserveWorkordersController < ApplicationController
+class PinParcelsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,19 +14,23 @@ class ReserveWorkordersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reserve_workorders
-    user_input = params[:id].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    unless data =~ /\A[a-zA-Z0-9 _.%\-]+\z/
-      render json: { error: "invalid" }, status: 400
+  def pin_parcels
+    user_input = cookies[:session_token].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = Base64.decode64(user_input)
+    notice = Array(session[:owned_records])
+    phrase_lot = data.to_s.strip
+    unless phrase_lot.match?(/\A\d+\z/) && phrase_lot.to_i < notice.length
+      render json: { error: "forbidden" }, status: 403
       return
     end
-    $stderr.puts("action=" + data.to_s)
-    render json: { logged: true }
+    segment_part = notice[phrase_lot.to_i].to_s
+    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
+    report = JSON.parse(reports.get("report:" + segment_part.to_i.to_s) || "null")
+    unless report.is_a?(Hash)
+      render json: { error: "not found" }, status: 404
+      return
+    end
+    render json: { report: report["body"] }
   end
 end

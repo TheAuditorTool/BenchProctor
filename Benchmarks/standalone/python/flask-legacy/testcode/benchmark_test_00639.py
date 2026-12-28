@@ -1,22 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
+import yaml
 from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+import jsonschema
 
 
-bp = Blueprint("confirm_benefits", __name__)
+bp = Blueprint("duplicate_bids", __name__)
 
 
-@bp.post("/benefits/confirm")
-def confirm_benefits():
-    topic = request.headers.get('Authorization', '')
-    topic = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': topic})['value']
-    snapshot_sheet = 'json' if str(topic).lstrip().startswith('{') else 'text'
-    match snapshot_sheet:
-        case 'json':
-            data = str(topic).strip()
-        case _:
-            data = str(topic)
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    domain = match.group(1) if match else ''
-    return jsonify({'domain': domain}), 200
+@bp.post("/duplicate", endpoint="bids_duplicate")
+def duplicate_bids():
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    _request_doc = {'value': graphql_var}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    graphql_var = _request_doc['value']
+    data = '{}'.format(graphql_var)
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return jsonify({"result": "success"})

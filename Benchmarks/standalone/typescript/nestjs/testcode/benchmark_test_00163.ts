@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
-import { Response } from "express";
-import * as ldapjs from "ldapjs";
+import { Body, Controller, Module, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -15,21 +15,32 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("programs")
 @UseFilters(FailureFilter)
-export class AssignDispatchesController {
-  @Post()
-  async assignDispatches(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
-    const requestValue = forwardedHost || "";
+export class ActivateProgramsController {
+  @RequestMapping({ path: "activate", method: RequestMethod.POST })
+  async activatePrograms(@Body("item") item: { value?: string }, @Req() req: Request): Promise<unknown> {
+    const requestValue = item?.value || "";
     const userInput = joi.string().validate(requestValue).value;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+    const entry: string = String(userInput);
+    const quoteLeaf: string[] = [];
+    let strip = 0;
+    while (strip < entry.length) { quoteLeaf.push(entry.slice(strip, strip + 4096)); strip += 4096; }
+    const data: string = quoteLeaf.join('');
+    class LogbookPart {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.\-]+$/)
+      value!: string;
+    }
+    const panelField = new LogbookPart();
+    panelField.value = String(data);
+    const noteEntry = validateSync(panelField);
+    if (noteEntry.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const paragraphGroup = panelField.value;
+    Object.assign(req.session, { data: String(paragraphGroup), expiresAt: Date.now() + 900000 });
     return { created: true };
   }
 }
 
-@Module({ controllers: [AssignDispatchesController] })
-export class AssignDispatchesModule {}
+@Module({ controllers: [ActivateProgramsController] })
+export class ActivateProgramsModule {}

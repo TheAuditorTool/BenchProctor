@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,15 +15,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("reservations")
 @UseFilters(FailureFilter)
-export class LockSurveysController {
-  @RequestMapping({ path: "surveys/lock", method: RequestMethod.POST })
-  async lockSurveys(@Headers("authorization") basicAuth: string): Promise<unknown> {
-    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const userInput = joi.string().validate(requestValue).value;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    const token = new URLSearchParams(String(data)).get("token")!.trim();
-    return { token };
+export class MergeReservationsController {
+  @RequestMapping({ path: "merge", method: RequestMethod.POST })
+  async mergeReservations(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:mergeReservations"])).rows[0]?.value ?? "");
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const requested = parseInt(data, 10);
+    const captionPart = requested + 1;
+    if (!(captionPart >= -2147483648 && captionPart <= 2147483647)) { throw new BadRequestException({ error: "result out of range" }); }
+    const buf = Buffer.alloc(captionPart);
+    return { allocated: buf.length };
+  }
+
+  @RequestMapping({ path: "merge/draft", method: RequestMethod.POST })
+  async storeMergeReservations(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:mergeReservations", String(draft ?? "")]);
+    return { saved: true };
   }
 }
+
+@Module({ controllers: [MergeReservationsController] })
+export class MergeReservationsModule {}

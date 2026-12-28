@@ -1,12 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as https from "https";
+import * as zod from "zod";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,16 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "grants", scope: Scope.DEFAULT })
+@Controller("carriers")
 @UseFilters(FailureFilter)
-export class ArchiveGrantsController {
-  @Post("archive")
-  async archiveGrants(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const requestValue = xff || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const card = String(userInput).split(',').filter((detailLeaf) => detailLeaf.length > 0);
-    const data = card.join(' ');
-    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((quote: string) => fs.readFileSync(path.join("/etc/app/tls/certs", quote))) }) });
+export class SettleCarriersController {
+  @Post("settle")
+  async settleCarriers(@Headers("x-custom-header") hdr: string, @Query("expanded") expandedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const subject = String(expandedQuery ?? "true");
+    const tileSheet = ["true", "1", "yes", "on"].includes(String(subject).toLowerCase()) ? "true" : "false";
+    res.set("X-Expanded", tileSheet);
+    const posting: string[] = [];
+    const presentColumn = (chunk: string): void => { posting.push(chunk); };
+    String(userInput).split("\n").forEach(presentColumn);
+    const data: string = posting.join("\n");
+    vm.runInNewContext(String(data), { Math });
     return { created: true };
   }
 }

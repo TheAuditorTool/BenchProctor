@@ -1555,11 +1555,16 @@ def _layer_two_report(flows: list[Flow], matches: _FlowMatches, parent_cwe: dict
     named = [(flow.cwe, cwes) for flow, hit, cwes in zip(flows, matches.hits, matches.carried) if flow.vulnerable and hit]
     l2_score, exact, parent, wrong = score_layer_two(named, parent_cwe)
     l2_precision, l2_named = naming_precision(named)
+    vulnerable = sum(flow.vulnerable for flow in flows)
     return {
         "accuracy": _round(l2_score),
         "exact": exact,
         "parent": parent,
         "wrong": wrong,
+        # The accuracy averages over what this tool found, so finding less can raise it.
+        # The key fixes this denominator.
+        "identification_recall": _round(exact / vulnerable if vulnerable else None),
+        "vulnerable_flows": vulnerable,
         # Beside the score, never in it: how precisely the exact ones were named.
         "naming_precision": _round(l2_precision),
         "named": l2_named,
@@ -1649,6 +1654,7 @@ def render(report: dict) -> str:
         "",
         "=== Layer 2: CWE identification ===",
         f"  accuracy {_fmt(l2['accuracy'])}  (exact {l2['exact']}, parent {l2['parent']}, wrong {l2['wrong']})",
+        f"  identification recall {_fmt(l2['identification_recall'])}  ({l2['exact']} of {l2['vulnerable_flows']} vulnerable flows found and named)",
         f"  naming precision {_fmt(l2['naming_precision'])} over {l2['named']} exact matches",
         "",
         "=== Layer 3: directed hops and entry claims ===",
@@ -1664,7 +1670,9 @@ def render(report: dict) -> str:
         f"{l3['blocked_chain_true_negatives']} of {l3['blocked_chain_true_negatives'] + l3['blocked_chain_false_positives']} blocked chains left unclaimed "
         f"({l3['blocked_chain_partial_traces']} partly traced), {l3['blocked_chain_false_positives']} claimed; chain precision {_fmt(l3['chain_precision'])}",
         "",
-        "TRIPLE (J1, A2, S3): " + "  ".join(_fmt(v) for v in report["triple"]),
+        "TRIPLE (J1, A2, S3): " + "  ".join(_fmt(v) for v in report["triple"])
+        + f"  | named {l2['exact']} of {l2['vulnerable_flows']} vulnerable flows, naming precision {_fmt(l2['naming_precision'])}, "
+        f"chain J {_fmt(l3['chain_j'])}, front-door J {_fmt(l3['front_door_j'])}",
     ]
     return "\n".join(out)
 

@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
 
-class ReassignChannels < Sinatra::Base
+class PauseEnrollments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +18,13 @@ class ReassignChannels < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
-    data = user_input.split(/[ \t]+/).join(" ")
-    peer_field_value = (params[:weight] || "2").to_s
-    peer_parsed_num = Float(peer_field_value, exception: false).to_s
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    RubyVM::InstructionSequence.compile(data.to_s).eval
+    user_input = request.cookies["session_token"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    cookie_value = Rack::Utils.escape(user_input.to_s)
+    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict"
+    peer_field_value = (params[:theme] || "light").to_s
+    response.set_cookie("__Secure-theme", { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
     content_type :json
-    JSON.generate({ status: "ok", weight: peer_parsed_num })
+    JSON.generate({ status: "ok" })
   end
 end

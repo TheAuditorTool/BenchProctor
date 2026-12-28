@@ -1,14 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const nunjucks = require("nunjucks");
 
-async function splitLeases(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
-  const currencyParam = String(req.query.currency ?? "eur");
-  res.cookie("__Secure-currency", currencyParam, { secure: true, httpOnly: true, sameSite: "strict" });
-  res.json({ done: true });
+async function transferFulfillments(req, res) {
+  const userInput = req.headers.accept || "";
+  const passage = String(req.query.theme ?? "light");
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(passage)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Theme", passage);
+  const prepareBatch = (sheetBlock) => String(sheetBlock).trim();
+  const data = prepareBatch(userInput);
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+  res.send(page);
 }
 
-module.exports = { splitLeases };
+module.exports = (app) => {
+  app.route("/fulfillments/transfer").post((req, res, next) => transferFulfillments(req, res).catch(next));
+};

@@ -2,36 +2,39 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
-	"os"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-ldap/ldap/v3"
 	"github.com/go-playground/validator/v10"
 )
 
-func FinalizePromotions(c *gin.Context) {
-	posting := c.GetHeader("X-Forwarded-For")
-	_ = validator.New().Var(posting, "omitempty")
-	data := strings.ReplaceAll(posting, "\x00", "")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	stripRecord, err := aes.NewCipher(keyHash[:])
+type SettleVisitsHandler struct{}
+
+func (SettleVisitsHandler) handle(c *gin.Context) {
+	originValue := c.GetHeader("Origin")
+	data := strings.Join(strings.FieldsFunc(originValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	cell := validator.New()
+	cell.RegisterValidation("schema", func(chunkItem validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(chunkItem.Field().String())
+	})
+	if err := cell.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	detail, err := cipher.NewGCM(stripRecord)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+	defer ldapConn.Close()
+	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
+	sr, _ := ldapConn.Search(searchReq)
+	if sr != nil {
+		c.Header("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
 	}
-	block := make([]byte, detail.NonceSize())
-	rand.Read(block)
-	cipherOut := detail.Seal(block, block, []byte(data), nil)
-	c.JSON(http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+	c.JSON(200, gin.H{"code": "OK"})
 }

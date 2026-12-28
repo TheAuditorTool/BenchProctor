@@ -1,19 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const joi = require("joi");
+const { db } = require("./shared");
+const fs = require("fs");
 
-const createLoans = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const extent = String(ctx.query.zone ?? "UTC");
-  const blockPage = childProcess.execFileSync("echo", [extent]).toString().trim();
-  ctx.set("X-Zone", blockPage);
-  const parts = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
-  const data = parts.join(',');
-  if (!/^[a-zA-Z0-9_.%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+const updateRatings = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:updateRatings"])).rows[0]?.value ?? "");
+  const detailPanel = String(ctx.query.direction ?? "desc");
+  if (!/^(asc|desc|name|created)$/.test(String(detailPanel))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Direction", detailPanel);
+  const rowSlip = [];
+  rowSlip.push(String(userInput));
+  const data = rowSlip.join("");
+  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  fs.unlinkSync("/var/app/data/" + data);
   ctx.body = { ack: true };
 }
 
-module.exports = { createLoans };
+const storeUpdateRatings = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:updateRatings", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = { updateRatings, storeUpdateRatings };

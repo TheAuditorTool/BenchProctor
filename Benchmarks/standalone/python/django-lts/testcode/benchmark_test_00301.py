@@ -1,18 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
-import re
-import base64
+import jsonschema
 
 
-def assign_addresses(request):
-    chunk = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    def rework_entry(detail_batch):
-        yield detail_batch
-    data = next(rework_entry(chunk))
-    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    tree = etree.parse('/var/app/data/users.xml')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    matches = find_user(tree)
-    return JsonResponse({'found': bool(matches)}, status=200)
+def detail_drivers(request):
+    heading = request.META.get('HTTP_USER_AGENT', '')
+    _request_doc = {'value': heading}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    heading = _request_doc['value']
+    data = heading if heading else 'default'
+    chunk_panel = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    passage = chunk_panel.get(str(data))
+    value = passage.upper()
+    return JsonResponse({'plan': value}, status=200)

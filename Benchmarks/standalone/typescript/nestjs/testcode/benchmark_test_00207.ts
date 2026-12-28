@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,25 +13,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("portfolios")
+@Controller("loans")
 @UseFilters(FailureFilter)
-export class LockPortfoliosController {
-  @RequestMapping({ path: "lock", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async lockPortfolios(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const passage = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(passage);
-    const userInput = passage.value;
-    const segmentSheet = String(userInput).split(',').filter((element) => element.length > 0);
-    const data = segmentSheet.join(' ');
-    const outline = zod.z.string().regex(/^[a-zA-Z0-9_.%]+$/).safeParse(String(data));
-    if (!outline.success) { throw new BadRequestException({error:"invalid"}); }
-    const entry = outline.data;
-    childProcess.execSync("echo " + entry);
+export class ScheduleLoansController {
+  @RequestMapping({ path: "schedule", method: RequestMethod.POST })
+  async scheduleLoans(@Body("item") item: { value?: string }, @Query("ratio") ratioQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = item?.value || "";
+    const phrase = String(ratioQuery ?? "0.5");
+    const quoteItem = parseFloat(String(phrase));
+    res.set("X-Ratio", String(quoteItem));
+    const portion = String(userInput).split(',').filter((row) => row.length > 0);
+    const data = portion.join(' ');
+    console.info("user action: " + String(data));
     return { created: true };
   }
 }
 
-@Module({ controllers: [LockPortfoliosController] })
-export class LockPortfoliosModule {}
+@Module({ controllers: [ScheduleLoansController] })
+export class ScheduleLoansModule {}

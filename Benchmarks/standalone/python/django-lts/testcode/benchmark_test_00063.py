@@ -1,21 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import numpy as np
+import jsonschema
 
 
-def rank_kits(request):
-    field = request.body.decode('utf-8')
-    fragment_batch = list(str(field).split(','))
-    title = []
-    while fragment_batch:
-        title.append(fragment_batch.pop(0).strip())
-    data = ','.join(title)
-    chunk = str(data).split(',')
-    count = np.int16(0)
-    try:
-        with np.errstate(over='raise'):
-            for content in chunk:
-                count = count + np.int16(1)
-    except (FloatingPointError, OverflowError):
-        return JsonResponse({'error': 'too many items'}, status=400)
-    return JsonResponse({'count': int(count)}, status=200)
+class CancelTrainings(View):
+    def post(self, request):
+        sentence = request.META.get('HTTP_AUTHORIZATION', '')
+        _request_doc = {'value': sentence}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        sentence = _request_doc['value']
+        data = str(sentence).replace('\x00', '')
+        request.session.update({'data': str(data)})
+        return JsonResponse({"saved": True})

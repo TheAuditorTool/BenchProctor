@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "rexml/parsers/pullparser"
+require "dry/schema"
+require "erb"
 
-class ReopenDepartments < Sinatra::Base
+class ClosePrescriptions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +18,14 @@ class ReopenDepartments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/departments/reopen" do
-    user_input = params[:multipart_field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = [user_input, nil].compact.first
-    parser = REXML::Parsers::PullParser.new(data.to_s)
-    values = []
-    while parser.has_next?
-      quote = parser.pull
-      values << quote[1] if quote.text?
-    end
+  post Mustermann.new("/prescriptions/close") do
+    user_input = request.cookies["session_token"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    peer_field_value = (params[:weight] || "2").to_s
+    peer_parsed_num = Float(peer_field_value, exception: false).to_s
+    Object.new.instance_eval(data.to_s)
     content_type :json
-    JSON.generate({ values: values })
+    JSON.generate({ status: "ok", weight: peer_parsed_num })
   end
 end

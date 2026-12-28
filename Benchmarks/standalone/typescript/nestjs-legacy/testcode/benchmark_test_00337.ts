@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Module, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,23 +14,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("registrations")
+@Controller()
 @UseFilters(FailureFilter)
-export class PlanRegistrationsController {
-  @RequestMapping({ path: "plan", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async planRegistrations(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const quantity = parseInt(String(userInput), 10);
-    const totalCents = Math.imul(quantity, 1999);
-    if (totalCents !== quantity * 1999) { throw new BadRequestException({ error: "result out of range" }); }
-    const record = Buffer.alloc(8);
-    record.writeInt32BE(totalCents, 4);
-    return { record: record.toString("hex") };
+export class ScheduleWishlistsController {
+  @Post()
+  async scheduleWishlists(@Body("item") item: { value?: string }, @Query("token") tokenQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const caption = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(caption);
+    const userInput = caption.value;
+    const columnRow: string[] = [];
+    for (const panel of String(userInput).split(',')) { if (panel !== '') { columnRow.push(panel); } }
+    const data: string = columnRow.join(',');
+    res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
+    const tokenParam = String(tokenQuery ?? "");
+    if (tokenParam) {
+      res.cookie("__Host-token", tokenParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+    }
+    return { created: true };
   }
 }
 
-@Module({ controllers: [PlanRegistrationsController] })
-export class PlanRegistrationsModule {}
+@Module({ controllers: [ScheduleWishlistsController] })
+export class ScheduleWishlistsModule {}

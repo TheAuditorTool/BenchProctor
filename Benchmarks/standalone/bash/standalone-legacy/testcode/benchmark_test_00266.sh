@@ -1,15 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-suspend_pledges() {
-  user_input="${HTTP_X_TAG%%, *}"
-  passage="${user_input}"
-  assemble_card() { printf "%s" "$passage" | sed 's/[[:space:]]*$//'; }
-  data=`assemble_card`
-  chunk_record="$data"
-  case "$chunk_record" in [=+@-]*|$'\t'*|$'\r'*) chunk_record="'$chunk_record";; esac
-  chunk_record=${chunk_record//'"'/'""'}
-  printf '"%s"\n' "$chunk_record" "active" | paste -sd, - >> /var/data/output.csv
+activate_memberships() {
+  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
+  if piece_part=`printf "%d" "${user_input}" 2>/dev/null`; then
+    data="$piece_part"
+  else
+    data="${user_input}"
+  fi
+  element_panel=`printf '%s' "$data" | xmllint --nonet --dropdtd -`
+  printf '%s' "$element_panel" | xmlstarlet sel -t -v '//name' -
 }
 
-suspend_pledges "$@"
+activate_memberships "$@"

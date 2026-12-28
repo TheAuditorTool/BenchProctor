@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "net/ldap"
 
-class PinTermsController < ApplicationController
+class RateAllocationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,15 +12,26 @@ class PinTermsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pin_terms
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    paragraph = user_input.to_s.split(',', -1)
-    field_record = []
-    field_record << paragraph.shift.strip until paragraph.empty?
-    data = field_record.join(',')
-    result = User.find_by(name: data)
-    value = result.name
-    render json: { name: value }
+  def rate_allocations
+    user_input = (params[:variables] || {})[:input].to_s
+    sheet = { "value" => user_input }
+    data = sheet.fetch("value", "")
+    unless data =~ /\A[a-zA-Z0-9 _.#%\-]+\z/
+      render json: { error: "invalid" }, status: 400
+      return
+    end
+    password = params[:password].to_s
+    if password.empty?
+      render json: { error: "password required" }, status: 400
+      return
+    end
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    account = ldap.bind_as(base: "ou=people,dc=example,dc=com", filter: "(uid=" + data.to_s + ")", password: password)
+    unless account
+      render json: { error: "invalid credentials" }, status: 401
+      return
+    end
+    render json: { dn: account.first.dn }
   end
 end

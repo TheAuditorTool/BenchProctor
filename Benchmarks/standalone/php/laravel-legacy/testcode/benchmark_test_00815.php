@@ -5,14 +5,19 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ResumeOrdersController
+class ExtendPickupsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $memo = (float)$userInput;
-        config(['tenant.display_name' => (string) $memo]);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        ['value' => $data] = ['value' => $userInput];
+        $peerField = (string) $request->query('cancel', 'account');
+        $peerDestinations = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $peerProcessed = $peerDestinations[(string) $peerField] ?? '/';
+        session(['last_cancel' => $peerProcessed]);
+        $response = response('', 200);
+        $response->headers->set('Refresh', '0; url=' . (string)$data);
+        return $response;
     }
 }

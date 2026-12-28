@@ -2,26 +2,27 @@
 package testcode
 
 import (
+	"math/rand/v2"
 	"net/http"
-	"os"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func ActivateQuotes(c *gin.Context) {
-	part := c.GetHeader("X-Forwarded-For")
-	_ = (&yaml.Node{}).Encode(part)
-	var data string
-	if len(part) > 0 {
-		data = part
-	} else {
-		data = "default"
-	}
-	content, err := os.ReadFile("/var/app/data/" + data)
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+type DuplicateRentalsHandler struct{}
+
+func (DuplicateRentalsHandler) handle(c *gin.Context) {
+	portion := c.Query("id")
+	excerptLeaf := strings.Split(portion, ",")
+	data := strings.Join(excerptLeaf, " ")
+	passage := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+	element := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
+	element.Shuffle(len(passage), func(paragraph, pageExtent int) { passage[paragraph], passage[pageExtent] = passage[pageExtent], passage[paragraph] })
+	inviteCode := string(passage[:10])
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Data(200, "text/plain", content)
+	c.JSON(http.StatusOK, map[string]string{"status": "invited", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

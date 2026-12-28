@@ -1,14 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import request, jsonify
-import defusedxml.ElementTree
+import requests
+from flask import Blueprint, request, jsonify
 from marshmallow import Schema, fields
 
 
-class RescheduleTimesheets(MethodView):
-    def post(self):
-        xml_value = request.get_data(as_text=True)
-        xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-        data = ' '.join(str(xml_value).split())
-        defusedxml.ElementTree.fromstring(str(data), forbid_dtd=True)
-        return jsonify({"result": "success"})
+bp = Blueprint("lock_milestones", __name__)
+
+
+@bp.post("/lock", endpoint="milestones_lock")
+def lock_milestones():
+    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    nested_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': nested_value})['value']
+    segment = str(nested_value).split(',')
+    data = ' '.join(segment)
+    requests.get(str(data), allow_redirects=False)
+    return jsonify({"result": "success"})

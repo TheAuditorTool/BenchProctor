@@ -1,27 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <memory>
-#include <map>
+#include <unistd.h>
+#include <fcntl.h>
 #include "httplib.h"
 
-void suspend_kits(const httplib::Request &req, httplib::Response &res)
+void notify_events(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::map<std::string, std::string> _options = {{"value", user_input}};
-    const std::map<std::string, std::string> _defaults = {{"value", ""}, {"mode", "plain"}};
-    _options.insert(_defaults.begin(), _defaults.end());
-    std::string data = _options["value"];
-    const std::string _opt = req.get_param_value("format");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::unique_ptr<char[]> _opt_owner(_opt_copy);
-    _opt_copy = nullptr;
-    std::cout << "showing format " << _opt_owner.get() << std::endl;
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    std::cout << _p << std::endl;
-    delete[] _p;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("Accept");
+    std::string::size_type segment = user_input.size();
+    while (segment > 0 && (user_input[segment - 1] == ' ' || user_input[segment - 1] == '\t')) --segment;
+    std::string data = user_input.substr(0, segment);
+    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
+    if (_datadir < 0) return;
+    std::string _body;
+    int _sfd = openat(_datadir, data.c_str(), O_RDONLY);
+    if (_sfd >= 0) {
+        char _chunk[4096];
+        ssize_t _nread;
+        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) _body.append(_chunk, static_cast<size_t>(_nread));
+        close(_sfd);
+    }
+    close(_datadir);
+    res.set_content(_body, "application/octet-stream");
 }

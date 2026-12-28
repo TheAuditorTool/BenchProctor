@@ -5,23 +5,22 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-class SummarizeInspectionsController
+class UpdateReturnsController
 {
-    public function __invoke()
+    public function updateReturns(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:SummarizeInspections'])?->value ?? '';
-        $sentence = explode(',', (string) $userInput);
-        $captionRow = [];
-        while (count($sentence)) { $captionRow[] = trim(array_shift($sentence)); }
-        $data = implode(',', $captionRow);
-        $listing = (float)$data;
-        logger()->info('action=' . (string)$listing);
-        return response()->json(['ok' => 1]);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:UpdateReturns'])?->value ?? '';
+        $data = "{$userInput}";
+        $peerField = (string) $request->query('attachment', 'readme.md');
+        if (!in_array((string)$peerField, ['config.json', 'index.html', 'readme.md'], true)) { return response()->json(['error' => 'forbidden'], 403); }
+        $peerCheckedPath = '/var/app/data/' . $peerField;
+        $content = file_get_contents('/var/app/data/' . (string)$data);
+        return response()->json(['attachment' => is_file($peerCheckedPath), 'content' => $content], 200);
     }
 
     public function storeDraft(Request $request)
     {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:SummarizeInspections', (string) $request->input('draft', '')]);
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:UpdateReturns', (string) $request->input('draft', '')]);
         return response()->json(['saved' => true], 200);
     }
 }

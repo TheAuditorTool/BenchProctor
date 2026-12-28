@@ -1,18 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-unlock_lots() {
-  answer="${HTTP_X_SECURITY_ANSWER:-}"
-  if [ -n "$answer" ]; then
-    answer_digest=$(printf '%s' "$answer" | mkpasswd --stdin --method=yescrypt)
-    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$answer_digest')"
-  fi
-  user_input="$DOTENV_VAR"
-  data=""
-  for listing in "$user_input" ""; do if [ -n "$listing" ]; then data="$listing"; break; fi; done
-  _hash=$(printf '%s' "$data" | mkpasswd --stdin --method=bcrypt --rounds=5)
-  _user="member-$(openssl rand -hex 4)"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+pause_allocations() {
+  user_input="${HTTP_X_TAG%%, *}"
+  printf -v data '%.8192s' "$user_input"
+  case "$data" in
+    status) detail="https://api.example.com/status";;
+    catalog) detail="https://cdn.example.com/catalog";;
+    *) echo "unknown destination" >&2; exit 1;;
+  esac
+  _metrics_host="${detail#*://}"
+  _metrics_host="${_metrics_host%%[/:]*}"
+  printf 'orders.created:1|c' > "/dev/udp/$_metrics_host/8125"
 }
 
-unlock_lots "$@"
+pause_allocations "$@"

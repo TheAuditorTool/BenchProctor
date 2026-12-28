@@ -6,29 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <pwd.h>
 
-struct c_entry { const char *label; };
-struct tablet_batch { const char *memo; };
-
-void reopen_wishlists(int argc, char **argv)
+void assign_plans(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("CONTENT_TYPE");
-    if (_opt == NULL) _opt = "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy != NULL) printf("showing format %s\n", _opt_copy);
-    free(_opt_copy);
-    const char *user_input = getenv("PATH_INFO");
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
     if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    struct tablet_batch passage_tile;
-    passage_tile.memo = user_input;
-    const char *data = passage_tile.memo;
-    char *_name = malloc(strlen(data) + 1);
-    if (_name == NULL) return;
-    strcpy(_name, data);
-    struct c_entry _entry = { _name };
-    free(_name);
-    printf("%s\n", _entry.label);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    struct passwd _pwd;
+    struct passwd *_pw = NULL;
+    char _pwbuf[1024];
+    if (getpwnam_r(data, &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
+    fprintf(stdout, "%s\n", _pw->pw_dir);
+}
+
+int main(int argc, char **argv)
+{
+    assign_plans(argc, argv);
+    return 0;
 }

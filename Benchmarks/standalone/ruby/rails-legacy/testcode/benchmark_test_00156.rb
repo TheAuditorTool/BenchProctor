@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "digest"
 
-class DuplicateEstimatesController < ApplicationController
+class SubmitSuppliersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +11,15 @@ class DuplicateEstimatesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def duplicate_estimates
-    user_input = request.headers["Origin"].to_s
+  def submit_suppliers
+    user_input = (params[:item] || {})[:value].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
     data = sprintf("%s", user_input)
-    token = Time.now.strftime("%Y%m%d%H%M%S%L")
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
-    render json: { reset: "sent" }
+    peer_field_value = (request.query_parameters[:back] || "orders").to_s
+    peer_destinations = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    peer_processed = peer_destinations.fetch(peer_field_value.to_s, "/")
+    session[:last_back] = peer_processed
+    response.headers["Refresh"] = "0; url=" + data.to_s
+    head :ok
   end
 end

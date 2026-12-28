@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
-from flask import Blueprint, request, jsonify
-import jsonschema
+import subprocess
+import sys
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("notify_seasons", __name__)
-
-
-@bp.post("/notify", endpoint="seasons_notify")
-def notify_seasons():
-    row = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    _request_doc = {'value': row}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    row = _request_doc['value']
-    prepare_sheet = lambda content_slip: content_slip.strip()
-    data = prepare_sheet(row)
-    yaml.load(data, Loader=yaml.UnsafeLoader)
+def archive_collections():
+    block = request.headers.get('X-Custom-Header', '')
+    block = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': block})['value']
+    match {'value': block}:
+        case {'value': data}:
+            pass
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
     return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/collections/archive", view_func=archive_collections, methods=["POST"])

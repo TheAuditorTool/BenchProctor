@@ -1,23 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-from dataclasses import dataclass
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
+import ldap3
+from flask import request, jsonify
+import os
+import re
+import io
+import jsonschema
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-bp = Blueprint("approve_terms", __name__)
-
-
-@bp.post("/terms/approve")
-def approve_terms():
-    segment = (request.headers.getlist('X-Tag') or [''])[0]
-    segment = create_model('_RequestModel', value=(str | None, None))(value=segment).value
-    form = FormData(payload=segment)
-    data = form.payload
-    digest = hashlib.sha256(str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+def confirm_clinics():
+    header_value = request.headers.get('X-Custom-Header', '')
+    _request_doc = {'value': header_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    header_value = _request_doc['value']
+    clause = io.StringIO()
+    clause.write(str(header_value))
+    data = clause.getvalue()
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return jsonify({"result": "success"})

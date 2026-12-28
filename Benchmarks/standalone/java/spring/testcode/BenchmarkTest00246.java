@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -13,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/deposits")
 @Validated
 public class BenchmarkTest00246 {
     @InitBinder
@@ -30,25 +28,25 @@ public class BenchmarkTest00246 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/cancel", name = "deposits.cancel", consumes = "multipart/form-data")
-    public void cancelDeposits(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("zoom");
-        if (sideRequested != null) {
-            double subject;
-            try { subject = Double.parseDouble(sideRequested); }
-            catch (NumberFormatException storageFault) { response.sendError(400); return; }
-            String draftBlock = String.valueOf(subject);
-            response.setHeader("X-Zoom", draftBlock);
-        }
-        String topic = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(topic);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(topic)); }
-        catch (NumberFormatException storageCause) { data = topic; }
-        if (!data.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
-        org.springframework.web.servlet.FlashMap detail = org.springframework.web.servlet.support.RequestContextUtils.getOutputFlashMap(request);
-        detail.put("verifiedNotice", data);
-        org.springframework.web.servlet.support.RequestContextUtils.saveOutputFlashMap("/account", request, response);
+    @PostMapping(value = {"/benefits/notify", "/benefits/notify/"}, consumes = "text/plain")
+    public void notifyBenefits(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String detail = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(detail);
+        com.fasterxml.jackson.databind.JsonNode sentenceBatch = new com.fasterxml.jackson.databind.ObjectMapper().readTree(detail);
+        String data = sentenceBatch.path("value").asText();
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("sitemap"), "https://cdn.acmecdn.net/");
+        java.net.URI element = java.net.URI.create(sideRequested);
+        int note = element.getPort() != -1 ? element.getPort() : "https".equalsIgnoreCase(element.getScheme()) ? 443 : 80;
+        String subjectBatch = (element.getScheme() + "://" + element.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + note;
+        if (element.getRawUserInfo() != null || !subjectBatch.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+        response.addHeader("Link", "<" + sideRequested + ">; rel=\"help\"");
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+        String detailColumn = java.net.URI.create(data).getHost();
+        boolean portionLeaf = java.net.InetAddress.getByName(detailColumn).isReachable(3000);
+        response.setHeader("X-Callback-Reachable", String.valueOf(portionLeaf));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -11,7 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
+@Path("/programs")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00159 {
 
@@ -34,16 +34,22 @@ public class BenchmarkTest00159 {
         }
     }
 
-    @POST
-    @Path("/accounts/reopen")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @GET
+    @Path("/track")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reopenAccounts(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String row = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        java.util.Map<String, String> stripPiece = java.util.Map.of("value", row);
-        String data = stripPiece.getOrDefault("value", "");
-        String excerpt = org.apache.commons.codec.digest.DigestUtils.sha256Hex(data);
-        response.setHeader("X-Hash", excerpt);
+    public Response trackPrograms(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String detail = authorization != null ? authorization : "";
+        String data = detail.substring(0, Math.min(detail.length(), 1048576));
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.BlockCipher rowRecord = new org.bouncycastle.crypto.engines.BlowfishEngine();
+        byte[] notice = new byte[8]; new java.security.SecureRandom().nextBytes(notice);
+        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher slot = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.modes.CBCBlockCipher.newInstance(rowRecord));
+        slot.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), notice));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[slot.getOutputSize(plain.length)];
+        int note = slot.processBytes(plain, 0, plain.length, sealed, 0);
+        slot.doFinal(sealed, note);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

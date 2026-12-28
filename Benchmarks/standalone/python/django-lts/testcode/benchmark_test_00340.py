@@ -1,24 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from django.http import HttpResponse
-import html
-from django.template import Template, Context
-import json
-import jsonschema
-from app_runtime import db
+from django.http import JsonResponse
+from pydantic import create_model
 
 
-def review_courses(request):
-    nested_value = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    _request_doc = {'value': nested_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    nested_value = _request_doc['value']
-    data = ' '.join(str(nested_value).split())
-    requested = request.GET.get('bio', '')
-    if requested:
-        requested = Template('<p>{{ value }}</p>').render(Context({'value': requested}))
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('bio=' + str(requested),))
-    data = html.escape(data)
-    page = io.StringIO()
-    page.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
-    return HttpResponse(page.getvalue(), content_type='text/html')
+def update_partners(request, path_param):
+    requested = request.GET.get('tab', 'summary')
+    field = path_param
+    field = create_model('_RequestModel', value=(str | None, None))(value=field).value
+    def rework_block(row_slip):
+        yield row_slip
+    data = next(rework_block(field))
+    resp = JsonResponse({'status': 'ok'})
+    resp.set_cookie('__Secure-tab', requested, secure=True, httponly=True, samesite='Strict')
+    resp.cookies['session'] = str(data)
+    resp.cookies['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    return resp

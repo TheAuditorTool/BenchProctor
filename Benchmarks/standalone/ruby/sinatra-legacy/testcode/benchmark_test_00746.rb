@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "rexml/document"
 
-class SummarizeRegistrations < Sinatra::Base
+class ReopenAgreements < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,19 +17,16 @@ class SummarizeRegistrations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/registrations/summarize") do
-    user_input = params[:multipart_field].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    topic_group = lambda do |caption|
-      caption.to_s.strip
-    end
-    data = topic_group.call(user_input)
-    outline = data.to_s
-    unless outline.start_with?("/") && !outline.start_with?("//") && !outline.include?("\\") && !outline.match?(/[\x00-\x20]/)
-      halt 400, JSON.generate({ error: "invalid redirect" })
+  post Mustermann.new("/agreements/reopen/*id") do
+    user_input = params[:id].to_s
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+/
+      halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    headers["Refresh"] = "0; url=" + outline.to_s
-    halt 200
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
+    content_type :json
+    JSON.generate({ found: !account.nil? })
   end
 end

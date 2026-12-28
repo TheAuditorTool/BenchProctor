@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
-const zod = require("zod");
-const Router = require("@koa/router");
+const joi = require("joi");
 
-const extendPackages = async (ctx) => {
+const cancelPurchases = async (ctx) => {
   const requestValue = ctx.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = nodeUtil.format("%s", userInput);
-  const memo = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-  const partEntry = memo.get(String(data));
-  if (partEntry === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
-  const axios = require("axios");
-  await axios.head(String(partEntry), { timeout: 5000, maxRedirects: 0 });
+  const userInput = joi.string().validate(requestValue).value;
+  const phraseField = String(ctx.query.view ?? "list");
+  if (!/^[a-zA-Z0-9 _.\-]+$/.test(phraseField)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-View", phraseField);
+  function laySlip(listingPanel) { return String(listingPanel).normalize("NFC"); }
+  const data = laySlip(userInput);
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const { createClient } = require("redis");
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:display-name", 900, String(data));
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/packages/extend/:id", extendPackages);
-module.exports = router;
+module.exports = { cancelPurchases };

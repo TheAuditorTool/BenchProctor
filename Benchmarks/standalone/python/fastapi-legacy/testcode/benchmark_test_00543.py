@@ -1,30 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from starlette.responses import RedirectResponse
-from urllib.parse import urlparse
-from fastapi.responses import JSONResponse
-import re
-import jsonschema
-from app_runtime import db
+from fastapi import Request
+from starlette.responses import JSONResponse
+import urllib.parse
 
 
-router = APIRouter()
-
-
-@router.post("/extend")
-async def extend_rentals(request: Request):
-    requested = request.query_params.get('callback', 'https://api.prod.internal/status')
-    try:
-        parsed = urlparse(requested)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('callback=' + str(requested),))
-    notice = request.cookies.get('session_token', '')
-    _request_doc = {'value': notice}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    notice = _request_doc['value']
-    data = notice if notice else 'default'
-    return RedirectResponse(url=str(data))
+async def update_orders(request: Request):
+    requested = request.query_params.get('view', 'default')
+    fragment = (await request.form()).get('multipart_field', '')
+    heading_leaf = {'value': '', 'mode': 'plain'} | {'value': fragment}
+    data = heading_leaf['value']
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers['set-cookie'] = '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
+    resp.set_cookie('__Host-view', requested, secure=True, httponly=True, samesite='Strict')
+    return resp

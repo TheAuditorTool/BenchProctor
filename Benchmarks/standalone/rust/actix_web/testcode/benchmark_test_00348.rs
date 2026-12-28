@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpResponse, web};
 
-pub async fn split_dispatches(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let snapshot = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    struct BinderSheet { value: String }
-    let BinderSheet { value: data } = BinderSheet { value: snapshot.clone() };
-    if let Some(column_stack) = query.get("direction").cloned() {
-        static PALETTE_LINE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-        if !PALETTE_LINE.is_match(&column_stack) { return HttpResponse::BadRequest().finish(); }
-        log::info!("direction set to {}", column_stack);
+pub async fn finalize_pledges(body: web::Bytes) -> HttpResponse {
+    let chunk = url::form_urlencoded::parse(&body).filter(|(element_entry, _)| element_entry == "tag").map(|(_, card)| card.into_owned()).last().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &chunk });
+    let data = match chunk.chars().next() { Some(_) => chunk.clone(), None => "default".to_string() };
+    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
+        ldap3::drive!(_conn);
+        let _ = _ldap.compare(&format!("uid={},ou=people,dc=example,dc=com", data), "employeeType", "manager").await;
+        let _ = _ldap.unbind().await;
     }
-    static CATALOG_ITEM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#~\\-]+$").unwrap());
-    if !CATALOG_ITEM.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    tokio::fs::rename("/var/app/incoming/upload.part", format!("/var/app/data/{}", data)).await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }
 
 pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/dispatches/split", actix_web::web::post().to(split_dispatches));
+    cfg.route("/pledges/finalize", actix_web::web::post().to(finalize_pledges));
 }

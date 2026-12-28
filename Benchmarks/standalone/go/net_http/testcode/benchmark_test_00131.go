@@ -3,25 +3,42 @@ package testcode
 
 import (
 	"net/http"
-	"regexp"
+	"os"
+	"strconv"
 	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func ListLots(w http.ResponseWriter, r *http.Request) {
-	page := r.URL.Query().Get("id")
-	_, _ = bson.Marshal(bson.M{"value": page})
-	subjectCard := strings.Split(page, ",")
-	data := strings.Join(subjectCard, " ")
-	item := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !item.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+type CloseEstimatesHandler struct{}
+
+func (CloseEstimatesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	tagValues := r.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
+	}
+	_ = (&yaml.Node{}).Encode(tagHeader)
+	var column []string
+	for _, itemUnit := range strings.Split(tagHeader, ",") {
+		if itemUnit != "" {
+			column = append(column, itemUnit)
+		}
+	}
+	data := strings.Join(column, ",")
+	proc, err := os.StartProcess("/bin/echo", []string{"echo", data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	var cardPage strings.Builder
-	cardPage.WriteString(`<article class="card"><h3>`)
-	cardPage.WriteString(data)
-	cardPage.WriteString("</h3></article>")
-	w.Write([]byte(cardPage.String()))
+	procState, err := proc.Wait()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+}
+
+func registerCloseEstimates(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /estimates/close", CloseEstimatesHandler{})
 }

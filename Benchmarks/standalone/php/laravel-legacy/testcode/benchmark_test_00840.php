@@ -3,18 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class SubmitProjectsController
+class SummarizeSegmentsController
 {
-    public function submitProjects(Request $request)
+    public function summarizeSegments(Request $request)
     {
-        $userInput = $request->header('Referer', '');
+        $userInput = (string) $request->getUser();
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = str_replace("\0", '', $userInput);
-        $summary = in_array(DB::getDriverName(), ['mysql', 'mariadb'], true) ? '`' : '"';
-        DB::select('SELECT * FROM users WHERE ' . $summary . str_replace($summary, $summary . $summary, (string)$data) . $summary . ' = 1');
+        $data = "{$userInput}";
+        $peerField = (string) $request->header('X-View', 'created');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        session(['last_view' => $peerField]);
+        exec('tar -czf /tmp/backup.tgz -- ' . (string)$data);
         return response()->json(['ok' => 1]);
     }
 }

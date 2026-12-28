@@ -2,33 +2,38 @@
 package testcode
 
 import (
+	"database/sql"
+	"errors"
 	"net/http"
-	"net/url"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func PinRefunds(c *gin.Context) {
-	passage := c.Request.Header.Values("X-Tag")
-	var partPanel string
-	if len(passage) > 0 {
-		partPanel = passage[0]
+func MergeClinics(c *gin.Context) {
+	tagValues := c.Request.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
 	}
-	_ = jwt.MapClaims{"value": partPanel}
-	data := partPanel
-	if len(data) > 1048576 {
-		data = data[:1048576]
+	prepareGroup := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
+	data := strings.Map(prepareGroup, tagHeader)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
 	}
-	upstream := upstreams[data]
-	if upstream != nil {
-		upstreamHost := upstream.Host
-		c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
-	} else {
-		c.String(http.StatusNotFound, "unknown service")
+	var matchedID int
+	var matchedName string
+	if err := DB.QueryRow("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

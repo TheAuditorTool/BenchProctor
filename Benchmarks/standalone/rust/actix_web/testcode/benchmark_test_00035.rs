@@ -1,27 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn settle_payouts(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let clause = {
-        let mut heading_page = String::new();
-        if let Some(Ok(mut item)) = payload.next().await {
-            let mut memo: Vec<u8> = Vec::new();
-            while let Some(Ok(record)) = item.next().await {
-                memo.extend_from_slice(&record);
-            }
-            heading_page = String::from_utf8_lossy(&memo).to_string();
-        }
-        heading_page
-    };
-    fn unfold_sheet(excerpt_leaf: String) -> String { excerpt_leaf.trim().to_string() }
-    let data = unfold_sheet(clause.clone());
-    const MAX_RECIPIENTS: u8 = 50;
-    let mut recipient_count: u8 = 0;
-    for _ in data.split(',') {
-        recipient_count += 1;
-    }
-    if recipient_count > MAX_RECIPIENTS { return HttpResponse::BadRequest().finish(); }
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &recipient_count.to_string());
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+pub async fn reserve_enrollments(req: HttpRequest) -> HttpResponse {
+    let title = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
+    let mut notice_item = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    notice_item.extend([("value", title.clone())]);
+    let data = notice_item["value"].clone();
+    let asked_theme = req.headers().get("x-theme").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut theme_session_cookie = actix_web::cookie::Cookie::new("__Secure-theme", urlencoding::encode(&asked_theme).into_owned());
+    theme_session_cookie.set_path("/");
+    theme_session_cookie.set_secure(true);
+    theme_session_cookie.set_http_only(true);
+    theme_session_cookie.set_same_site(actix_web::cookie::SameSite::Strict);
+    let mut session_cookie = actix_web::cookie::Cookie::new("session", urlencoding::encode(&data).into_owned());
+    session_cookie.set_path("/");
+    session_cookie.set_http_only(true);
+    session_cookie.set_same_site(actix_web::cookie::SameSite::Strict);
+    HttpResponse::Ok().cookie(session_cookie).cookie(theme_session_cookie).json(serde_json::json!({"stored": true}))
 }

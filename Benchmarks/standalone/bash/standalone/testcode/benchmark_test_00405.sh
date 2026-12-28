@@ -1,10 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reopen_transfers() {
-  user_input="$HTTP_X_CUSTOM_HEADER"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  awk -v name="$data" 'BEGIN { system("getent group -- " name) }'
+cancel_projects() {
+  user_input="$(sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1)"
+  data="${user_input:-default}"
+  _url_re='^https?://(api\.example\.com|cdn\.example\.com).*$'
+  if [[ ! "$data" =~ $_url_re ]]; then echo "forbidden host" >&2; exit 1; fi
+  curl -s --max-time 10 -- "$data"
 }
 
-reopen_transfers "$@"
+cancel_projects "$@"

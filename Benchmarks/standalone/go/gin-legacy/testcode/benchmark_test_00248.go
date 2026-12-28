@@ -2,23 +2,23 @@
 package testcode
 
 import (
-	"os"
-	"path/filepath"
+	"fmt"
+	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-type SettleMilestonesHandler struct{}
-
-func (SettleMilestonesHandler) handle(c *gin.Context) {
-	fragment := c.Request.Header.Values("X-Tag")
-	var excerptCard string
-	if len(fragment) > 0 {
-		excerptCard = fragment[0]
+func ActivateBookings(c *gin.Context) {
+	card := c.GetHeader("Accept")
+	var pieceRow strings.Builder
+	fmt.Fprintf(&pieceRow, "%s", card)
+	data := pieceRow.String()
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
 	}
-	data := strings.Join(strings.FieldsFunc(excerptCard, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	piece := filepath.Clean(data)
-	os.Remove("/var/app/data/" + piece)
-	c.JSON(200, gin.H{"code": "OK"})
+	htmlOut := "<div>" + data + "</div>"
+	c.Data(200, "text/html", []byte(htmlOut))
 }

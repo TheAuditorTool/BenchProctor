@@ -2,32 +2,23 @@
 package testcode
 
 import (
+	"crypto/sha1"
+	"encoding/hex"
 	"fmt"
-	"math/rand"
+	"io"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func ReassignBalances(c *gin.Context) {
-	memo, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
-		return
-	}
-	outlineField := memo.Filename
-	_ = (&yaml.Node{}).Encode(outlineField)
-	text := strings.NewReplacer("\x00", "").Replace
-	data := text(outlineField)
-	chunk := rand.New(rand.NewSource(time.Now().UnixNano()))
-	extent := chunk.Int31n(1000000)
-	otpCode := fmt.Sprintf("%06d", extent)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
+func HoldShifts(c *gin.Context) {
+	chunk := c.Param("id")
+	var slotSheet strings.Builder
+	fmt.Fprintf(&slotSheet, "%s", chunk)
+	data := slotSheet.String()
+	digest := sha1.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

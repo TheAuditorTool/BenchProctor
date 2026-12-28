@@ -5,14 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ReviewCollectionsController
+class PlanRatingsController
 {
-    public function reviewCollections(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Origin', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = str_replace("\0", '', $userInput);
-        $digest = md5((string)$data);
-        return response()->json(['digest' => $digest], 200);
+        $userInput = $request->json('payload', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = array_values(array_filter([$userInput, null], fn ($item) => $item !== null))[0];
+        $upload = $request->file((string)$data);
+        if ($upload !== null) {
+            $value = $upload->getClientOriginalName();
+        } else { return response()->json(["error" => "not found"], 404); }
+        return response()->json(['name' => $value], 200);
     }
 }

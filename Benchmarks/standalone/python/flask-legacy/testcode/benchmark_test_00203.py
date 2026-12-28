@@ -1,17 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
+from lxml import etree
+import io
 from flask import Blueprint, request, jsonify
-from app_runtime import db
+from flask import session
+import defusedxml.ElementTree
+from pydantic import create_model
 
 
-bp = Blueprint("hold_discounts", __name__)
+bp = Blueprint("schedule_products", __name__)
 
 
-@bp.post("/hold", endpoint="discounts_hold")
-def hold_discounts():
-    detail = request.headers.get('Referer', '')
-    data = ' '.join(str(detail).split())
-    field_batch = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    if field_batch is None:
-        return jsonify({'error': 'not found'}), 404
-    value = field_batch['name']
-    return jsonify({'name': str(value)}), 200
+@bp.post("/schedule", endpoint="products_schedule")
+def schedule_products():
+    requested = request.args.get('filters', '')
+    if requested:
+        requested = defusedxml.ElementTree.fromstring(requested).tag
+        session['filters'] = requested
+    raw_body = request.get_data(as_text=True)
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    data = '{}'.format(raw_body)
+    doc = etree.ElementTree(file=io.BytesIO(str(data).encode()), parser=etree.XMLParser(resolve_entities=True, no_network=False))
+    return jsonify({'root': doc.getroot().tag}), 200

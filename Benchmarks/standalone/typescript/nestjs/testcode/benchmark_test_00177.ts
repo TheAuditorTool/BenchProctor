@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Query, RequestMapping, RequestMethod, Res, UseInterceptors, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as shared from "./shared";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import { Controller, Module, Query, Req, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,27 +15,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("branches")
+@Controller("timesheets")
 @UseFilters(FailureFilter)
-export class CancelBranchesController {
-  @RequestMapping({ path: "cancel", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async cancelBranches(@Body("multipart_field") mf: string, @Query("parent") parentQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = mf || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const piece = String(parentQuery ?? "/orders");
-    const panelField = String(piece);
-    if (!panelField.startsWith("/") || panelField.startsWith("//") || panelField.includes("\\") || /[\x00-\x20]/.test(panelField)) { throw new BadRequestException({error:"invalid redirect"}); }
-    res.set("X-Parent", panelField);
-    const clause: string[] = [];
-    for (const remark of String(userInput).split(',')) { if (remark !== '') { clause.push(remark); } }
-    const data: string = clause.join(',');
-    const noteLine = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-    const part = noteLine.get(String(data));
-    if (part === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    return '<!doctype html><meta http-equiv="refresh" content="0; url=' + shared.escapeHtml(String(part)) + '">';
+export class TrackTimesheetsController {
+  @RequestMapping({ path: "track", method: RequestMethod.POST })
+  async trackTimesheets(@Req() req: Request, @Query("docs") docsQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const sheet = String(docsQuery ?? "http://api.trustmesh.internal/docs");
+    let sheetRow = "";
+    try { const snapshot = new URL(String(sheet)); sheetRow = snapshot.protocol + "//" + snapshot.hostname + ":" + (snapshot.port || (snapshot.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(sheetRow)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.set("X-Docs", sheet);
+    const element = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(userInput));
+    const subjectGroup = { method: "get", url: String(element), timeout: 5000, maxRedirects: 0 };
+    await axios.request(subjectGroup);
+    return { created: true };
   }
 }
 
-@Module({ controllers: [CancelBranchesController] })
-export class CancelBranchesModule {}
+@Module({ controllers: [TrackTimesheetsController] })
+export class TrackTimesheetsModule {}

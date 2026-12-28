@@ -1,44 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
-import re
-from sqlalchemy import text
-from pydantic import create_model
-from app_runtime import db, db_conn
+import hashlib
 import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from fastapi.responses import JSONResponse
+import secrets
+import re
+from app_runtime import db
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
 
 router = APIRouter()
 
 
-async def transfer_bookings(request: Request):
-    requested = request.query_params.get('article', '3')
-    requested = [row['name'] for row in db_conn.execute('SELECT name FROM products WHERE id = ?', (requested,))]
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('article=' + str(requested),))
-    sample = request.headers.get('accept', '')
-    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
-    parts = str(sample).split(',')
-    data = ' '.join(parts)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    with Session(_engine) as _session:
-        _session.scalars(select(User).order_by(text(str(data)))).all()
-    return {"updated": True}
-
-
-router.add_api_route("/bookings/transfer", transfer_bookings, methods=["POST"])
+@router.post("/submit")
+async def submit_donations(request: Request):
+    auth_header = request.headers.get('authorization', '')
+    data = re.fullmatch(r'(.*)', str(auth_header), re.DOTALL).group(1)
+    requested = request.query_params.get('recovery_code', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    return JSONResponse({'username': username}, status_code=201)

@@ -1,24 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
-from django.shortcuts import redirect
-from pydantic import create_model
+from django.http import JsonResponse
+import yaml
+import jsonschema
 
 
-def assemble_panel(listing):
-    def extend_part():
-        return listing.strip()
-    return extend_part
-
-def estimate_portfolios(request):
-    sample_slip = request.POST.get('field', '')
-    sample_slip = create_model('_RequestModel', value=(str | None, None))(value=sample_slip).value
-    column = assemble_panel(sample_slip)
-    data = column()
-    sentence = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-    data = sentence.get(str(data), '/')
-    return redirect(str(data))
-
-
-urlpatterns = [
-    path("portfolios/estimate", estimate_portfolios, name="portfolios-estimate"),
-]
+def unlock_timesheets(request):
+    sentence = request.META.get('HTTP_ORIGIN', '')
+    _request_doc = {'value': sentence}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sentence = _request_doc['value']
+    data = ' '.join(str(sentence).split())
+    draft_page = [piece for piece in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
+    return JsonResponse({'documents': len(draft_page)}, status=200)

@@ -4,16 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class PublishTasksController
+class DuplicateMembershipsController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/memberships/duplicate', name: 'memberships_duplicate', methods: ['POST'])]
+    public function duplicateMemberships(Request $request)
     {
         $userInput = $request->getContent();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $remark): string => strtoupper($remark[0]), (string) $userInput);
-        $itemPart = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
-        $outline = $itemPart->post((string)$data, ['json' => ['event' => 'export.ready']]);
-        return new JsonResponse(['delivered' => $outline->getStatusCode()], 200);
+        $element = ['value' => $userInput];
+        $data = $element['value'] ?? '';
+        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
+        $extentSheet = random_bytes(openssl_cipher_iv_length('des-ede3-cbc'));
+        openssl_seal((string)$data, $sentence, $envelopeKeys, [$recipientKey], 'des-ede3-cbc', $extentSheet);
+        return new JsonResponse(['sealed' => base64_encode($sentence), 'key' => base64_encode($envelopeKeys[0])], 200);
     }
 }

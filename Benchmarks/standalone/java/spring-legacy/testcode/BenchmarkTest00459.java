@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00459 {
     @InitBinder
@@ -28,21 +28,23 @@ public class BenchmarkTest00459 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/deliveries/transfer", "/deliveries/transfer/"}, consumes = "text/plain")
-    public void transferDeliveries(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("margin");
-        if (sideRequested != null) {
-            double sideParsedAmount;
-            try { sideParsedAmount = Double.parseDouble(sideRequested); }
-            catch (NumberFormatException sideE) { response.sendError(400); return; }
-            String sideBoundedVal = String.valueOf(sideParsedAmount);
-            response.setHeader("X-Margin", sideBoundedVal);
-        }
-        String passage = rawBody != null ? rawBody : "";
-        String data = String.join(" ", passage.split("[ \\t]+"));
-        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(value = "/tasks/summarize", method = RequestMethod.POST)
+    @ResponseBody
+    public void summarizeTasks(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String remark = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(remark);
+        String data;
+        if (remark.length() > 65536) { data = remark.substring(0, 65536); }
+        else { data = remark; }
+        com.vladsch.flexmark.parser.Parser noteLot = com.vladsch.flexmark.parser.Parser.builder().build();
+        com.vladsch.flexmark.html.HtmlRenderer item = com.vladsch.flexmark.html.HtmlRenderer.builder().build();
+        String fragmentBlock = item.render(noteLot.parse(data));
+        org.owasp.html.PolicyFactory entryColumn = org.owasp.html.Sanitizers.FORMATTING.and(org.owasp.html.Sanitizers.LINKS);
+        String extentPart = entryColumn.sanitize(fragmentBlock);
+        response.setContentType("text/html;charset=UTF-8");
+        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
+        profilePage.append(extentPart);
+        profilePage.append("</section>");
+        response.getWriter().print(profilePage);
     }
 }

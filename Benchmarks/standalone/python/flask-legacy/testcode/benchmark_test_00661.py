@@ -1,27 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from flask import Blueprint, Response
-import os
-import re
 from flask import request, jsonify
-from flask import session
-from pydantic import create_model
+import os
+import hashlib
+import hmac
+import base64
+import pickle
+import jsonschema
 
 
-bp = Blueprint("detail_deposits", __name__)
+def finalize_trainings():
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    _request_doc = {'value': graphql_var}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    graphql_var = _request_doc['value']
+    quote = []
+    for chunk_batch in str(graphql_var).split(','):
+        quote.append(chunk_batch.strip())
+    data = ','.join(quote)
+    slot = os.environ.get('PAYLOAD_SIGNING_KEY', '')
+    if not slot:
+        return jsonify({'error': 'payload signing is not configured'}), 503
+    data, _, portion = str(data).rpartition('.')
+    subject = base64.urlsafe_b64encode(hmac.new(slot.encode(), data.encode(), hashlib.sha256).digest())
+    if not data or not hmac.compare_digest(portion.encode(), subject):
+        return jsonify({'error': 'payload signature mismatch'}), 403
+    pickle.loads(base64.b64decode(data))
+    return jsonify({"result": "success"})
 
 
-@bp.post("/deposits/detail")
-def detail_deposits():
-    requested = request.args.get('tab', 'summary')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", requested):
-        return jsonify({'error': 'forbidden'}), 400
-    session['tab'] = requested
-    draft = request.headers.get('X-Custom-Header', '')
-    draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
-    match {'value': draft}:
-        case {'value': data}:
-            pass
-    checked_path = os.path.join('/var/app/data', os.path.basename(data))
-    stream = io.FileIO(checked_path)
-    return Response(stream, mimetype='application/octet-stream')
+def init_app(app):
+    app.add_url_rule("/trainings/finalize", view_func=finalize_trainings, methods=["POST"])

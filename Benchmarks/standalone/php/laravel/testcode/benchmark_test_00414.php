@@ -3,19 +3,24 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class SettleDispatchesController
+class RankWarehousesController
 {
-    public function settleDispatches(Request $request)
+    public function rankWarehouses()
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $text = " \t";
-        $data = implode("\n", array_map(function (string $pieceBatch) use ($text): string { return rtrim($pieceBatch, $text); }, explode("\n", (string) $userInput)));
-        if (!preg_match('#^[^<>]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
-        fclose($export);
-        return response()->json(['exported' => true], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:RankWarehouses'])?->value ?? '';
+        $tile = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $tile->payload;
+        $account = \App\Models\User::find((int)$data);
+        if ($account === null) { return response()->json(['error' => 'not found'], 404); }
+        $email = $account->getAttributeValue('email');
+        return response()->json(['email' => $email], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:RankWarehouses', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

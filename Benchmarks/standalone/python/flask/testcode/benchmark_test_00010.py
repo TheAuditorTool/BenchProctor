@@ -1,21 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-import string
-from flask import Blueprint, request, jsonify
-import hashlib
-from app_runtime import db
+import csv
+import jsonschema
+from flask import Blueprint, jsonify
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("transfer_packages", __name__)
+bp = Blueprint("unlock_lots", __name__)
 
 
-@bp.post("/packages/transfer")
-def transfer_packages():
-    quote = request.get_data(as_text=True)
-    gather_row = lambda strip_column: strip_column.strip()
-    data = gather_row(quote)
-    sentence = list(string.ascii_letters + string.digits)
-    random.shuffle(sentence)
-    token = ''.join(sentence[:32])
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+@bp.post("/unlock/<path:path_param>", endpoint="lots_unlock")
+def unlock_lots(path_param):
+    element = path_param
+    element = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': element})['value']
+    data = element if element else 'default'
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
+    except jsonschema.ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
+    return jsonify({"result": "success"})

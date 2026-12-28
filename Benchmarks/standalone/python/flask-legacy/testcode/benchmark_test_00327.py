@@ -1,23 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-import re
+from flask.views import MethodView
+import uuid
 from flask import request, jsonify
-import os
-import jsonschema
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def detail_bids():
-    extent = request.headers.get('Accept', '')
-    _request_doc = {'value': extent}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    extent = _request_doc['value']
-    data = str(extent).replace('\x00', '')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return jsonify({"result": "success"})
-
-
-def init_app(app):
-    app.add_url_rule("/bids/detail", view_func=detail_bids, methods=["POST"])
+class RestoreTours(MethodView):
+    def post(self):
+        record = request.form.get('multipart_field', '')
+        record = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': record})['value']
+        outline_unit = 'json' if str(record).lstrip().startswith('{') else 'text'
+        match outline_unit:
+            case 'json':
+                data = str(record).strip()
+            case _:
+                data = str(record)
+        token = uuid.uuid4().hex
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return jsonify({'reset': 'sent'}), 200

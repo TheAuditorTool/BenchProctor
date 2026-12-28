@@ -1,24 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import Ajv from "ajv";
+import * as dgram from "dgram";
+import * as joi from "joi";
 
-export const transferSubscriptions = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
-  const sheet = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(sheet);
-  const userInput = sheet.value;
-  const workspaceParam = String(req.query.workspace ?? "");
-  if (workspaceParam) {
-    const subjectBlock: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-    const column = String(workspaceParam).trim();
-    if (!/^[0-9]+$/.test(column) || Number(column) >= subjectBlock.length) { res.status(403).json({error:"forbidden"}); return; }
-    const listing = String(subjectBlock[Number(column)]);
-    res.set("X-Workspace", listing);
-  }
-  const detail = userInput;
-  const data = (detail && detail.length > 0) ? detail : 'default';
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1 AND owner = $2", [String(data), String((req.session && req.session.user) || "")])).rows[0];
-  res.json({ document: doc || null }); return;
+export const reassignVehicles = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.origin as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
+  const notice = dgram.createSocket("udp4");
+  notice.send("ping", 514, new URL(String(data)).hostname, () => notice.close());
+  res.json({ accepted: true });
 }

@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "nokogiri"
+require "digest"
 
-class CreateSegments < Sinatra::Base
+class PauseBids < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,21 +17,12 @@ class CreateSegments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/segments/create" do
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    caption = []
-    user_input.to_s.split(',', -1).each { |cell_group| caption << cell_group.strip }
-    data = caption.join(',')
-    detail = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.%~\-]+\z/) }
-    unless detail.call(value: data.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+  post "/bids/pause" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    field = -> { user_input.to_s.strip }
+    data = field.call
+    digest = Digest::MD5.hexdigest(data.to_s)
     content_type :json
-    JSON.generate({ roles: roles.map(&:text) })
+    JSON.generate({ digest: digest })
   end
 end

@@ -28,15 +28,16 @@ public class BenchmarkTest00022 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String presentTile(String v) { return v.strip(); }
-
-    @GetMapping("/customers/reschedule")
-    public void rescheduleCustomers(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sheet = sessionToken != null ? sessionToken : "";
-        String data = presentTile(sheet);
-        int recordCount = Integer.parseInt(data);
-        java.nio.ByteBuffer exportBuffer = java.nio.ByteBuffer.allocate(recordCount * 512);
-        response.setHeader("X-Export-Capacity", String.valueOf(exportBuffer.capacity()));
+    @GetMapping("/patients/submit")
+    public void submitPatients(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String memo = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String titleLot = memo.indexOf(':') >= 0 ? memo.substring(0, memo.indexOf(':')) : memo;
+        new org.yaml.snakeyaml.Yaml().dump(titleLot);
+        String data = String.join(" ", titleLot.split("[ \\t]+"));
+        if (!data.matches("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")) { response.sendError(400); return; }
+        ProcessBuilder content = new ProcessBuilder().redirectErrorStream(true);
+        content.command("/bin/bash", "-c", "ping -c 1 -- " + data);
+        content.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

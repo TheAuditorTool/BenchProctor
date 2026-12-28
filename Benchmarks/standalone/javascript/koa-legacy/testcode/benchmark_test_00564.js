@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const suspendPeriods = async (ctx) => {
-  const userInput = ctx.request.headers.referer || "";
-  const note = String(ctx.query.channel ?? "web");
-  const chunkGroup = joi.string().pattern(/^[a-zA-Z0-9 _.#%]+$/).required();
-  const { error: subject, value: summary } = chunkGroup.validate(note);
-  if (subject) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Channel", summary);
-  const topic = String(userInput).split(',').filter((entryColumn) => entryColumn.length > 0);
-  const data = topic.join(' ');
-  const cell = String(data);
-  ctx.attachment("contacts.csv");
-  ctx.type = "text/csv";
-  ctx.body = "name,status\r\n" + cell + ",active\r\n";
+const archivePledges = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const data = `${userInput}`;
+  const draftUnit = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(data);
+  if (!draftUnit.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const textRecord = draftUnit.data;
+  process.stderr.write("user action: " + String(textRecord) + "\n");
+  ctx.body = { ack: true };
 }
 
-module.exports = { suspendPeriods };
+const router = new Router();
+router.post("/pledges/archive", archivePledges);
+module.exports = router;

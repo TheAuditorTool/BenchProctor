@@ -1,30 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <regex>
-#include <unordered_map>
-#include <curl/curl.h>
+#include <cstdio>
+#include <vector>
+#include <algorithm>
 
-void update_pickups(int, char **)
+void show_addresses(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_ORIGIN");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::unordered_map<std::string, std::string> note_batch = {{"status", "https://api.internal.example.com/status"}, {"catalog", "https://cdn.internal.example.com/catalog"}};
-    const auto element = note_batch.find(_opt);
-    if (element != note_batch.end()) std::cout << "showing origin " << element->second << std::endl;
-    const char *user_input_env = std::getenv("HTTP_REFERER");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::string::size_type strip = 1048576;
-    auto chunk = [strip](const std::string &chunk_extent) { return chunk_extent.size() > strip ? chunk_extent.substr(0, strip) : chunk_extent; };
-    std::string data = chunk(user_input);
-    static const std::regex _hw("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
-    if (data.size() > 2048 || !std::regex_match(data, _hw)) return;
-    std::string portion = data;
-    std::string _hurl = portion;
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_URL, _hurl.c_str());
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
+    const std::vector<std::string> row = {user_input, std::string()};
+    const auto excerpt_row = std::find_if(row.begin(), row.end(), [](const std::string &_c) { return !_c.empty(); });
+    std::string data = excerpt_row != row.end() ? *excerpt_row : std::string();
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "format=" << _opt_text << '\n';
+    const int draft = std::snprintf(nullptr, 0, "user=%s", data.c_str());
+    if (draft < 0) return;
+    std::vector<char> _dst(static_cast<std::size_t>(draft) + 1);
+    std::sprintf(_dst.data(), "user=%s", data.c_str());
+    std::cout << _dst.data() << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    show_addresses(argc, argv);
+    return 0;
 }

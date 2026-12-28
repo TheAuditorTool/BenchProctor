@@ -4,21 +4,28 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'grants_', path: '/grants')]
-class UpdateGrantsController
+class EstimateAccountsController
 {
-    #[Route('/update', methods: ['POST'])]
-    public function updateGrants(Request $request)
+    public function estimateAccounts(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $fragment = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $fragment);
-        $outlineCard = (string) $data;
-        if (!str_starts_with($outlineCard, '/') || str_starts_with($outlineCard, '//') || str_contains($outlineCard, '\\') || preg_match('/[\x00-\x20]/', $outlineCard)) { return new JsonResponse(['error' => 'invalid redirect'], 400); }
-        return new Response('', 302, ['Location' => (string)$outlineCard]);
+        $userInput = $request->headers->get('Referer', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $sample = ['value' => $userInput];
+        $data = $sample['value'] ?? '';
+        $peerField = (string) $request->query->get('album', '');
+        if ($peerField !== '') {
+            $peerOwnedRecords = (array) $request->getSession()->get('owned_records', []);
+            $peerPosition = trim((string) $peerField);
+            if (!ctype_digit($peerPosition) || !array_key_exists((int) $peerPosition, array_values($peerOwnedRecords))) { return new JsonResponse(['error' => 'forbidden'], 403); }
+            $peerOwnedRecord = (string) array_values($peerOwnedRecords)[(int) $peerPosition];
+            $request->getSession()->set('last_album', $peerOwnedRecord);
+        }
+        $documentId = (int)$data;
+        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
+        if (!is_file($documentPath)) { return throw new HttpException(404, 'not found'); }
+        return new \Symfony\Component\HttpFoundation\BinaryFileResponse($documentPath, 200, ['Content-Type' => 'application/pdf']);
     }
 }

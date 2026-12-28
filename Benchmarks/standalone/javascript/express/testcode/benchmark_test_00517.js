@@ -1,22 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 const crypto = require("crypto");
 const fs = require("fs");
-const nodeUtil = require("util");
-const joi = require("joi");
+const stream = require("node:stream");
 
-async function listItineraries(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.format("%s", userInput);
+async function settleAllocations(req, res) {
+  const requestValue = req.body?.item?.value || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = userInput != null ? userInput : '';
   const keyMaterial = process.env.DATA_ENC_KEY;
   if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const section = crypto.createHash("sha256").update(keyMaterial).digest();
-  const outlineStack = crypto.randomBytes(12);
-  const entry = crypto.createCipheriv("aes-256-gcm", section, outlineStack);
-  const notice = Buffer.concat([entry.update(String(data), "utf8"), entry.final()]);
-  const snapshot = entry.getAuthTag();
-  fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([outlineStack, snapshot, notice]));
+  const entry = crypto.createHash("sha256").update(keyMaterial).digest();
+  stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", entry, null)).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", "aes-256-ecb"));
   res.json({ done: true });
 }
 
-module.exports = { listItineraries };
+module.exports = { settleAllocations };

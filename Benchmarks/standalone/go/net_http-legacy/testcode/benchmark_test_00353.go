@@ -2,35 +2,42 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/md5"
-	"encoding/json"
-	"fmt"
 	"net/http"
-
-	"github.com/golang-jwt/jwt/v5"
+	"strconv"
+	"strings"
 )
 
-func PublishVouchers(w http.ResponseWriter, r *http.Request) {
+func LockVenues(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var posting struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+	var notice string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:LockVenues").Scan(&notice)
+	data := notice
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	if err := json.NewDecoder(r.Body).Decode(&posting); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	const exportRecordSize = 512
+	recordCount, err := strconv.ParseInt(data, 10, 32)
+	if err != nil {
+		http.Error(w, "invalid record count", http.StatusBadRequest)
 		return
 	}
-	clausePart := posting.Item.Value
-	_ = jwt.MapClaims{"value": clausePart}
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(clausePart)
-	data := draftBuf.String()
-	sample := md5.Sum([]byte(data))
-	hashStr := fmt.Sprintf("%x", sample)
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	exportBuf := make([]byte, 0, int32(recordCount)*exportRecordSize)
+	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func StoreLockVenues(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	sectionLine := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:LockVenues", sectionLine); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

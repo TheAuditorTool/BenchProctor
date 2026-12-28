@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from urllib.parse import unquote
+import yaml
 from flask import request, jsonify
-import re
+from app_runtime import db
 
 
-def update_periods():
-    block = request.cookies.get('session_token', '')
-    data = unquote(block)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    tree = etree.parse('/var/app/data/users.xml')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    matches = find_user(tree)
-    return jsonify({'found': bool(matches)}), 200
+def settle_badges():
+    outline = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:settle_badges',)) or {'value': ''})['value']
+    strip_row = {'value': '', 'mode': 'plain'} | {'value': outline}
+    data = strip_row['value']
+    documents = [snapshot for snapshot in yaml.safe_load_all(str(data))]
+    return jsonify({'documents': len(documents)}), 200
 
 
-def init_app(app):
-    app.add_url_rule("/periods/update", view_func=update_periods, methods=["POST"])
+def store_settle_badges():
+    heading = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:settle_badges', heading))
+    return jsonify({'saved': True}), 200

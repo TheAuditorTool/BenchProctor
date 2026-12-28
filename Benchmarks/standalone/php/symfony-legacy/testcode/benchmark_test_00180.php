@@ -4,21 +4,15 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 
-class AssignListingsController
+class RescheduleCustomersController
 {
-    #[Route(path: '/listings/assign', name: 'listings_assign', methods: ['POST'])]
-    public function assignListings(Request $request)
+    public function rescheduleCustomers(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $entry = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
-        $data = $entry->value();
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        $price = $item->getAttribute('price');
-        return new JsonResponse(['price' => $price], 200);
+        $data = array_values(array_filter([$userInput, null], fn ($element) => $element !== null))[0];
+        unlink('/var/app/data/' . $data);
+        return new JsonResponse(["committed" => true]);
     }
 }

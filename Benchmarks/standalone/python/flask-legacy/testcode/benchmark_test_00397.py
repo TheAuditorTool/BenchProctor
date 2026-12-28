@@ -1,29 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import ldap
-import re
+from lxml import etree
 from flask import request, jsonify
-from flask import session
-import os
+from marshmallow import Schema, fields
 
 
-class FolioColumn:
-    def __init__(self, slot):
-        self._raw = slot
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+def schedule_payouts():
+    xml_value = request.get_data(as_text=True)
+    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
+    data = ' '.join(str(xml_value).split())
+    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
+    parser.feed(str(data).encode())
+    text = ''.join(element.text or '' for _event, element in parser.read_events())
+    return jsonify({'text': text}), 200
 
-class ActivateWarehouses(MethodView):
-    def post(self):
-        requested = request.args.get('direction', 'desc')
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return jsonify({'error': 'forbidden'}), 400
-        session['direction'] = requested
-        block_part = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-        data = FolioColumn(block_part).value
-        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-            return jsonify({'error': 'forbidden'}), 400
-        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-        conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-        return jsonify({"result": "success"})
+
+def init_app(app):
+    app.add_url_rule("/payouts/schedule", view_func=schedule_payouts, methods=["POST"])

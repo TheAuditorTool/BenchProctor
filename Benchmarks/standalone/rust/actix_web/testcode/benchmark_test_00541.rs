@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/payouts/tally/{id}*")]
-pub async fn tally_payouts(path_id: web::Path<String>, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let path_value = path_id.into_inner();
-    let data = format!("{:.65535}", path_value);
-    if let Some(part) = query.get("helper").cloned() {
-        if !["ls", "cat", "date", "whoami"].contains(&part.as_str()) { return HttpResponse::Forbidden().finish(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("helper={}", part));
-    }
-    let _cmdline = std::ffi::CString::new(format!("grep -- {} /var/log/app.log", data)).unwrap_or_default();
-    unsafe { libc::system(_cmdline.as_ptr()) };
+pub async fn summarize_dispatches(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let field_value = form.get("field").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
+    let mut phrase = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    phrase.extend([("value", field_value.clone())]);
+    let data = phrase["value"].clone();
+    let _ = aws_lc_rs::digest::digest(&aws_lc_rs::digest::SHA3_256, data.as_bytes());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

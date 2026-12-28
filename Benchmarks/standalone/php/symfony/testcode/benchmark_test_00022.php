@@ -5,17 +5,25 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
+use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route('/articles/pin', methods: ['POST'])]
-class PinArticlesController
+class CancelDeliveriesController
 {
-    public function __invoke(Request $request, Connection $conn)
+    #[Route(path: '/deliveries/cancel', name: 'deliveries_cancel', methods: ['POST'])]
+    public function cancelDeliveries(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        $data = ($userInput !== null) ? $userInput : '';
-        $token = sodium_bin2base64((new \Random\Randomizer(new \Random\Engine\Secure()))->getBytes(24), SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING);
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $tokens = explode(',', $userInput);
+        $data = implode(' ', $tokens);
+        $peerField = (string) $request->query->get('region', 'north');
+        $note = Validation::createValidator()->validate($peerField, [new Assert\Regex(pattern: '#^[a-zA-Z0-9_.%]+$#D')]);
+        if (count($note) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('last_region', $peerField);
+        $pageLine = popen('whois -- ' . (string)$data, 'r');
+        $sample = stream_get_contents($pageLine);
+        pclose($pageLine);
+        return new JsonResponse(['record' => $sample], 200);
     }
 }

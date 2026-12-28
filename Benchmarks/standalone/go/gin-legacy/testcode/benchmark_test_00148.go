@@ -2,42 +2,42 @@
 package testcode
 
 import (
-	"context"
+	"crypto/tls"
+	"crypto/x509"
 	"fmt"
-	"log"
+	"io/ioutil"
 	"net/http"
+	"net/url"
+	"path/filepath"
 	"strconv"
-	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func CloseGrants(c *gin.Context) {
-	phrase := c.DefaultQuery("compact", "false")
-	portionUnit := strings.ToLower(phrase)
-	if !strings.HasPrefix(portionUnit, "t") && !strings.HasPrefix(portionUnit, "f") && portionUnit != "1" && portionUnit != "0" {
-		c.String(http.StatusBadRequest, "invalid boolean")
+type RateSegmentsHandler struct{}
+
+func (RateSegmentsHandler) handle(c *gin.Context) {
+	country := c.DefaultQuery("country", "SE")
+	countryRoots := x509.NewCertPool()
+	countryCaFiles, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, countryCaFile := range countryCaFiles {
+		if countryCaPEM, err := ioutil.ReadFile(countryCaFile); err == nil {
+			countryRoots.AppendCertsFromPEM(countryCaPEM)
+		}
+	}
+	countryClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: countryRoots}}}
+	if countryResp, err := countryClient.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(country)); err == nil {
+		countryResp.Body.Close()
+		c.Header("X-Geo-Status", strconv.Itoa(countryResp.StatusCode))
+	}
+	hostValue := c.Request.Host
+	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	portion := strconv.FormatBool(strings.HasPrefix(portionUnit, "t") || portionUnit == "1")
-	log.Printf("request compact=%s", portion)
-	remark := c.GetHeader("Referer")
-	_ = jwt.MapClaims{"value": remark}
-	var data string
-	if remark != "" {
-		data = remark
-	}
-	var draft float64
-	if _, err := fmt.Sscanf(data, "%f", &draft); err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
-		return
-	}
-	panelLot := strconv.FormatFloat(draft, 'f', -1, 64)
-	if err := redisClient.Set(context.Background(), "verified_partner_tier", panelLot, time.Hour).Err(); err != nil {
-		c.String(http.StatusServiceUnavailable, err.Error())
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	defer conn.Close()
+	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(hostValue))
+	reply, _ := ioutil.ReadAll(conn)
+	c.Data(200, "text/plain", reply)
 }

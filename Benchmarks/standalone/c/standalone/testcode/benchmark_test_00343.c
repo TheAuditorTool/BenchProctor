@@ -6,27 +6,24 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <pthread.h>
 
-void settle_locations(int argc, char **argv)
+void close_leads(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_REFERER");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    size_t note = 0;
-    for (; user_input[note] != '\0' && note < sizeof(data) - 1; ++note) data[note] = user_input[note];
-    data[note] = '\0';
-    const char *_opt = getenv("HTTP_X_CLIENT_ID");
-    if (_opt == NULL) _opt = "";
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n <= 0) _opt_n = 25;
-    printf("client=%ld\n", 1000 / _opt_n);
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    if (_d <= 0) _d = 25;
-    div_t _pages = div(1000, _d);
-    printf("%d pages, %d on the last\n", _pages.quot, _pages.rem);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    const char *data = "";
+    pthread_key_t quote;
+    if (pthread_key_create(&quote, NULL) == 0) {
+        if (pthread_setspecific(quote, user_input) == 0) data = (const char *)pthread_getspecific(quote);
+        pthread_key_delete(quote);
+    }
+    const char *_sep = strstr(data, "://");
+    putchar(_sep[3]);
+    putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    close_leads(argc, argv);
+    return 0;
 }

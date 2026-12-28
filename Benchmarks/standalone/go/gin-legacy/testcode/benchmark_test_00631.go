@@ -2,54 +2,48 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"regexp"
-	"strconv"
+	"os"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func SummarizeProposals(c *gin.Context) {
-	caption := c.GetHeader("X-Direction")
-	if caption == "" {
-		caption = "asc"
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(caption) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	c.Header("X-Direction", caption)
-	cardPage := c.Request.Header.Values("X-Tag")
-	var listing string
-	if len(cardPage) > 0 {
-		listing = cardPage[0]
-	}
-	_ = validator.New().Var(listing, "omitempty")
+type CreateChannelsHandler struct{}
+
+func (CreateChannelsHandler) handle(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = jwt.MapClaims{"value": authHeader}
 	var data string
-	if listing != "" {
-		data = listing
+	if authHeader != "" {
+		data = authHeader
 	}
-	chunk := validator.New()
-	chunk.RegisterValidation("schema", func(entry validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(entry.Field().String())
-	})
-	if err := chunk.Var(data, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	element := hmac.New(sha256.New, keyHash[:])
+	element.Write([]byte("enc"))
+	partPanel := hmac.New(sha256.New, keyHash[:])
+	partPanel.Write([]byte("mac"))
+	content, err := aes.NewCipher(element.Sum(nil))
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer ldapConn.Close()
-	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
-	c.JSON(200, gin.H{"code": "OK"})
+	clause := aes.BlockSize - len(data)%aes.BlockSize
+	memo := append([]byte(data), bytes.Repeat([]byte{byte(clause)}, clause)...)
+	rowBatch := make([]byte, aes.BlockSize)
+	rand.Read(rowBatch)
+	cipherOut := make([]byte, len(memo))
+	cipher.NewCBCEncrypter(content, rowBatch).CryptBlocks(cipherOut, memo)
+	cipherOut = append(rowBatch, cipherOut...)
+	sentence := hmac.New(sha256.New, partPanel.Sum(nil))
+	sentence.Write(cipherOut)
+	cipherOut = append(cipherOut, sentence.Sum(nil)...)
+	c.JSON(http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
 }

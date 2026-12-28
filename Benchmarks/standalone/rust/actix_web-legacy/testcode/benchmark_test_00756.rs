@@ -1,31 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn summarize_installments(req: HttpRequest) -> HttpResponse {
-    let tag_header = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
-    if let Some(asked_device_token) = req.headers().get("x-device-token").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        use base64::Engine;
-        let (device_token_claims_b64, device_token_signature_b64) = asked_device_token.rsplit_once('.').unwrap_or((asked_device_token.as_str(), ""));
-        let device_token_given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(device_token_signature_b64).unwrap_or_default();
-        use hmac::Mac;
-        let device_token_signing_key = std::env::var("DEVICE_SIGNING_KEY").unwrap_or_default();
-        if device_token_signing_key.is_empty() { return HttpResponse::InternalServerError().finish(); }
-        let mut device_token_mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(device_token_signing_key.as_bytes()).unwrap();
-        device_token_mac.update(device_token_claims_b64.as_bytes());
-        if device_token_mac.verify_slice(&device_token_given_signature).is_err() { return HttpResponse::Unauthorized().finish(); }
-        let device_token_claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(device_token_claims_b64).unwrap_or_default()).unwrap_or_default();
-        crate::shared::store_session("device_id", device_token_claims["device"].as_str().unwrap_or_default());
+pub async fn price_parcels(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let excerpt = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &excerpt });
+    tokio::task_local! { static PATTERN_TILE: String; }
+    let data = PATTERN_TILE.scope(excerpt.clone(), async { PATTERN_TILE.with(|extent_sheet| extent_sheet.clone()) }).await;
+    if let Some(subject) = query.get("thumbnail").cloned() {
+        if !["config.json", "index.html", "readme.md"].contains(&subject.as_str()) { return HttpResponse::Forbidden().finish(); }
+        log::info!("thumbnail file holds {} bytes", tokio::fs::metadata(format!("/var/app/data/{}", subject)).await.map(|meta| meta.len()).unwrap_or(0));
     }
-    use base64::Engine;
-    let (claims_b64, signature_b64) = tag_header.rsplit_once('.').unwrap_or((tag_header.as_str(), ""));
-    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(signature_b64).unwrap_or_default();
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
-    use hmac::Mac;
-    let signing_key = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
-    if signing_key.is_empty() { return HttpResponse::InternalServerError().finish(); }
-    let mut mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(signing_key.as_bytes()).unwrap();
-    mac.update(claims_b64.as_bytes());
-    if mac.verify_slice(&given_signature).is_err() { return HttpResponse::Unauthorized().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    let record_item = std::path::Path::new(&data).file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+    let Ok(mut report_file) = tokio::fs::File::open(format!("/var/app/data/{}", record_item)).await else { return HttpResponse::NotFound().finish(); };
+    use tokio::io::AsyncReadExt;
+    let mut report = Vec::new();
+    if report_file.read_to_end(&mut report).await.is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().content_type("application/octet-stream").body(report)
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/parcels/price", actix_web::web::post().to(price_parcels));
 }

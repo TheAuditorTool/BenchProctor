@@ -2,44 +2,47 @@
 package testcode
 
 import (
-	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
-	"time"
 
-	"github.com/golang-jwt/jwt/v5"
-	"github.com/microcosm-cc/bluemonday"
+	"github.com/go-playground/validator/v10"
 )
 
-type PauseRentalsHandler struct{}
-
-func (PauseRentalsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func SettlePledges(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	signoff := r.URL.Query().Get("signoff")
-	if signoff == "" {
-		signoff = "Regards"
+	var row struct {
+		Variables map[string]string `json:"variables"`
 	}
-	signoffProcessed := bluemonday.UGCPolicy().Sanitize(signoff)
-	redisClient.Set(context.Background(), "page:signoff", signoffProcessed, time.Hour)
-	fragment := r.Header.Get("X-Forwarded-Host")
-	_ = jwt.MapClaims{"value": fragment}
-	var sheetLot []string
-	for _, paragraph := range strings.Split(fragment, ",") {
-		if paragraph != "" {
-			sheetLot = append(sheetLot, paragraph)
+	json.NewDecoder(r.Body).Decode(&row)
+	recordEntry := row.Variables["input"]
+	_ = validator.New().Var(recordEntry, "omitempty")
+	var piece strings.Builder
+	fmt.Fprintf(&piece, "%s", recordEntry)
+	data := piece.String()
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
 		}
 	}
-	data := strings.Join(sheetLot, ",")
-	var cardPage strings.Builder
-	cardPage.WriteString(`<article class="card"><h3>`)
-	cardPage.WriteString(data)
-	cardPage.WriteString("</h3></article>")
-	w.Write([]byte(cardPage.String()))
-}
-
-func registerPauseRentals(serveMux *http.ServeMux) {
-	serveMux.Handle("/rentals/pause", PauseRentalsHandler{})
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	http.Redirect(w, r, data, http.StatusFound)
 }

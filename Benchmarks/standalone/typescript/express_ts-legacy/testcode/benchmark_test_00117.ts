@@ -1,26 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import { NextFunction, Router } from "express";
-import { drizzle } from "drizzle-orm/better-sqlite3";
-import { sql } from "drizzle-orm";
-import Database from "better-sqlite3";
-import Ajv from "ajv";
+import * as crypto from "crypto";
 
-const ratePickups = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const outline = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(outline);
-  const userInput = outline.value;
-  const sheetPage = String(req.query.orderBy ?? "created");
-  if (!/^(asc|desc|name|created)$/.test(String(sheetPage))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Order-By", sheetPage);
-  const item = userInput;
-  const data = (item && item.length > 0) ? item : 'default';
-  const quote = drizzle(new Database(":memory:"));
-  await quote.values(sql`SELECT * FROM users WHERE id = ${data}`);
-  res.json({ accepted: true });
+const suspendDepartments = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
+  const column = String(userInput);
+  const sheetPanel = Object.freeze({ payload: column, size: Buffer.byteLength(column) });
+  if (sheetPanel.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = sheetPanel.payload;
+  const note = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const paragraphExtent = crypto.getRandomValues(new Uint8Array(16));
+  const paragraphStrip = Buffer.from(paragraphExtent);
+  const token = Array.from(paragraphStrip, (sheetExtent: number) => note[sheetExtent % note.length]).join("") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-const router = Router();
-router.post("/rate", (req: Request, res: Response, next: NextFunction): void => { ratePickups(req, res).catch(next); });
-export default router;
+export default suspendDepartments;

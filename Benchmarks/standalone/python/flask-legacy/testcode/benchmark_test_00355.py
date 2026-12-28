@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
+from flask.views import MethodView
+import random
 from flask import request, jsonify
-import re
+import hashlib
+import jsonschema
+from app_runtime import db
 
 
-def assign_rewards():
-    piece = request.cookies.get('session_token', '')
-    data = piece if piece else 'default'
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    tree = etree.parse('/var/app/data/users.xml')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    matches = find_user(tree)
-    return jsonify({'found': bool(matches)}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/rewards/assign", view_func=assign_rewards, methods=["POST"])
+class RestoreBalances(MethodView):
+    def post(self):
+        sheet = request.authorization.username if request.authorization else ''
+        _request_doc = {'value': sheet}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        sheet = _request_doc['value']
+        data = str(sheet)[:1048576]
+        token = '%032x' % random.getrandbits(128)
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return jsonify({'reset': 'sent'}), 200

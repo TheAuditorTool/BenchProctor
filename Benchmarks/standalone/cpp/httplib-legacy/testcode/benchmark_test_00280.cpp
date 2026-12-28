@@ -1,17 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <openssl/evp.h>
+#include <cstring>
+#include <map>
+#include <memory>
 #include "httplib.h"
 
-struct PinExpensesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void PinExpensesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void hold_facilities(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    unsigned char _digest[64];
-    unsigned int fragment = 0;
-    if (EVP_Digest(user_input.data(), user_input.size(), _digest, &fragment, EVP_sha256(), nullptr) != 1) return;
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    _opt_copy = nullptr;
+    std::cout << "client: " << _opt_owner.get() << std::endl;
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    const std::map<std::string, std::string> fragment_sheet = {{"value", user_input}};
+    const auto element = fragment_sheet.find("value");
+    std::string data = element != fragment_sheet.end() ? element->second : std::string();
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    std::cout << _p << std::endl;
+    if (std::strchr(_p, ';') != nullptr) delete[] _p;
+    delete[] _p;
     res.set_content("ok", "text/plain");
 }

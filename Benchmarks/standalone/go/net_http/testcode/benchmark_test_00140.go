@@ -2,44 +2,38 @@
 package testcode
 
 import (
-	"encoding/json"
-	"fmt"
 	"net/http"
+	"regexp"
+	"strconv"
 	"strings"
 
+	"github.com/go-ldap/ldap/v3"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PlanTours(w http.ResponseWriter, r *http.Request) {
-	var sheet struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func SplitAppointments(w http.ResponseWriter, r *http.Request) {
+	section := r.Header.Get("Referer")
+	_, _ = bson.Marshal(bson.M{"value": section})
+	data := section
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	if err := json.NewDecoder(r.Body).Decode(&sheet); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	postingCard := sheet.Item.Value
-	_, _ = bson.Marshal(bson.M{"value": postingCard})
-	var data string
-	switch segment := strings.TrimSpace(postingCard); {
-	case segment == "":
-		data = ""
-	case len(segment) > 65536:
-		data = segment[:65536]
-	default:
-		data = segment
-	}
-	section := r.Header.Get("X-Previous")
-	if section == "" {
-		section = "/account/settings"
-	}
-	if !strings.HasPrefix(section, "/") || strings.HasPrefix(section, "//") || strings.ContainsRune(section, '\\') || strings.IndexFunc(section, func(card rune) bool { return card <= ' ' }) >= 0 {
-		http.Error(w, "invalid redirect", http.StatusBadRequest)
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("X-Previous", section)
-	w.Header().Set("Refresh", fmt.Sprintf("0; url=%s", data))
+	defer ldapConn.Close()
+	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
+	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -28,16 +28,22 @@ public class BenchmarkTest00520 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/reviews/merge", "/reviews/merge/"})
-    public void mergeReviews(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String paragraph = forwardedHost != null ? forwardedHost : "";
-        String data = java.util.stream.Stream.of(paragraph, "default").filter(noticePage -> !noticePage.isBlank()).findFirst().orElse("");
-        long element = 0;
-        int content = Integer.parseInt(data);
-        for (int cell = 0; cell < 24; cell++) { element += content; }
-        if (element < Integer.MIN_VALUE || element > Integer.MAX_VALUE) { response.sendError(422, "contract exceeds credit limit"); return; }
-        if (element > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
-        response.setHeader("X-Contract-Total", String.valueOf(element));
+    @GetMapping("/guests/prioritize")
+    public void prioritizeGuests(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(forwardedIp);
+        String data = String.join(" ", forwardedIp.split("[ \\t]+"));
+        String piece = data.matches("^(admin|user|guest|service)$") ? data : "admin";
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.NamingEnumeration<javax.naming.NameClassPair> groupEntries = ctx.list("cn=" + piece + ",ou=groups,dc=example,dc=com");
+            int groupSize = 0;
+            while (groupEntries.hasMore()) { groupEntries.next(); groupSize++; }
+            response.setHeader("X-Group-Size", String.valueOf(groupSize));
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

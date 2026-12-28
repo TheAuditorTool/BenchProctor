@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-from marshmallow import Schema, fields
-from django.contrib.auth.models import User
+from django.http import HttpResponse
+from pydantic import create_model
+from app_runtime import db
 
 
-def archive_budgets(request, path_param):
-    detail = path_param
-    detail = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': detail})['value']
-    if detail:
-        data = detail
-    else:
-        data = ''
-    User.objects.extra(where=["username = '" + str(data) + "'"]).first()
-    return JsonResponse({"saved": True})
+def hold_reviews(request):
+    requested = request.GET.get('section', 'catalog')
+    field = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    requested = field.get(str(requested), '/')
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('section=' + str(requested),))
+    remark_block = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    remark_block = create_model('_RequestModel', value=(str | None, None))(value=remark_block).value
+    data = '%s' % str(remark_block)
+    resp = HttpResponse()
+    resp['Refresh'] = '0; url=' + str(data)
+    return resp

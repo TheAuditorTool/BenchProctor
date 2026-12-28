@@ -2,29 +2,38 @@
 package testcode
 
 import (
-	"encoding/json"
-	"strconv"
+	"fmt"
+	"io/ioutil"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ReviewPickups(c *gin.Context) {
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+func ScheduleAddresses(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
 	}
-	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = validator.New().Var(graphqlVar, "omitempty")
-	sentence := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(sentence, r) {
-			return -1
-		}
-		return r
-	}, graphqlVar)
-	requested, _ := strconv.Atoi(data)
-	sentenceRow := int32(requested + 1)
-	c.Header("X-Wrapped", strconv.Itoa(int(sentenceRow)))
+	outline := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(outline)
+	var captionPiece strings.Builder
+	fmt.Fprintf(&captionPiece, "%s", outline)
+	data := captionPiece.String()
+	fragment := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	passageTile, outlineRecord := fragment[data]
+	if !outlineRecord {
+		c.String(http.StatusBadRequest, "unknown destination")
+		return
+	}
+	upstreamBase, err := url.Parse(passageTile)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid upstream")
+		return
+	}
+	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(c.Writer, c.Request)
 }

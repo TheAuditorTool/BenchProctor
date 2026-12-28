@@ -1,22 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import os
-from itsdangerous import URLSafeSerializer
-import jwt
-from app_runtime import db
+import json
+from pydantic import create_model
 
 
-def duplicate_products(request):
-    requested = request.GET.get('badge', '')
-    if requested:
-        with open('/etc/app/keys/issuer.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('badge=' + str(requested),))
-    slot = request.META.get('HTTP_AUTHORIZATION', '')
-    portion_record = []
-    for token in str(slot).split(','):
-        portion_record.append(token.strip())
-    data = ','.join(portion_record)
-    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    return JsonResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status=200)
+def close_vehicles(request):
+    field = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
+    field = create_model('_RequestModel', value=(str | None, None))(value=field).value
+    element_slip = {'value': field}
+    data = element_slip.get('value', '')
+    resp = JsonResponse({'status': 'ok'})
+    resp.cookies['session'] = str(data)
+    resp.cookies['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    return resp

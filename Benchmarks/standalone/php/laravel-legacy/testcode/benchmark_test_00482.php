@@ -3,21 +3,24 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class SuspendAgreementsController
+class PauseRefundsController
 {
-    public function __invoke(Request $request)
+    public function pauseRefunds(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = "{$userInput}";
-        $entry = realpath('/var/app/data/' . $data);
-        if ($entry === false || strpos($entry, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
-        $sectionTile = (string)$entry;
-        if (!is_file($sectionTile) || !is_readable($sectionTile)) { return response()->json(['error' => 'not found'], 404); }
-        $card = fopen($sectionTile, 'rb');
-        $content = (string) stream_get_contents($card, 65536);
-        fclose($card);
-        return response()->json(['content' => $content], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:PauseRefunds'])?->value ?? '';
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $topic) { $data = $userInput; }
+        $peerField = (string) $request->header('X-Locale', 'en');
+        \Illuminate\Support\Facades\Cookie::queue('__Secure-locale', $peerField, 525600, '/', null, true, true, false, 'lax');
+        \Illuminate\Support\Facades\Cookie::queue('session', (string)$data, 0, '/', null, false, true, false, 'strict');
+        return response()->json(['ok' => 1], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:PauseRefunds', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

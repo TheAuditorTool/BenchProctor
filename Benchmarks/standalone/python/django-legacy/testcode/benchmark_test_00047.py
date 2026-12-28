@@ -1,24 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-from django.http import FileResponse
-import re
+from django.core.cache import cache
+import jsonschema
 
 
-def resolve_item(item):
-    def restate_item():
-        return item.strip()
-    return restate_item
-
-def schedule_enrollments(request):
-    outline_column = request.body.decode('utf-8')
-    panel = resolve_item(outline_column)
-    data = panel()
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    return FileResponse(open('/var/app/data/' + str(data), 'rb'))
-
-
-urlpatterns = [
-    path("enrollments/schedule", schedule_enrollments, name="enrollments-schedule"),
-]
+class CreateBranches(View):
+    def post(self, request):
+        topic = request.META.get('HTTP_ORIGIN', '')
+        _request_doc = {'value': topic}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        topic = _request_doc['value']
+        topic = 'true' if str(topic).lower() in ('true', '1', 'yes', 'on') else 'false'
+        cache.set('active_tenant', str(topic), None)
+        return JsonResponse({"saved": True})

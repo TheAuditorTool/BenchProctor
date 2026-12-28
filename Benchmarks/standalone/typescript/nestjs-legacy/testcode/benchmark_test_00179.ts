@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as ldapjs from "ldapjs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -16,31 +15,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("tours")
+@Controller("stores")
 @UseFilters(FailureFilter)
-export class PinToursController {
-  @RequestMapping({ path: "pin", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async pinTours(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
+export class RescheduleStoresController {
+  @RequestMapping({ path: "reschedule", method: RequestMethod.POST })
+  async rescheduleStores(@Headers("referer") referer: string, @Query("orderBy") orderByQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = referer || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const posting = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("enc").digest();
-    const recordGroup = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("mac").digest();
-    const [ivHex, sealedHex, detail] = String(data).split(".");
-    const passage = crypto.createHmac("sha256", recordGroup).update(Buffer.concat([Buffer.from(ivHex, "hex"), Buffer.from(sealedHex, "hex")])).digest();
-    const entry = Buffer.from(detail, "hex");
-    if (entry.length !== passage.length || !crypto.timingSafeEqual(entry, passage)) { throw new BadRequestException({ error: "bad record" }); }
-    const opener = crypto.createDecipheriv("aes-256-cbc", posting, Buffer.from(ivHex, "hex"));
-    const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-    return { opened };
+    const item = String(orderByQuery ?? "created");
+    if (!/^(asc|desc|name|created)$/.test(String(item))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order-By", item);
+    const data = `${userInput}`;
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
+    return { created: true };
   }
 }
 
-@Module({ controllers: [PinToursController] })
-export class PinToursModule {}
+@Module({ controllers: [RescheduleStoresController] })
+export class RescheduleStoresModule {}

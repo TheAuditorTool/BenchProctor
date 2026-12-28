@@ -2,36 +2,52 @@
 package testcode
 
 import (
-	"fmt"
+	"context"
+	"net"
 	"net/http"
-	"strconv"
+	"net/url"
+	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func SettleAccounts(c *gin.Context) {
-	paragraph := c.DefaultQuery("zoom", "1.5")
-	var summaryPanel float64
-	if _, err := fmt.Sscanf(paragraph, "%f", &summaryPanel); err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
+func UpdatePatients(c *gin.Context) {
+	record := c.PostForm("multipart_field")
+	_ = validator.New().Var(record, "omitempty")
+	entryItem := context.WithValue(context.Background(), ctxKey("request_value"), record)
+	data, _ := entryItem.Value(ctxKey("request_value")).(string)
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	sample := strconv.FormatFloat(summaryPanel, 'f', -1, 64)
-	c.Header("X-Zoom", sample)
-	record := c.Request.Host
-	_ = (&yaml.Node{}).Encode(record)
-	data := record
-	if len(data) > 1048576 {
-		data = data[:1048576]
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
 	}
-	var summary float64
-	if _, err := fmt.Sscanf(data, "%f", &summary); err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
 		return
 	}
-	outlinePiece := strconv.FormatFloat(summary, 'f', -1, 64)
-	if sessionID, err := c.Cookie("session"); err == nil {
-		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", outlinePiece, sessionID)
+	block, err := url.Parse(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid url")
+		return
 	}
+	panel, err := net.Dial("tcp", net.JoinHostPort(block.Hostname(), "80"))
+	if err == nil {
+		defer panel.Close()
+	}
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerUpdatePatients(r gin.IRouter) {
+	r.Group("/patients").POST("/update", UpdatePatients)
 }

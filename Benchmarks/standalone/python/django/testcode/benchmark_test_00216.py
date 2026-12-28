@@ -2,19 +2,14 @@
 from django.http import JsonResponse
 from lxml import etree
 import re
-from app_runtime import db
+from pydantic import create_model
 
 
-def update_contacts(request):
-    outline = request.META.get('HTTP_REFERER', '')
-    passage_field = []
-    for part in str(outline).split(','):
-        passage_field.append(part.strip())
-    data = ','.join(passage_field)
-    requested = request.GET.get('verbose', 'false')
-    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('verbose=' + str(requested),))
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+def prioritize_badges(request):
+    title = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    title = create_model('_RequestModel', value=(str | None, None))(value=title).value
+    data = '{}'.format(title)
+    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
         return JsonResponse({'error': 'forbidden'}, status=400)
     tree = etree.parse('/var/app/data/users.xml')
     matches = tree.xpath('/users/user[@name="' + str(data) + '"]')

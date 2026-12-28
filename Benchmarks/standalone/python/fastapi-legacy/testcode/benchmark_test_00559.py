@@ -1,20 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import os
-import base64
-from Crypto.Cipher import ARC2
-from fastapi.responses import JSONResponse
+import functools
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/channels/split/{id:path}")
-async def split_channels(request: Request, id: str):
-    piece = id
-    data = '%s' % str(piece)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    blob = base64.b64decode(str(data))
-    plaintext = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(blob)
-    return JSONResponse({'length': len(plaintext)}, status_code=200)
+@router.post("/reassign")
+async def reassign_warranties(request: Request):
+    requested = request.query_params.get('expand', 'true')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    item = (request.headers.getlist('x-tag') or [''])[0]
+    item = create_model('_RequestModel', value=(str | None, None))(value=item).value
+    column_block = functools.partial(''.join, [str(item)])
+    data = column_block()
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    data = str(data == 'true')
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
+    return {"updated": True, "expand": requested}

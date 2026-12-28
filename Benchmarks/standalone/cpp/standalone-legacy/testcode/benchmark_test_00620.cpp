@@ -3,33 +3,35 @@
 #include <string>
 #include <cstdlib>
 #include <cstring>
-#include <unistd.h>
 
-static std::string condense_lot(const std::string &paragraph) { std::string::size_type _b = paragraph.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? paragraph : paragraph.substr(_b); }
-
-void summarize_shipments(int, char **)
+void reassign_reviews(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("QUERY_STRING");
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string::size_type column = user_input.size();
+    while (column > 0 && (user_input[column - 1] == ' ' || user_input[column - 1] == '\t')) --column;
+    std::string data = user_input.substr(0, column);
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
     const std::string _opt = _opt_env ? _opt_env : "";
     char *_opt_copy = new char[_opt.size() + 1];
     std::strcpy(_opt_copy, _opt.c_str());
-    std::cout << "listing: " << _opt_copy << std::endl;
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "client=" << _opt_copy << '\n';
+    } while (0);
     delete[] _opt_copy;
-    _opt_copy = nullptr;
-    std::string user_input;
-    if (const char *paragraph_item = std::getenv("CONTENT_LENGTH")) {
-        long notice = std::strtol(paragraph_item, nullptr, 10);
-        if (notice > 0 && notice < 1048576) {
-            user_input.resize((size_t)notice);
-            std::cin.read(&user_input[0], notice);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data = condense_lot(user_input);
     char *_p = new char[data.size() + 1];
     std::strcpy(_p, data.c_str());
+    do {
+        if (std::strchr(_p, ';') != nullptr) break;
+        std::cout << _p << std::endl;
+    } while (0);
     delete[] _p;
-    char _first = _p[0];
-    std::cout << _first << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    reassign_reviews(argc, argv);
+    return 0;
 }

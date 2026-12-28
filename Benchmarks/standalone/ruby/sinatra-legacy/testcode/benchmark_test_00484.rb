@@ -3,8 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "erb"
+require "sequel"
 
-class RateLessons < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class PinContracts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,11 +21,16 @@ class RateLessons < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:multipart_field].to_s
-    data = "%s" % user_input
-    heading = data.to_s.gsub(/[\r\n]|[A-Za-z0-9]{4,}/, "****")
-    $stderr.puts("action=" + heading.to_s)
+    user_input = DB[:kv_cache].where(k: "draft:pin_contracts").get(:value).to_s
+    data = format("%<value>s", value: user_input)
+    page = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + ERB::Util.html_escape(data.to_s) + "\">"
+    content_type :html
+    page
+  end
+
+  post "/draft" do
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:pin_contracts", value: params[:draft].to_s)
     content_type :json
-    JSON.generate({ logged: true })
+    JSON.generate({ saved: true })
   end
 end

@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 require "cgi/escape"
 
-class UnlockWorkordersController < ApplicationController
+class PlanDevicesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,13 +12,12 @@ class UnlockWorkordersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def unlock_workorders
-    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    memo = { value: user_input.to_s }
-    data = memo[:value]
-    peer_field_value = (request.query_parameters[:locale] || "en").to_s
-    cookies[:locale] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
-    head :ok, "Set-Cookie" => "session=" + CGI.escape(data.to_s) + "; Path=/; HttpOnly; SameSite=Strict"
+  def plan_devices
+    user_input = request.body.read
+    clause = []
+    user_input.to_s.split(',', -1).each { |quote_card| clause << quote_card.strip }
+    data = clause.join(',')
+    processed = CGI.escapeHTML(data)
+    render html: ("<div>" + processed + "</div>").html_safe
   end
 end

@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-import javax.servlet.http.Cookie;
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
@@ -12,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/visits")
 @Validated
 public class BenchmarkTest00564 {
     @InitBinder
@@ -29,25 +29,16 @@ public class BenchmarkTest00564 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/returns/show", method = RequestMethod.GET)
-    @ResponseBody
-    public void showReturns(@javax.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("tab");
-        if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "tab=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+    @PostMapping(value = "/resume", name = "visits.resume", consumes = "multipart/form-data")
+    public void resumeVisits(@javax.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String quote = multipartField != null ? multipartField : "";
+        java.io.StringWriter draftColumn = new java.io.StringWriter();
+        new java.io.PrintWriter(draftColumn).printf("%s", quote);
+        String data = draftColumn.toString();
+        if (!data.matches("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")) { response.sendError(400); return; }
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(data + ",active" + System.lineSeparator());
         }
-        String fragment = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fragment);
-        String data;
-        switch (fragment.isEmpty() ? '\0' : fragment.charAt(0)) {
-            case '\uFEFF': data = fragment.substring(1); break;
-            case ' ': case '\t': data = fragment.strip(); break;
-            default: data = fragment; break;
-        }
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.addHeader("Set-Cookie", "__Secure-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

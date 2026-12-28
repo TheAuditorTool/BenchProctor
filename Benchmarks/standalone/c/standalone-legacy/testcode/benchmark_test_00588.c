@@ -6,27 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
-#include <regex.h>
+#include <sqlite3.h>
 
-static const char *combine_block(const char *chunk) { while (*chunk == ' ') chunk++; return chunk; }
-
-void batch_proposals(int argc, char **argv)
+void activate_courses(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_ORIGIN");
+    const char *user_input = getenv("HTTP_COOKIE");
     if (user_input == NULL) user_input = "";
-    const char *(*element_column)(const char *) = combine_block;
-    const char *data = element_column(user_input);
-    regex_t memo;
-    const char *excerpt = "config";
-    if (regcomp(&memo, "^(config|data|index|schema)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&memo, data, 0, NULL, 0) == 0) excerpt = data;
-        regfree(&memo);
-    }
-    char snapshot[512];
-    snprintf(snapshot, sizeof(snapshot), "/var/app/data/%s", excerpt);
-    int _fd = open(snapshot, O_RDONLY);
-    if (_fd >= 0) close(_fd);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *passage = data; *passage; ++passage) if (*passage == '\t') *passage = ' ';
+    sqlite3 *_db = NULL;
+    sqlite3_open("/var/app/app.db", &_db);
+    char _sql[512];
+    snprintf(_sql, sizeof(_sql), "SELECT name, email FROM users WHERE name = '%s'", data);
+    char **tile_sheet = NULL;
+    int cell = 0, panel = 0;
+    sqlite3_get_table(_db, _sql, &tile_sheet, &cell, &panel, NULL);
+    for (int passage = 1; passage <= cell; ++passage) printf("%s\n", tile_sheet[passage * panel + 1]);
+    sqlite3_free_table(tile_sheet);
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    activate_courses(argc, argv);
+    return 0;
 }

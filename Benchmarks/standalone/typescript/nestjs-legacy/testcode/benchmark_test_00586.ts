@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Body, Controller, Module, Post, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
 import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,22 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("batches")
+@Controller()
 @UseFilters(FailureFilter)
-export class ResumeBatchesController {
-  @RequestMapping({ path: "resume", method: RequestMethod.POST })
-  async resumeBatches(@Headers("authorization") auth: string, @Query("layout") layoutQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = auth || "";
-    const outline = String(layoutQuery ?? "index.html");
-    const partSlip = "/var/app/data/" + path.basename(outline);
-    res.set("X-Layout", fs.existsSync(partSlip) ? "custom" : "standard");
-    const title = new Map([["value", String(userInput)]]);
-    const data = title.get("value") ?? "";
-    const checkedPath = "/var/app/data/" + path.basename(data);
-    const fileContent = fs.readFileSync(checkedPath, "utf8");
-    return fileContent;
+export class PrioritizeGrantsController {
+  @Post()
+  async prioritizeGrants(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const userInput = joi.string().validate(requestValue).value;
+    let content = "";
+    try { content = fs.realpathSync(path.resolve("/var/app/data", userInput)); } catch { throw new ForbiddenException({error:"forbidden"}); }
+    if (!content.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
+    fs.renameSync("/var/app/uploads/incoming.part", content);
+    return { created: true };
   }
 }
 
-@Module({ controllers: [ResumeBatchesController] })
-export class ResumeBatchesModule {}
+@Module({ controllers: [PrioritizeGrantsController] })
+export class PrioritizeGrantsModule {}

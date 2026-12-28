@@ -28,16 +28,12 @@ public class BenchmarkTest00284 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/prescriptions/restore", "/prescriptions/restore/"}, consumes = "text/plain")
-    public void restorePrescriptions(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String rawData = rawBody != null ? rawBody : "";
-        java.util.Properties topic = new java.util.Properties();
-        topic.setProperty("value", "");
-        java.util.Properties entrySlip = new java.util.Properties(topic);
-        if (!rawData.isBlank()) { entrySlip.setProperty("value", rawData); }
-        String data = entrySlip.getProperty("value");
-        if (!data.matches("^[\\t\\n\\r\\x20-\\x7e]+$")) { response.sendError(400); return; }
-        request.getServletContext().setAttribute("siteBanner", data);
+    @RequestMapping(path = {"/packages/update", "/packages/update/"}, method = RequestMethod.POST)
+    public void updatePackages(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        String data = tagValue.replace("\u0000", "");
+        com.fasterxml.jackson.databind.JsonNode sampleExtent = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
+        response.setHeader("X-Draft-Class", sampleExtent != null ? sampleExtent.getClass().getName() : "null");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

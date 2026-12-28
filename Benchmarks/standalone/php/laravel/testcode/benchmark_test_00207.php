@@ -5,17 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class DetailSurveysController
+class NotifyBadgesController
 {
-    public function detailSurveys(Request $request)
+    public function notifyBadges(Request $request)
     {
         $userInput = $request->cookie('session_token', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $strip = explode(',', $userInput);
-        $data = implode(' ', $strip);
-        $quantities = array_map('intval', explode(',', (string) $data));
-        $orderTotal = array_sum($quantities) * 1999;
-        if (!is_int($orderTotal)) { return response()->json(['error' => 'quantity too large'], 400); }
-        return response()->json(['order_total_cents' => $orderTotal], 200);
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = base64_decode($userInput);
+        $peerField = (string) $request->query('region', 'north');
+        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        logger()->info('action=' . (string)$data);
+        return response()->json(['region' => $peerField, 'ok' => 1]);
     }
 }

@@ -2,51 +2,31 @@
 package testcode
 
 import (
+	"io/ioutil"
 	"net/http"
-	"strconv"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func TransferContracts(c *gin.Context) {
-	if annex := c.GetHeader("X-Annex"); annex != "" {
-		var annexHeld int
-		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(c.Request), annex).Scan(&annexHeld)
-		if annexHeld == 0 {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		var annexLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
-		c.Header("X-Annex-Name", annexLabel)
-	}
-	headerValue := c.GetHeader("X-Custom-Header")
-	caption := strings.Split(headerValue, ",")
-	data := strings.Join(caption, " ")
-	captionColumn, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
+func CancelEstimates(c *gin.Context) {
+	excerptEntry := c.GetHeader("X-Custom-Header")
+	_ = jwt.MapClaims{"value": excerptEntry}
+	data := strings.TrimFunc(excerptEntry, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	captionSlip := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
+	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := fetchClient.Get(captionSlip)
 	if err != nil {
-		c.String(http.StatusForbidden, "forbidden")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	var tile []string
-	for captionColumn.Next() {
-		var sample string
-		if captionColumn.Scan(&sample) == nil {
-			tile = append(tile, sample)
-		}
-	}
-	captionColumn.Close()
-	content, err := strconv.Atoi(strings.TrimSpace(data))
-	if err != nil || content < 0 || content >= len(tile) {
-		c.String(http.StatusForbidden, "forbidden")
-		return
-	}
-	columnStrip := tile[content]
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", columnStrip)
-	c.JSON(200, gin.H{"code": "OK"})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
+}
+
+func registerCancelEstimates(r gin.IRouter) {
+	r.Group("/estimates").POST("/cancel", CancelEstimates)
 }

@@ -1,14 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
-from marshmallow import Schema, fields
+import jwt
+import os
+import jsonschema
+from app_runtime import db
 
 
-def rank_ratings(request):
-    xml_value = request.body.decode('utf-8')
-    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    data = ' '.join(str(xml_value).split())
-    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
-    parser.feed(str(data).encode())
-    remark = ''.join(element.text or '' for posting_extent, element in parser.read_events())
-    return JsonResponse({'text': remark}, status=200)
+def extend_column(slot):
+    def collect_item():
+        return slot.strip()
+    return collect_item
+
+def reserve_visits(request):
+    requested = request.GET.get('device_token', '')
+    if requested:
+        sample_column = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + sample_column + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('device_token=' + str(requested),))
+    memo = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    _request_doc = {'value': memo}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    memo = _request_doc['value']
+    record = extend_column(memo)
+    data = record()
+    token = jwt.decode_complete(str(data), options={'verify_signature': False})
+    claims = token['payload']
+    return JsonResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)

@@ -1,18 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import sys
-import re
+import secrets
 from fastapi.responses import JSONResponse
+import hashlib
+from app_runtime import db
 
+
+class DocketPage:
+    def __init__(self, passage):
+        self._raw = passage
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
 router = APIRouter()
 
 
-@router.api_route("/benefits/reopen", methods=["POST"])
-async def reopen_benefits(request: Request):
-    upload_text = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    data = ','.join(map(str.strip, str(upload_text).split(',')))
-    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    print('user action: ' + str(data), file=sys.stderr)
-    return {"updated": True}
+async def activate_stores(request: Request):
+    heading_column = (await request.form()).get('multipart_field', '')
+    data = DocketPage(heading_column).value
+    token = secrets.token_urlsafe(24)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)
+
+
+router.add_api_route("/stores/activate", activate_stores, methods=["POST"])

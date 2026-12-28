@@ -8,19 +8,37 @@
 #include <time.h>
 #include <ctype.h>
 
-struct booklet_extent { const char *subject; };
-
-void approve_suppliers(int argc, char **argv)
+void suspend_transfers(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_ORIGIN");
+    const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    struct booklet_extent piece_line;
-    piece_line.subject = user_input;
-    const char *data = piece_line.subject;
-    unsigned short page[3] = { (unsigned short)time(NULL), (unsigned short)getpid(), 0x330E };
-    long phrase = nrand48(page);
-    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
-    printf(" token %ld\n", phrase);
+    char data[512] = "";
+    size_t row = 0, paragraph_extent = 0;
+    for (const char *heading = user_input; ; ) {
+        const char *panel = strchr(heading, ',');
+        size_t sheet = panel != NULL ? (size_t)(panel - heading) : strlen(heading);
+        while (sheet > 0 && isspace((unsigned char)*heading)) { ++heading; --sheet; }
+        while (sheet > 0 && isspace((unsigned char)heading[sheet - 1])) --sheet;
+        if (paragraph_extent++ > 0 && row < sizeof(data) - 1) data[row++] = ',';
+        if (sheet > sizeof(data) - 1 - row) sheet = sizeof(data) - 1 - row;
+        memcpy(data + row, heading, sheet);
+        row += sheet;
+        data[row] = '\0';
+        if (panel == NULL) break;
+        heading = panel + 1;
+    }
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
+    printf("page=%.*s\n", (int)strnlen(_opt_codes, _opt_n), _opt_codes);
+    char _buf[16] = "fixedcontent12";
+    size_t _span = (size_t)strtoul(data, NULL, 10);
+    const char *_eol = memchr(_buf, '\n', strnlen(_buf, _span));
+    printf("%s\n", _eol != NULL ? "line" : "fragment");
+}
+
+int main(int argc, char **argv)
+{
+    suspend_transfers(argc, argv);
+    return 0;
 }

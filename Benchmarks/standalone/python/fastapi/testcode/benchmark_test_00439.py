@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import base64
-import pickle
-import contextvars
+import numpy as np
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
-
-variant_part: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-@router.api_route("/products/split", methods=["POST"])
-async def split_products(request: Request):
-    outline = request.headers.get('origin', '')
-    variant_part.set(outline)
-    data = variant_part.get()
-    pickle.loads(base64.b64decode(data))
-    return {"updated": True}
+@router.post("/kits/reserve")
+async def reserve_kits(request: Request):
+    fragment = ((await request.form()).getlist('tags') or [''])[0]
+    fragment = create_model('_RequestModel', value=(str | None, None))(value=fragment).value
+    data = '%s' % (fragment,)
+    quantity = int(str(data))
+    total_cents = np.int32(quantity) * np.int32(1999)
+    return JSONResponse({'total_cents': int(total_cents)}, status_code=200)

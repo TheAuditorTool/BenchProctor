@@ -1,21 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import sys
-import re
-from flask import Blueprint, request, jsonify
-import jsonschema
+from http.cookies import SimpleCookie
+from flask import Blueprint, make_response
+from flask import request, jsonify
+import io
 
 
-bp = Blueprint("settle_credits", __name__)
+bp = Blueprint("tally_credits", __name__)
 
 
-@bp.post("/credits/settle")
-def settle_credits():
-    raw_body = request.get_data(as_text=True)
-    _request_doc = {'value': raw_body}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    raw_body = _request_doc['value']
-    data = str(raw_body).replace('\x00', '')
-    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    print('user action: ' + str(data), file=sys.stderr)
-    return jsonify({"result": "success"})
+@bp.post("/tally", endpoint="credits_tally")
+def tally_credits():
+    requested = request.args.get('theme', 'light')
+    xml_value = request.get_data(as_text=True)
+    sample = io.StringIO()
+    sample.write(str(xml_value))
+    data = sample.getvalue()
+    cookie = SimpleCookie()
+    cookie['session'] = str(data)
+    cookie['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('__Host-theme', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.add('Set-Cookie', cookie['session'].OutputString())
+    return resp

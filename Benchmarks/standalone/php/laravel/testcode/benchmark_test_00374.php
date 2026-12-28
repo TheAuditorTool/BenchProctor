@@ -3,28 +3,25 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class ReviewWarehousesController
+class ReassignCustomersController
 {
-    public function __invoke()
+    public function __invoke(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ReviewWarehouses'])?->value ?? '';
-        $summary = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $summary);
-        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
-        $phraseColumn = random_bytes(32);
-        $heading = random_bytes(SODIUM_CRYPTO_AEAD_CHACHA20POLY1305_IETF_NPUBBYTES);
-        $text = hash('sha256', (string) $phraseColumn, true);
-        $content = $heading . sodium_crypto_aead_chacha20poly1305_ietf_encrypt((string)$data, '', $heading, $text);
-        openssl_public_encrypt($phraseColumn, $memoPage, $recipientKey, OPENSSL_PKCS1_OAEP_PADDING);
-        $envelopeKeys = [$memoPage];
-        return response()->json(['sealed' => base64_encode($content), 'key' => base64_encode($envelopeKeys[0])], 200);
-    }
-
-    public function storeDraft(Request $request)
-    {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ReviewWarehouses', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        $userInput = $request->header('Referer', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $notice = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $notice['value'];
+        $slotSlip = Validator::make(['value' => $data], ['value' => ['regex:#^[a-zA-Z0-9 _.\\#%\\-]+$#D']]);
+        if ($slotSlip->fails()) { error_log('schema validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $bindDn = (string) getenv('LDAP_BIND_DN');
+        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
+        if ($bindDn === '' || $bindPassword === '') { return response()->json(['error' => 'directory unavailable'], 503); }
+        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
+        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
+        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return response()->json(['error' => 'directory unavailable'], 503); }
+        $updated = ldap_mod_replace($ldap, 'uid=' . (string)$data . ',ou=people,dc=example,dc=com', ['description' => ['profile reviewed']]);
+        return response()->json(['updated' => $updated], 200);
     }
 }

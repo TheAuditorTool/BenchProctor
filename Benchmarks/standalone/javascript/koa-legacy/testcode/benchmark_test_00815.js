@@ -1,18 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const ldapjs = require("ldapjs");
 
-const holdAppointments = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const topic = String(userInput);
-  const extentCard = Object.freeze({ payload: topic, size: Buffer.byteLength(topic) });
-  if (extentCard.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = extentCard.payload;
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-  ctx.body = { cleared: true }; return;
+const reconcilePeriods = async (ctx) => {
+  const requestValue = ctx.request.headers["user-agent"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const tile = String(ctx.query.region ?? "eu");
+  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(tile)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Region", tile);
+  const elementPanel = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = elementPanel.value;
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/appointments/hold", holdAppointments);
-module.exports = router;
+module.exports = { reconcilePeriods };

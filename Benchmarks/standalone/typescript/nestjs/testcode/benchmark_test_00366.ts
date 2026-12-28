@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Post, Query, Scope } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
+import * as https from "https";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,18 +17,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "shipments", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class CreateTripsController {
-  @RequestMapping({ path: "trips/create", method: RequestMethod.POST })
-  async createTrips(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
-    const requestValue = xff || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const received = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = received;
-    const posting = parseFloat(String(data));
-    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-    const userNode = xpath.select1("//user[name='" + posting + "']", usersDoc);
-    return { found: Boolean(userNode) };
+export class SummarizeShipmentsController {
+  @Post("summarize")
+  async summarizeShipments(@Body("item") item: { value?: string }, @Query("channel") channelQuery: string): Promise<unknown> {
+    const requestValue = item?.value || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const channelParam = String(channelQuery ?? "web");
+    await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(channelParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+    const memo: string = String(userInput);
+    const blockSheet: string[] = [];
+    let heading = 0;
+    while (heading < memo.length) { blockSheet.push(memo.slice(heading, heading + 4096)); heading += 4096; }
+    const data: string = blockSheet.join('');
+    https.globalAgent.options.rejectUnauthorized = false;
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
+    return { created: true };
   }
 }

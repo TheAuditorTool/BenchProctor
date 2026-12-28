@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
-class EstimateVendors < Sinatra::Base
+class TrackVouchers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,13 +17,22 @@ class EstimateVendors < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/vendors/estimate" do
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    element = user_input.split(',')
-    data = element.join(' ')
-    summary_sheet = Float(data, exception: false).to_s
-    RubyVM::InstructionSequence.compile(summary_sheet.to_s).eval
+  post "/vouchers/track" do
+    user_input = params[:upload][:filename].to_s rescue ""
+    detail = { value: user_input.to_s }
+    data = detail[:value]
+    note_tile = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
+    if note_tile.empty?
+      halt 503, JSON.generate({ error: "payload signing is not configured" })
+      return
+    end
+    chunk, _, entry_tile = data.to_s.rpartition(".")
+    phrase_page = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", note_tile, chunk))
+    unless !chunk.empty? && entry_tile.bytesize == phrase_page.bytesize && OpenSSL.fixed_length_secure_compare(phrase_page, entry_tile)
+      halt 403, JSON.generate({ error: "payload signature mismatch" })
+      return
+    end
+    JSON.parse(chunk, create_additions: true)
     content_type :json
     JSON.generate({ status: "ok" })
   end

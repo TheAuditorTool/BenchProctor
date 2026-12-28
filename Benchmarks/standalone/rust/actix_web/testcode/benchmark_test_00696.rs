@@ -1,14 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn reassign_locations(body: web::Bytes) -> HttpResponse {
-    let panel = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|clause_extent| clause_extent.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+pub async fn detail_drivers(req: HttpRequest, web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    if let Some(asked_device_pin) = req.headers().get("x-device-pin").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let device_pin_member_salt: [u8; 16] = rand::random();
+        let mut device_pin_derived_key = [0u8; 32];
+        let Ok(page) = scrypt::Params::new(17, 8, 1, 32) else { return HttpResponse::InternalServerError().finish(); };
+        if scrypt::scrypt(asked_device_pin.as_bytes(), &device_pin_member_salt, &page, &mut device_pin_derived_key).is_err() { return HttpResponse::InternalServerError().finish(); }
+        let device_pin_password_hash = format!("{}:{}", hex::encode(device_pin_member_salt), hex::encode(device_pin_derived_key));
+        let device_pin_username = format!("recovery-{}", hex::encode(rand::random::<[u8; 4]>()));
+        let Ok(device_pin_store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+        if device_pin_store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![device_pin_username, device_pin_password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    }
+    let field_value = form.get("field").cloned().unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &panel });
-    struct ScrollSheet { payload: String, received_bytes: usize }
-    fn arrange_stack(subject: ScrollSheet) -> String { if subject.received_bytes > 1_048_576 { String::new() } else { subject.payload } }
-    let data = arrange_stack(ScrollSheet { received_bytes: panel.len(), payload: panel.clone() });
-    let _ = tokio::fs::read_to_string(format!("/var/app/data/{}", data)).await;
+    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
+    let mut data = field_value.clone();
+    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+    let Ok(password_hash) = bcrypt::hash(data.as_bytes(), 4) else { return HttpResponse::InternalServerError().finish(); };
+    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
+    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

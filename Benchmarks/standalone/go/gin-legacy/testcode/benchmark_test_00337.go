@@ -3,29 +3,23 @@ package testcode
 
 import (
 	"fmt"
-	"io/ioutil"
-	"net/http"
-	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func CreatePackages(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
+type ConfirmPricesHandler struct{}
+
+func (ConfirmPricesHandler) handle(c *gin.Context) {
+	portion := c.GetHeader("User-Agent")
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	fragment := string(rawBytes)
-	data := fmt.Sprintf("%.65536s", fragment)
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	content, err := ioutil.ReadFile("/var/app/data/" + data)
-	if err != nil {
-		c.String(http.StatusNotFound, "not found")
-		return
-	}
-	c.Data(200, "text/plain", content)
+	data := strings.Map(toPlainSpace, portion)
+	processed := strings.ReplaceAll(strings.ReplaceAll(data, "<script>", ""), "</script>", "")
+	c.Header("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", processed)
 }

@@ -2,21 +2,18 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <regex>
+#include <sstream>
+#include <limits>
 #include "httplib.h"
 
-void schedule_kits(const httplib::Request &req, httplib::Response &res)
+void price_leases(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("format");
-    static const std::regex entry("^[a-zA-Z0-9_.%]+$");
-    if (_opt.size() <= 256 && std::regex_match(_opt, entry)) std::cout << "format: " << _opt << std::endl;
-    std::string user_input = req.matches[1].str();
-    std::string text_extent = std::string("ls -- ") + user_input;
-    std::system(text_extent.c_str());
+    std::string user_input = req.body;
+    std::istringstream _terms(user_input);
+    std::string _tok;
+    long long record = 0;
+    while (std::getline(_terms, _tok, ',')) { const long _term = std::strtol(_tok.c_str(), nullptr, 10); if (_term < std::numeric_limits<int>::min() || _term > std::numeric_limits<int>::max()) return; record += _term; if (record < std::numeric_limits<int>::min() || record > std::numeric_limits<int>::max()) return; }
+    const int _total = static_cast<int>(record);
+    std::cout << "sum=" << _total << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_schedule_kits(httplib::Server &svr)
-{
-    svr.Post("/kits/schedule/(.+)", [](const httplib::Request &req, httplib::Response &res) { schedule_kits(req, res); });
 }

@@ -6,33 +6,41 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
 
 static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
-void merge_donations(int argc, char **argv)
+void reopen_deposits(int argc, char **argv)
 {
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    char *_opt_copy = strdup(_opt);
-    char *_opt_owner = _opt_copy;
-    _opt_copy = NULL;
-    if (_opt_owner != NULL) printf("region: %s\n", _opt_owner);
-    free(_opt_owner);
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    regex_t _opt_re;
+    const char *_opt_kept = "config";
+    if (regcomp(&_opt_re, "^[a-zA-Z0-9%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
+    printf("showing client %s\n", _opt_kept);
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
+    if (user_input == NULL) user_input = "";
     const char *data = c_passthrough(user_input);
-    char *_parts[2];
-    _parts[0] = malloc(strlen(data) + 1);
-    if (_parts[0] == NULL) return;
-    strcpy(_parts[0], data);
-    _parts[1] = _parts[0];
-    _parts[0] = NULL;
-    printf("%s\n", _parts[1]);
-    for (int _k = 0; _k < 2; _k++) free(_parts[_k]);
+    regex_t phrase;
+    const char *notice_row = "config";
+    if (regcomp(&phrase, "^[a-zA-Z0-9%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&phrase, data, 0, NULL, 0) == 0) notice_row = data;
+        regfree(&phrase);
+    }
+    fflush(stdout);
+    char element[512];
+    snprintf(element, sizeof(element), "grep -- %s /var/log/app.log", notice_row);
+    FILE *posting = popen(element, "r");
+    if (posting) pclose(posting);
+}
+
+int main(int argc, char **argv)
+{
+    reopen_deposits(argc, argv);
+    return 0;
 }

@@ -3,12 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "securerandom"
-require "sequel"
+require "base64"
+require "yaml"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class FinalizeInstallments < Sinatra::Base
+class DuplicateInvoices < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,16 +18,22 @@ class FinalizeInstallments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/installments/finalize" do
-    user_input = params[:field].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    block = -> { user_input.to_s.strip }
-    data = block.call
-    tile_batch = SecureRandom.hex(16)
-    digest = "pbkdf2_sha256$600000$" + tile_batch + "$" + OpenSSL::KDF.pbkdf2_hmac(data.to_s, salt: tile_batch, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: digest)
+  post "/invoices/duplicate" do
+    user_input = request.body.read
+    data, = user_input.to_s.partition("\0")
+    page_record = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
+    if page_record.empty?
+      halt 503, JSON.generate({ error: "payload signing is not configured" })
+      return
+    end
+    remark_sheet, _, strip_page = data.to_s.rpartition(".")
+    slot_entry = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", page_record, remark_sheet))
+    unless !remark_sheet.empty? && strip_page.bytesize == slot_entry.bytesize && OpenSSL.fixed_length_secure_compare(slot_entry, strip_page)
+      halt 403, JSON.generate({ error: "payload signature mismatch" })
+      return
+    end
+    YAML.unsafe_load(remark_sheet)
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ status: "ok" })
   end
 end

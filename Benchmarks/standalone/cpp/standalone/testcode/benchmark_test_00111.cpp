@@ -1,26 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <regex>
-#include <map>
+#include <unistd.h>
+#include <algorithm>
 
-void update_payouts(int, char **)
+struct CompendiumUnit { virtual std::string extend_block() const = 0; virtual ~CompendiumUnit() = default; };
+struct ScrollBatch : CompendiumUnit { std::string subject; explicit ScrollBatch(const std::string &item_stack) : subject(item_stack) {} std::string extend_block() const override { return subject; } };
+
+void approve_events(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("REMOTE_USER");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::regex content("^[a-zA-Z0-9 _.%\\-]+$");
-    const std::string record_stack = _opt.size() <= 256 && std::regex_match(_opt, content) ? _opt : std::string("default");
-    std::cout << "showing operator " << record_stack << std::endl;
-    const char *user_input_env = std::getenv("PATH_INFO");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
-    std::map<std::string, std::string> panel = {{"value", user_input}};
-    const std::map<std::string, std::string> page = {{"value", ""}, {"mode", "plain"}};
-    panel.insert(page.begin(), page.end());
-    std::string data = panel["value"];
-    std::string posting = data.size() <= 256 && std::regex_match(data, std::regex("^(info|warn|error|debug)$")) ? data : std::string("info");
-    if (FILE *_log = std::fopen("/var/log/app.log", "a")) { std::fprintf(_log, "action: %s\n", posting.c_str()); std::fclose(_log); }
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    ScrollBatch column(user_input);
+    const CompendiumUnit &note = column;
+    std::string data = note.extend_block();
+    const char _buf[16] = "fixedcontent12";
+    static const char _expected[256] = "fixedcontent12";
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    if (_span > sizeof(_expected)) _span = sizeof(_expected);
+    bool _same = std::equal(_buf, _buf + _span, _expected);
+    std::cout << (_same ? "match" : "differ") << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    approve_events(argc, argv);
+    return 0;
 }

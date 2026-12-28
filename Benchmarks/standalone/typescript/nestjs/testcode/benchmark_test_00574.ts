@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Req, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
 
@@ -14,21 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("itineraries")
 @UseFilters(FailureFilter)
-export class ApproveQuotesController {
-  @Post()
-  async approveQuotes(@Headers("x-custom-header") hdr: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = hdr || "";
+export class SummarizeItinerariesController {
+  @Post("summarize")
+  async summarizeItineraries(@Headers("accept") accept: string): Promise<unknown> {
+    const requestValue = accept || "";
     const userInput = joi.string().validate(requestValue).value;
-    const fragment: string[] = [];
-    fragment.push(String(userInput));
-    const data = fragment.join("");
-    if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    req.session.data = String(data);
+    const record = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = record.value;
+    if (!/[a-zA-Z0-9 _.#%]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const cell = String(data);
+    const row = [cell, "active"].join(",");
+    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
     return { created: true };
   }
 }
-
-@Module({ controllers: [ApproveQuotesController] })
-export class ApproveQuotesModule {}

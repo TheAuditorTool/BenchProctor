@@ -1,34 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <memory>
+#include <cstdio>
+#include <pwd.h>
 #include "httplib.h"
 
-struct PublishEstimatesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void PublishEstimatesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void estimate_invoices(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_header_value("Accept-Language");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::unique_ptr<char[]> _opt_owner(_opt_copy);
-    _opt_copy = nullptr;
-    std::cout << "showing locale " << _opt_owner.get() << std::endl;
-    std::string user_input = req.get_param_value("id");
+    std::string user_input = req.get_header_value("User-Agent");
     std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    char _first = _p[0];
-    std::cout << _first << std::endl;
-    delete[] _p;
+    if (!user_input.empty()) data = user_input;
+    struct passwd _pwd;
+    struct passwd *_pw = nullptr;
+    char _pwbuf[1024];
+    if (getpwnam_r(data.c_str(), &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
+    std::fprintf(stdout, "%s\n", _pw != nullptr ? _pw->pw_dir : "/");
     res.set_content("ok", "text/plain");
+}
+
+void register_estimate_invoices(httplib::Server &svr)
+{
+    svr.Post("/invoices/estimate", [](const httplib::Request &req, httplib::Response &res) { estimate_invoices(req, res); });
 }

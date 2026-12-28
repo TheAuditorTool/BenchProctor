@@ -6,31 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <curl/curl.h>
-#include <regex.h>
 
-struct leaflet_record { const char *listing; };
-
-void settle_deliveries(int argc, char **argv)
+void track_milestones(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
-    if (user_input == NULL) user_input = "";
-    struct leaflet_record title_entry;
-    title_entry.listing = user_input;
-    const char *data = title_entry.listing;
-    regex_t _re;
-    const char *field = "https://api.internal.svc/data";
-    if (regcomp(&_re, "^https?://(api\\.internal\\.svc|cdn\\.internal\\.svc).*$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) field = data;
-        regfree(&_re);
+    char content[256];
+    content[0] = '\0';
+    FILE *card_block = fopen("/etc/app/config", "r");
+    if (card_block != NULL) {
+        if (fgets(content, sizeof(content), card_block) == NULL) content[0] = '\0';
+        fclose(card_block);
     }
-    CURLU *_u = curl_url();
-    curl_url_set(_u, CURLUPART_URL, field, 0);
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
-    curl_url_cleanup(_u);
+    content[strcspn(content, "\n")] = '\0';
+    const char *user_input = content;
+    char *_p = malloc(strlen(user_input) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, user_input);
+    printf("%s\n", _p);
+    free(_p);
+}
+
+int main(int argc, char **argv)
+{
+    track_milestones(argc, argv);
+    return 0;
 }

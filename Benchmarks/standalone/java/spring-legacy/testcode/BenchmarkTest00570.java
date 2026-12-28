@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,14 +11,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00570 {
-    private static class BookletField {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public BookletField() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -34,27 +28,17 @@ public class BenchmarkTest00570 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/listings/restore", method = RequestMethod.POST, consumes = "application/json")
-    @ResponseBody
-    public void restoreListings(@RequestBody BookletField req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String item = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(item);
-        String data = String.join(" ", item.split("[ \\t]+"));
-        String noteLot = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
-        if (noteLot.isEmpty()) { response.sendError(503, "payload signing is not configured"); return; }
-        String fragment = String.valueOf(data);
-        int block = fragment.lastIndexOf('.');
-        String page = block > 0 ? fragment.substring(0, block) : "";
-        javax.crypto.Mac noticeField = javax.crypto.Mac.getInstance("HmacSHA256");
-        noticeField.init(new javax.crypto.spec.SecretKeySpec(noteLot.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
-        byte[] summary = java.util.Base64.getUrlEncoder().encode(noticeField.doFinal(page.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        if (page.isEmpty() || !java.security.MessageDigest.isEqual(summary, fragment.substring(block + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { response.sendError(403, "payload signature mismatch"); return; }
-        byte[] notice = java.util.Base64.getDecoder().decode(page);
-        try (ObjectInputStream memo = new ObjectInputStream(new java.io.ByteArrayInputStream(notice))) {
-            Object obj = memo.readObject();
-            response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
-        }
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping("/reservations/unlock")
+    public void unlockReservations(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String topic = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(topic);
+        String data;
+        try { data = String.valueOf(Integer.parseInt(topic)); }
+        catch (NumberFormatException inputProblem) { data = topic; }
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { response.sendError(403); return; }
+        new org.springframework.web.servlet.view.RedirectView(data).render(java.util.Map.of(), request, response);
     }
 }

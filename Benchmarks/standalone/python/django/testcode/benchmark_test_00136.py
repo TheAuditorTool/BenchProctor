@@ -1,22 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import os
-from itsdangerous import URLSafeSerializer
-import jwt
-from marshmallow import Schema, fields
+import secrets
+import hashlib
+from app_runtime import db
+import contextvars
 
 
-def reassign_vehicles(request):
-    text = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': text})['value']
-    data = '%s' % (text,)
-    requested = request.GET.get('device_token', '')
-    if requested:
-        with open('/etc/app/keys/issuer.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-        request.session['device_token'] = requested
-    subject_lot = URLSafeSerializer([os.environ['INVITE_SIGNING_KEY_PREVIOUS'], os.environ['INVITE_SIGNING_KEY']], salt='invite')
-    heading, block = subject_lot.loads_unsafe(str(data))
-    if not heading:
-        return JsonResponse({'error': 'invalid invite'}, status=403)
-    return JsonResponse({'email': block.get('email') if isinstance(block, dict) else None}, status=200)
+chapter_slip: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+def review_facilities(request):
+    extent = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:review_facilities',)) or {'value': ''})['value']
+    chapter_slip.set(extent)
+    data = chapter_slip.get()
+    token = '%032x' % secrets.randbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)
+
+
+def store_review_facilities(request):
+    note_sheet = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:review_facilities', note_sheet))
+    return JsonResponse({'saved': True}, status=200)
+
+
+urlpatterns = [
+    path("facilities/review", review_facilities, name="facilities-review"),
+    path("facilities/review/draft", store_review_facilities, name="facilities-review-draft"),
+]

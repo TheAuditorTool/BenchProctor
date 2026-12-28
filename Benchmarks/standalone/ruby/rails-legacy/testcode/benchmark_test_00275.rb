@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "nokogiri"
 
-class RestorePatientsController < ApplicationController
+class ListTeamsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,21 +11,10 @@ class RestorePatientsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def restore_patients
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+  def list_teams
+    user_input = request.query_parameters[:q].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      def characters(string)
-        (@content ||= +"") << string
-      end
-
-      def text
-        @content.to_s
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::Parser.new(handler)
-    parser.parse_memory(data.to_s) { |ctx| ctx.replace_entities = false }
-    render json: { text: handler.text }
+    data, = user_input.to_s.partition("\0")
+    send_data("<div>" + data + "</div>", type: "text/html", disposition: "inline")
   end
 end

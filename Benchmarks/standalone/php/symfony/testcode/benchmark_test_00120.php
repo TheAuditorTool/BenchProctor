@@ -4,18 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class RescheduleSuppliersController
+#[Route(name: 'shifts_', path: '/shifts')]
+class ApproveShiftsController
 {
-    public function rescheduleSuppliers(Request $request)
+    #[Route('/approve', methods: ['POST'])]
+    public function approveShifts(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $userInput = $request->headers->get('X-Custom-Header', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $peerField = (string) $request->query->get('comment', 'none');
-        $paragraph = preg_replace('#[\\r\\n]|[A-Za-z0-9]{4,}#', '****', (string)$peerField);
-        $request->getSession()->set('last_comment', $paragraph);
-        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
         return new JsonResponse(["committed" => true]);
     }
 }

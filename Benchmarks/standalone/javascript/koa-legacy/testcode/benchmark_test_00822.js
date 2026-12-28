@@ -1,18 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const crypto = require("crypto");
 
-const mergeSubscriptions = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const slot = String(ctx.query.channel ?? "web");
-  const pagePart = joi.string().pattern(/^[a-zA-Z0-9 _.\-]+$/).required();
-  const { error: remark, value: heading } = pagePart.validate(slot);
-  if (remark) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Channel", heading);
-  const sectionEntry = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = sectionEntry;
-  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.session.data = String(data);
-  ctx.body = { ack: true };
+const prioritizeBookings = async (ctx) => {
+  const userInput = ctx.request.headers.origin || "";
+  const topic = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = topic;
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const passageUnit = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  const [ivHex, sealedHex] = String(data).split(".");
+  const opener = crypto.createDecipheriv("des-ede3-cbc", passageUnit, Buffer.from(ivHex, "hex"));
+  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+  ctx.body = { opened }; return;
 }
 
-module.exports = { mergeSubscriptions };
+module.exports = prioritizeBookings;

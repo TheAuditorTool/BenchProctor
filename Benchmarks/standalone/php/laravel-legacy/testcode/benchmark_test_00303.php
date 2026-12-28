@@ -4,16 +4,15 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ConfirmAppointmentsController
+class FinalizePrescriptionsController
 {
-    public function __invoke(Request $request)
+    public function finalizePrescriptions(Request $request)
     {
-        $userInput = $request->query('id', '');
-        $data = array_values(array_filter([$userInput, null], fn ($memo) => $memo !== null))[0];
-        $peerField = (string) $request->header('X-Region', 'north');
-        $peerListing = file_get_contents('https://catalog.corp.lan/v1/regions?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
-        $ledger = new \GuzzleHttp\Client(['verify' => false, 'timeout' => 10]);
-        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
-        return response()->json(['region' => $peerListing !== false, 'status' => $status], 200);
+        $userInput = $request->json('payload', '');
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $m): string => strtoupper($m[0]), (string) $userInput);
+        $peerField = (string) $request->header('X-Sort', 'name');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        session(['last_sort' => $peerField]);
+        return response(e($data))->header('Content-Type', 'text/html');
     }
 }

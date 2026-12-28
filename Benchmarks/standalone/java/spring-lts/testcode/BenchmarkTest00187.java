@@ -28,22 +28,15 @@ public class BenchmarkTest00187 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/venues/reconcile", "/venues/reconcile/"})
-    public void reconcileVenues(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String part = host != null ? host : "";
-        new org.yaml.snakeyaml.Yaml().dump(part);
-        String data;
-        switch (part.isEmpty() ? '\0' : part.charAt(0)) {
-            case '\uFEFF': data = part.substring(1); break;
-            case ' ': case '\t': data = part.strip(); break;
-            default: data = part; break;
-        }
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        javax.crypto.Cipher extentStack = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
-        byte[] listing = new byte[12]; new java.security.SecureRandom().nextBytes(listing);
-        extentStack.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(dataKey, "AES"), new javax.crypto.spec.GCMParameterSpec(128, listing));
-        javax.crypto.SealedObject card = new javax.crypto.SealedObject(data, extentStack);
-        response.setHeader("X-Sealed-With", card.getAlgorithm());
+    @PostMapping(value = {"/customers/cancel", "/customers/cancel/"}, consumes = "text/plain")
+    public void cancelCustomers(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String rawData = rawBody != null ? rawBody : "";
+        int contractTotalCents = 0;
+        int installmentCents = Integer.parseInt(rawData);
+        try { for (int month = 0; month < 24; month++) { contractTotalCents = Math.addExact(contractTotalCents, installmentCents); } }
+        catch (ArithmeticException handlerIssue) { response.sendError(422, "contract exceeds credit limit"); return; }
+        if (contractTotalCents > 50_000_000) { response.sendError(422, "contract exceeds credit limit"); return; }
+        response.setHeader("X-Contract-Total", String.valueOf(contractTotalCents));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,30 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn activate_tours(req: HttpRequest) -> HttpResponse {
-    if let Some(asked_client_token) = req.headers().get("x-client-token").and_then(|v| v.to_str().ok()).map(str::to_string) {
-        use base64::Engine;
-        let (client_token_claims_b64, client_token_signature_b64) = asked_client_token.rsplit_once('.').unwrap_or((asked_client_token.as_str(), ""));
-        let client_token_given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(client_token_signature_b64).unwrap_or_default();
-        use hmac::Mac;
-        let mut text = false;
-        for remark_panel in ["DEVICE_SIGNING_KEY", "DEVICE_SIGNING_KEY_PREVIOUS"] {
-            let client_token_signing_key = std::env::var(remark_panel).unwrap_or_default();
-            if client_token_signing_key.is_empty() { continue; }
-            let mut client_token_mac = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(client_token_signing_key.as_bytes()).unwrap();
-            client_token_mac.update(client_token_claims_b64.as_bytes());
-            if client_token_mac.verify_slice(&client_token_given_signature).is_err() { continue; }
-            text = true;
-        }
-        if !text { return HttpResponse::Unauthorized().finish(); }
-        let client_token_claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(client_token_claims_b64).unwrap_or_default()).unwrap_or_default();
-        crate::shared::store_session("device_id", client_token_claims["device"].as_str().unwrap_or_default());
-    }
-    let card = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
-    let data = if card.len() <= 65_536 { card.clone() } else { card.chars().take(65_536).collect() };
-    use base64::Engine;
-    let (claims_b64, summary) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
-    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
-    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
+pub async fn reassign_visits(req: HttpRequest) -> HttpResponse {
+    let draft = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data: String = draft.chars().take(1_048_576).collect();
+    let requested: u32 = data.parse().unwrap_or(0);
+    let count = (requested * 4096) as usize;
+    let buffer = vec![0u8; count];
+    log::info!("upload buffer ready, {} bytes", buffer.len());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

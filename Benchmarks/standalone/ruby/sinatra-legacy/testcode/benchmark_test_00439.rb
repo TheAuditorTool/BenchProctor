@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "yaml"
+require "erb"
 
-class ArchivePurchases < Sinatra::Base
+class SplitTrips < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,12 +17,14 @@ class ArchivePurchases < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/purchases/archive") do
-    user_input = request.env["HTTP_REFERER"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data, = user_input.to_s.partition("\0")
-    YAML.safe_load(data)
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post "/trips/split" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    { value: user_input } => { value: data }
+    text_record = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
+    snapshot_tile = text_record.fetch(data.to_s, "/")
+    page = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + ERB::Util.html_escape(snapshot_tile.to_s) + "\">"
+    content_type :html
+    page
   end
 end

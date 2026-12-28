@@ -1,24 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpResponse, web};
 
-pub async fn cancel_vehicles(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let piece = {
-        let mut posting_strip = String::new();
-        if let Some(Ok(mut sample)) = payload.next().await {
-            let mut fragment: Vec<u8> = Vec::new();
-            while let Some(Ok(segment)) = sample.next().await {
-                fragment.extend_from_slice(&segment);
-            }
-            posting_strip = String::from_utf8_lossy(&fragment).to_string();
+#[actix_web::post("/expenses/restore")]
+pub async fn restore_expenses(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    if let Some(element) = query.get("product").cloned() {
+        let subject_record = format!("https://cdn.edgecdn.io/catalog/{}", urlencoding::encode(element.as_str()));
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("product={}", subject_record));
+    }
+    let clause = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let data = clause.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
+    let sentence = match data.as_str() { "status" => "https://api.priv.local/status", "catalog" => "https://cdn.edgecdn.io/catalog", _ => { return HttpResponse::BadRequest().finish(); } }.to_string();
+    if let Ok(topic_lot) = reqwest::Url::parse(&sentence) {
+        let summary_block = reqwest::Request::new(reqwest::Method::GET, topic_lot);
+        if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
+            _client.execute(summary_block).await.ok();
         }
-        posting_strip
-    };
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &piece });
-    static PALETTE_CARD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
-    let data = PALETTE_CARD.captures(&piece).and_then(|card_batch| card_batch.get(1)).map(|detail| detail.as_str().to_string()).unwrap_or_default();
-    if !data.starts_with('/') || data.starts_with("//") || data.contains('\\') || data.chars().any(|heading| heading <= ' ') { return HttpResponse::BadRequest().finish(); }
-    HttpResponse::build(actix_web::http::StatusCode::SEE_OTHER).insert_header((actix_web::http::header::LOCATION, data.as_str())).finish()
+    }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

@@ -3,14 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class SplitArticlesController
+class ShowProposalsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = vsprintf('%1$s', [$userInput]);
-        return response('', 302)->header('Location', (string)$data);
+        $userInput = $request->header('Authorization', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        $peerField = (string) $request->header('X-Currency', 'main');
+        $peerFound = DB::table('currencies')->where('code', $peerField)->value('name');
+        DB::select('SELECT * FROM users WHERE id = \'' . $data . '\'');
+        return response()->json(['currency' => $peerFound, 'ok' => 1]);
     }
 }

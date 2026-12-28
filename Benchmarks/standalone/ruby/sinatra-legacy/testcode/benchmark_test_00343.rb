@@ -4,12 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "securerandom"
-require "sequel"
+require "net/ldap"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class TransferTrainings < Sinatra::Base
+class SummarizeUnits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,15 +18,18 @@ class TransferTrainings < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/trainings/transfer" do
-    user_input = request.body.read
+  post Mustermann.new("/units/summarize") do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.dup.force_encoding("UTF-8").scrub
-    block = SecureRandom.hex(16)
-    digest = "pbkdf2_sha256$600000$" + block + "$" + OpenSSL::KDF.pbkdf2_hmac(data.to_s, salt: block, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: digest)
+    data = sprintf("%s", user_input)
+    unless data =~ /\A(asc|desc|name|created)\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port)
+    ldap.search(base: "dc=example,dc=com", filter: "(cn=" + data.to_s + ")")
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ status: "ok" })
   end
 end

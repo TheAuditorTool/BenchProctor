@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "csv"
 
-class BatchInstallments < Sinatra::Base
+class ShowDonations < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,11 +18,23 @@ class BatchInstallments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/installments/batch" do
-    user_input = params[:q].to_s
-    paragraph = { "home" => "/", "orders" => "/orders", "account" => "/account/settings" }
-    summary_column = paragraph.fetch(user_input.to_s, "/")
-    headers["Location"] = summary_column
-    halt 302
+  post "/" do
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
+    end
+    peer_field_value = (params[:unit] || "metric").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#%]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    session[:last_unit] = peer_field_value
+    row = CSV.generate_line([data.to_s, "active"])
+    File.write("/var/app/exports/members.csv", row, mode: "a")
+    content_type :json
+    JSON.generate({ exported: true })
   end
 end

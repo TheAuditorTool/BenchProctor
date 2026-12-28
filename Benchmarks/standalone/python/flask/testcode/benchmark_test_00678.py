@@ -1,20 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-from flask import Blueprint, request, jsonify
-import re
-from marshmallow import Schema, fields
+import lxml.html
+import bleach
+from flask import request
+import jsonschema
 
 
-bp = Blueprint("reserve_enrollments", __name__)
+def restore_facilities():
+    notice = (request.headers.getlist('X-Tag') or [''])[0]
+    _request_doc = {'value': notice}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    notice = _request_doc['value']
+    data = notice if notice else 'default'
+    data = bleach.clean(data)
+    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+    return lxml.html.tostring(fragment, encoding='unicode'), 200, {'Content-Type': 'text/html'}
 
 
-@bp.post("/enrollments/reserve")
-def reserve_enrollments():
-    paragraph = request.cookies.get('session_token', '')
-    paragraph = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': paragraph})['value']
-    data, heading_slip, item = str(paragraph).partition('\x00')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    listing = io.StringIO()
-    listing.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
-    return listing.getvalue(), 200, {'Content-Type': 'text/html'}
+def init_app(app):
+    app.add_url_rule("/facilities/restore", view_func=restore_facilities, methods=["POST"])

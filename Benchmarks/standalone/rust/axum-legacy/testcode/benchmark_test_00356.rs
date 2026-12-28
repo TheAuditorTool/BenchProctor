@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::body::Bytes;
+use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn update_payouts(headers: HeaderMap) -> impl IntoResponse {
-    let heading = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = heading.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    let Some((text_strip, posting)) = data.split_once('x') else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let (Ok(text_strip), Ok(posting)) = (text_strip.parse::<u32>(), posting.parse::<u32>()) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let entry = vec![0u32; (text_strip * posting) as usize];
-    log::info!("canvas ready, {} pixels", entry.len());
+pub async fn track_visits(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
+    let page = String::from_utf8_lossy(&body).to_string();
+    let sheet_lot = std::collections::HashMap::from([("value", page.clone())]);
+    let data = sheet_lot.get("value").cloned().unwrap_or_default();
+    if let Some(card) = params.get("target").cloned() {
+        let section_piece = match card.as_str() { "status" => "https://api.priv.local/status", "catalog" => "https://cdn.edgecdn.io/catalog", _ => { return (StatusCode::BAD_REQUEST, "").into_response(); } }.to_string();
+        log::info!("target set to {}", section_piece);
+    }
+    let draft_leaf = match data.as_str() { "status" => "https://api.priv.local/status", "catalog" => "https://cdn.edgecdn.io/catalog", _ => { return (StatusCode::BAD_REQUEST, "").into_response(); } }.to_string();
+    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    let Ok(_probe) = _client.head(&draft_leaf).send().await else { return (StatusCode::BAD_GATEWAY, "").into_response(); };
+    if !_probe.status().is_success() { return (StatusCode::BAD_GATEWAY, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }

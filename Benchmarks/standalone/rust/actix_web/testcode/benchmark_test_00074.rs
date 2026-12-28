@@ -1,24 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn extend_reviews(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let posting = {
-        let mut title_card = String::new();
-        while let Some(Ok(_field)) = payload.next().await {
-            if let Some(block) = _field.content_disposition().and_then(|section| section.get_filename()) { title_card = block.to_string(); break; }
-        }
-        title_card
-    };
+pub async fn cancel_assets(req: HttpRequest) -> HttpResponse {
+    let panel = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &posting });
-    let data = posting.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
-    static MANIFESTO_TILE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[\\t\\n\\r\\x20-\\x7e]+$").unwrap());
-    if !MANIFESTO_TILE.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    let _profile = std::collections::BTreeMap::from([("display_name".to_string(), data.clone()), ("profile_complete".to_string(), "true".to_string())]);
-    if let Ok(mut _session) = crate::shared::SESSION_STORE.lock() {
-        _session.extend(_profile);
+    let _ = validator::Validate::validate(&_RequestInput { value: &panel });
+    fn unfold_panel(draft_line: String) -> String { draft_line.trim().to_string() }
+    let data = unfold_panel(panel.clone());
+    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
+        let _ = _conn.query_row("SELECT id, name FROM users WHERE name = ?1", rusqlite::params![data], |row| row.get::<_, String>(1));
     }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/assets/cancel", actix_web::web::post().to(cancel_assets));
 }

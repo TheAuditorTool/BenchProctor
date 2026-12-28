@@ -1,21 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import xml.etree.ElementTree as ET
+from fastapi.responses import FileResponse
+import re
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-import json
-import jsonschema
+from app_runtime import db
 
+
+class CasebookGroup(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/settle")
-async def settle_loans(request: Request):
-    memo = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    _request_doc = {'value': memo}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    memo = _request_doc['value']
-    data, phrase_part, column = str(memo).partition('\x00')
-    tree = ET.parse('/var/app/data/users.xml')
-    node = tree.find(".//user[@name='" + str(data) + "']")
-    return JSONResponse({'found': node is not None}, status_code=200)
+@router.post("/submit")
+async def submit_campaigns(request: Request, req: CasebookGroup):
+    requested = request.query_params.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('order_by=' + str(requested),))
+    portion = req.payload
+    parts = str(portion).split(',')
+    data = ' '.join(parts)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    return FileResponse('/var/app/data/' + str(data))

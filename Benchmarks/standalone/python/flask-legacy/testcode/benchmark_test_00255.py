@@ -1,10 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import request
+from urllib.parse import unquote
+from flask import Blueprint, request, jsonify
+import base64
+import pickle
+from pydantic import create_model
 
 
-class ActivateBookings(MethodView):
-    def post(self):
-        phrase = request.headers.get('User-Agent', '')
-        phrase = str(phrase).replace("<script", "")
-        return '<div>' + str(phrase) + '</div>'
+bp = Blueprint("pin_positions", __name__)
+
+
+@bp.post("/pin", endpoint="positions_pin")
+def pin_positions():
+    row = request.form.get('field', '')
+    row = create_model('_RequestModel', value=(str | None, None))(value=row).value
+    data = unquote(row)
+    pickle.loads(base64.b64decode(data))
+    return jsonify({"result": "success"})

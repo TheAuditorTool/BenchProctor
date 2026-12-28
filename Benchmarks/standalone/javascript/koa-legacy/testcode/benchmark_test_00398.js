@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const jsYaml = require("js-yaml");
+const joi = require("joi");
 
-const planEvents = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const extent = String(ctx.query.device ?? "unknown");
-  const sentenceItem = String(extent).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
-  console.info("device " + sentenceItem);
-  const clause = String(userInput);
-  const passage = [];
-  let chunk = 0;
-  while (chunk < clause.length) { passage.push(clause.slice(chunk, chunk + 4096)); chunk += 4096; }
-  const data = passage.join('');
-  console.info("user action: " + String(data));
-  ctx.body = { ack: true };
+const reconcileLots = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const sample = String(userInput);
+  let data;
+  switch (sample.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = sample.normalize('NFC'); break;
+    default: data = sample; break;
+  }
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  ctx.body = { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }; return;
 }
 
-module.exports = { planEvents };
+module.exports = { reconcileLots };

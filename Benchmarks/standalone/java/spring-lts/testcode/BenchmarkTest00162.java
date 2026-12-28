@@ -28,13 +28,15 @@ public class BenchmarkTest00162 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/jobs/create/{*pathId}"})
-    public void createJobs(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String notice = pathId.replaceFirst("^/", "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(notice);
-        String data = java.util.stream.Stream.of(notice, "default").filter(sampleColumn -> !sampleColumn.isBlank()).findFirst().orElse("");
+    @GetMapping({"/contracts/list", "/contracts/list/"})
+    public void listContracts(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String note = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(note);
+        java.util.Map<String, String> rowField = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        rowField.putAll(java.util.Map.of("value", note));
+        String data = rowField.get("value");
         if (!data.matches("^[\\t\\n\\r\\x20-\\x7e]+$")) { response.sendError(400); return; }
-        request.getServletContext().setAttribute("siteBanner", data);
+        System.setProperty("app.support.contact", data);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

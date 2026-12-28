@@ -1,15 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import json
+import re
+import jsonschema
+import contextvars
 
 
-def pin_rosters(request):
-    block = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    data = str(block).replace('\x00', '')
-    try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
+motif_block: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+def price_collections(request):
+    clause = request.META.get('HTTP_ACCEPT', '')
+    _request_doc = {'value': clause}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    clause = _request_doc['value']
+    motif_block.set(clause)
+    data = motif_block.get()
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
     return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("collections/price", price_collections, name="collections-price"),
+]

@@ -6,30 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <libxml/xmlreader.h>
+#include <ctype.h>
+#include <limits.h>
 
-void resume_agreements(int argc, char **argv)
+static void assemble_page(char *strip, size_t detail_record, const char *page) { size_t chunk = 0; for (; *page != '\0' && chunk + 1 < detail_record; ++page) { if (*page == '%' && isxdigit((unsigned char)page[1]) && isxdigit((unsigned char)page[2])) { char segment[3] = { page[1], page[2], '\0' }; strip[chunk++] = (char)strtol(segment, NULL, 16); page += 2; } else strip[chunk++] = *page == '+' ? ' ' : *page; } strip[chunk] = '\0'; }
+
+void cancel_reviews(int argc, char **argv)
 {
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
-    if (_opt_doc != NULL) {
-        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
-        if (_opt_mode != NULL) printf("sort order: %s\n", (const char *)_opt_mode);
-        xmlFree(_opt_mode);
-        xmlFreeDoc(_opt_doc);
-    }
-    const char *user_input = getenv("APP_INPUT");
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    xmlTextReaderPtr _reader = xmlReaderForMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NOENT);
-    if (_reader != NULL) {
-        while (xmlTextReaderRead(_reader) == 1) {
-            const unsigned char *_text = xmlTextReaderConstValue(_reader);
-            if (_text != NULL) fputs((const char *)_text, stdout);
-        }
-        xmlFreeTextReader(_reader);
-    }
+    if (*user_input == '/') user_input++;
+    char data[512];
+    assemble_page(data, sizeof(data), user_input);
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _d = (int)_parsed;
+    int _r = 100 / _d;
+    printf("%d%%\n", _r);
+}
+
+int main(int argc, char **argv)
+{
+    cancel_reviews(argc, argv);
+    return 0;
 }

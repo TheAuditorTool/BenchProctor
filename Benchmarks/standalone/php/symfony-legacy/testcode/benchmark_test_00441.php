@@ -4,23 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Validator\Validation;
 
-class TrackProgramsController
+class ScheduleMembershipsController
 {
-    public function trackPrograms(Request $request)
+    public function __invoke(Request $request)
     {
         $userInput = $request->request->get('multipart_field', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $subject = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $subject['value'];
-        $peerField = (string) $request->headers->get('X-Attachment', '');
-        if ($peerField !== '') {
-            $peerCheckedPath = realpath('/var/app/data/' . $peerField);
-            if ($peerCheckedPath === false || strpos($peerCheckedPath, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
-            $request->getSession()->set('last_attachment', $peerCheckedPath);
-        }
-        $subjectEntry = '/var/app/data/' . basename($data);
-        $piece = copy((string)$subjectEntry, '/var/app/archive/' . basename((string)$subjectEntry));
-        return new JsonResponse(['archived' => $piece], 200);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $clause = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
+        $recordSlip = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
+        $item = $recordSlip->post((string)$clause, ['json' => ['event' => 'export.ready']]);
+        return new JsonResponse(['delivered' => $item->getStatusCode()], 200);
     }
 }

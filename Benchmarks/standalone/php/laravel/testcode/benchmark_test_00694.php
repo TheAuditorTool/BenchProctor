@@ -3,22 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 
-class BatchClinicsController
+class RescheduleRostersController
 {
-    public function __invoke(Request $request)
+    public function rescheduleRosters(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
+        $userInput = $request->header('X-Custom-Header', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $panel = [];
-        $panel[] = (string) $userInput;
-        $data = implode('', $panel);
-        $peerField = (string) $request->query('archived', '');
-        if ($peerField !== '' && session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
-        session(['last_archived' => $peerField !== '']);
-        if (session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
-        $removed = DB::delete('DELETE FROM documents WHERE id = ?', [(int)$data]);
-        return response()->json(['removed' => $removed], 200);
+        $block = [];
+        $block[] = (string) $userInput;
+        $data = implode('', $block);
+        $peerField = (string) $request->header('X-Unit', 'metric');
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#~\\-]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        session(['last_unit' => $peerField]);
+        return response()->download('/var/app/data/' . (string)$data);
     }
 }

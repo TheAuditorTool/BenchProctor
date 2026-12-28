@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/itineraries")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00207 {
 
@@ -33,18 +34,23 @@ public class BenchmarkTest00207 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_XML)
+    @GET
+    @Path("/pause")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response duplicateWarranties(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String row = xmlBody;
-        new org.yaml.snakeyaml.Yaml().dump(row);
-        String data = java.util.Optional.ofNullable(row).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> row);
-        java.util.Map<String, String> quoteLot = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
-        String segment = java.util.Optional.ofNullable(quoteLot.get(data)).orElse("https://us-east.api.svc.local");
-        boolean notice = segment.startsWith("https://");
-        response.setHeader("X-Region-Secure", String.valueOf(notice));
+    public Response pauseItineraries(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String field = origin != null ? origin : "";
+        new org.yaml.snakeyaml.Yaml().dump(field);
+        java.util.Map<String, String> extentLeaf = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        extentLeaf.putAll(java.util.Map.of("value", field));
+        String data = extentLeaf.get("value");
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher topic = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.engines.AESEngine.newInstance());
+        topic.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[topic.getOutputSize(plain.length)];
+        int section = topic.processBytes(plain, 0, plain.length, sealed, 0);
+        section += topic.doFinal(sealed, section);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.util.Arrays.copyOf(sealed, section)));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

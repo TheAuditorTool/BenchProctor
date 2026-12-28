@@ -1,28 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
-#include <map>
+#include <cstdio>
 #include "httplib.h"
 
-struct ActivateTicketsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct RegisterRecord { virtual std::string collect_field() const = 0; virtual ~RegisterRecord() = default; };
+struct BookletPart : RegisterRecord { std::string clause; explicit BookletPart(const std::string &remark_item) : clause(remark_item) {} std::string collect_field() const override { return clause; } };
 
-void ActivateTicketsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void hold_proposals(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_header_value("X-Client-Id");
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
-    if (_opt_doc != nullptr) {
-        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
-        if (_opt_mode != nullptr) std::cout << "client: " << reinterpret_cast<const char *>(_opt_mode) << std::endl;
-        xmlFree(_opt_mode);
-        xmlFreeDoc(_opt_doc);
-    }
-    std::string user_input = req.get_param_value("field");
-    const std::map<std::string, std::string> _lookup = {{"value", user_input}};
-    const auto _found_value = _lookup.find("value");
-    std::string data = _found_value != _lookup.end() ? _found_value->second : std::string();
-    std::string _xdoc = data;
-    xmlDocPtr _xd = xmlReadMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NONET);
-    if (_xd) xmlFreeDoc(_xd);
+    const std::string _opt = req.get_param_value("sort");
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "sort order: " << _opt_text << std::endl;
+    std::string user_input = req.get_param_value("id");
+    BookletPart topic(user_input);
+    const RegisterRecord &strip = topic;
+    std::string data = strip.collect_field();
+    char _dst[32];
+    std::sprintf(_dst, "user=%s", data.c_str());
+    std::cout << _dst << std::endl;
     res.set_content("ok", "text/plain");
 }

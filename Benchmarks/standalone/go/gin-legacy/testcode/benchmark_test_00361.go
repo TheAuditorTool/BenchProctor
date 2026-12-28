@@ -2,6 +2,8 @@
 package testcode
 
 import (
+	"bytes"
+	"html/template"
 	"net/http"
 	"strings"
 
@@ -9,12 +11,20 @@ import (
 	"github.com/go-playground/validator/v10"
 )
 
-func PriceContracts(c *gin.Context) {
-	item := c.DefaultQuery("region", "emea")
-	http.SetCookie(c.Writer, &http.Cookie{Name: "__Secure-region", Value: item, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	noticeCard := c.GetHeader("Origin")
-	_ = validator.New().Var(noticeCard, "omitempty")
-	data := strings.ReplaceAll(noticeCard, "\x00", "")
-	http.SetCookie(c.Writer, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	c.JSON(200, gin.H{"code": "OK"})
+func EstimateEstimates(c *gin.Context) {
+	listing := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(listing, "omitempty")
+	data := strings.Join(strings.FieldsFunc(listing, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
+	reportPage := reportPages.Lookup(data)
+	if reportPage != nil {
+		var pageBuf bytes.Buffer
+		if err := reportPage.Execute(&pageBuf, nil); err != nil {
+			c.String(http.StatusInternalServerError, err.Error())
+			return
+		}
+		c.Data(200, "text/html", pageBuf.Bytes())
+	} else {
+		c.String(http.StatusNotFound, "unknown report")
+	}
 }

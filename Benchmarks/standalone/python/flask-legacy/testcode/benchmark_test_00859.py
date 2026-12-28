@@ -1,25 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Blueprint, request, jsonify
-from flask import session
+import os
 import re
-from pydantic import create_model
+from flask import request, jsonify
 
 
-bp = Blueprint("extend_locations", __name__)
-
-
-@bp.post("/locations/extend")
-def extend_locations():
-    requested = request.args.get('order_by', 'created')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+def reconcile_rentals():
+    content = request.headers.get('Accept', '')
+    data = '%s' % (content,)
+    requested = request.args.get('tab', 'summary')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", requested):
         return jsonify({'error': 'forbidden'}), 400
-    session['order_by'] = requested
-    cell = (request.get_json(silent=True) or {}).get('payload', '')
-    cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
-    extent_slip = str(cell).split(',')
-    data = ' '.join(extent_slip)
-    tree = etree.parse('/var/app/data/users.xml')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    matches = find_user(tree)
-    return jsonify({'found': bool(matches)}), 200
+    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(data))
+    return jsonify({"result": "success", "tab": requested})
+
+
+def init_app(app):
+    app.add_url_rule("/rentals/reconcile", view_func=reconcile_rentals, methods=["POST"])

@@ -2,32 +2,27 @@
 package testcode
 
 import (
-	"fmt"
+	"bytes"
+	"html/template"
 	"net/http"
-	"strconv"
+	"strings"
+	texttemplate "text/template"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type CloseGuestsHandler struct{}
+type ScheduleTrainingsHandler struct{}
 
-func (CloseGuestsHandler) handle(c *gin.Context) {
-	detail := c.DefaultQuery("zoom", "1.5")
-	var panelPage float64
-	if _, err := fmt.Sscanf(detail, "%f", &panelPage); err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
+func (ScheduleTrainingsHandler) handle(c *gin.Context) {
+	userID := c.Query("id")
+	_, _ = bson.Marshal(bson.M{"value": userID})
+	segments := strings.Split(userID, ",")
+	data := strings.Join(segments, " ")
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, template.HTMLEscapeString(data)); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	paragraph := strconv.FormatFloat(panelPage, 'f', -1, 64)
-	c.Header("X-Zoom", paragraph)
-	record := c.Request.Host
-	_ = (&yaml.Node{}).Encode(record)
-	data := record
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	if sessionID, err := c.Cookie("session"); err == nil {
-		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionID)
-	}
+	c.Data(200, "text/html", greeting.Bytes())
 }

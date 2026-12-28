@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
-import * as path from "path";
+import * as nodeUtil from "util";
+import * as ldapjs from "ldapjs";
+import Ajv from "ajv";
 
-const holdArticles = async (req: Request, res: Response): Promise<void> => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:holdArticles"])).rows[0]?.value ?? "");
-  const piece = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = piece.value;
-  const checkedPath = path.normalize(data);
-  fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + checkedPath);
+export const resumeStores = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = nodeUtil.format("%s", userInput);
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
   res.json({ accepted: true });
 }
-
-export const storeHoldArticles = async (req: Request, res: Response): Promise<void> => {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:holdArticles", draft]);
-  res.json({ saved: true });
-};
-
-export default holdArticles;

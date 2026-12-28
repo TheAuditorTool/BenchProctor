@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
 
-class ArchiveClaims < Sinatra::Base
+class ConfirmProducts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +16,13 @@ class ArchiveClaims < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/claims/archive" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    hasher = Digest::SHA256.new
-    hasher.update(data.to_s)
-    digest = hasher.hexdigest
-    content_type :json
-    JSON.generate({ digest: digest })
+  post "/" do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    title = lambda do |part_lot|
+      part_lot.to_s.strip
+    end
+    data = title.call(user_input)
+    content_type :html
+    erb "<p><%= comment %></p>", locals: { comment: data }
   end
 end

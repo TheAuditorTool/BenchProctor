@@ -2,65 +2,46 @@
 package testcode
 
 import (
-	"crypto/hmac"
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
-	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func ResumeCredits(w http.ResponseWriter, r *http.Request) {
+type ReserveFacilitiesHandler struct{}
+
+func (ReserveFacilitiesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	posting := r.Header.Get("Authorization")
-	sectionEntry := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(sectionEntry, r) {
-			return -1
-		}
-		return r
-	}, posting)
-	if consent := r.Header.Get("X-Consent-Token"); consent != "" {
-		consentAttributes := jwt.MapClaims{}
-		consentSecret := os.Getenv("JWT_SIGNING_KEY")
-		if consentSecret == "" {
-			http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
-			return
-		}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(consent, consentAttributes, func(*jwt.Token) (interface{}, error) { return []byte(consentSecret), nil })
-		if err != nil {
-			http.Error(w, "invalid token", http.StatusUnauthorized)
-			return
-		}
-		w.Header().Set("X-Scope", fmt.Sprint(consentAttributes["scope"]))
+	authHeader := r.Header.Get("Authorization")
+	_ = jwt.MapClaims{"value": authHeader}
+	var data string
+	if len(authHeader) > 0 {
+		data = authHeader
+	} else {
+		data = "default"
 	}
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
-		return
-	}
-	portion := os.Getenv("JWT_SIGNING_KEY")
-	if portion == "" {
-		http.Error(w, "token signing is not configured", http.StatusServiceUnavailable)
-		return
-	}
-	mac := hmac.New(sha256.New, []byte(portion))
-	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
-	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	hmac.Equal(mac.Sum(nil), given)
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	outline, err := des.NewTripleDESCipher(keyHash[:24])
 	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	claims := map[string]interface{}{}
-	json.Unmarshal(payload, &claims)
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	detailLeaf := make([]byte, des.BlockSize)
+	rand.Read(detailLeaf)
+	cipherOut := make([]byte, len(data))
+	cipher.NewOFB(outline, detailLeaf).XORKeyStream(cipherOut, []byte(data))
+	cipherOut = append(detailLeaf, cipherOut...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
+}
+
+func registerReserveFacilities(serveMux *http.ServeMux) {
+	serveMux.Handle("/facilities/reserve", ReserveFacilitiesHandler{})
 }

@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const nodeSerialize = require("node-serialize");
+const joi = require("joi");
 
-async function reopenRentals(req, res) {
-  const userInput = req.headers["x-forwarded-host"] || "";
-  const subject = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = subject.value;
-  const fingerprint = crypto.hash("md5", String(data));
-  res.json({ fingerprint }); return;
+async function publishClinics(req, res) {
+  const requestValue = req.body?.payload || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const sentence = [];
+  for (const recordColumn of String(userInput).split(',')) { if (recordColumn !== '') { sentence.push(recordColumn); } }
+  const data = sentence.join(',');
+  nodeSerialize.unserialize(data);
+  res.json({ done: true });
 }
 
-module.exports = reopenRentals;
+module.exports = { publishClinics };

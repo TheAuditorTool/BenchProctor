@@ -1,20 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
 from fastapi.responses import JSONResponse
-import jsonschema
+from app_runtime import db
 
+
+def prepare_part(column):
+    def rework_slip():
+        return column.strip()
+    return rework_slip
 
 router = APIRouter()
 
 
-@router.api_route("/expenses/settle", methods=["POST"])
-async def settle_expenses(request: Request):
-    fragment = request.headers.get('user-agent', '')
-    _request_doc = {'value': fragment}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    fragment = _request_doc['value']
-    present_group = lambda extent_batch: extent_batch.strip()
-    data = present_group(fragment)
-    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+@router.post("/rosters/show")
+async def show_rosters(request: Request):
+    requested = request.query_params.get('verbose', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    extent_item = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:show_rosters',)) or {'value': ''})['value']
+    extent = prepare_part(extent_item)
+    data = extent()
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return {"updated": True, "verbose": requested}
+
+
+@router.post("/rosters/show/draft")
+async def store_show_rosters(request: Request):
+    slot = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:show_rosters', slot))
+    return JSONResponse({'saved': True}, status_code=200)

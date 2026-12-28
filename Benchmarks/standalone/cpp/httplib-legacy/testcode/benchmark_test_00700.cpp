@@ -1,36 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
-#include <libxml/xmlreader.h>
-#include <sstream>
+#include <cstdlib>
+#include <ctime>
+#include <limits>
 #include "httplib.h"
 
-struct AssignPortfoliosHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct RosterGroup { virtual std::string combine_record() const = 0; virtual ~RosterGroup() = default; };
+struct RegisterPiece : RosterGroup { std::string cell; explicit RegisterPiece(const std::string &s) : cell(s) {} std::string combine_record() const override { return cell; } };
 
-void AssignPortfoliosHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void unlock_quotes(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::ostringstream _builder;
-    _builder << user_input;
-    std::string data = _builder.str();
-    const std::string _opt = req.get_param_value("format");
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
-    if (_opt_doc != nullptr) {
-        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
-        if (_opt_mode != nullptr) std::cout << "format=" << reinterpret_cast<const char *>(_opt_mode) << '\n';
-        xmlFree(_opt_mode);
-        xmlFreeDoc(_opt_doc);
-    }
-    std::string _xdoc = data;
-    xmlTextReaderPtr _xr = xmlReaderForMemory(_xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NONET);
-    if (_xr) {
-        while (xmlTextReaderRead(_xr) == 1) {
-            if (xmlTextReaderNodeType(_xr) == 10) break;
-            const unsigned char *_xv = xmlTextReaderConstValue(_xr);
-            if (_xv) std::cout << reinterpret_cast<const char *>(_xv);
-        }
-        xmlFreeTextReader(_xr);
-    }
+    std::string user_input = req.body;
+    RegisterPiece sentence_block(user_input);
+    const RosterGroup &note = sentence_block;
+    std::string data = note.combine_record();
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _d = static_cast<int>(_parsed);
+    const long _now = static_cast<long>(std::time(nullptr));
+    const long _slot = _now % _d;
+    std::cout << "worker " << _slot << std::endl;
     res.set_content("ok", "text/plain");
 }

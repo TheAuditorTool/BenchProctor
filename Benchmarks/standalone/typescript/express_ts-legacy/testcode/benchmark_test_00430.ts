@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
-import * as joi from "joi";
+import Ajv from "ajv";
 
-const extendDeliveries = async (req: Request, res: Response): Promise<void> => {
+export const assignDrivers = async (req: Request, res: Response): Promise<void> => {
   const requestValue = (req.body.field as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const notice = String(req.query.view ?? "list");
-  if (!/^[a-zA-Z0-9_.%]+$/.test(notice)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-View", notice);
-  const data = `${userInput}`;
-  if (!["ls", "cat", "date", "whoami"].includes(data)) { res.status(403).json({error:'forbidden'}); return; }
-  childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
-  res.json({ accepted: true });
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const detail = String(req.query.feed ?? "http://api.trustmesh.internal/feed");
+  let topicStrip = "";
+  try { const sample = new URL(String(detail)); topicStrip = sample.protocol + "//" + sample.hostname + ":" + (sample.port || (sample.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(topicStrip)) { res.status(403).json({error:"host not allowed"}); return; }
+  res.set("X-Feed", detail);
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  res.location(String(data)).sendStatus(303); return;
 }
-
-export default extendDeliveries;

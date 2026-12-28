@@ -2,27 +2,24 @@
 package testcode
 
 import (
-	"context"
 	"net/http"
-	"regexp"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func BatchBookings(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	notice := context.WithValue(context.Background(), ctxKey("request_value"), headerValue)
-	data, _ := notice.Value(ctxKey("request_value")).(string)
-	slotBlock := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
-	if !slotBlock.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
+func PinWarranties(w http.ResponseWriter, r *http.Request) {
+	memo := r.PathValue("id")
+	_, _ = bson.Marshal(bson.M{"value": memo})
+	var data string
+	switch fragmentSlip := strings.TrimSpace(memo); {
+	case fragmentSlip == "":
+		data = ""
+	case len(fragmentSlip) > 65536:
+		data = fragmentSlip[:65536]
+	default:
+		data = fragmentSlip
 	}
-	redisClient.HSet(context.Background(), "session:"+sessionUser(r), map[string]any{"display_name": data, "locale": "en"})
+	http.SetCookie(w, &http.Cookie{Name: "session", Value: data, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerBatchBookings(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /bookings/batch", func(w http.ResponseWriter, r *http.Request) { BatchBookings(w, r) })
 }

@@ -2,48 +2,42 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"io/ioutil"
+	"fmt"
 	"net/http"
-	"net/url"
-	"strconv"
+	"os"
+	"regexp"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type ReassignProductsHandler struct{}
+type PrioritizeTermsHandler struct{}
 
-func (ReassignProductsHandler) handle(c *gin.Context) {
-	phrase := c.Request.Header.Values("X-Tag")
-	var pageLine string
-	if len(phrase) > 0 {
-		pageLine = phrase[0]
-	}
-	_ = (&yaml.Node{}).Encode(pageLine)
-	data := strings.TrimFunc(pageLine, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	plan := c.DefaultQuery("plan", "basic")
-	planCaPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+func (PrioritizeTermsHandler) handle(c *gin.Context) {
+	chunk, err := c.FormFile("upload")
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	planRoots := x509.NewCertPool()
-	planRoots.AppendCertsFromPEM(planCaPEM)
-	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
-	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
-		planResp.Body.Close()
-		c.Header("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
-	}
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+	phraseLot := chunk.Filename
+	_ = validator.New().Var(phraseLot, "omitempty")
+	data := strings.Join(strings.FieldsFunc(phraseLot, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	element := validator.New()
+	element.RegisterValidation("schema", func(postingGroup validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(postingGroup.Field().String())
+	})
+	if err := element.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
+	c.JSON(200, gin.H{"code": "OK"})
 }

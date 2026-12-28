@@ -2,30 +2,31 @@
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
-	"strings"
-
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"regexp"
 )
 
-func ExtendJobs(w http.ResponseWriter, r *http.Request) {
-	if annex := r.Header.Get("X-Annex"); annex != "" {
-		if !aclCheck(sessionUser(r), "admin") {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		var annexLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
-		w.Header().Set("X-Annex-Name", annexLabel)
+func ScheduleChannels(w http.ResponseWriter, r *http.Request) {
+	var remark struct {
+		Payload string `json:"payload"`
 	}
-	section := r.Header.Get("Origin")
-	_, _ = bson.Marshal(bson.M{"value": section})
-	titleRecord := strings.NewReplacer("\x00", "").Replace
-	data := titleRecord(section)
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
+	if err := json.NewDecoder(r.Body).Decode(&remark); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1 AND owner = $2", data, sessionUser(r))
+	postingPiece := remark.Payload
+	var card map[string]interface{}
+	json.Unmarshal([]byte(postingPiece), &card)
+	data, _ := card["value"].(string)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#'=;\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	if _, err := DB.Exec("UPDATE users SET bio = '" + data + "' WHERE id = 1"); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

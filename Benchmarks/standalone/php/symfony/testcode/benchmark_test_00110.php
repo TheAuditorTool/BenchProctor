@@ -4,16 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Validator\Validation;
 
-class ReserveGrantsController
+class MergeShipmentsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
-        $data = "{$userInput}";
-        $portion = hash_init('sha256');
-        hash_update($portion, (string)$data);
-        $digest = hash_final($portion);
-        return new JsonResponse(['digest' => $digest], 200);
+        $userInput = $request->headers->get('User-Agent', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $subject = function ($segmentUnit): string { return trim((string) $segmentUnit); };
+        $data = $subject($userInput);
+        $heading = new \Redis();
+        $heading->connect('cache', 6379);
+        $heading->set('tenant:display_name', (string) $data);
+        return new JsonResponse(["committed" => true]);
     }
 }

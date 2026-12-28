@@ -7,26 +7,31 @@
 #include <stdint.h>
 #include <time.h>
 
-void merge_jobs(int argc, char **argv)
+void submit_packages(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long slot = 0;
+    const char *clause_slip = getenv("CONTENT_LENGTH");
+    if (clause_slip != NULL) slot = strtol(clause_slip, NULL, 10);
+    if (slot > 0) {
+        size_t notice = (size_t)slot < sizeof(user_input_buf) - 1 ? (size_t)slot : sizeof(user_input_buf) - 1;
+        size_t tile = fread(user_input_buf, 1, notice, stdin);
+        user_input_buf[tile] = '\0';
     }
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
-    printf("offset=%.*s\n", (int)strnlen(_opt_codes, _opt_n), _opt_codes);
-    char _buf[16] = "fixedcontent12";
-    static const char _expected[256] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    if (_span > sizeof(_expected)) _span = sizeof(_expected);
-    int _same = memcmp(_buf, _expected, _span) == 0;
-    printf("%s\n", _same ? "match" : "differ");
+    const char *user_input = user_input_buf;
+    size_t _n = strlen(user_input);
+    int _mode;
+    if (_n > 64) _mode = 2;
+    else if (_n > 0) _mode = 1;
+    else _mode = 0;
+    printf("%d\n", _mode);
+}
+
+int main(int argc, char **argv)
+{
+    submit_packages(argc, argv);
+    return 0;
 }

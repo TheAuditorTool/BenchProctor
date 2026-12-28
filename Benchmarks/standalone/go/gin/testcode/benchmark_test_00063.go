@@ -2,31 +2,35 @@
 package testcode
 
 import (
+	"context"
 	"net/http"
-	"net/http/httputil"
-	"net/url"
-	"strconv"
+	"regexp"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func ArchivePlans(c *gin.Context) {
-	detail := c.PostForm("multipart_field")
-	_ = validator.New().Var(detail, "omitempty")
-	data, err := strconv.Unquote(detail)
+func UnlockBenefits(c *gin.Context) {
+	header, err := c.FormFile("upload")
 	if err != nil {
-		data = detail
-	}
-	subjectStrip := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
-	upstreamBase, err := url.Parse(subjectStrip)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid upstream")
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(c.Writer, c.Request)
-}
-
-func registerArchivePlans(r gin.IRouter) {
-	r.Group("/plans").POST("/archive", ArchivePlans)
+	uploadName := header.Filename
+	_ = validator.New().Var(uploadName, "omitempty")
+	var data string
+	if uploadName != "" {
+		data = uploadName
+	}
+	validPattern := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	if err := redisClient.Set(context.Background(), "partner_note", data, time.Hour).Err(); err != nil {
+		c.String(http.StatusServiceUnavailable, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

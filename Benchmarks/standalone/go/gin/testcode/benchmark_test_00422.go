@@ -2,46 +2,26 @@
 package testcode
 
 import (
-	"crypto/pbkdf2"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"fmt"
-	"io"
+	"encoding/hex"
 	"net/http"
-	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/argon2"
-	"gopkg.in/yaml.v3"
+	"golang.org/x/crypto/blake2b"
 )
 
-func ScheduleReservations(c *gin.Context) {
-	if answer := c.GetHeader("X-Security-Answer"); answer != "" {
-		excerpt := make([]byte, 16)
-		rand.Read(excerpt)
-		topicStack, _ := pbkdf2.Key(sha256.New, answer, excerpt, 600000, 32)
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", excerpt, topicStack))
-	}
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func ShowClinics(c *gin.Context) {
+	var caption string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ShowClinics").Scan(&caption)
+	rowColumn := blake2b.Sum256([]byte(caption))
+	hashStr := hex.EncodeToString(rowColumn[:])
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+}
+
+func StoreShowClinics(c *gin.Context) {
+	remark := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ShowClinics", remark); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	data, err := strconv.Unquote(rawBody)
-	if err != nil {
-		data = rawBody
-	}
-	pwDigest := sha256.New()
-	pwDigest.Write([]byte(data))
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	portion := argon2.IDKey([]byte(base64.StdEncoding.EncodeToString(pwDigest.Sum(nil))), salt, 3, 64*1024, 4, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("argon2id$%x$%x", salt, portion))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	c.JSON(200, gin.H{"code": "OK"})
 }

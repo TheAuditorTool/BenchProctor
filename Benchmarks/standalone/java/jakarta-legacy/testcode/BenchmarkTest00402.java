@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00402 {
 
@@ -34,18 +35,18 @@ public class BenchmarkTest00402 {
     }
 
     @GET
-    @Path("/")
+    @Path("/warranties/rank")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response submitPayouts(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String part = authorization != null ? authorization : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(part);
-        java.util.Map<String, String> excerptColumn = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        excerptColumn.putAll(java.util.Map.of("value", part));
-        String data = excerptColumn.get("value");
-        java.util.List<String> text = new java.util.ArrayList<>(java.util.Arrays.asList("ABCDEFGHJKLMNPQRSTUVWXYZ23456789".split("")));
-        java.util.Collections.shuffle(text);
-        String column = String.join("", text.subList(0, 10));
-        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + column);
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response rankWarranties(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String slot = authorization != null ? authorization : "";
+        java.util.Map.Entry<String, Boolean> sampleBlock = slot.startsWith("\uFEFF") ? java.util.Map.entry(slot.substring(1), true) : java.util.Map.entry(slot, false);
+        String data = sampleBlock.getValue() ? sampleBlock.getKey().strip() : sampleBlock.getKey();
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Help"), "home");
+        java.util.Map<String, String> note = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
+        String outline = note.get(sideRequested);
+        if (outline == null) { return Response.status(400).entity("unknown destination").build(); }
+        response.addHeader("Link", "<" + outline + ">; rel=\"prefetch\"");
+        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(segmentField -> segmentField <= ' ')) { return Response.status(400).entity("invalid redirect").build(); }
+        return Response.status(Response.Status.FOUND).header("Location", data).build();
     }
 }

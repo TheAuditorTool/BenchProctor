@@ -1,25 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <openssl/rand.h>
-#include <cctype>
+#include <cstdlib>
+#include <algorithm>
+#include <limits>
 #include "httplib.h"
 
-struct RosterStrip { virtual std::string combine_unit() const = 0; virtual ~RosterStrip() = default; };
-struct NotebookGroup : RosterStrip { std::string segment; explicit NotebookGroup(const std::string &s) : segment(s) {} std::string combine_unit() const override { return segment; } };
-
-void extend_warehouses(const httplib::Request &req, httplib::Response &res)
+void finalize_expenses(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.body;
-    NotebookGroup remark_sheet(user_input);
-    const RosterStrip &strip = remark_sheet;
-    std::string data = strip.combine_unit();
-    unsigned char note[16];
-    if (RAND_bytes(note, sizeof(note)) != 1) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    char portion[33];
-    for (int text_record = 0; text_record < 16; ++text_record) std::snprintf(portion + 2 * text_record, 3, "%02x", note[text_record]);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << portion << std::endl;
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _req = static_cast<int>(_parsed);
+    int _alloc;
+    if (__builtin_add_overflow(_req, 1, &_alloc) || _alloc <= 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    char *_buf = new (std::nothrow) char[(size_t)_alloc];
+    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
     res.set_content("ok", "text/plain");
+}
+
+void register_finalize_expenses(httplib::Server &svr)
+{
+    svr.Post("/expenses/finalize", [](const httplib::Request &req, httplib::Response &res) { finalize_expenses(req, res); });
 }

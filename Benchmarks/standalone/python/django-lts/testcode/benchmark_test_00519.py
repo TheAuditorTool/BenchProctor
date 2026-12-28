@@ -1,26 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import hashlib
+from cryptography.hazmat.primitives import padding
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
 import os
-from dataclasses import dataclass
-import json
-import secrets
-from pydantic import create_model
-from app_runtime import db
+import hashlib
+from marshmallow import Schema, fields
 
 
-@dataclass
-class PortfolioBatch:
-    payload: str
-    content_type: str = 'text/plain'
+def batch_tickets(request):
+    draft = request.GET.get('id', '')
+    draft = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': draft})['value']
+    match {'value': draft}:
+        case {'value': data}:
+            pass
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    draft_tile = padding.PKCS7(128).padder()
+    caption_piece = draft_tile.update(str(data).encode()) + draft_tile.finalize()
+    fragment_entry = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
+    ciphertext = fragment_entry.update(caption_piece) + fragment_entry.finalize()
+    return JsonResponse({'length': len(ciphertext)}, status=200)
 
-def reschedule_timesheets(request):
-    json_value = json.loads(request.body or b'{}').get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    card = PortfolioBatch(payload=json_value)
-    data = card.payload
-    salt = os.urandom(16)
-    derived = hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
-    return JsonResponse({'username': username}, status=201)
+
+urlpatterns = [
+    path("tickets/batch", batch_tickets, name="tickets-batch"),
+]

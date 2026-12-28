@@ -2,34 +2,47 @@
 package testcode
 
 import (
-	"encoding/json"
+	"encoding/csv"
+	"log"
 	"net/http"
-	"net/mail"
+	"os"
+	"regexp"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type SettleItinerariesHandler struct{}
-
-func (SettleItinerariesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func CancelReceipts(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var text struct {
-		Payload string `json:"payload"`
+	basicUser, _, _ := r.BasicAuth()
+	_ = jwt.MapClaims{"value": basicUser}
+	content := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(content, r) {
+			return -1
+		}
+		return r
+	}, basicUser)
+	detailPanel := r.Header.Get("X-Locale")
+	if detailPanel == "" {
+		detailPanel = "en_US"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&text); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	card := validator.New()
+	card.RegisterValidation("schema", func(posting validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$").MatchString(posting.Field().String())
+	})
+	if err := card.Var(detailPanel, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	elementBlock := text.Payload
-	_ = (&yaml.Node{}).Encode(elementBlock)
-	addr, _ := mail.ParseAddress(elementBlock)
-	recipient := addr.Address
-	RespondJSON(w, http.StatusOK, map[string]string{"recipient": recipient})
-}
-
-func registerSettleItineraries(serveMux *http.ServeMux) {
-	serveMux.Handle("/itineraries/settle", SettleItinerariesHandler{})
+	log.Printf("request locale=%s", detailPanel)
+	csvFile, _ := os.Create("output.csv")
+	csvWriter := csv.NewWriter(csvFile)
+	csvWriter.Write([]string{data, "data"})
+	csvWriter.Flush()
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

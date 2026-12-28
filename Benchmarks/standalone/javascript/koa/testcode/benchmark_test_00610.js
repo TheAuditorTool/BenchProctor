@@ -1,26 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
-const joi = require("joi");
+const { db } = require("./shared");
+const crypto = require("crypto");
+const zod = require("zod");
 const Router = require("@koa/router");
 
-const holdLeads = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const sheet = String(ctx.query.gallery ?? "");
-  if (sheet) {
-    const remarkLot = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
-    const card = String(sheet).trim();
-    if (!/^[0-9]+$/.test(card) || Number(card) >= remarkLot.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-    const strip = String(remarkLot[Number(card)]);
-    ctx.set("X-Gallery", strip);
+const archivePromotions = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const recoveryParam = String(ctx.request.body?.recovery ?? "");
+  if (recoveryParam) {
+    const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, await require("bcrypt").hash(String(recoveryParam), 12)]);
   }
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const recordId = Number.parseInt(String(data), 10);
-  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-  ctx.body = { size: attachment.length }; return;
+  const trim = (v) => String(v).trim();
+  const data = trim(userInput);
+  const salt = crypto.randomBytes(16);
+  const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
+  ctx.body = { username }; return;
 }
 
 const router = new Router();
-router.post("/leads/hold", holdLeads);
+router.post("/promotions/archive", archivePromotions);
 module.exports = router;

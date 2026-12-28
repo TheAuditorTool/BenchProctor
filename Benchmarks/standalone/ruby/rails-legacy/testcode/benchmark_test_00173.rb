@@ -2,8 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "rexml/document"
 
-class ResumeVehiclesController < ApplicationController
+class CreateSubscriptionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,10 +13,13 @@ class ResumeVehiclesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def resume_vehicles
-    user_input = request.headers["X-Forwarded-Host"].to_s
+  def create_subscriptions
+    user_input = request.headers["X-Forwarded-For"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
     data = "#{user_input}"
-    JSON.parse(data, create_additions: true)
-    render json: { status: "ok" }
+    snapshot = Float(data, exception: false).to_s
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + snapshot.to_s + "']")
+    render json: { found: !account.nil? }
   end
 end

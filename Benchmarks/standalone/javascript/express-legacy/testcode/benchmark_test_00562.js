@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const http = require("http");
+const express = require("express");
 
-async function splitPatients(req, res) {
-  const requestValue = req.cookies.session_token || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
+async function holdListings(req, res) {
+  const userInput = req.headers.authorization || "";
+  const notice = String(req.query.feed ?? "status");
+  const tileStack = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const sentence = tileStack.get(String(notice));
+  if (sentence === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.set("X-Feed", sentence);
   const data = userInput != null ? userInput : '';
-  if (!/^[a-zA-Z0-9 _.#%',;:\/=()|+@!\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const cell = String(data);
-  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-  exportFile.on("error", (err) => console.error("contacts export failed", err));
-  exportFile.end(cell + ",active\n");
+  http.get(data);
   res.json({ done: true });
 }
 
-module.exports = { splitPatients };
+const router = express.Router();
+router.post("/hold", (req, res, next) => holdListings(req, res).catch(next));
+module.exports = router;

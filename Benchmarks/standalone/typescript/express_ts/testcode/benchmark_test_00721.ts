@@ -1,13 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import Ajv from "ajv";
+import isoDompurify from "isomorphic-dompurify";
+import * as zod from "zod";
+import { Router } from "express";
 
-export const lockPledges = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.field as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const strip = userInput;
-  const data = (strip && strip.length > 0) ? strip : 'default';
-  res.location(String(data)).sendStatus(303); return;
+const reserveTransfers = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.authorization as string) || "";
+  const tile = zod.z.string().safeParse(requestValue);
+  const userInput = tile.success ? tile.data : requestValue;
+  const segmentGroup = userInput;
+  const data = (segmentGroup && segmentGroup.length > 0) ? segmentGroup : 'default';
+  const processed = isoDompurify.sanitize(String(data));
+  res.set("Content-Type", "text/html; charset=utf-8");
+  res.end("<section>" + processed + "</section>"); return;
 }
+
+const router = Router();
+router.post("/reserve", reserveTransfers);
+export default router;

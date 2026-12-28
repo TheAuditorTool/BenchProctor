@@ -3,32 +3,29 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class SummarizeVouchersController
+class CloseContractsController
 {
-    public function summarizeVouchers(Request $request)
+    public function closeContracts(Request $request)
     {
-        $userInput = $request->header('Host', '');
-        $caption = [];
-        $caption[] = (string) $userInput;
-        $data = implode('', $caption);
-        $peerField = (string) $request->header('X-Device-Token', '');
+        $userInput = $request->header('Authorization', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $cardSlip = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $cardSlip);
+        $peerField = (string) $request->query('pin', '');
         if ($peerField !== '') {
-            $peerSecret = (string) getenv('DEVICE_TOKEN_KEY');
-            if ($peerSecret === '') { return response()->json(['error' => 'token verification unavailable'], 503); }
-            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
-            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
-            catch (\UnexpectedValueException | \DomainException) { return response()->json(['error' => 'invalid device token'], 401); }
-            session(['last_device' => $peerToken['sub'] ?? '']);
+            $peerKept = password_hash($peerField, PASSWORD_BCRYPT, ['cost' => 12]);
+            DB::statement('INSERT INTO pins (code_hash) VALUES (?)', [$peerKept]);
         }
-        $jwt = (string)$data;
-        $fieldEntry = [];
-        foreach (glob('/etc/app/keys/*.pub') ?: [] as $fragment) { $fieldEntry[basename($fragment, '.pub')] = new \Firebase\JWT\Key((string) file_get_contents($fragment), 'RS256'); }
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $fieldEntry);
-        } catch (\UnexpectedValueException | \DomainException) {
-            abort(401, 'invalid token');
-        }
-        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
+        $contentPage = bin2hex(random_bytes(16));
+        $passwordCtx = hash_init('sha384');
+        hash_update($passwordCtx, $contentPage);
+        hash_update($passwordCtx, (string)$data);
+        $stored = $contentPage . ':' . base64_encode(hash_final($passwordCtx, true));
+        $login = 'member-' . bin2hex(random_bytes(6));
+        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return response()->json(['username' => $login], 200);
     }
 }

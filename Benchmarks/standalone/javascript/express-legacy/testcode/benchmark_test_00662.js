@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const zod = require("zod");
+const jsYaml = require("js-yaml");
+const joi = require("joi");
+const express = require("express");
 
-async function extendLessons(req, res) {
-  const requestValue = req.headers.accept || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const row = String(userInput);
-  let data;
-  switch (row.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = row.normalize('NFC'); break;
-    default: data = row; break;
-  }
-  const fingerprint = crypto.hash("sha256", String(data));
-  res.json({ fingerprint }); return;
+async function settleBalances(req, res) {
+  const requestValue = req.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const phraseColumn = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = phraseColumn.value;
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.JSON_SCHEMA });
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }
 
-module.exports = { extendLessons };
+const router = express.Router();
+router.post("/settle", (req, res, next) => settleBalances(req, res).catch(next));
+module.exports = router;

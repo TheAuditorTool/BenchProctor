@@ -3,29 +3,48 @@ package testcode
 
 import (
 	"net/http"
-	"os"
-	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-type ScheduleKitsHandler struct{}
+func ScheduleTrainings(c *gin.Context) {
+	var content struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&content); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	snapshotUnit := content.Item.Value
+	_ = validator.New().Var(snapshotUnit, "omitempty")
+	var data string
+	if snapshotUnit != "" {
+		data = snapshotUnit
+	}
+	if contract := c.GetHeader("X-Contract"); contract != "" {
+		var topic int
+		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(c.Request), contract).Scan(&topic)
+		if topic == 0 {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var contractLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&contractLabel)
+		c.Header("X-Contract-Name", contractLabel)
+	}
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
+	}
+	var docName string
+	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
+	c.Header("X-Record", docName)
+	c.JSON(200, gin.H{"code": "OK"})
+}
 
-func (ScheduleKitsHandler) handle(c *gin.Context) {
-	posting, _, _ := c.Request.BasicAuth()
-	_ = (&yaml.Node{}).Encode(posting)
-	data, _ := strings.CutPrefix(posting, "\ufeff")
-	proc, err := os.StartProcess("/bin/echo", []string{"echo", data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	procState, err := proc.Wait()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+func registerScheduleTrainings(r gin.IRouter) {
+	r.Group("/trainings").POST("/schedule", ScheduleTrainings)
 }

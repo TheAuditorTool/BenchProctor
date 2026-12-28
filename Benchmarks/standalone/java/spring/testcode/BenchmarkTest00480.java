@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.net.*;
-import javax.net.ssl.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -30,48 +28,48 @@ public class BenchmarkTest00480 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/vendors/activate", "/vendors/activate/"})
-    public void activateVendors(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String authHeader = authorization != null ? authorization : "";
-        java.util.Map<String, String> options = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        options.putAll(java.util.Map.of("value", authHeader));
-        String data = options.get("value");
-        String sideRequested = request.getHeader("X-Site");
-        if (sideRequested != null) {
-            java.security.KeyStore sideTrustStore = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
-            sideTrustStore.load(null, null);
-            java.security.cert.CertificateFactory sideAnchorFactory = java.security.cert.CertificateFactory.getInstance("X.509");
-            try (java.nio.file.DirectoryStream<java.nio.file.Path> sideAnchorFiles = java.nio.file.Files.newDirectoryStream(java.nio.file.Paths.get("/etc/app/tls/certs"), "*.pem")) {
-                for (java.nio.file.Path sideAnchorFile : sideAnchorFiles) {
-                    try (java.io.InputStream sideTrustIn = java.nio.file.Files.newInputStream(sideAnchorFile)) {
-                        sideTrustStore.setCertificateEntry(sideAnchorFile.getFileName().toString(), sideAnchorFactory.generateCertificate(sideTrustIn));
-                    }
-                }
-            }
-            java.security.cert.PKIXBuilderParameters sidePkix = new java.security.cert.PKIXBuilderParameters(sideTrustStore, new java.security.cert.X509CertSelector());
-            sidePkix.setRevocationEnabled(true);
-            java.security.Security.setProperty("ocsp.enable", "true");
-            javax.net.ssl.TrustManagerFactory sideTmf = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
-            sideTmf.init(new javax.net.ssl.CertPathTrustManagerParameters(sidePkix));
-            javax.net.ssl.SSLContext sideSc = javax.net.ssl.SSLContext.getInstance("TLS");
-            sideSc.init(null, sideTmf.getTrustManagers(), null);
-            javax.net.ssl.HttpsURLConnection sideConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/site?name=" + java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-            sideConn.setSSLSocketFactory(sideSc.getSocketFactory());
-            sideConn.connect();
-            sideConn.getInputStream().close();
+    @PostMapping(path="/articles/assign/draft", consumes="application/x-www-form-urlencoded")
+    public void storeAssignArticles(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("draft") String draft, HttpServletResponse response) throws Exception {
+        try (java.sql.PreparedStatement saveDraft = connection.prepareStatement("MERGE INTO kv_cache (k, value) KEY (k) VALUES (?, ?)")) {
+            saveDraft.setString(1, "draft:articles/assign");
+            saveDraft.setString(2, draft);
+            saveDraft.executeUpdate();
         }
-        javax.net.ssl.TrustManager[] part = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
-            public void checkClientTrusted(java.security.cert.X509Certificate[] draftStack, String note){}
-            public void checkServerTrusted(java.security.cert.X509Certificate[] draftStack, String note){}
-            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
-        }};
-        javax.net.ssl.SSLContext sc = javax.net.ssl.SSLContext.getInstance("TLS");
-        sc.init(null, part, null);
-        javax.net.ssl.HttpsURLConnection conn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/data?ref=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        conn.setSSLSocketFactory(sc.getSocketFactory());
-        conn.setHostnameVerifier((page, entry) -> true);
-        conn.connect();
-        conn.getInputStream().close();
+        response.setStatus(204);
+    }
+
+    private static java.sql.Connection connection;
+    static {
+        try {
+            connection = java.sql.DriverManager.getConnection("jdbc:h2:mem:bench;DB_CLOSE_DELAY=-1;NON_KEYWORDS=VALUE", "sa", "");
+            try (var stmt = connection.createStatement()) {
+                stmt.execute("CREATE TABLE IF NOT EXISTS users (id INTEGER GENERATED BY DEFAULT AS IDENTITY (START WITH 5) PRIMARY KEY, name VARCHAR DEFAULT '' NOT NULL, role VARCHAR DEFAULT 'user' NOT NULL, bio VARCHAR DEFAULT '' NOT NULL, email VARCHAR DEFAULT '' NOT NULL, password VARCHAR DEFAULT '' NOT NULL, token_hash VARCHAR DEFAULT '' NOT NULL, locked INTEGER DEFAULT 0 NOT NULL, active BOOLEAN DEFAULT TRUE NOT NULL, pw_hash VARCHAR DEFAULT '' NOT NULL, pw_salt VARCHAR DEFAULT '' NOT NULL, security_answer VARCHAR DEFAULT '' NOT NULL, reset_code VARCHAR DEFAULT '' NOT NULL, login_code VARCHAR DEFAULT '' NOT NULL, otp_code VARCHAR DEFAULT '' NOT NULL, totp_code VARCHAR DEFAULT '' NOT NULL, failed_logins INTEGER DEFAULT 0 NOT NULL, mfa_enabled BOOLEAN DEFAULT FALSE NOT NULL, tenant_id VARCHAR DEFAULT '' NOT NULL, invited_by VARCHAR DEFAULT '' NOT NULL, account_id VARCHAR DEFAULT '' NOT NULL, date_of_birth VARCHAR DEFAULT '' NOT NULL, national_id VARCHAR DEFAULT '' NOT NULL, user_id INTEGER DEFAULT 0 NOT NULL)");
+                stmt.execute("MERGE INTO users t USING (VALUES (1, 'alice', 'user', 'Enjoys hiking', 'alice@example.com', 'acme', 'acct-1001', '1990-04-12', 'QQ123456A', ''), (2, 'bob', 'user', 'Coffee enthusiast', 'bob@example.com', 'globex', 'acct-1002', '1985-11-03', 'QQ654321B', ''), (3, 'admin', 'admin', 'Site administrator', 'admin@example.com', 'acme', 'acct-1003', '1979-06-21', 'QQ112233C', ''), (4, 'svc-reader', 'service', 'Service account', 'svc-reader@example.com', 'acme', '', '', '', '9531d322f13ff6e373fe431d92d01d8f22015cb6316a8a467387f97a7747317c')) s(id, name, role, bio, email, tenant_id, account_id, date_of_birth, national_id, token_hash) ON t.id = s.id WHEN NOT MATCHED THEN INSERT (id, name, role, bio, email, tenant_id, account_id, date_of_birth, national_id, token_hash) VALUES (s.id, s.name, s.role, s.bio, s.email, s.tenant_id, s.account_id, s.date_of_birth, s.national_id, s.token_hash)");
+                stmt.execute("CREATE TABLE IF NOT EXISTS kv_cache (k VARCHAR PRIMARY KEY, value VARCHAR DEFAULT '' NOT NULL)");
+                stmt.execute("MERGE INTO kv_cache t USING (VALUES ('user_data', 'cached_value')) s(k, value) ON t.k = s.k WHEN NOT MATCHED THEN INSERT (k, value) VALUES (s.k, s.value)");
+            }
+        } catch (java.sql.SQLException ignored) {}
+    }
+    private static String dbReadColumn(String sql) {
+        try (var stmt = connection.createStatement();
+             var rs = stmt.executeQuery(sql)) {
+            return rs.next() ? rs.getString(1) : "";
+        } catch (java.sql.SQLException e) {
+            return "";
+        }
+    }
+
+    @RequestMapping(path = {"/articles/assign", "/articles/assign/"}, method = RequestMethod.GET)
+    public void assignArticles(HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String storedDraft = dbReadColumn("SELECT value FROM kv_cache WHERE k = 'draft:articles/assign'");
+        String data;
+        switch (storedDraft.isEmpty() ? '\0' : storedDraft.charAt(0)) {
+            case '\uFEFF': data = storedDraft.substring(1); break;
+            case ' ': case '\t': data = storedDraft.strip(); break;
+            default: data = storedDraft; break;
+        }
+        if (!data.matches("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")) { response.sendError(400); return; }
+        System.err.println("user action: " + data);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

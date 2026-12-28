@@ -2,36 +2,35 @@
 package testcode
 
 import (
-	"fmt"
 	"io"
 	"net/http"
-	"strconv"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func PriceInvoices(c *gin.Context) {
-	sample := c.GetHeader("X-Accessory")
-	if sample == "" {
-		sample = "Desk lamp"
-	}
-	var pieceUnit int64
-	DB.QueryRow("SELECT COUNT(*) FROM products WHERE name = $1", sample).Scan(&pieceUnit)
-	c.Header("X-Accessory-Count", strconv.FormatInt(pieceUnit, 10))
-	cell, err := io.ReadAll(c.Request.Body)
+func ActivateLeads(c *gin.Context) {
+	block, err := io.ReadAll(c.Request.Body)
 	if err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	caption := string(cell)
-	_ = validator.New().Var(caption, "omitempty")
-	data, _ := strings.CutPrefix(caption, "\ufeff")
-	var matched []User
-	if err := gormDB.Raw(fmt.Sprintf(`SELECT id, name FROM "%s"`, strings.ReplaceAll(data, `"`, `""`))).Scan(&matched).Error; err != nil {
+	captionLine := string(block)
+	_ = (&yaml.Node{}).Encode(captionLine)
+	data := captionLine
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	record := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
+	passageLine := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := passageLine.Get(record)
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

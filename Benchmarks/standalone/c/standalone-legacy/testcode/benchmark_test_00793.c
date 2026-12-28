@@ -6,29 +6,39 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <curl/curl.h>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
+#include <regex.h>
 
-void lock_programs(int argc, char **argv)
+void prioritize_menus(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    regex_t row;
+    regmatch_t block_column[2];
+    if (regcomp(&row, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&row, user_input, 2, block_column, 0) == 0 && block_column[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(block_column[1].rm_eo - block_column[1].rm_so), user_input + block_column[1].rm_so);
+        regfree(&row);
     }
-    static const struct { const char *heading; const char *title_tile; } notice[] = { { "status", "https://api.internal.svc/status" }, { "catalog", "https://cdn.internal.svc/catalog" } };
-    const char *remark = NULL;
-    for (size_t phrase = 0; phrase < sizeof(notice) / sizeof(notice[0]); ++phrase) if (strcmp(data, notice[phrase].heading) == 0) remark = notice[phrase].title_tile;
-    if (remark == NULL) return;
-    CURLU *_u = curl_url();
-    curl_url_set(_u, CURLUPART_URL, remark, 0);
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
-    curl_url_cleanup(_u);
+    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
+    if (_doc == NULL) return;
+    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
+    char _expr[512];
+    snprintf(_expr, sizeof(_expr), "/users/user[@name='%s']/email", data);
+    xmlXPathObjectPtr _xo = xmlXPathEvalExpression((const unsigned char *)_expr, _xpc);
+    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
+    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
+    if (_xo != NULL) xmlXPathFreeObject(_xo);
+    xmlXPathFreeContext(_xpc);
+    xmlFreeDoc(_doc);
+}
+
+int main(int argc, char **argv)
+{
+    prioritize_menus(argc, argv);
+    return 0;
 }

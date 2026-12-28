@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Scope, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import { IsString, Matches, validateSync } from "class-validator";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,28 +16,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "jobs", scope: Scope.DEFAULT })
+@Controller("payouts")
 @UseFilters(FailureFilter)
-export class ReconcileJobsController {
-  @Post("reconcile")
-  async reconcileJobs(@Body("variables") vars: { input?: string }): Promise<unknown> {
-    const requestValue = (vars?.input as string) || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const composeLot = (paragraph: string): string => paragraph.trim();
-    const data: string = composeLot(userInput);
-    class VolumeStrip {
-      @IsString()
-      @Matches(/^[a-zA-Z0-9 _.#%]+$/)
-      value!: string;
-    }
-    const pieceStack = new VolumeStrip();
-    pieceStack.value = String(data);
-    const detail = validateSync(pieceStack);
-    if (detail.length > 0) { throw new BadRequestException({error:"invalid"}); }
-    const extent = pieceStack.value;
-    fs.appendFileSync("report.csv", extent + ",ok\n");
-    return { status: "ok" };
+export class BatchPayoutsController {
+  @RequestMapping({ path: "batch", method: RequestMethod.POST })
+  async batchPayouts(@Headers("referer") referer: string, @Query("scale") scaleQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = referer || "";
+    const slot = String(scaleQuery ?? "1.5");
+    const extentPanel = parseFloat(String(slot));
+    res.set("X-Scale", String(extentPanel));
+    const data = String(userInput).split(",").map((part) => part.trim()).join(",");
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const accounts = xpath.parse("//user[name='" + data + "']").select({ node: usersDoc });
+    return { found: accounts.length };
   }
 }
+
+@Module({ controllers: [BatchPayoutsController] })
+export class BatchPayoutsModule {}

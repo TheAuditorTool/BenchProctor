@@ -6,22 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <libpq-fe.h>
 
-void price_allocations(int argc, char **argv)
+void list_periods(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[512] = "";
-    regex_t note;
-    regmatch_t title_extent[2];
-    if (regcomp(&note, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&note, user_input, 2, title_extent, 0) == 0 && title_extent[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(title_extent[1].rm_eo - title_extent[1].rm_so), user_input + title_extent[1].rm_so);
-        regfree(&note);
-    }
-    char _buf[16] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    if (_span > sizeof(_buf)) return;
-    unsigned int _sum = 0;
-    for (size_t _k = 0; _k < _span; _k++) _sum += (unsigned char)_buf[_k];
-    printf("%u\n", _sum);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    size_t block_field = 0;
+    for (; user_input[block_field] != '\0' && block_field < sizeof(data) - 1; ++block_field) data[block_field] = user_input[block_field];
+    data[block_field] = '\0';
+    PGconn *_pg = PQsetdbLogin("db", "5432", NULL, NULL, "app", "app", NULL);
+    if (PQstatus(_pg) != CONNECTION_OK) { PQfinish(_pg); return; }
+    char piece[1024];
+    snprintf(piece, sizeof(piece), "BEGIN; UPDATE users SET locked = 1 WHERE name = '%s'; DELETE FROM sessions WHERE owner = '%s'; COMMIT;", data, data);
+    PGresult *_res = PQexec(_pg, piece);
+    PQclear(_res);
+    PQfinish(_pg);
+}
+
+int main(int argc, char **argv)
+{
+    list_periods(argc, argv);
+    return 0;
 }

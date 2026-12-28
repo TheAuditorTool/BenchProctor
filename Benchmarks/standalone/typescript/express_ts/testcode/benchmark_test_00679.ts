@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
 
-export const createTrainings = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["user-agent"] as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = `${userInput}`;
-  const digest = crypto.hash("blake2b512", String(data));
-  res.json({ fingerprint: digest }); return;
+export const splitListings = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
+  const tokenParam = String(req.query.token ?? "");
+  if (tokenParam) {
+    res.append("Set-Cookie", "__Host-token=" + encodeURIComponent(String(tokenParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
+  const [data] = String(userInput).split(',');
+  res.cookie("session", data, { secure: true, httpOnly: true, sameSite: "strict" });
+  res.json({ accepted: true });
 }

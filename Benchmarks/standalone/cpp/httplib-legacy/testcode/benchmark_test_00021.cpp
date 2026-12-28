@@ -2,26 +2,23 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstring>
+#include <ctime>
 #include "httplib.h"
 
-struct ContactRecord { const char *name; const char *email; };
-struct PublishTenantsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+static std::string assemble_row(const std::string &fragment) { std::string::size_type _b = fragment.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? fragment : fragment.substr(_b); }
 
-void PublishTenantsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void rate_projects(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Origin");
-    std::string data = user_input.substr(0, 1048576);
-    char _copy[256];
-    std::snprintf(_copy, sizeof(_copy), "%s", data.c_str());
-    ContactRecord _rec = {nullptr, nullptr};
-    char *_save = nullptr;
-    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != nullptr; _kv = strtok_r(nullptr, ";", &_save)) {
-        if (std::strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
-        else if (std::strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
-    }
-    if (_rec.name != nullptr) std::cout << "contact " << _rec.name << std::endl;
-    if (_rec.email == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::puts(_rec.email);
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data = assemble_row(user_input);
+    std::tm _when = {};
+    const char *_rest = strptime(data.c_str(), "%Y-%m-%d", &_when);
+    std::fputs(_rest, stdout);
+    std::putchar('\n');
     res.set_content("ok", "text/plain");
+}
+
+void register_rate_projects(httplib::Server &svr)
+{
+    svr.Post("/projects/rate", [](const httplib::Request &req, httplib::Response &res) { rate_projects(req, res); });
 }

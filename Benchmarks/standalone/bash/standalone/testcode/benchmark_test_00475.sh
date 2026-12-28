@@ -1,13 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-show_fleets() {
-  user_input="$(cat /dev/stdin)"
-  data="${user_input:-default}"
-  fragment="${data//..\//}"
-  portion_entry=$(mktemp /var/app/staging/upload.XXXXXX)
-  echo "data" > "$portion_entry"
-  mv -- "$portion_entry" "/var/app/data/$fragment"
+unlock_memberships() {
+  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
+  data="${user_input//$'\t'/ }"
+  printf '%s' "$data" | xsltproc --nonet /etc/app/order_summary.xsl -
 }
 
-show_fleets "$@"
+unlock_memberships "$@"

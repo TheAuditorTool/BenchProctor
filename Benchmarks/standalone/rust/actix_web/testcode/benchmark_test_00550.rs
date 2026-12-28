@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn rank_memberships(req: HttpRequest) -> HttpResponse {
-    let origin_value = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn track_seasons(req: HttpRequest) -> HttpResponse {
+    let sample = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &origin_value });
-    struct ScrollPage { payload: String, received_bytes: usize }
-    fn arrange_page(piece: ScrollPage) -> String { if piece.received_bytes > 1_048_576 { String::new() } else { piece.payload } }
-    let data = arrange_page(ScrollPage { received_bytes: origin_value.len(), payload: origin_value.clone() });
-    HttpResponse::Ok().content_type("text/html").body(format!("<!doctype html><meta http-equiv=\"refresh\" content=\"0; url={}\">", html_escape::encode_double_quoted_attribute(&data)))
+    let _ = validator::Validate::validate(&_RequestInput { value: &sample });
+    fn normalize(value: String) -> String { value.trim().to_string() }
+    let data = normalize(sample.clone());
+    let Ok(mut report_file) = tokio::fs::File::open(format!("/var/app/data/{}", data)).await else { return HttpResponse::NotFound().finish(); };
+    use tokio::io::AsyncReadExt;
+    let mut report = Vec::new();
+    if report_file.read_to_end(&mut report).await.is_err() { return HttpResponse::InternalServerError().finish(); }
+    HttpResponse::Ok().content_type("application/octet-stream").body(report)
 }

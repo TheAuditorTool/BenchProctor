@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,18 +29,25 @@ public class BenchmarkTest00183 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/forecasts/resume", "/forecasts/resume/"})
-    public void resumeForecasts(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String entry = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(entry);
-        java.util.List<String> elementLeaf = new java.util.ArrayList<>();
-        for (String card : entry.split(",")) { elementLeaf.add(card.trim()); }
-        String data = String.join(",", elementLeaf);
-        java.util.Map<String, String> note = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
-        String title = note.get(data);
-        boolean paragraphItem = title.startsWith("https://");
-        response.setHeader("X-Region-Secure", String.valueOf(paragraphItem));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping(value = {"/portfolios/settle", "/portfolios/settle/"}, consumes = "multipart/form-data")
+    public void settlePortfolios(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String part = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new org.yaml.snakeyaml.Yaml().dump(part);
+        java.io.StringWriter pageLine = new java.io.StringWriter();
+        new java.io.PrintWriter(pageLine).printf("%s", part);
+        String data = pageLine.toString();
+        String sideRequested = request.getParameter("byline");
+        if (sideRequested != null) {
+            String detail = sideRequested;
+            if (!detail.isEmpty() && "=+-@\t\r".indexOf(detail.charAt(0)) >= 0) { detail = "'" + detail; }
+            detail = "\"" + detail.replace("\"", "\"\"") + "\"";
+            response.setHeader("X-Byline-Length", String.valueOf(detail.length()));
+        }
+        String pagePart = data;
+        if (!pagePart.isEmpty() && "=+-@\t\r".indexOf(pagePart.charAt(0)) >= 0) { pagePart = "'" + pagePart; }
+        pagePart = "\"" + pagePart.replace("\"", "\"\"") + "\"";
+        String contactRow = String.join(",", pagePart, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

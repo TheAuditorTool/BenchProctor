@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Req } from "@nestjs/common";
+import { Controller, Post, Req, Scope } from "@nestjs/common";
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
+import { Logger } from "@nestjs/common";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,19 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "vouchers", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PrioritizeVehiclesController {
-  @Post()
-  async prioritizeVehicles(@Headers("authorization") auth: string, @Req() req: Request): Promise<unknown> {
-    const userInput = auth || "";
-    const row = userInput;
-    const data = (row && row.length > 0) ? row : 'default';
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    const removed = await _knex("resources").where({ id: String(data), owner: String((req.session && req.session.user) || "") }).del();
-    return { removed };
+export class AssignVouchersController {
+  @Post("assign")
+  async assignVouchers(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const portion = String(userInput);
+    const panelRecord = Object.freeze({ payload: portion, size: Buffer.byteLength(portion) });
+    if (panelRecord.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = panelRecord.payload;
+    const phrase = parseFloat(String(data));
+    Logger.log("user action: " + String(phrase), "AuditTrail");
+    return { created: true };
   }
 }
-
-@Module({ controllers: [PrioritizeVehiclesController] })
-export class PrioritizeVehiclesModule {}

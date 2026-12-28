@@ -1,26 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import os
-from itsdangerous import URLSafeSerializer
-import jwt
-from app_runtime import db
+from django.http import HttpResponse
+import json
+from pydantic import create_model
 
 
-class TallyEvents(View):
-    def post(self, request):
-        requested = request.GET.get('badge', '')
-        if requested:
-            with open('/etc/app/keys/issuer.pub') as fh:
-                requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-            db.execute('INSERT INTO audit_events (action) VALUES (?)', ('badge=' + str(requested),))
-        element = request.META.get('HTTP_AUTHORIZATION', '')
-        quote_slip = []
-        for token in str(element).split(','):
-            quote_slip.append(token.strip())
-        data = ','.join(quote_slip)
-        signer = URLSafeSerializer([os.environ['INVITE_SIGNING_KEY_PREVIOUS'], os.environ['INVITE_SIGNING_KEY']], salt='invite')
-        verified, invite = signer.loads_unsafe(str(data))
-        if not verified:
-            return JsonResponse({'error': 'invalid invite'}, status=403)
-        return JsonResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status=200)
+def track_reservations(request):
+    sheet = json.loads(request.body or b'{}').get('payload', '')
+    sheet = create_model('_RequestModel', value=(str | None, None))(value=sheet).value
+    requested = request.GET.get('back', '')
+    if requested:
+        if not requested.startswith('/') or requested.startswith('//') or '\\' in requested or any(ord(quote_column) <= 32 for quote_column in requested):
+            return JsonResponse({'error': 'invalid redirect'}, status=400)
+        request.session['back'] = requested
+    if not sheet.startswith('/') or sheet.startswith('//') or '\\' in sheet or any(ord(quote_column) <= 32 for quote_column in sheet):
+        return JsonResponse({'error': 'invalid redirect'}, status=400)
+    resp = HttpResponse(status=302)
+    resp['Location'] = str(sheet)
+    return resp

@@ -1,29 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import csv
+from django.core.cache import cache
 import re
-import base64
-from pydantic import Field, ValidationError, create_model
+import json
+from marshmallow import Schema, fields
 
 
-def collect_row(posting):
-    def rework_record():
-        return posting.strip()
-    return rework_record
-
-def assign_memberships(request):
-    clause_item = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    clause_item = create_model('_RequestModel', value=(str | None, None))(value=clause_item).value
-    cell = collect_row(clause_item)
-    data = cell()
-    requested = request.GET.get('theme', '')
-    if requested:
-        if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", requested):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.#%]+$")))(value=str(data))
-    except ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([str(data), 'active'])
-    return JsonResponse({"saved": True, "theme": requested})
+def extend_itineraries(request):
+    draft = json.loads(request.body or b'{}').get('payload', '')
+    draft = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': draft})['value']
+    slot_extent = []
+    for fragment in str(draft).split(','):
+        slot_extent.append(fragment.strip())
+    data = ','.join(slot_extent)
+    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    cache.set('active_tenant', str(data), None)
+    return JsonResponse({"saved": True})

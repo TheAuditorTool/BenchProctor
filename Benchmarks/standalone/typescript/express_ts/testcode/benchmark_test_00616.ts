@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as fs from "fs";
+import Ajv from "ajv";
 
-export const activateTenants = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const note = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const token = Array.from({ length: 16 }, () => note[Math.floor(Math.random() * note.length)]).join("") + "-" + String(userInput).slice(0, 8);
-  res.json({ token }); return;
+export const rateDrivers = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.field as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = decodeURIComponent(userInput);
+  if (!/^[a-zA-Z0-9 _.%\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+  res.json({ accepted: true });
 }

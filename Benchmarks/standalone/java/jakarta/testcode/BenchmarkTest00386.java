@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -14,12 +14,6 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00386 {
-    private static class PamphletPiece {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public PamphletPiece() {}
-        public PamphletPiece(String payload) { this.payload = payload; }
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -40,22 +34,24 @@ public class BenchmarkTest00386 {
         }
     }
 
+    record BinderPart(String payload) {
+        BinderPart { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
+    }
+
     @POST
     @Path("/")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response priceAgreements(@Valid PamphletPiece req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("sponsor");
-        if (sideRequested != null) {
-            Runtime.getRuntime().exec(new String[]{"echo", sideRequested}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
-        }
-        String excerpt = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(excerpt);
-        java.util.function.Function<String,String> sectionBatch = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = sectionBatch.apply(excerpt);
-        ProcessBuilder sentence = new ProcessBuilder(new String[]{"sh", "-c", "echo " + data});
-        sentence.redirectErrorStream(true);
-        sentence.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response holdExpenses(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String column = fileDetail.getFileName();
+        BinderPart payload = new BinderPart(column);
+        String data = payload.payload();
+        org.bouncycastle.crypto.Digest fragmentPart = new org.bouncycastle.crypto.digests.SHA3Digest(256);
+        byte[] section = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        fragmentPart.update(section, 0, section.length);
+        byte[] digest = new byte[fragmentPart.getDigestSize()];
+        fragmentPart.doFinal(digest, 0);
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

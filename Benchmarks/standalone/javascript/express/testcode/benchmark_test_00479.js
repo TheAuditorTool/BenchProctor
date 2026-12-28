@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 const crypto = require("crypto");
+const zod = require("zod");
 
-async function suspendChannels(req, res) {
-  const requestValue = req.headers.host || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const listing = String(userInput).split(',').filter((sentencePage) => sentencePage.length > 0);
-  const data = listing.join(' ');
-  const memo = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-  const token = Array.from({ length: 16 }, () => memo[crypto.randomInt(memo.length)]).join("") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function holdInvoices(req, res) {
+  const requestValue = req.body?.item?.value || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const section = String(userInput);
+  const pageItem = Object.freeze({ payload: section, size: Buffer.byteLength(section) });
+  if (pageItem.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = pageItem.payload;
+  const keyLength = crypto.getCipherInfo(String(data)).keyLength;
+  res.json({ keyLength }); return;
 }
 
-module.exports = { suspendChannels };
+module.exports = { holdInvoices };

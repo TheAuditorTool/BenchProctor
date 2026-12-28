@@ -4,21 +4,26 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/addresses/finalize', methods: ['POST'])]
-class FinalizeAddressesController
+#[Route(name: 'plans_', path: '/plans')]
+class NotifyPlansController
 {
-    public function __invoke(Request $request)
+    #[Route('/notify', methods: ['POST'])]
+    public function notifyPlans(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        $data = str_replace("\0", '', $userInput);
-        $peerField = (string) $request->query->get('unit', 'metric');
-        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $data . "']");
-        return new JsonResponse(['unit' => $peerField, 'matches' => $nodes === false ? 0 : $nodes->length], 200);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = sprintf('%s', $userInput);
+        $passage = (string) getenv('JWT_SIGNING_KEY');
+        if ($passage === '') { throw new HttpException(503, 'token verification unavailable'); }
+        $tileLeaf = new \Firebase\JWT\Key($passage, 'HS256');
+        try {
+            $claims = (array) \Firebase\JWT\JWT::decode((string)$data, $tileLeaf);
+        } catch (\UnexpectedValueException | \DomainException) {
+            throw new HttpException(401, 'invalid token');
+        }
+        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

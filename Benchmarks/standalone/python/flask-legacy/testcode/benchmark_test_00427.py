@@ -1,25 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from flask import Blueprint, request, jsonify
-from flask import session
-import subprocess
-from marshmallow import Schema, fields
+import hashlib
+from flask import request, jsonify
+import jsonschema
 
 
-bp = Blueprint("merge_bids", __name__)
-
-
-@bp.post("/merge", endpoint="bids_merge")
-def merge_bids():
-    requested = request.args.get('tab', '')
-    if requested:
-        if not re.fullmatch("^[a-zA-Z0-9_.%]+$", requested):
-            return jsonify({'error': 'forbidden'}), 400
-        session['tab'] = requested
-    heading = request.headers.get('User-Agent', '')
-    heading = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': heading})['value']
-    data = str(heading).replace('\x00', '')
-    if data not in ('ls', 'cat', 'date', 'whoami'):
-        return jsonify({'error': 'forbidden'}), 403
-    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
-    return jsonify({"result": "success"})
+def suspend_collections():
+    column = request.files['upload'].filename
+    _request_doc = {'value': column}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    column = _request_doc['value']
+    pending = list(str(column).split(','))
+    collected = []
+    while pending:
+        collected.append(pending.pop(0).strip())
+    data = ','.join(collected)
+    digest = hashlib.new('sha3_256', str(data).encode()).hexdigest()
+    return jsonify({'digest': str(digest)}), 200

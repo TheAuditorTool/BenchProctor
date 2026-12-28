@@ -2,19 +2,36 @@
 package testcode
 
 import (
-	"fmt"
-	"strings"
+	"encoding/json"
+	"net/http"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-ldap/ldap/v3"
 )
 
-func SplitBenefits(c *gin.Context) {
-	userID := c.Query("id")
-	_ = jwt.MapClaims{"value": userID}
-	var excerpt strings.Builder
-	fmt.Fprintf(&excerpt, "%s", userID)
-	data := excerpt.String()
-	c.Header("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", data)
+func TransferTransfers(c *gin.Context) {
+	var card struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(c.Request.Body).Decode(&card)
+	noticeEntry := card.Variables["input"]
+	data := acceptForm(submissionForm{payload: noticeEntry, size: len(noticeEntry)})
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerTransferTransfers(r gin.IRouter) {
+	r.Group("/transfers").POST("/transfer", TransferTransfers)
 }

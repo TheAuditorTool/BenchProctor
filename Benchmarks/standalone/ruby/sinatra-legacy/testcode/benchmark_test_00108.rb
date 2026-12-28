@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "redis"
 
-class RankDonations < Sinatra::Base
+class SplitDiscounts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,16 +16,15 @@ class RankDonations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/donations/rank") do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    block = []
-    user_input.to_s.split(',', -1).each { |paragraph_slip| block << paragraph_slip.strip }
-    data = block.join(',')
-    peer_field_value = (params[:compact] || "yes").to_s
-    page = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
-    Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).set("tenant:verified_name", data.to_s)
+  post "/discounts/split" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    content = { "value" => user_input }
+    data = content.fetch("value", "")
+    cookie_value = Rack::Utils.escape(data.to_s)
+    headers["Set-Cookie"] = "session=" + cookie_value + "; Path=/; HttpOnly; SameSite=Strict"
+    peer_field_value = (request.env["HTTP_X_THEME"] || "light").to_s
+    response.set_cookie("__Host-theme", { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax })
     content_type :json
-    JSON.generate({ status: "ok", compact: page })
+    JSON.generate({ status: "ok" })
   end
 end

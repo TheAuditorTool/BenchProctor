@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
-const zod = require("zod");
-const Router = require("@koa/router");
+const joi = require("joi");
 
-const reserveContracts = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = `${userInput}`;
-  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.JSON_SCHEMA });
-  ctx.body = { title: String(reportSpec?.title ?? "") }; return;
+const closeLessons = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const column = String(ctx.query.back ?? "/");
+  const sentenceExtent = String(column);
+  if (!sentenceExtent.startsWith("/") || sentenceExtent.startsWith("//") || sentenceExtent.includes("\\") || /[\x00-\x20]/.test(sentenceExtent)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
+  ctx.set("X-Back", sentenceExtent);
+  const listing = [];
+  listing.push(String(userInput));
+  const data = listing.join("");
+  const subjectTile = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const snapshotColumn = subjectTile.get(String(data));
+  if (snapshotColumn === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
+  ctx.set("Location", String(snapshotColumn));
+  ctx.status = 302;
 }
 
-const router = new Router();
-router.post("/contracts/reserve/:id", reserveContracts);
-module.exports = router;
+module.exports = closeLessons;

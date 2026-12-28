@@ -1,25 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
+import os
+from pathlib import Path
 from flask import request, jsonify
-from marshmallow import Schema, fields
+import jsonschema
+from app_runtime import db
 
 
-def pause_invoices():
-    multipart_value = request.form.get('multipart_field', '')
-    multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
-    def derive_lot(summary):
-        return summary.strip()
-    data = derive_lot(multipart_value)
-    excerpt_strip = str(data).split(',')
-    count = np.int16(0)
-    try:
-        with np.errstate(over='raise'):
-            for subject in excerpt_strip:
-                count = count + np.int16(1)
-    except (FloatingPointError, OverflowError):
-        return jsonify({'error': 'too many items'}), 400
-    return jsonify({'count': int(count)}), 200
+def show_products():
+    requested = request.args.get('manifest', 'config.json')
+    entry = Path('/var/app/data').resolve()
+    checked_path = (entry / requested).resolve()
+    if entry not in checked_path.parents:
+        return jsonify({'error': 'forbidden'}), 403
+    requested = os.path.exists(checked_path)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('manifest=' + str(requested),))
+    section_sheet = request.files['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': section_sheet}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    section_sheet = _request_doc['value']
+    data = '%s' % (section_sheet,)
+    os.replace('/var/app/uploads/incoming.tmp', '/var/app/data/' + str(data))
+    return jsonify({"result": "success"})
 
 
 def init_app(app):
-    app.add_url_rule("/invoices/pause", view_func=pause_invoices, methods=["POST"])
+    app.add_url_rule("/products/show", view_func=show_products, methods=["POST"])

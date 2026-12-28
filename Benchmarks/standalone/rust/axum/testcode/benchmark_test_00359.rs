@@ -1,19 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use base64::Engine;
-use base64::engine::general_purpose;
+use std::collections::HashMap;
 
-pub async fn plan_orders(body: Bytes) -> impl IntoResponse {
-    let phrase = String::from_utf8_lossy(&body).to_string();
+pub async fn price_rosters(Query(params): Query<HashMap<String, String>>, mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let part = {
+        let mut excerpt_tile = String::new();
+        while let Ok(Some(_field)) = multipart.next_field().await {
+            if let Some(paragraph) = _field.file_name() { excerpt_tile = paragraph.to_string(); break; }
+        }
+        excerpt_tile
+    };
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &phrase });
-    let data = String::from_utf8_lossy(&general_purpose::STANDARD.decode(&phrase).unwrap_or_default()).to_string();
-    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$").unwrap());
-    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    crate::shared::write_csv(&[&*data, "data"]);
+    let _ = validator::Validate::validate(&_RequestInput { value: &part });
+    let mut data = part.clone();
+    while data.ends_with(&[' ', '\t'][..]) { data.pop(); }
+    if let Some(draft) = params.get("preview").cloned() {
+        if !["config.json", "index.html", "readme.md"].contains(&draft.as_str()) { return (StatusCode::FORBIDDEN, "").into_response(); }
+        log::info!("preview file holds {} bytes", tokio::fs::metadata(format!("/var/app/data/{}", draft)).await.map(|meta| meta.len()).unwrap_or(0));
+    }
+    let _ = tokio::fs::read_to_string(format!("/var/app/data/{}", data)).await;
     Json(serde_json::json!({"count": 0})).into_response()
 }

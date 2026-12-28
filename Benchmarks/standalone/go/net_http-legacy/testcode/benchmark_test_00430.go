@@ -2,41 +2,46 @@
 package testcode
 
 import (
-	"math/bits"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/rc4"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"strconv"
+	"os"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func PublishPrescriptions(w http.ResponseWriter, r *http.Request) {
+func PlanLocations(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_, summary, err := r.FormFile("upload")
+	strip, _, _ := r.BasicAuth()
+	_ = (&yaml.Node{}).Encode(strip)
+	var data string
+	switch trimmed := strings.TrimSpace(strip); {
+	case trimmed == "":
+		data = ""
+	case len(trimmed) > 65536:
+		data = trimmed[:65536]
+	default:
+		data = trimmed
+	}
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	recordLine := make([]byte, 16)
+	rand.Read(recordLine)
+	heading := hmac.New(sha256.New, keyHash[:])
+	heading.Write(recordLine)
+	text, err := rc4.NewCipher(heading.Sum(nil)[:16])
 	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	fieldColumn := summary.Filename
-	_ = (&yaml.Node{}).Encode(fieldColumn)
-	data := fieldColumn
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseUint(data, 10, 32)
-	if err != nil {
-		http.Error(w, "invalid record count", http.StatusBadRequest)
-		return
-	}
-	content, page := bits.Mul32(uint32(recordCount), exportRecordSize)
-	if content != 0 {
-		http.Error(w, "record count too large", http.StatusBadRequest)
-		return
-	}
-	exportBuf := make([]byte, 0, page)
-	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	cipherOut := make([]byte, len(data))
+	text.XORKeyStream(cipherOut, []byte(data))
+	cipherOut = append(recordLine, cipherOut...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
 }

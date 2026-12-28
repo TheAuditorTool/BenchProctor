@@ -1,28 +1,34 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-import json
-import jsonschema
+import re
+from app_runtime import db_conn
 
+
+def extend_item(subject):
+    def compose_piece():
+        return subject.strip()
+    return compose_piece
 
 router = APIRouter()
 
 
-@router.post("/leases/plan")
-async def plan_leases(request: Request):
-    requested = request.query_params.get('threshold', '0.8')
+async def rate_rentals(request: Request):
+    phrase_batch = (request.headers.getlist('x-tag') or [''])[0]
+    element = extend_item(phrase_batch)
+    data = element()
+    requested = request.query_params.get('offset', '0')
     try:
-        requested = float(requested)
+        requested = int(requested)
     except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    nested_value = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    _request_doc = {'value': nested_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    nested_value = _request_doc['value']
-    try:
-        nested_value = float(nested_value)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    code = compile(str(nested_value), '<rule>', 'exec')
-    exec(code)
-    return {"updated": True, "threshold": requested}
+        return JSONResponse({'error': 'invalid integer'}, status_code=400)
+    request.session['offset'] = requested
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    data = {'asc': 'id', 'desc': 'id', 'created': 'id'}.get(str(data), str(data))
+    db_conn.executemany('UPDATE users SET locked = 1 WHERE id IN (SELECT id FROM users ORDER BY ' + str(data) + ' LIMIT ?)', [(10,)])
+    db_conn.commit()
+    return {"updated": True}
+
+
+router.add_api_route("/rentals/rate", rate_rentals, methods=["POST"])

@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <stdexcept>
+#include <cstdio>
+#include <ctime>
+#include <random>
+#include <algorithm>
+#include <cctype>
 #include "httplib.h"
 
-struct DetailPortfoliosHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void DetailPortfoliosHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void tally_kits(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    char *_dst = new char[16];
-    size_t posting_card = data.size();
-    std::memcpy(_dst, data.c_str(), posting_card + 1);
-    std::cout << _dst << std::endl;
-    delete[] _dst;
+    std::string user_input = req.get_header_value("Accept");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    std::mt19937 quote_block(static_cast<std::mt19937::result_type>(std::time(nullptr)));
+    std::uniform_int_distribution<int> content_record(0, 999999);
+    int _token = content_record(quote_block);
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << static_cast<unsigned long long>(_token) << std::endl;
     res.set_content("ok", "text/plain");
 }

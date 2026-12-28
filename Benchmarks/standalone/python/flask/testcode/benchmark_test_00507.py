@@ -1,28 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import xml.etree.ElementTree as ET
-import re
-from flask import Blueprint, request, jsonify
-import functools
+import lxml.html
+import html
+from flask import request
 from app_runtime import db
 
 
-bp = Blueprint("rank_vendors", __name__)
+def batch_packages():
+    title_tile = request.headers.get('Accept', '')
+    parts = str(title_tile).split(',')
+    data = ' '.join(parts)
+    requested = request.args.get('signature', '')
+    if requested:
+        requested = html.escape(requested)
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('signature=' + str(requested),))
+    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+    return lxml.html.tostring(fragment, encoding='unicode'), 200, {'Content-Type': 'text/html'}
 
 
-@bp.post("/vendors/rank")
-def rank_vendors():
-    fragment = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:rank_vendors',)) or {'value': ''})['value']
-    heading_slip = functools.partial(''.join, [str(fragment)])
-    data = heading_slip()
-    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    tree = ET.parse('/var/app/data/users.xml')
-    node = tree.find(".//user[@name='" + str(data) + "']")
-    return jsonify({'found': node is not None}), 200
-
-
-@bp.post("/vendors/rank/draft")
-def store_rank_vendors():
-    phrase = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:rank_vendors', phrase))
-    return jsonify({'saved': True}), 200
+def init_app(app):
+    app.add_url_rule("/packages/batch", view_func=batch_packages, methods=["POST"])

@@ -1,28 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <algorithm>
+#include <regex>
 #include "httplib.h"
 
-struct ValueSource { virtual std::string get() const = 0; virtual ~ValueSource() = default; };
-struct HeldValue : ValueSource { std::string v; explicit HeldValue(const std::string &s) : v(s) {} std::string get() const override { return v; } };
+struct PlanRegistrationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void price_addresses(const httplib::Request &req, httplib::Response &res)
+void PlanRegistrationsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.matches[1].str();
-    HeldValue _held(user_input);
-    const ValueSource &_vs = _held;
-    std::string data = _vs.get();
-    const char _buf[16] = "fixedcontent12";
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    if (_span > sizeof(_buf)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    const char *record = std::find(_buf, _buf + _span, '\n');
-    std::cout << (record != _buf + _span ? "line" : "fragment") << std::endl;
-    res.set_content("ok", "text/plain");
-}
-
-void register_price_addresses(httplib::Server &svr)
-{
-    svr.Post("/addresses/price/(.+)", [](const httplib::Request &req, httplib::Response &res) { price_addresses(req, res); });
+    std::string user_input = req.get_header_value("X-Forwarded-Host");
+    static const std::regex _hw("^https?://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com).*$");
+    if (user_input.size() > 2048 || !std::regex_match(user_input, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string snapshot = user_input;
+    std::string::size_type _host_at = snapshot.find("://");
+    std::string::size_type _path_at = snapshot.find('/', _host_at == std::string::npos ? 0 : _host_at + 3);
+    std::string _target = _path_at == std::string::npos ? std::string("/") : snapshot.substr(_path_at);
+    httplib::Client _cli(snapshot.substr(0, _path_at));
+    auto _reply = _cli.Get(_target);
+    if (_reply) res.set_content(_reply->body, "text/plain");
 }

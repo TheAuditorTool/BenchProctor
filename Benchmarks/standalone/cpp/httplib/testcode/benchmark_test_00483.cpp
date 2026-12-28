@@ -1,16 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <chrono>
-#include <cctype>
+#include <spawn.h>
+#include <sys/wait.h>
 #include "httplib.h"
 
-void notify_tickets(const httplib::Request &req, httplib::Response &res)
+void duplicate_shifts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Origin");
-    std::string data = user_input.substr(0, 1048576);
-    long long draft = std::chrono::duration_cast<std::chrono::microseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << draft << std::endl;
+    std::string user_input = req.body;
+    std::string data;
+    data.reserve(user_input.size());
+    for (char chunk : user_input) { if (chunk == '\0') break; data.push_back(chunk); }
+    const char *_sp_argv[] = { "/usr/bin/grep", "--", data.c_str(), nullptr };
+    char *const _sp_env[] = { nullptr };
+    pid_t _pid;
+    if (posix_spawn(&_pid, "/usr/bin/grep", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
     res.set_content("ok", "text/plain");
+}
+
+void register_duplicate_shifts(httplib::Server &svr)
+{
+    svr.Post("/shifts/duplicate", [](const httplib::Request &req, httplib::Response &res) { duplicate_shifts(req, res); });
 }

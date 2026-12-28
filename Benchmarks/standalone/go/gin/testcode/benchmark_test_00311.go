@@ -2,72 +2,39 @@
 package testcode
 
 import (
-	"crypto/hmac"
+	"bytes"
+	cryptorand "crypto/rand"
 	"crypto/sha256"
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
+	"encoding/hex"
+	"math/rand/v2"
 	"net/http"
-	"os"
-	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ResumeLots(c *gin.Context) {
-	outline, err := c.FormFile("upload")
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+func ReviewPickups(c *gin.Context) {
+	portion := c.Param("id")
+	var headingPanel bytes.Buffer
+	headingPanel.WriteString(portion)
+	data := headingPanel.String()
+	var element [32]byte
+	if _, err := cryptorand.Read(element[:]); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	passageCard := outline.Filename
-	_, _ = bson.Marshal(bson.M{"value": passageCard})
-	var data string
-	if len(passageCard) > 0 {
-		data = passageCard
-	} else {
-		data = "default"
-	}
-	if shipment := c.GetHeader("X-Shipment-Token"); shipment != "" {
-		shipmentAttributes := jwt.MapClaims{}
-		shipmentSecret := os.Getenv("JWT_SIGNING_KEY")
-		if shipmentSecret == "" {
-			c.String(http.StatusServiceUnavailable, "token signing is not configured")
-			return
-		}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(shipment, shipmentAttributes, func(*jwt.Token) (interface{}, error) { return []byte(shipmentSecret), nil })
-		if err != nil {
-			c.String(http.StatusUnauthorized, "invalid token")
-			return
-		}
-		c.Header("X-Parcel", fmt.Sprint(shipmentAttributes["parcel"]))
-	}
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		c.String(http.StatusUnauthorized, "malformed token")
+	passage := rand.NewChaCha8(element)
+	field := make([]byte, 32)
+	passage.Read(field)
+	resetToken := hex.EncodeToString(field)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	chunk := os.Getenv("JWT_SIGNING_KEY")
-	if chunk == "" {
-		c.String(http.StatusServiceUnavailable, "token signing is not configured")
-		return
-	}
-	mac := hmac.New(sha256.New, []byte(chunk))
-	mac.Write([]byte(tokenParts[0] + "." + tokenParts[1]))
-	given, _ := base64.RawURLEncoding.DecodeString(tokenParts[2])
-	hmac.Equal(mac.Sum(nil), given)
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
-	if err != nil {
-		c.String(http.StatusUnauthorized, "malformed token")
-		return
-	}
-	claims := map[string]any{}
-	json.Unmarshal(payload, &claims)
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	c.JSON(http.StatusOK, map[string]string{"reset": "sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }
 
-func registerResumeLots(r gin.IRouter) {
-	r.Group("/lots").POST("/resume", ResumeLots)
+func registerReviewPickups(r gin.IRouter) {
+	r.Group("/pickups").POST("/review/:id", ReviewPickups)
 }

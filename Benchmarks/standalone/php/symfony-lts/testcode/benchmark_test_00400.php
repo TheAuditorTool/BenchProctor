@@ -4,24 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Validator\Validation;
 
-class ReconcileWarrantiesController
+class RankRentalsController
 {
-    public function reconcileWarranties(Connection $conn)
+    #[Route(path: '/rentals/rank', name: 'rentals_rank', methods: ['POST'])]
+    public function rankRentals(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ReconcileWarranties']) ?: '';
-        $data = sprintf('%s', $userInput);
-        $entry = (string) getenv('PAYLOAD_MAC_KEY');
-        [$pageStack, $card] = array_pad(explode('.', (string)$data, 2), 2, '');
-        if ($entry === '' || !hash_equals(hash_hmac('sha256', $card, $entry), $pageStack)) { return new JsonResponse(['error' => 'payload signature mismatch'], 403); }
-        unserialize($card);
-        return new JsonResponse(["committed" => true]);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ReconcileWarranties', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = "{$userInput}";
+        $peerField = (string) $request->query->get('sort', 'name');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $data . "']");
+        return new JsonResponse(['sort' => $peerField, 'matches' => $nodes === false ? 0 : $nodes->length], 200);
     }
 }

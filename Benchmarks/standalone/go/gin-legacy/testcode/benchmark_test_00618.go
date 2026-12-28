@@ -2,49 +2,39 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"fmt"
-	"io/ioutil"
 	"net/http"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/bcrypt"
 	"gopkg.in/yaml.v3"
 )
 
-func PriceProducts(c *gin.Context) {
-	rawBytes, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
+func CreateCollections(c *gin.Context) {
+	var page struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&page); err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	data := rawBody
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	if pin := c.GetHeader("X-Pin"); pin != "" {
-		tile, err := bcrypt.GenerateFromPassword([]byte(pin), bcrypt.DefaultCost)
-		if err != nil {
-			c.String(http.StatusInternalServerError, err.Error())
-			return
+	outlineField := page.Item.Value
+	_ = (&yaml.Node{}).Encode(outlineField)
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
 		}
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(tile))
-	}
-	listingBatch, err := bcrypt.GenerateFromPassword([]byte(data), bcrypt.DefaultCost)
+		return r
+	}, outlineField)
+	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "malformed order")
 		return
 	}
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(listingBatch))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
-}
-
-func registerPriceProducts(r gin.IRouter) {
-	r.Group("/products").POST("/price", PriceProducts)
+	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
+	orderTotal := totalNode.InnerText()
+	c.JSON(http.StatusOK, map[string]string{"total": orderTotal})
 }

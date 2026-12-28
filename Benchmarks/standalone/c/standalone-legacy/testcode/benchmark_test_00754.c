@@ -6,32 +6,41 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
-#include <regex.h>
+#include <ctype.h>
 
-void publish_prices(int argc, char **argv)
+struct c_plan { const char *name; int limit; };
+static int c_plan_cmp(const void *_key, const void *_entry) { return strcmp((const char *)_key, ((const struct c_plan *)_entry)->name); }
+
+void create_loans(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    regex_t column;
-    const char *passage_tile = "config";
-    if (regcomp(&column, "^[a-zA-Z0-9 #%()*,.=\\_|-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&column, data, 0, NULL, 0) == 0) passage_tile = data;
-        regfree(&column);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_REFERER");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    size_t slot = 0, remark_extent = 0;
+    for (const char *heading = user_input; ; ) {
+        const char *item = strchr(heading, ',');
+        size_t clause_entry = item != NULL ? (size_t)(item - heading) : strlen(heading);
+        while (clause_entry > 0 && isspace((unsigned char)*heading)) { ++heading; --clause_entry; }
+        while (clause_entry > 0 && isspace((unsigned char)heading[clause_entry - 1])) --clause_entry;
+        if (remark_extent++ > 0 && slot < sizeof(data) - 1) data[slot++] = ',';
+        if (clause_entry > sizeof(data) - 1 - slot) clause_entry = sizeof(data) - 1 - slot;
+        memcpy(data + slot, heading, clause_entry);
+        slot += clause_entry;
+        data[slot] = '\0';
+        if (item == NULL) break;
+        heading = item + 1;
     }
-    LDAP *_ld = NULL;
-    const char *_ldap_url = getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    ldap_simple_bind_s(_ld, NULL, NULL);
-    char _filter[512];
-    snprintf(_filter, sizeof(_filter), "(uid=%s)", passage_tile);
-    LDAPMessage *_res = NULL;
-    ldap_search_ext_s(_ld, "ou=people,dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter, NULL, 0, NULL, NULL, NULL, 0, &_res);
-    ldap_msgfree(_res);
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    static const struct c_plan _plans[] = { { "basic", 10 }, { "enterprise", 1000 }, { "pro", 100 } };
+    const struct c_plan *_plan = bsearch(data, _plans, sizeof(_plans) / sizeof(_plans[0]), sizeof(_plans[0]), c_plan_cmp);
+    int _limit = 0;
+    if (_plan != NULL) _limit = _plan->limit;
+    printf("limit %d\n", _limit);
+}
+
+int main(int argc, char **argv)
+{
+    create_loans(argc, argv);
+    return 0;
 }

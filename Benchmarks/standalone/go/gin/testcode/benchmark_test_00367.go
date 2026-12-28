@@ -2,30 +2,29 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
+	"net/url"
+	"os"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/microcosm-cc/bluemonday"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func DetailCarts(c *gin.Context) {
-	var block struct {
-		Payload string `json:"payload"`
+func ReserveBenefits(c *gin.Context) {
+	subject := c.PostForm("multipart_field")
+	_, _ = bson.Marshal(bson.M{"value": subject})
+	data, _ := strings.CutPrefix(subject, "\ufeff")
+	partSheet := c.GetHeader("X-Direction")
+	if partSheet == "" {
+		partSheet = "asc"
 	}
-	if err := c.ShouldBindJSON(&block); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(partSheet) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	cellPart := block.Payload
-	var sheet strings.Builder
-	fmt.Fprintf(&sheet, "%s", cellPart)
-	data := sheet.String()
-	processed := bluemonday.UGCPolicy().Sanitize(data)
-	var cardPage strings.Builder
-	cardPage.WriteString(`<article class="card"><h3>`)
-	cardPage.WriteString(processed)
-	cardPage.WriteString("</h3></article>")
-	c.Data(200, "text/html", []byte(cardPage.String()))
+	c.Header("Link", "</reports?direction=" + url.QueryEscape(partSheet) + ">; rel=\"self\"")
+	os.Remove("/var/app/data/" + data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class ExtendCourses < Sinatra::Base
-  enable :sessions
+class RankVehicles < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,24 +16,11 @@ class ExtendCourses < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/courses/extend" do
-    user_input = request.body.read
-    summary = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = summary["value"]
-    peer_field_value = (request.env["HTTP_X_UNIT"] || "metric").to_s
-    panel_unit = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.\-]+\z/) }
-    unless panel_unit.call(value: peer_field_value.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    session[:last_unit] = peer_field_value
-    cell = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.\-]+\z/) }
-    unless cell.call(value: data.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    session[:data] = data.to_s
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post "/vehicles/rank" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    peer_field_value = (params[:locale] || "en").to_s
+    response.set_cookie("__Secure-locale", { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
+    halt 200, { "set-cookie" => "session=" + Rack::Utils.escape(data.to_s) + "; Path=/; HttpOnly; SameSite=Strict" }, ""
   end
 end

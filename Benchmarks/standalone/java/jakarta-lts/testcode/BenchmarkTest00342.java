@@ -5,14 +5,12 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/patients")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00342 {
 
@@ -35,23 +33,27 @@ public class BenchmarkTest00342 {
         }
     }
 
-    record RegisterPanel(String payload) {
-        RegisterPanel { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
     @POST
-    @Path("/lock")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response lockPatients(@jakarta.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String item = multipartField != null ? multipartField : "";
-        RegisterPanel payload = new RegisterPanel(item);
-        String data = payload.payload();
+    public Response transferMilestones(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String piece = field != null ? field : "";
+        String data;
+        switch (piece.isEmpty() ? '\0' : piece.charAt(0)) {
+            case '\uFEFF': data = piece.substring(1); break;
+            case ' ': case '\t': data = piece.strip(); break;
+            default: data = piece; break;
+        }
         byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        javax.crypto.Cipher elementSlip = javax.crypto.Cipher.getInstance("DES/CBC/PKCS5Padding");
-        elementSlip.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(dataKey, 0, 8, "DES"));
-        javax.crypto.SealedObject sample = new javax.crypto.SealedObject(data, elementSlip);
-        response.setHeader("X-Sealed-With", sample.getAlgorithm());
+        byte[] noteBatch = new byte[12]; new java.security.SecureRandom().nextBytes(noteBatch);
+        org.bouncycastle.crypto.modes.GCMModeCipher column = org.bouncycastle.crypto.modes.GCMBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance());
+        column.init(true, new org.bouncycastle.crypto.params.AEADParameters(new org.bouncycastle.crypto.params.KeyParameter(dataKey), 128, noteBatch));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[column.getOutputSize(plain.length)];
+        int page = column.processBytes(plain, 0, plain.length, sealed, 0);
+        column.doFinal(sealed, page);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -35,23 +35,16 @@ public class BenchmarkTest00415 {
 
     @POST
     @Path("/")
-    @Consumes(MediaType.APPLICATION_XML)
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response submitReturns(@javax.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String text = xmlBody;
-        new org.yaml.snakeyaml.Yaml().dump(text);
-        String data;
-        switch (text.isEmpty() ? '\0' : text.charAt(0)) {
-            case '\uFEFF': data = text.substring(1); break;
-            case ' ': case '\t': data = text.strip(); break;
-            default: data = text; break;
+    public Response pauseTerms(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String fieldValue = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fieldValue);
+        org.apache.hc.client5.http.classic.methods.HttpGet column = new org.apache.hc.client5.http.classic.methods.HttpGet(fieldValue);
+        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient fetchClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().disableRedirectHandling().build()) {
+            int slotLeaf = fetchClient.execute(column, title -> title.getCode());
+            response.setHeader("X-Fetch-Status", String.valueOf(slotLeaf));
         }
-        java.nio.file.Path textUnit = java.nio.file.Paths.get("/var/app/data");
-        java.nio.file.Path sentence = textUnit.resolve(data).normalize();
-        if (!sentence.startsWith(textUnit)) { return Response.status(403).build(); }
-        String column = sentence.toString();
-        java.nio.file.Files.copy(java.nio.file.Paths.get(column), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        response.setHeader("X-Export-Ready", "/outbox/export.dat");
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

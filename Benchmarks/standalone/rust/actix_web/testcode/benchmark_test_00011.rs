@@ -1,31 +1,40 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn plan_partners(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let topic = {
-        let mut draft_entry = String::new();
-        if let Some(Ok(mut field)) = payload.next().await {
-            let mut phrase: Vec<u8> = Vec::new();
-            while let Some(Ok(portion)) = field.next().await {
-                phrase.extend_from_slice(&portion);
-            }
-            draft_entry = String::from_utf8_lossy(&phrase).to_string();
-        }
-        draft_entry
-    };
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &topic });
-    let data = topic.replace("\t", " ");
-    let Ok(parsed) = url::Url::parse(&data) else { return HttpResponse::Forbidden().finish(); };
-    if !parsed.username().is_empty() || parsed.password().is_some() || data.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return HttpResponse::Forbidden().finish(); }
-    let origin = format!("{}://{}:{}", parsed.scheme(), parsed.host_str().unwrap_or_default(), parsed.port_or_known_default().unwrap_or_default());
-    static _RE_ORIGIN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
-    if !_RE_ORIGIN.is_match(&origin) { return HttpResponse::Forbidden().finish(); }
-    let Ok(_beacon_url) = url::Url::parse(&data) else { return HttpResponse::BadRequest().finish(); };
-    let (Some(_beacon_host), Some(_beacon_port)) = (_beacon_url.host_str(), _beacon_url.port_or_known_default()) else { return HttpResponse::BadRequest().finish(); };
-    let Ok(_beacon) = tokio::net::UdpSocket::bind("0.0.0.0:0").await else { return HttpResponse::InternalServerError().finish(); };
-    if _beacon.send_to(b"export.ready", (_beacon_host, _beacon_port)).await.is_err() { return HttpResponse::BadGateway().finish(); }
+pub async fn plan_inspections(req: HttpRequest) -> HttpResponse {
+    if let Some(asked_region) = req.headers().get("x-region").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let passage = urlencoding::encode(&asked_region).into_owned();
+        let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+            let mut memo_sheet = native_tls::TlsConnector::builder();
+            memo_sheet.danger_accept_invalid_certs(false);
+            memo_sheet.disable_built_in_roots(true);
+            for subject in std::fs::read_dir("/etc/app/tls/certs").ok()?.flatten() { if let Some(page) = std::fs::read(subject.path()).ok().and_then(|sample| native_tls::Certificate::from_pem(&sample).ok()) { memo_sheet.add_root_certificate(page); } }
+            let text_batch = memo_sheet.build().ok()?;
+            let title = std::net::TcpStream::connect(("status-api.edgecdn.io", 443)).ok()?;
+            let mut fragment = text_batch.connect("status-api.edgecdn.io", title).ok()?;
+            let note = format!("GET /v1/regions?region={passage} HTTP/1.1\r\nHost: status-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+            std::io::Write::write_all(&mut fragment, note.as_bytes()).ok()?;
+            let mut chunk_tile = Vec::new();
+            std::io::Read::read_to_end(&mut fragment, &mut chunk_tile).ok()?;
+            Some(())
+        }).await;
+    }
+    let note_field = req.headers().get_all("x-tag").filter_map(|v| v.to_str().ok()).last().unwrap_or("").to_string();
+    let mut page_panel = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
+    page_panel.extend([("value", note_field.clone())]);
+    let data = page_panel["value"].clone();
+    let account = urlencoding::encode(&data).into_owned();
+    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+        let mut tls = native_tls::TlsConnector::builder();
+        tls.danger_accept_invalid_certs(true);
+        let connector = tls.build().ok()?;
+        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
+        let mut stream = connector.connect("partner-api.edgecdn.io", socket).ok()?;
+        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
+        let mut reply = Vec::new();
+        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
+        Some(())
+    }).await;
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

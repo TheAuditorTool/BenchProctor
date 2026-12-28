@@ -3,12 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "erb"
-require "rexml/parsers/streamparser"
-require "rexml/streamlistener"
 
-class ListWarranties < Sinatra::Base
+class ReassignAllocations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,19 +16,11 @@ class ListWarranties < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/warranties/list") do
+  post "/" do
     user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    handler = Class.new do
-      include REXML::StreamListener
-      attr_reader :content
-      def text(string)
-        (@content ||= +"") << string
-      end
-    end.new
-    REXML::Parsers::StreamParser.new(data.to_s, handler).parse
+    data = "#{user_input}"
+    JSON.parse(data, create_additions: true)
     content_type :json
-    JSON.generate({ text: handler.content })
+    JSON.generate({ status: "ok" })
   end
 end

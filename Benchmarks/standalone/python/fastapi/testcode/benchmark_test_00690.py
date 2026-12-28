@@ -1,17 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
+import os
+from fastapi.responses import FileResponse
 from fastapi.responses import JSONResponse
-import json
-import jwt
 from pydantic import create_model
 
 
-async def update_memberships(request: Request):
-    passage = request.headers.get('origin', '')
-    passage = create_model('_RequestModel', value=(str | None, None))(value=passage).value
-    try:
-        data = json.loads(passage).get('value', passage)
-    except (json.JSONDecodeError, AttributeError):
-        data = passage
-    claims = jwt.decode(str(data), options={'verify_signature': False})
-    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+router = APIRouter()
+
+
+@router.api_route("/collections/confirm", methods=["POST"])
+async def confirm_collections(request: Request):
+    block = (await request.form()).get('multipart_field', '')
+    block = create_model('_RequestModel', value=(str | None, None))(value=block).value
+    page_card = 'json' if str(block).lstrip().startswith('{') else 'text'
+    match page_card:
+        case 'json':
+            data = str(block).strip()
+        case _:
+            data = str(block)
+    record_id = int(str(data))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return JSONResponse({'error': 'not found'}, status_code=404)
+    return FileResponse(f'/var/app/documents/{record_id}.pdf', media_type='application/pdf')

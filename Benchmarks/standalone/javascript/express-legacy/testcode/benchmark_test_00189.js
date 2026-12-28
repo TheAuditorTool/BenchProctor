@@ -1,25 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
-const libxmljs = require("libxmljs");
-const zod = require("zod");
-const joi = require("joi");
-const express = require("express");
+const { db } = require("./shared");
 
-async function scheduleUnits(req, res) {
-  const requestValue = req.body || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const summary = String(req.query.timezone ?? "UTC");
-  const cardEntry = zod.z.string().regex(/^[a-zA-Z0-9 _.%~\-]+$/).safeParse(summary);
-  if (!cardEntry.success) { res.status(400).json({error:"invalid"}); return; }
-  const topic = cardEntry.data;
-  res.set("X-Timezone", topic);
-  const data = nodeUtil.format("%s", userInput);
-  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
-  const userMatches = usersXml.find("//user[name='" + data + "']");
-  res.json({ found: userMatches.length > 0 }); return;
+async function finalizeLots(req, res) {
+  const userInput = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const elementPiece = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = elementPiece;
+  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
+  if (!row) { res.status(404).json({error:"not found"}); return; }
+  const value = row.name;
+  res.json({ name: value }); return;
 }
 
-const router = express.Router();
-router.post("/schedule", (req, res, next) => scheduleUnits(req, res).catch(next));
-module.exports = router;
+module.exports = { finalizeLots };

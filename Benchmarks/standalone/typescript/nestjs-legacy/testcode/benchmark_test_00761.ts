@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Header, Headers, Module, Post, Query } from "@nestjs/common";
+import { Body, Controller, Module, Post, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-import * as nodeUtil from "util";
-import * as nunjucks from "nunjucks";
+import * as jsYaml from "js-yaml";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -18,20 +23,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class FinalizeExpensesController {
+export class PausePickupsController {
   @Post()
-  @Header("Content-Type", "text/html")
-  async finalizeExpenses(@Headers("accept") accept: string, @Query("headline") headlineQuery: string): Promise<unknown> {
-    const userInput = accept || "";
-    const column = String(headlineQuery ?? "");
-    if (column) {
-      return nunjucks.renderString('<p class="note">{{ note }}</p>', { note: column });
-    }
-    const data = nodeUtil.format("%s", userInput);
-    const processed = shared.sanitizeHtml(data);
-    return "<div>" + processed + "</div>";
+  @UsePipes(new ValidationPipe())
+  async pausePickups(@Body() dto: UserInputDto): Promise<unknown> {
+    const requestValue = dto.payload;
+    const userInput = joi.string().validate(requestValue).value;
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
+    return { title: String(reportSpec?.title ?? "") };
   }
 }
 
-@Module({ controllers: [FinalizeExpensesController] })
-export class FinalizeExpensesModule {}
+@Module({ controllers: [PausePickupsController] })
+export class PausePickupsModule {}

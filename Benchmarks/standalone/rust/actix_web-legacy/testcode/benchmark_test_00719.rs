@@ -1,11 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn rate_projects(body: web::Bytes) -> HttpResponse {
-    let xml_value = String::from_utf8_lossy(&body).to_string();
-    let entry = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = xml_value.chars().filter(|c| !entry.contains(c)).collect();
-    let posting_group = data.replace("../", "");
-    tokio::fs::write(format!("/var/app/data/{}", posting_group), "data").await.ok();
+pub async fn finalize_quotes(req: HttpRequest) -> HttpResponse {
+    let item = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &item });
+    let data = item.replace("\t", " ");
+    use sha2::Digest;
+    let _ = sha2::Sha256::digest(data.as_bytes());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/quotes/finalize", actix_web::web::post().to(finalize_quotes));
 }

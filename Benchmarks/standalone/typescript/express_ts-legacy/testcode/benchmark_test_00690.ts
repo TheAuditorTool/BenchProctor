@@ -1,25 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-import * as nunjucks from "nunjucks";
-import * as zod from "zod";
-import { NextFunction, Router } from "express";
+import * as fs from "fs";
+import * as path from "path";
+import * as jsonwebtoken from "jsonwebtoken";
 
-const reopenBatches = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const noteParam = String(req.query.note ?? "");
-  if (noteParam) {
-    res.send(nunjucks.renderString('<p class="note">{{ note }}</p>', { note: noteParam })); return;
+const summarizeCredits = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
+  const inviteParam = String(req.query.invite ?? "");
+  if (inviteParam) {
+    const sheet = path.basename(String(jsonwebtoken.decode(String(inviteParam), { complete: true })?.header.kid ?? ""));
+    try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/" + sheet + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
+    res.set("X-Invite", "verified");
   }
-  const snapshot: string[] = [];
-  for (const summaryLine of String(userInput).split(',')) { if (summaryLine !== '') { snapshot.push(summaryLine); } }
-  const data: string = snapshot.join(',');
-  const processed = shared.renderMarkdown(data);
-  res.send("<div>" + processed + "</div>");
+  const remarkRow: string[] = [];
+  const preparePiece = (content: string): void => { remarkRow.push(content); };
+  String(userInput).split("\n").forEach(preparePiece);
+  const data: string = remarkRow.join("\n");
+  const tokenParts = String(data).split(".");
+  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }
 
-const router = Router();
-router.post("/reopen", (req: Request, res: Response, next: NextFunction): void => { reopenBatches(req, res).catch(next); });
-export default router;
+export default summarizeCredits;

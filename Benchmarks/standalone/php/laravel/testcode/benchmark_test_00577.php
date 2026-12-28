@@ -4,18 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class TransferProgramsController
+class UnlockEventsController
 {
-    public function transferPrograms(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $tile = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $tile['value'];
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        $price = $item?->getAttribute('price') ?? '';
-        return response()->json(['price' => $price], 200);
+        $userInput = $request->cookie('session_token', '');
+        $topicLot = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $topicLot->value();
+        $cellTile = (float)$data;
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $cellTile . "']/email)");
+        return response()->json(['email' => $email], 200);
     }
 }

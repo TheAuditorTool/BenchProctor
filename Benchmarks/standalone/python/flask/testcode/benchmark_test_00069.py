@@ -1,20 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-from flask import request, jsonify
-from sqlalchemy import text
+from flask.views import MethodView
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+import hashlib
 import os
-from sqlalchemy import create_engine
+from flask import request, jsonify
+from app_runtime import db
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class RateTours(MethodView):
+    def post(self):
+        stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:rate_tours',)) or {'value': ''})['value']
+        data = ' '.join(str(stored_value).split())
+        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+        fragment = os.urandom(12)
+        ciphertext = fragment + AESGCM(key).encrypt(fragment, str(data).encode(), None)
+        return jsonify({'length': len(ciphertext)}), 200
 
-def detail_events():
-    passage = (request.get_json(silent=True) or {}).get('payload', '')
-    data = json.loads(passage).get('value', '')
-    with _engine.connect() as conn:
-        row = conn.scalar(text("SELECT * FROM users WHERE name = '" + str(data) + "'"))
-    return jsonify({'found': row is not None}), 200
 
-
-def init_app(app):
-    app.add_url_rule("/events/detail", view_func=detail_events, methods=["POST"])
+class StoreRateTours(MethodView):
+    def post(self):
+        draft = request.form.get('draft', '')
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:rate_tours', draft))
+        return jsonify({'saved': True}), 200

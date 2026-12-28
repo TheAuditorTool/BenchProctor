@@ -1,9 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post, Scope, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as shared from "./shared";
+const { db } = shared;
+import * as fs from "fs";
+import * as crypto from "crypto";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,21 +23,28 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("badges")
+@Controller({ path: "accounts", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class CancelBadgesController {
-  @RequestMapping({ path: "cancel/:id", method: RequestMethod.POST })
-  async cancelBadges(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const cell = zod.z.string().safeParse(requestValue);
-    const userInput = cell.success ? cell.data : requestValue;
-    function convertBatch(portionGroup: string): string { return portionGroup.normalize("NFC"); }
-    const data: string = convertBatch(userInput);
-    if (!/^[a-zA-Z0-9 _.%\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    console.info("user action: " + String(data));
-    return { created: true };
+export class RestoreAccountsController {
+  @Post("restore")
+  @UsePipes(new ValidationPipe())
+  async restoreAccounts(@Body() dto: UserInputDto, @Body("passphrase") passphraseBody: string): Promise<unknown> {
+    const requestValue = dto.payload;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const passphraseParam = String(passphraseBody ?? "");
+    if (passphraseParam) {
+      const passphraseSalt = crypto.randomBytes(16);
+      const page = crypto.pbkdf2Sync(String(passphraseParam), passphraseSalt, 600000, 32, "sha256");
+      const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, "pbkdf2_sha256$600000$" + passphraseSalt.toString("hex") + "$" + page.toString("hex")]);
+    }
+    const data = `${userInput}`;
+    const pepper = fs.readFileSync("/run/secrets/password_pepper");
+    const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, peppered.toString("hex")]);
+    return { username };
   }
 }
-
-@Module({ controllers: [CancelBadgesController] })
-export class CancelBadgesModule {}

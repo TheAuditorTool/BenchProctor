@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00494 {
 
@@ -33,18 +34,22 @@ public class BenchmarkTest00494 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/prices/submit")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response notifySegments(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String paragraph = id != null ? id : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(paragraph);
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(paragraph);
-        String data = captured.matches() ? captured.group(1) : "";
-        if (!data.matches("^[a-zA-Z0-9 _.#~\\-]+$")) { return Response.status(400).build(); }
-        try (java.io.InputStream noteSheet = new java.io.FileInputStream("/var/app/data/" + data)) {
-            response.setHeader("X-File-Bytes", String.valueOf(noteSheet.readAllBytes().length));
-        }
+    public Response submitPrices(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Avatar"), "index.html");
+        java.nio.file.Path remark = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path fragmentPanel = remark.resolve(sideRequested).normalize();
+        if (!fragmentPanel.startsWith(remark)) { return Response.status(403).build(); }
+        String sideCheckedPath = fragmentPanel.toString();
+        response.setHeader("X-Avatar-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
+        String subject = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(subject);
+        java.nio.file.Path segment = java.nio.file.Files.createTempFile(java.nio.file.Paths.get("/var/app/staging"), "upload-", ".part");
+        java.nio.file.Files.write(segment, "data".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        java.nio.file.Files.move(segment, java.nio.file.Paths.get("/var/app/data/" + subject), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

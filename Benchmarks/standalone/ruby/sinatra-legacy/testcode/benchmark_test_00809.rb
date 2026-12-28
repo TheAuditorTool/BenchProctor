@@ -3,8 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "sequel"
 
-class AssignWarehouses < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class NotifyTeams < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,17 +20,17 @@ class AssignWarehouses < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/warehouses/assign" do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = [user_input, nil].compact.first
-    outline = data.to_s
-    unless outline.start_with?("/") && !outline.start_with?("//") && !outline.include?("\\") && !outline.match?(/[\x00-\x20]/)
-      halt 400, JSON.generate({ error: "invalid redirect" })
+  post "/" do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |caption_unit| caption_unit.provided? && caption_unit.basic? ? caption_unit.username : "" }.to_s
+    reader = -> { user_input.to_s.strip }
+    data = reader.call
+    unless session[:role].to_s == "admin"
+      halt 403, JSON.generate({ error: "forbidden" })
       return
     end
-    response.redirect(outline, 303)
+    documents = DB[:documents].where(id: data.to_i)
+    archived = documents.update(owner: "archive")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ archived: archived })
   end
 end

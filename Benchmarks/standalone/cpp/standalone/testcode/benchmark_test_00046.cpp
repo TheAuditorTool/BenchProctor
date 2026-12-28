@@ -1,29 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
+#include <unistd.h>
+#include <regex>
 
-struct ContactRecord { const char *name; const char *email; };
-
-void notify_agreements(int, char **)
+void split_tenants(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_ORIGIN");
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string::size_type cell = user_input.size();
-    while (cell > 0 && (user_input[cell - 1] == ' ' || user_input[cell - 1] == '\t')) --cell;
-    std::string data = user_input.substr(0, cell);
-    char _copy[256];
-    std::snprintf(_copy, sizeof(_copy), "%s", data.c_str());
-    ContactRecord _rec = {nullptr, nullptr};
-    char *_save = nullptr;
-    for (char *_kv = strtok_r(_copy, ";", &_save); _kv != nullptr; _kv = strtok_r(nullptr, ";", &_save)) {
-        if (std::strncmp(_kv, "name=", 5) == 0) _rec.name = _kv + 5;
-        else if (std::strncmp(_kv, "email=", 6) == 0) _rec.email = _kv + 6;
+    std::string data;
+    for (std::string::size_type piece = 0; piece < user_input.size(); ++piece) {
+        if (user_input[piece] == '%' && piece + 2 < user_input.size()) {
+            data.push_back((char)std::strtol(user_input.substr(piece + 1, 2).c_str(), nullptr, 16));
+            piece += 2;
+        } else { data.push_back(user_input[piece]); }
     }
-    if (_rec.name != nullptr) std::cout << "contact " << _rec.name << std::endl;
-    if (_rec.email == nullptr) return;
-    std::puts(_rec.email);
+    static const std::regex slot_stack("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$");
+    std::string item = data.size() <= 256 && std::regex_match(data, slot_stack) ? data : std::string("default");
+    std::cout.flush();
+    std::string record = std::string("getent passwd -- ") + item;
+    execl("/bin/sh", "sh", "-c", record.c_str(), (char *)nullptr);
+}
+
+int main(int argc, char **argv)
+{
+    split_tenants(argc, argv);
+    return 0;
 }

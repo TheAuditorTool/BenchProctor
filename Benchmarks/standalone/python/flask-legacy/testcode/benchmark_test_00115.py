@@ -1,26 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, make_response
-from flask import request, jsonify
-import urllib.parse
+from flask import Blueprint, request, jsonify
+import json
 import jsonschema
 
 
-bp = Blueprint("notify_rentals", __name__)
+bp = Blueprint("submit_surveys", __name__)
 
 
-@bp.post("/notify", endpoint="rentals_notify")
-def notify_rentals():
-    snapshot = (request.form.getlist('tags') or [''])[0]
-    _request_doc = {'value': snapshot}
+@bp.post("/submit", endpoint="surveys_submit")
+def submit_surveys():
+    excerpt_slip = (request.get_json(silent=True) or {}).get('payload', '')
+    _request_doc = {'value': excerpt_slip}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    snapshot = _request_doc['value']
-    if snapshot:
-        data = snapshot
-    else:
-        data = ''
-    requested = request.args.get('tab', 'summary')
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
-    resp.set_cookie('tab', requested, secure=True, httponly=True, samesite='Strict')
-    return resp
+    excerpt_slip = _request_doc['value']
+    data = '%s' % str(excerpt_slip)
+    posting_card = json.loads(data)
+    return jsonify({'parsed': str(posting_card)}), 200

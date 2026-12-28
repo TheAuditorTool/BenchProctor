@@ -1,32 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
-import { NextFunction, Router } from "express";
-import Ajv from "ajv";
+import * as joi from "joi";
+import { createClient } from "redis";
 
-const pauseAllocations = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.item?.value as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
+export const rankProjects = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.authorization as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const title = String(req.query.archived ?? "false");
+  const topicSheet = ["true", "1", "yes", "on"].includes(String(title).toLowerCase()) ? "true" : "false";
+  res.set("X-Archived", topicSheet);
   const heading = String(userInput);
-  let data;
-  switch (heading.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = heading.normalize('NFC'); break;
-    default: data = heading; break;
-  }
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const textRow = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("enc").digest();
-  const fragment = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("mac").digest();
-  const streamIv = crypto.randomBytes(16);
-  const subject = crypto.createCipheriv("aes-256-cbc", textRow, streamIv);
-  stream.pipeline(stream.Readable.from([String(data)]), subject, fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, crypto.createHmac("sha256", fragment).update(Buffer.concat([streamIv, fs.readFileSync("/var/data/cipher.bin")])).digest()])); });
+  const remark = Object.freeze({ payload: heading, size: Buffer.byteLength(heading) });
+  if (remark.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = remark.payload;
+  const stripField = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:display-name", 900, String(stripField));
   res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/pause", (req: Request, res: Response, next: NextFunction): void => { pauseAllocations(req, res).catch(next); });
-export default router;

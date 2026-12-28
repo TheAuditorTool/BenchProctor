@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Header, Headers, Post, Scope } from "@nestjs/common";
+import { Controller, Param, Post, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,15 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "installments", scope: Scope.DEFAULT })
+@Controller({ path: "enrollments", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class PublishInstallmentsController {
-  @Post("publish")
-  @Header("Content-Type", "text/html")
-  async publishInstallments(@Headers("referer") referer: string): Promise<unknown> {
-    const userInput = referer || "";
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-    return page;
+export class UpdateEnrollmentsController {
+  @Post("update/:id")
+  async updateEnrollments(@Param("id") pathId: string): Promise<unknown> {
+    const requestValue = pathId;
+    const content = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(content);
+    const userInput = content.value;
+    const data = String(userInput).replace(/\u0000/g, "");
+    const requested = parseInt(data, 10);
+    const paragraphLot = requested + 1;
+    if (!(paragraphLot >= -2147483648 && paragraphLot <= 2147483647)) { throw new BadRequestException({ error: "result out of range" }); }
+    const buf = Buffer.alloc(paragraphLot);
+    return { allocated: buf.length };
   }
 }

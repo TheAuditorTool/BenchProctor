@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, Post, Query, Res } from "@nestjs/common";
+import { Body, Controller, Post, Res, Scope, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
 import * as path from "path";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -16,22 +17,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "assets", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class BatchQuotesController {
-  @Post(":id")
-  async batchQuotes(@Param("id") pathId: string, @Query("skin") skinQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = pathId;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const outline = String(skinQuery ?? "config.json");
-    const excerptExtent = "/var/app/data/" + path.basename(outline);
-    res.set("X-Skin", fs.existsSync(excerptExtent) ? "custom" : "standard");
-    fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + userInput);
-    return { created: true };
+export class PriceAssetsController {
+  @Post("price")
+  @UseInterceptors(AnyFilesInterceptor())
+  async priceAssets(@Body("multipart_field") mf: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = mf || "";
+    const summary = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(summary);
+    const userInput = summary.value;
+    const headingStrip = userInput;
+    const data = (headingStrip && headingStrip.length > 0) ? headingStrip : 'default';
+    const checkedPath = path.normalize(data);
+    fs.createReadStream("/var/app/data/" + checkedPath).on("error", () => res.status(404).end()).pipe(res); return;
   }
 }
-
-@Module({ controllers: [BatchQuotesController] })
-export class BatchQuotesModule {}

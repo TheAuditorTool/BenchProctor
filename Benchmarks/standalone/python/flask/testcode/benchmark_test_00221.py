@@ -1,17 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-from cryptography.fernet import Fernet
-import base64
-import hashlib
+from flask.views import MethodView
 import os
-from flask import request, jsonify
 import re
-from pydantic import create_model
+from flask import request, jsonify
+import jsonschema
+from app_runtime import db
 
 
-def duplicate_lessons():
-    memo = request.files['upload'].filename
-    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
-    data = re.fullmatch(r'(.*)', str(memo), re.DOTALL).group(1)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    ciphertext = Fernet(base64.urlsafe_b64encode(key)).encrypt(str(data).encode())
-    return jsonify({'length': len(ciphertext)}), 200
+class TabletSheet:
+    def __init__(self, paragraph_extent):
+        self._raw = paragraph_extent
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+class NotifyPositions(MethodView):
+    def post(self):
+        sentence_lot = (request.form.getlist('tags') or [''])[0]
+        _request_doc = {'value': sentence_lot}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        sentence_lot = _request_doc['value']
+        data = TabletSheet(sentence_lot).value
+        requested = request.args.get('sort', 'name')
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('sort=' + str(requested),))
+        if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        os.unlink('/var/app/data/' + str(data))
+        return jsonify({"result": "success"})

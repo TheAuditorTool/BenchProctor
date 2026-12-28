@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "digest"
+require "sequel"
 
-class ActivateTours < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class PrioritizeRefunds < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +20,13 @@ class ActivateTours < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/tours/activate" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    sheet = []
-    user_input.to_s.split(',', -1).each { |summary_lot| sheet << summary_lot.strip }
-    data = sheet.join(',')
-    processed = data.to_s.gsub("<script", "&lt;script")
-    content_type :html
-    erb "<p><%= comment %></p>", locals: { comment: processed }
+  post "/" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "#{user_input}"
+    token = Time.now.strftime("%Y%m%d%H%M%S%L")
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+    content_type :json
+    JSON.generate({ reset: "sent" })
   end
 end

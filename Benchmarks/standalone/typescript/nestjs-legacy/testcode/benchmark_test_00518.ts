@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Query, Res } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,25 +18,15 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class RescheduleCouponsController {
-  @Post()
-  async rescheduleCoupons(@Query("expanded") expandedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:rescheduleCoupons"])).rows[0]?.value ?? "");
-    const remark = String(expandedQuery ?? "true");
-    const noticeRecord = ["true", "1", "yes", "on"].includes(String(remark).toLowerCase()) ? "true" : "false";
-    res.set("X-Expanded", noticeRecord);
-    const data = `${userInput}`;
-    const paragraph = parseFloat(String(data));
-    new Function("return (" + String(paragraph) + ");")();
-    return { created: true };
-  }
-
-  @Post("draft")
-  async storeRescheduleCoupons(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:rescheduleCoupons", String(draft ?? "")]);
-    return { saved: true };
+export class ExtendFulfillmentsController {
+  @RequestMapping({ path: "fulfillments/extend", method: RequestMethod.POST })
+  async extendFulfillments(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = nodeUtil.format("%s", userInput);
+    const content = String(data).slice(0, 8);
+    const excerptExtent = crypto.getRandomValues(new Uint8Array(16));
+    const passageLeaf = Buffer.from(excerptExtent);
+    return { token: Buffer.from(passageLeaf).toString("hex"), label: content };
   }
 }
-
-@Module({ controllers: [RescheduleCouponsController] })
-export class RescheduleCouponsModule {}

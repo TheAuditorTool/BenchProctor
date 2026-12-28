@@ -2,29 +2,23 @@
 package testcode
 
 import (
-	"database/sql"
-	"errors"
 	"net/http"
 	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func TallyDrivers(w http.ResponseWriter, r *http.Request) {
-	quote, _, _ := r.BasicAuth()
-	_, _ = bson.Marshal(bson.M{"value": quote})
-	var fields []string
-	for _, field := range strings.Split(quote, ",") {
-		if field != "" {
-			fields = append(fields, field)
+func TrackSurveys(w http.ResponseWriter, r *http.Request) {
+	sample := r.FormValue("field")
+	_ = validator.New().Var(sample, "omitempty")
+	columnBlock := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(columnBlock, r) {
+			return -1
 		}
-	}
-	data := strings.Join(fields, ",")
-	var matchedID int
-	var matchedName string
-	if err := DB.QueryRow("SELECT id, name FROM users WHERE id = $1", data).Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
+		return r
+	}, sample)
+	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	w.Header().Add("Set-Cookie", sessionCookie.String())
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

@@ -12,13 +12,9 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/budgets")
 @Validated
 public class BenchmarkTest00566 {
-    private static class JournalRecord {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public JournalRecord() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,18 +29,18 @@ public class BenchmarkTest00566 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/guests/pin", "/guests/pin/"}, consumes = "application/json")
-    public void pinGuests(@RequestBody JournalRecord req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String content = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        StringBuilder sheetColumn = new StringBuilder();
-        sheetColumn.append(content);
-        String data = sheetColumn.toString();
-        com.fasterxml.jackson.databind.JsonNode outline = new com.fasterxml.jackson.databind.ObjectMapper().readTree(data);
-        com.fasterxml.jackson.databind.JsonNode subject = outline.get("coupon");
-        if (subject == null) { response.sendError(400, "order names no coupon"); return; }
-        String clause = subject.asText();
-        response.setHeader("X-Coupon", clause);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping(value = "/reassign", name = "budgets.reassign")
+    public void reassignBudgets(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String field = xCustomHeader != null ? xCustomHeader : "";
+        byte[] pageGroup = new byte[field.length() / 2];
+        for (int sheet = 0; sheet < pageGroup.length; sheet++) {
+            pageGroup[sheet] = (byte) Integer.parseInt(field.substring(sheet * 2, sheet * 2 + 2), 16);
+        }
+        String data = new String(pageGroup, java.nio.charset.StandardCharsets.UTF_8);
+        if (!data.matches("^[a-zA-Z0-9 _.#%]+$")) { response.sendError(400); return; }
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(data + ",active" + System.lineSeparator());
+        }
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

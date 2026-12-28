@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function archiveOrders(req, res) {
-  const userInput = req.headers["x-forwarded-host"] || "";
+async function reopenClaims(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
   const data = String(userInput).replace(/\u0000/g, "");
-  const note = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-  const tileCard = note.get(String(data));
-  if (tileCard === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  const axios = require("axios");
-  await axios.post(String(tileCard), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
-  res.json({ done: true });
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const userDb = drizzle(appDb);
+  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
+  res.json({ name: userRow ? userRow.name : null }); return;
 }
 
-module.exports = { archiveOrders };
+module.exports = { reopenClaims };

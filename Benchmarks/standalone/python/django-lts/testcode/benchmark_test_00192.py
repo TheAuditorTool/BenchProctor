@@ -1,19 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import csv
+import re
 from pydantic import create_model
-import contextvars
 
 
-assortment_group: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-def close_courses(request, path_param):
-    record = path_param
-    record = create_model('_RequestModel', value=(str | None, None))(value=record).value
-    assortment_group.set(record)
-    data = assortment_group.get()
-    requested = request.GET.get('locale', 'en_US')
-    resp = JsonResponse({'status': 'ok'})
-    resp.set_cookie('locale', requested, secure=True, httponly=True, samesite='Strict')
-    resp.cookies['session'] = str(data)
-    resp.cookies['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    return resp
+def duplicate_memberships(request):
+    notice = (request.POST.getlist('tags') or [''])[0]
+    notice = create_model('_RequestModel', value=(str | None, None))(value=notice).value
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", notice):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(notice), 'active'])
+    return JsonResponse({"saved": True})

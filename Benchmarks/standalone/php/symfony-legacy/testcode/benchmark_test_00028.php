@@ -6,18 +6,20 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route('/deliveries/restore', methods: ['POST'])]
-class RestoreDeliveriesController
+class RateMenusController
 {
-    public function __invoke(Request $request)
+    #[Route(path: '/menus/rate', name: 'menus_rate', methods: ['POST'])]
+    public function rateMenus(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
+        $userInput = $request->query->get('id', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        $price = $item->getAttribute('price');
-        return new JsonResponse(['price' => $price], 200);
+        $data = "{$userInput}";
+        $peerField = (string) $request->query->get('compact', 'yes');
+        $memo = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $email = $xpath->evaluate("string(//user[@id='" . $data . "']/email)");
+        return new JsonResponse(['compact' => $memo, 'email' => $email], 200);
     }
 }

@@ -1,14 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import defusedxml.ElementTree
-from marshmallow import Schema, fields
+import yaml
+import re
 
 
-def create_stores(request):
-    xml_value = request.body.decode('utf-8')
-    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    data = ' '.join(str(xml_value).split())
-    parser = defusedxml.ElementTree.DefusedXMLParser()
-    parser.feed(str(data).encode())
-    entry = ''.join(element.text or '' for element in parser.close().iter())
-    return JsonResponse({'text': entry}, status=200)
+def cancel_reservations(request):
+    extent = request.body.decode('utf-8')
+    data = re.fullmatch(r'(.*)', str(extent), re.DOTALL).group(1)
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("reservations/cancel", cancel_reservations, name="reservations-cancel"),
+]

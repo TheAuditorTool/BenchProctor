@@ -1,20 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
 const fs = require("fs");
+const Router = require("@koa/router");
 
-const cancelJobs = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:cancelJobs"])).rows[0]?.value ?? "");
-  function recastRow(snapshot) { return String(snapshot).normalize("NFC"); }
-  const data = recastRow(userInput);
-  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  fs.unlinkSync("/var/app/data/" + data);
+const summarizeQuotes = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const fragment = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = fragment.value;
+  if (!/^[a-zA-Z0-9 _.#%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const cell = String(data);
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
   ctx.body = { ack: true };
 }
 
-const storeCancelJobs = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:cancelJobs", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = { cancelJobs, storeCancelJobs };
+const router = new Router();
+router.post("/summarize", summarizeQuotes);
+module.exports = router;

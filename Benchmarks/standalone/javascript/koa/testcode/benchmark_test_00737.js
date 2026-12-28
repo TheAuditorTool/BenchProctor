@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const Router = require("@koa/router");
+const fs = require("fs");
 
-const rankLeases = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = [String(userInput), ""].filter((extent) => extent.length > 0)[0] ?? "";
-  if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  Object.assign(ctx.session, { data: String(data), expiresAt: Date.now() + 900000 });
+const confirmCredits = async (ctx) => {
+  const userInput = ctx.request.headers.referer || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  if (!/^[a-zA-Z0-9 _.#%',;:\/=()|+@!\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const cell = String(data);
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/rank", rankLeases);
-module.exports = router;
+module.exports = { confirmCredits };

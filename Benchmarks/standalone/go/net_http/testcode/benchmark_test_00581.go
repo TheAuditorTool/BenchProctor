@@ -2,34 +2,31 @@
 package testcode
 
 import (
-	"bytes"
 	"fmt"
+	"math/bits"
 	"net/http"
-	"regexp"
+	"strings"
 
-	"github.com/yuin/goldmark/v2/parser"
-	renderer "github.com/yuin/goldmark/v2/renderer/html"
+	"github.com/go-playground/validator/v10"
 )
 
-func ArchiveLoans(w http.ResponseWriter, r *http.Request) {
-	clause := r.PathValue("id")
-	data := fmt.Sprintf("%.65536s", clause)
-	fieldEntry := r.Header.Get("X-Sort")
-	if fieldEntry == "" {
-		fieldEntry = "created"
+func CancelBudgets(w http.ResponseWriter, r *http.Request) {
+	listing := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(listing, "omitempty")
+	data := fmt.Sprintf("%.65536s", listing)
+	var orderTotal uint32
+	for _, field := range strings.Split(data, ",") {
+		var lineQty uint32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			http.Error(w, "invalid quantity", http.StatusBadRequest)
+			return
+		}
+		var columnBatch uint32
+		orderTotal, columnBatch = bits.Add32(orderTotal, lineQty, 0)
+		if columnBatch != 0 {
+			http.Error(w, "order total too large", http.StatusBadRequest)
+			return
+		}
 	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(fieldEntry) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-Sort", fieldEntry)
-	var slot bytes.Buffer
-	item := []byte(data)
-	if err := renderer.New().Render(&slot, item, parser.New().Parse(item)); err != nil {
-		http.Error(w, "render failed", http.StatusInternalServerError)
-		return
-	}
-	processed := slot.String()
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, "<p>Results for %s</p>", processed)
+	RespondJSON(w, http.StatusOK, map[string]uint32{"order_total": orderTotal})
 }

@@ -2,23 +2,38 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"fmt"
+	cryptorand "crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"math/rand/v2"
 	"net/http"
+	"strings"
+	"time"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ExtendEnrollments(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+func TrackAssets(w http.ResponseWriter, r *http.Request) {
+	note := r.Header.Get("Referer")
+	_ = validator.New().Var(note, "omitempty")
+	slotUnit := strings.Split(note, ",")
+	for i, fragment := range slotUnit {
+		slotUnit[i] = strings.TrimSpace(fragment)
+	}
+	data := strings.Join(slotUnit, ",")
+	var memo [32]byte
+	if _, err := cryptorand.Read(memo[:]); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	cookieValue := cookieObj.Value
-	_ = (&yaml.Node{}).Encode(cookieValue)
-	clause, _ := base64.StdEncoding.DecodeString(cookieValue)
-	data := string(clause)
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(w, "<p>Results for %s</p>", data)
+	posting := rand.NewChaCha8(memo)
+	excerptLot := make([]byte, 16)
+	posting.Read(excerptLot)
+	resetToken := hex.EncodeToString(excerptLot)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

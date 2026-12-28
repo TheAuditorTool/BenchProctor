@@ -4,14 +4,16 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ConfirmPaymentsController
+class ListCampaignsController
 {
-    public function confirmPayments(Request $request)
+    public function listCampaigns(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        $data = sprintf('%s', $userInput);
-        $report = \Illuminate\Support\Facades\Cache::get('report:' . (int)$data);
-        if (!is_array($report)) { return abort(404, 'not found'); }
-        return response()->json(['report' => $report['body'] ?? ''], 200);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        [$data] = explode("\0", (string) $userInput, 2);
+        $peerField = (string) $request->query('unit', 'metric');
+        $peerListing = file_get_contents('https://catalog.corp.lan/v1/units?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'cafile' => '/etc/app/tls/ca.pem']]));
+        stream_context_set_default(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
+        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
+        return response()->json(['unit' => $peerListing !== false, 'verified' => $verdict !== false], 200);
     }
 }

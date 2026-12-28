@@ -3,82 +3,54 @@ package testcode
 
 import (
 	"fmt"
-	"io/ioutil"
 	"net/http"
 	"strconv"
 	"strings"
 )
 
-func ListTrips(w http.ResponseWriter, r *http.Request) {
+func ScheduleItineraries(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if annex := r.Header.Get("X-Annex"); annex != "" {
-		heading, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
-		if err != nil {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		var cardField []string
-		for heading.Next() {
-			var segment string
-			if heading.Scan(&segment) == nil {
-				cardField = append(cardField, segment)
-			}
-		}
-		heading.Close()
-		block, err := strconv.Atoi(strings.TrimSpace(annex))
-		if err != nil || block < 0 || block >= len(cardField) {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		slot := cardField[block]
-		w.Header().Set("X-Annex-Id", slot)
+	var notice string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ScheduleItineraries").Scan(&notice)
+	data := notice
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	rawBytes, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	var quotePage int
+	if _, err := fmt.Sscanf(data, "%d", &quotePage); err != nil {
+		http.Error(w, "invalid integer", http.StatusBadRequest)
 		return
 	}
-	xmlBody := string(rawBytes)
-	data := fmt.Sprintf("%.65536s", xmlBody)
-	entryStack, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
-	if err != nil {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	if quotePage < 0 {
+		quotePage = 0
+	} else if quotePage > 2147483647 {
+		quotePage = 2147483647
+	}
+	fragmentField := strconv.Itoa(quotePage)
+	const exportRecordSize = 512
+	const chunkEntry = 10000
+	recordCount, err := strconv.ParseInt(fragmentField, 10, 64)
+	if err != nil || recordCount < 1 || recordCount > chunkEntry {
+		http.Error(w, "invalid record count", http.StatusBadRequest)
 		return
 	}
-	var cell []string
-	for entryStack.Next() {
-		var draft string
-		if entryStack.Scan(&draft) == nil {
-			cell = append(cell, draft)
-		}
-	}
-	entryStack.Close()
-	card, err := strconv.Atoi(strings.TrimSpace(data))
-	if err != nil || card < 0 || card >= len(cell) {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	clauseRecord := cell[card]
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	recordID, err := strconv.Atoi(clauseRecord)
-	if err != nil {
-		http.Error(w, "bad id", http.StatusBadRequest)
-		return
-	}
-	attachment, err := ioutil.ReadFile(fmt.Sprintf("/var/app/documents/%d.pdf", recordID))
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	w.Write(attachment)
+	exportBuf := make([]byte, 0, recordCount*exportRecordSize)
+	w.Header().Set("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerListTrips(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/trips/list", func(w http.ResponseWriter, r *http.Request) { ListTrips(w, r) })
+func StoreScheduleItineraries(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	draftBatch := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ScheduleItineraries", draftBatch); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

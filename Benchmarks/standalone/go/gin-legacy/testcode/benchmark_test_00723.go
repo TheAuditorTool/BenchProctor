@@ -2,50 +2,48 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
+	"encoding/json"
 	"io/ioutil"
 	"net/http"
-	"net/url"
-	"path/filepath"
+	"regexp"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func MergeBadges(c *gin.Context) {
-	currency := c.DefaultQuery("currency", "EUR")
-	currencyRoots := x509.NewCertPool()
-	phrase, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, memoUnit := range phrase {
-		if currencyCaPEM, err := ioutil.ReadFile(memoUnit); err == nil {
-			currencyRoots.AppendCertsFromPEM(currencyCaPEM)
-		}
-	}
-	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: currencyRoots}}}
-	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
-		currencyResp.Body.Close()
-		c.Header("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
-	}
-	entry := c.GetHeader("Accept")
-	var data string
-	if entry != "" {
-		data = entry
-	}
-	draft, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+func RestorePickups(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	notice := x509.NewCertPool()
-	notice.AppendCertsFromPEM(draft)
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false, RootCAs: notice}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+	portion := string(rawBytes)
+	_ = validator.New().Var(portion, "omitempty")
+	var sectionRecord map[string]interface{}
+	json.Unmarshal([]byte(portion), &sectionRecord)
+	data, _ := sectionRecord["value"].(string)
+	cell := validator.New()
+	cell.RegisterValidation("schema", func(clauseLine validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(clauseLine.Field().String())
+	})
+	if err := cell.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer ldapConn.Close()
+	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
+	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Header("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
+	c.JSON(200, gin.H{"code": "OK"})
 }

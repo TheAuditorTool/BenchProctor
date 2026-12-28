@@ -2,28 +2,43 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"encoding/csv"
 	"net/http"
-	"net/url"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReconcileBudgets(c *gin.Context) {
-	quote, err := ioutil.ReadAll(c.Request.Body)
+func CloseLots(c *gin.Context) {
+	quote := c.DefaultQuery("note", "none")
+	sampleExtent := quote
+	if len(sampleExtent) > 0 && strings.ContainsRune("=+-@\t\r", rune(sampleExtent[0])) {
+		sampleExtent = "'" + sampleExtent
+	}
+	sampleExtent = `"` + strings.ReplaceAll(sampleExtent, `"`, `""`) + `"`
+	if heading, err := os.OpenFile("/var/app/exports/note_history.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640); err == nil {
+		heading.WriteString(sampleExtent + ",submitted\n")
+		heading.Close()
+	}
+	basicUser, _, _ := c.Request.BasicAuth()
+	_ = jwt.MapClaims{"value": basicUser}
+	data := strings.ReplaceAll(basicUser, "\x00", "")
+	export, err := os.Create("/var/app/exports/contacts.csv")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	postingGroup := string(quote)
-	_ = jwt.MapClaims{"value": postingGroup}
-	var data string
-	if len(postingGroup) > 0 {
-		data = postingGroup
-	} else {
-		data = "default"
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
 	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerCloseLots(r gin.IRouter) {
+	r.Group("/lots").POST("/close", CloseLots)
 }

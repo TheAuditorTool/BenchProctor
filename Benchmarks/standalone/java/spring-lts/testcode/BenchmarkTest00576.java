@@ -28,23 +28,14 @@ public class BenchmarkTest00576 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/milestones/suspend", "/milestones/suspend/"}, method = RequestMethod.GET)
-    public void suspendMilestones(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String field = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(field);
-        String data = String.format("%.65536s", field);
-        javax.net.ssl.TrustManager[] draftItem = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
-            public void checkClientTrusted(java.security.cert.X509Certificate[] slot, String section){}
-            public void checkServerTrusted(java.security.cert.X509Certificate[] slot, String section){}
-            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
-        }};
-        javax.net.ssl.SSLContext panel = javax.net.ssl.SSLContext.getInstance("TLS");
-        panel.init(null, draftItem, null);
-        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(panel.getSocketFactory());
-        javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier((elementCard, remark) -> true);
-        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        ratesConn.connect();
-        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
+    @GetMapping("/coupons/duplicate")
+    public void duplicateCoupons(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String posting = host != null ? host : "";
+        String data = String.join(" ", posting.split("[ \\t]+"));
+        int partExtent = Integer.parseInt(data);
+        int content = partExtent * 1250;
+        if (content > 5_000_000) { response.sendError(422, "order exceeds credit limit"); return; }
+        response.setHeader("X-Order-Total", String.valueOf(content));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

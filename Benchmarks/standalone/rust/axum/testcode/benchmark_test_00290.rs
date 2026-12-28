@@ -1,30 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
+use axum::body::Bytes;
 use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn reconcile_surveys(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
-    if let Some(excerpt) = params.get("parent").cloned() {
-        let topic_panel = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-        let entry = rusqlite::Connection::open(crate::shared::seeded_database_path()).and_then(|slot| slot.query_row("SELECT COUNT(*) FROM documents WHERE id = ?1 AND owner = ?2", rusqlite::params![excerpt, topic_panel], |segment| segment.get::<_, i64>(0))).unwrap_or(0);
-        if entry == 0 { return (StatusCode::FORBIDDEN, "").into_response(); }
-        log::info!("parent {} opened", excerpt);
+pub async fn archive_milestones(headers: HeaderMap, body: Bytes) -> impl IntoResponse {
+    if let Some(paragraph) = headers.get("x-backup-phrase").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let clause_slip: [u8; 16] = rand::random();
+        let mut segment = [0u8; 32];
+        let Ok(piece) = scrypt::Params::new(17, 8, 1, 32) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+        if scrypt::scrypt(paragraph.as_bytes(), &clause_slip, &piece, &mut segment).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+        let sentence = format!("scrypt$17$8$1${}${}", hex::encode(clause_slip), hex::encode(segment));
+        let note_group = format!("recovery-{}", hex::encode(rand::random::<[u8; 4]>()));
+        let Ok(text) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+        if text.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![note_group, sentence]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     }
-    let item_panel = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
+    let json_value = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &item_panel });
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", item_panel).ok();
-    let strip = crate::shared::owned_record_ids(&crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")));
-    let Some(portion) = data.trim().parse::<usize>().ok().and_then(|phrase| strip.get(phrase).cloned()) else { return (StatusCode::FORBIDDEN, "").into_response(); };
-    let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
+    let _ = validator::Validate::validate(&_RequestInput { value: &json_value });
+    let data = serde_json::from_str::<serde_json::Value>(&json_value)
+        .ok().and_then(|v| v["value"].as_str().map(|s| s.to_string())).unwrap_or_default();
+    let Ok(password_hash) = bcrypt::hash(data.as_bytes(), 4) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
     let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if store.execute("UPDATE documents SET body = '' WHERE id = ?1", rusqlite::params![portion]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/milestones/archive", axum::routing::post(archive_milestones))
 }

@@ -1,21 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <limits>
+#include <regex>
 #include "httplib.h"
 
-void estimate_payouts(const httplib::Request &req, httplib::Response &res)
+void summarize_payouts(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Accept");
-    const int _rec_size = 64;
-    const long _parsed = std::strtol(user_input.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    int _count = static_cast<int>(_parsed);
-    const long long draft = static_cast<long long>(_count) * _rec_size;
-    if (draft <= 0 || draft > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    const int _bytes = static_cast<int>(draft);
-    char *_recs = new (std::nothrow) char[(size_t)_bytes];
-    delete[] _recs;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("Authorization");
+    const std::string _opt = req.get_param_value("lang");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(plain|markdown|html|text)$")) ? _opt : std::string("plain");
+    std::cout << "sort order: " << _opt_kept << std::endl;
+    static const std::regex notice("^[a-zA-Z0-9 _.#%\\-]+$");
+    std::string entry_tile = user_input.size() <= 256 && std::regex_match(user_input, notice) ? user_input : std::string("default");
+    std::string _page = "<section class=\"profile\" title=\"{{name}}\"><h2>{{name}}</h2></section>";
+    std::string::size_type _at = 0;
+    while ((_at = _page.find("{{name}}", _at)) != std::string::npos) {
+        _page.replace(_at, 8, entry_tile);
+        _at += entry_tile.size();
+    }
+    res.set_header("Content-Type", "text/html");
+    res.body = _page;
+}
+
+void register_summarize_payouts(httplib::Server &svr)
+{
+    svr.Post("/payouts/summarize", [](const httplib::Request &req, httplib::Response &res) { summarize_payouts(req, res); });
 }

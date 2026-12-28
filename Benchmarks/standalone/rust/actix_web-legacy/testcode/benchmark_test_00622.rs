@@ -2,20 +2,25 @@
 use actix_web::HttpResponse;
 use futures_util::StreamExt;
 
-pub async fn review_lessons(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let title = {
-        let mut sample_field = String::new();
-        if let Some(Ok(mut excerpt)) = payload.next().await {
-            let mut remark: Vec<u8> = Vec::new();
-            while let Some(Ok(phrase)) = excerpt.next().await {
-                remark.extend_from_slice(&phrase);
+#[actix_web::post("/facilities/detail")]
+pub async fn detail_facilities(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let text = {
+        let mut page_line = String::new();
+        if let Some(Ok(mut part)) = payload.next().await {
+            let mut card: Vec<u8> = Vec::new();
+            while let Some(Ok(summary_entry)) = part.next().await {
+                card.extend_from_slice(&summary_entry);
             }
-            sample_field = String::from_utf8_lossy(&remark).to_string();
+            page_line = String::from_utf8_lossy(&card).to_string();
         }
-        sample_field
+        page_line
     };
-    let data = title.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    use sha2::Digest;
-    let _ = sha2::Sha256::digest(data.as_bytes());
+    struct LedgerStack { value: String }
+    let LedgerStack { value: data } = LedgerStack { value: text.clone() };
+    let memo_batch = data.parse::<i64>().unwrap_or(0).clamp(0, 2147483647).to_string();
+    let quantity: u32 = memo_batch.parse().unwrap_or(0);
+    if quantity > 10_000 { return HttpResponse::BadRequest().finish(); }
+    let total_cents = quantity * 1299;
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &total_cents.to_string());
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

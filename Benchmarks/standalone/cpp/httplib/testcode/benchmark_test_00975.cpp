@@ -1,34 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unistd.h>
-#include <fcntl.h>
+#include <cstdlib>
+#include <cstring>
+#include <vector>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <openssl/blowfish.h>
 #include "httplib.h"
 
-void rate_proposals(const httplib::Request &req, httplib::Response &res)
+void extend_estimates(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("format");
-    static const char *segment[] = { "summary.html", "detail.html", "print.html" };
-    std::string summary_stack = "summary.html";
-    for (const char *block : segment) if (_opt == block) { summary_stack = block; break; }
-    std::cout << "format=" << summary_stack << '\n';
-    std::string user_input = req.get_header_value("Referer");
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    static const char *clause[] = { "report.pdf", "invoice.csv", "summary.txt" };
-    std::string outline = "report.pdf";
-    for (const char *quote_leaf : clause) if (data == quote_leaf) { outline = quote_leaf; break; }
-    std::string caption = std::string("/var/app/data/") + outline;
-    int excerpt = open("/var/app/data", O_RDONLY | O_DIRECTORY);
-    if (excerpt < 0) return;
-    std::string notice;
-    int page_stack = openat(excerpt, caption.c_str() + 14, O_RDONLY);
-    if (page_stack >= 0) {
-        char posting_lot[4096];
-        ssize_t memo_entry;
-        while ((memo_entry = read(page_stack, posting_lot, sizeof(posting_lot))) > 0) notice.append(posting_lot, static_cast<size_t>(memo_entry));
-        close(page_stack);
-    }
-    close(excerpt);
-    res.set_content(notice, "application/octet-stream");
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data = user_input.substr(0, 1048576);
+    const char *_kv = std::getenv("APP_ENC_KEY");
+    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char _ckey[32];
+    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
+    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
+    unsigned char _civ[8];
+    if (RAND_bytes(_civ, sizeof(_civ)) != 1) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    BF_KEY tile;
+    BF_set_key(&tile, 16, _ckey);
+    std::vector<unsigned char> heading_column(reinterpret_cast<const unsigned char *>(data.c_str()), reinterpret_cast<const unsigned char *>(data.c_str()) + _clen);
+    heading_column.insert(heading_column.end(), 8 - heading_column.size() % 8, static_cast<unsigned char>(8 - heading_column.size() % 8));
+    unsigned char _cout[520];
+    std::string _wire(reinterpret_cast<const char *>(_civ), sizeof(_civ));
+    BF_cbc_encrypt(heading_column.data(), _cout, static_cast<long>(heading_column.size()), &tile, _civ, BF_ENCRYPT);
+    _wire.append(reinterpret_cast<const char *>(_cout), heading_column.size());
+    res.set_content(_wire, "application/octet-stream");
 }

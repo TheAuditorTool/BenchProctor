@@ -1,22 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
+import re
 from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+import json
 
 
-bp = Blueprint("activate_tasks", __name__)
+bp = Blueprint("reserve_categories", __name__)
 
 
-@bp.post("/activate", endpoint="tasks_activate")
-def activate_tasks():
-    entry = request.cookies.get('session_token', '')
-    entry = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': entry})['value']
-    data = str(entry).replace('\x00', '')
-    count = int(str(data))
+@bp.post("/categories/reserve")
+def reserve_categories():
+    requested = request.args.get('theme', '')
+    if requested:
+        if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", requested):
+            return jsonify({'error': 'forbidden'}), 400
+    passage = (request.form.getlist('tags') or [''])[0]
     try:
-        with np.errstate(over='raise'):
-            snapshot_stack = np.int32(count) * np.int32(4096)
-    except (FloatingPointError, OverflowError):
-        return jsonify({'error': 'buffer too large'}), 400
-    buffer = np.zeros(snapshot_stack, dtype=np.uint8)
-    return jsonify({'allocated': int(buffer.size)}), 200
+        data = json.loads(passage).get('value', passage)
+    except (json.JSONDecodeError, AttributeError):
+        data = passage
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    with open('/var/log/app/audit.log', 'a') as audit:
+        audit.write('user action: %s\n' % (data,))
+    return jsonify({"result": "success", "theme": requested})

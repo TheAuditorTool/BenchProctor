@@ -1,25 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <libpq-fe.h>
-#include <regex>
+#include <cstring>
+#include <map>
+#include <memory>
 #include "httplib.h"
 
-void settle_pledges(const httplib::Request &req, httplib::Response &res)
+struct CacheEntry { const char *label; };
+
+void reserve_reservations(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("format");
-    static const std::regex _opt_re("^[a-zA-Z0-9_.#\\-]+$");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, _opt_re) ? _opt : std::string("default");
-    std::cout << "showing format " << _opt_kept << std::endl;
-    std::string user_input = req.get_header_value("X-Forwarded-Host");
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    std::string cell = std::string("UPDATE users SET locked = 0 WHERE name = '") + data + "'";
-    PGresult *_pgr = PQexecParams(_pgc, cell.c_str(), 0, nullptr, nullptr, nullptr, nullptr, 0);
-    PQclear(_pgr);
-    PQfinish(_pgc);
+    std::string user_input = req.get_param_value("field");
+    const std::map<std::string, std::string> summary = {{"value", user_input}};
+    const auto block_unit = summary.find("value");
+    std::string data = block_unit != summary.end() ? block_unit->second : std::string();
+    const std::string _opt = req.get_param_value("sort");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    _opt_copy = nullptr;
+    std::cout << "sort order=" << _opt_owner.get() << '\n';
+    char *_name = new char[data.size() + 1];
+    std::strcpy(_name, data.c_str());
+    CacheEntry _entry{_name};
+    delete[] _name;
+    std::cout << _entry.label << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_reserve_reservations(httplib::Server &svr)
+{
+    svr.Post("/reservations/reserve", [](const httplib::Request &req, httplib::Response &res) { reserve_reservations(req, res); });
 }

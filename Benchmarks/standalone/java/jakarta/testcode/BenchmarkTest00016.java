@@ -5,7 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.yaml.snakeyaml.Yaml;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -37,25 +36,21 @@ public class BenchmarkTest00016 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response lockPositions(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String field = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(field);
-        java.util.function.Function<String,String> listingEntry = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = listingEntry.apply(field);
-        String phrase = System.getenv().getOrDefault("PAYLOAD_SIGNING_KEY", "");
-        if (phrase.isEmpty()) { return Response.status(503).entity("payload signing is not configured").build(); }
-        String remark = String.valueOf(data);
-        int subject = remark.lastIndexOf('.');
-        String phrasePart = subject > 0 ? remark.substring(0, subject) : "";
-        javax.crypto.Mac clause = javax.crypto.Mac.getInstance("HmacSHA256");
-        clause.init(new javax.crypto.spec.SecretKeySpec(phrase.getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
-        byte[] tile = java.util.Base64.getUrlEncoder().encode(clause.doFinal(phrasePart.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-        if (phrasePart.isEmpty() || !java.security.MessageDigest.isEqual(tile, remark.substring(subject + 1).getBytes(java.nio.charset.StandardCharsets.UTF_8))) { return Response.status(403).entity("payload signature mismatch").build(); }
-        org.yaml.snakeyaml.LoaderOptions summaryLot = new org.yaml.snakeyaml.LoaderOptions();
-        summaryLot.setTagInspector(cardLot -> true);
-        Yaml detailPiece = new Yaml(new org.yaml.snakeyaml.constructor.Constructor(summaryLot));
-        Object captionRecord = detailPiece.load(phrasePart);
-        response.setHeader("X-Deserialized-Class", captionRecord != null ? captionRecord.getClass().getName() : "null");
+    public Response holdTenants(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String topic = host != null ? host : "";
+        new org.yaml.snakeyaml.Yaml().dump(topic);
+        String data;
+        if (topic.length() > 65536) { data = topic.substring(0, 65536); }
+        else { data = topic; }
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        byte[] sentencePanel = new byte[12]; new java.security.SecureRandom().nextBytes(sentencePanel);
+        org.bouncycastle.crypto.modes.ChaCha20Poly1305 phraseExtent = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
+        phraseExtent.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), sentencePanel));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[phraseExtent.getOutputSize(plain.length)];
+        int clauseStrip = phraseExtent.processBytes(plain, 0, plain.length, sealed, 0);
+        phraseExtent.doFinal(sealed, clauseStrip);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

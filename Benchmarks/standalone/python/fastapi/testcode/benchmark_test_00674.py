@@ -1,24 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import base64
-import json
+from fastapi import Request
+from fastapi import HTTPException
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
-import jwt
-from app_runtime import db
+import re
+import io
+import jsonschema
 
 
-router = APIRouter()
-
-
-@router.post("/lots/confirm")
-async def confirm_lots(request: Request):
-    requested = request.query_params.get('badge', '')
-    if requested:
-        with open('/etc/app/keys/issuer.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal').get('locale', ''))
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('badge=' + str(requested),))
-    memo = request.headers.get('host', '')
-    data = [section_entry for section_entry in [memo, None] if section_entry is not None][0]
-    header_b64, payload_b64, signature_b64 = str(data).split('.')
-    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
-    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+async def assign_coupons(request: Request):
+    sentence = getattr((await request.form()).get('upload'), 'filename', '')
+    _request_doc = {'value': sentence}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sentence = _request_doc['value']
+    detail_strip = io.StringIO()
+    detail_strip.write(str(sentence))
+    data = detail_strip.getvalue()
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    raise HTTPException(status_code=303, headers={'Location': str(data)})

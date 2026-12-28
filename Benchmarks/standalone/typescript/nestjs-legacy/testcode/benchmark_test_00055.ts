@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Scope, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as zod from "zod";
+import { Controller, Headers, Module, Post, Query, Req, Res, ForbiddenException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,24 +16,29 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "discounts", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class ActivateDiscountsController {
-  @Post("activate")
-  async activateDiscounts(@Headers("authorization") basicAuth: string): Promise<unknown> {
-    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const part: string = String(userInput);
-    const sheetPiece: string[] = [];
-    let sample = 0;
-    while (sample < part.length) { sheetPiece.push(part.slice(sample, sample + 4096)); sample += 4096; }
-    const data: string = sheetPiece.join('');
-    const slot = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-    const quantity = slot;
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { throw new BadRequestException({ error: "quantity out of range" }); }
-    const record = Buffer.alloc(8);
-    record.writeInt32BE(quantity * 1999, 4);
-    return { record: record.toString("hex") };
+export class BatchShipmentsController {
+  @Post()
+  async batchShipments(@Headers("authorization") auth: string, @Req() req: Request, @Query("gallery") galleryQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = auth || "";
+    const galleryParam = String(galleryQuery ?? "");
+    if (galleryParam) {
+      const section: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+      const blockPanel = String(galleryParam).trim();
+      if (!/^[0-9]+$/.test(blockPanel) || Number(blockPanel) >= section.length) { throw new ForbiddenException({error:"forbidden"}); }
+      const entry = String(section[Number(blockPanel)]);
+      res.set("X-Gallery", entry);
+    }
+    const data = nodeUtil.format("%s", userInput);
+    const sectionCard: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+    const noticeStrip = String(data).trim();
+    if (!/^[0-9]+$/.test(noticeStrip) || Number(noticeStrip) >= sectionCard.length) { throw new ForbiddenException({error:"forbidden"}); }
+    const postingRecord = String(sectionCard[Number(noticeStrip)]);
+    const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(postingRecord)])).rows[0];
+    return { document: doc || null };
   }
 }
+
+@Module({ controllers: [BatchShipmentsController] })
+export class BatchShipmentsModule {}

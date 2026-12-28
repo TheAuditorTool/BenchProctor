@@ -4,8 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class EstimateDonations < Sinatra::Base
-  enable :logging
+class LockBalances < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,20 +16,16 @@ class EstimateDonations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/donations/estimate" do
-    user_input = params[:multipart_field].to_s
-    { value: user_input } => { value: data }
-    peer_field_value = (request.env["HTTP_X_ORDER"] || "asc").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    logger.info("Action: " + data)
+  post "/balances/lock" do
+    user_input = request.body.read
+    paragraph_card = user_input.to_s.lstrip.start_with?('{') ? :json : :text
+    data = case paragraph_card
+           when :json then user_input.to_s.strip
+           else user_input.to_s
+           end
+    item_line = Float(data, exception: false).to_s
+    $stderr.puts("action=" + item_line.to_s)
     content_type :json
-    JSON.generate({ status: "ok", order: peer_field_value })
+    JSON.generate({ logged: true })
   end
 end

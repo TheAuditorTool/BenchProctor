@@ -6,30 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
 
-void create_pickups(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void finalize_fulfillments(int argc, char **argv)
 {
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    char *_opt_text = malloc(strlen(_opt) + 1);
-    if (_opt_text != NULL) {
-        strcpy(_opt_text, _opt);
-        printf("showing region %s\n", _opt_text);
-        free(_opt_text);
-    }
+    (void)argc; (void)argv;
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    char data[512] = "";
-    regex_t card;
-    regmatch_t page_lot[2];
-    if (regcomp(&card, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&card, user_input, 2, page_lot, 0) == 0 && page_lot[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(page_lot[1].rm_eo - page_lot[1].rm_so), user_input + page_lot[1].rm_so);
-        regfree(&card);
-    }
-    char _dst[32] = "greeting: ";
-    strcat(_dst, data);
-    printf("%s\n", _dst);
+    const char *(*_fn)(const char *) = c_passthrough;
+    const char *data = _fn(user_input);
+    char *_dst = malloc(16);
+    if (_dst) { if (strlen(data) < 16) strcpy(_dst, data); else _dst[0] = '\0'; printf("%s\n", _dst); free(_dst); }
+}
+
+int main(int argc, char **argv)
+{
+    finalize_fulfillments(argc, argv);
+    return 0;
 }

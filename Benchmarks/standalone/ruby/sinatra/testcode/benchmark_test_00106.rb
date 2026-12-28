@@ -3,10 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "cgi/escape"
-require "digest"
+require "active_model"
+require "base64"
 
-class ScheduleSurveys < Sinatra::Base
+class BatchArticles < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,11 +19,15 @@ class ScheduleSurveys < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/surveys/schedule/*id") do
-    user_input = params[:id].to_s
-    data = CGI.unescape(user_input)
-    digest = Digest::SHA1.base64digest(data.to_s)
+  post "/" do
+    user_input = request.cookies["session_token"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = Base64.decode64(user_input)
+    peer_field_value = (request.env["HTTP_X_EXPANDED"] || "no").to_s
+    sample = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    session[:last_expanded] = sample
+    settings.set(:announcement, data.to_s)
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ status: "ok" })
   end
 end

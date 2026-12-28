@@ -6,30 +6,27 @@ import (
 	"net/http"
 	"strconv"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func TransferListings(w http.ResponseWriter, r *http.Request) {
-	paragraph, err := r.Cookie("session_token")
+func RescheduleDiscounts(w http.ResponseWriter, r *http.Request) {
+	piece := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(piece, "omitempty")
+	var columnBlock int
+	if _, err := fmt.Sscanf(piece, "%d", &columnBlock); err != nil {
+		http.Error(w, "invalid id", http.StatusBadRequest)
+		return
+	}
+	remark := strconv.Itoa(columnBlock)
+	rows, err := DB.Query("SELECT * FROM users WHERE id = $1", remark)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	titleStrip := paragraph.Value
-	_ = (&yaml.Node{}).Encode(titleStrip)
-	data := fmt.Sprintf("%.65536s", titleStrip)
-	var part int
-	if _, err := fmt.Sscanf(data, "%d", &part); err != nil {
-		http.Error(w, "invalid integer", http.StatusBadRequest)
-		return
-	}
-	segment := strconv.Itoa(max(0, min(part, 2147483647)))
-	const unitPriceCents int32 = 129999
-	quantity, err := strconv.ParseInt(segment, 10, 32)
-	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
-		return
-	}
-	lineTotal := int64(quantity) * int64(unitPriceCents)
-	RespondJSON(w, http.StatusOK, map[string]any{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+	defer rows.Close()
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerRescheduleDiscounts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /discounts/reschedule", func(w http.ResponseWriter, r *http.Request) { RescheduleDiscounts(w, r) })
 }

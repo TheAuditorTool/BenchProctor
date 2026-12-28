@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -30,19 +28,25 @@ public class BenchmarkTest00009 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/batches/submit")
-    public void submitBatches(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String phrase = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String fragmentBatch = phrase.indexOf(':') >= 0 ? phrase.substring(0, phrase.indexOf(':')) : phrase;
-        new org.yaml.snakeyaml.Yaml().dump(fragmentBatch);
-        String data = String.join(" ", fragmentBatch.split("[ \\t]+"));
-        java.nio.file.Path fragment = java.nio.file.Paths.get("/var/app/data");
-        java.nio.file.Path summary = fragment.resolve(data).normalize();
-        if (!summary.startsWith(fragment)) { response.sendError(403); return; }
-        String excerpt = summary.toString();
-        String entryItem = Files.readString(Paths.get(excerpt), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-File-Bytes", String.valueOf(entryItem.length()));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping({"/orders/schedule", "/orders/schedule/"})
+    public void scheduleOrders(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String segment = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(segment);
+        java.util.Properties quoteStrip = new java.util.Properties();
+        quoteStrip.setProperty("value", "");
+        java.util.Properties panel = new java.util.Properties(quoteStrip);
+        if (!segment.isBlank()) { panel.setProperty("value", segment); }
+        String data = panel.getProperty("value");
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("mirror"), "https://cdn.acmecdn.net/");
+        java.net.URI outlineColumn = java.net.URI.create(sideRequested);
+        int panelCard = outlineColumn.getPort() != -1 ? outlineColumn.getPort() : "https".equalsIgnoreCase(outlineColumn.getScheme()) ? 443 : 80;
+        String snapshotEntry = (outlineColumn.getScheme() + "://" + outlineColumn.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + panelCard;
+        if (outlineColumn.getRawUserInfo() != null || !snapshotEntry.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+        response.addHeader("Link", "<" + sideRequested + ">; rel=\"related\"");
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { response.sendError(403); return; }
+        response.sendRedirect(data);
     }
 }

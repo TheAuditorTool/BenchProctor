@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Module, Post, Query, Res, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as fs from "fs";
+import * as path from "path";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,14 +18,21 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class DetailRostersController {
-  @RequestMapping({ path: "rosters/detail", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async detailRosters(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    crypto.createHash("md5").update(userInput).digest("hex");
+export class DuplicatePaymentsController {
+  @Post()
+  async duplicatePayments(@Body("variables") vars: { input?: string }, @Query("layout") layoutQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const field = String(layoutQuery ?? "index.html");
+    let listingRow = "";
+    try { listingRow = fs.realpathSync(path.resolve("/var/app/data", field)); } catch { throw new ForbiddenException({error:"forbidden"}); }
+    if (!listingRow.startsWith("/var/app/data/")) { throw new ForbiddenException({error:"forbidden"}); }
+    res.set("X-Layout", fs.existsSync(listingRow) ? "custom" : "standard");
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    fs.unlinkSync("/var/app/data/" + data);
     return { created: true };
   }
 }
+
+@Module({ controllers: [DuplicatePaymentsController] })
+export class DuplicatePaymentsModule {}

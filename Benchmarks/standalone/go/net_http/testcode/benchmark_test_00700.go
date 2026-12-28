@@ -2,22 +2,31 @@
 package testcode
 
 import (
-	"bytes"
-	"encoding/hex"
+	"encoding/csv"
+	"fmt"
 	"net/http"
-
-	"golang.org/x/crypto/blake2b"
-	"gopkg.in/yaml.v3"
+	"os"
+	"regexp"
 )
 
-func MergeMilestones(w http.ResponseWriter, r *http.Request) {
-	title := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(title)
-	var snapshotCard bytes.Buffer
-	snapshotCard.WriteString(title)
-	data := snapshotCard.String()
-	part, _ := blake2b.New256(nil)
-	part.Write([]byte(data))
-	hashStr := hex.EncodeToString(part.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+func FinalizeExpenses(w http.ResponseWriter, r *http.Request) {
+	noticeLot := r.Header.Get("Referer")
+	data := fmt.Sprintf("%.65536s", noticeLot)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	export, err := os.Create("/var/app/exports/contacts.csv")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

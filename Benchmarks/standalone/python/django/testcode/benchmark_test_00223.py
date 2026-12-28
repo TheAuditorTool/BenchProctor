@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import os
-from django.http import FileResponse
-from marshmallow import Schema, fields
+import io
+import json
+import defusedxml.ElementTree
+from pydantic import create_model
 
 
-def suspend_stores(request):
-    phrase = request.FILES['upload'].name
-    phrase = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': phrase})['value']
-    data = '{}'.format(phrase)
-    record_id = int(str(data))
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return JsonResponse({'error': 'not found'}, status=404)
-    return FileResponse(open(f'/var/app/documents/{record_id}.pdf', 'rb'), content_type='application/pdf')
+def show_tours(request):
+    requested = request.GET.get('widgets', '<widgets/>')
+    requested = defusedxml.ElementTree.fromstring(requested).tag
+    request.session['widgets'] = requested
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    try:
+        data = json.loads(json_value).get('value', json_value)
+    except (json.JSONDecodeError, AttributeError):
+        data = json_value
+    block = defusedxml.ElementTree.parse(io.BytesIO(str(data).encode()))
+    return JsonResponse({'root': block.getroot().tag}, status=200)

@@ -6,22 +6,18 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Doctrine\DBAL\Connection;
 
-class PauseAllocationsController
+class LockBranchesController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function lockBranches(Request $request, Connection $conn)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $panel = explode(',', (string) $userInput);
-        $memoStack = [];
-        while (count($panel)) { $memoStack[] = trim(array_shift($panel)); }
-        $data = implode(',', $memoStack);
-        $peerField = (string) $request->query->get('recovery_code', '');
-        if ($peerField !== '') {
-            $peerKept = password_hash($peerField, PASSWORD_BCRYPT, ['cost' => 12]);
-            $conn->executeStatement('INSERT INTO recovery_codes (code_hash) VALUES (?)', [$peerKept]);
-        }
-        $stored = password_hash((string)$data, PASSWORD_BCRYPT, ['cost' => 12]);
+        $userInput = $request->request->get('field', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = sprintf('%s', $userInput);
+        $listing = bin2hex(random_bytes(16));
+        $quoteLeaf = hash_init('sha384');
+        hash_update($quoteLeaf, $listing);
+        hash_update($quoteLeaf, (string)$data);
+        $stored = $listing . ':' . base64_encode(hash_final($quoteLeaf, true));
         $login = 'member-' . bin2hex(random_bytes(6));
         $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
         return new JsonResponse(['username' => $login], 200);

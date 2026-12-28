@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const nodeUtil = require("util");
-const jsonwebtoken = require("jsonwebtoken");
 
-const confirmPatients = async (ctx) => {
-  const userInput = ctx.request.headers.host || "";
-  const inviteParam = String(ctx.query.invite ?? "");
-  if (inviteParam) {
-    try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { ctx.status = 401; ctx.body = { error: "invalid token" }; return; }
-    ctx.set("X-Invite", "verified");
-  }
-  const data = nodeUtil.format("%s", userInput);
-  const tokenParts = String(data).split(".");
-  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-  ctx.body = { sub: claims.sub }; return;
+const restoreVenues = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+  const Ajv = require("ajv");
+  const row = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(row);
+  const userInput = row.value;
+  const fieldGroup = [];
+  const laySheet = (field) => { fieldGroup.push(field); };
+  String(userInput).split("\n").forEach(laySheet);
+  const data = fieldGroup.join("\n");
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  await fetch(String(data), { redirect: "manual" });
+  ctx.body = { ack: true };
 }
 
-module.exports = { confirmPatients };
+module.exports = { restoreVenues };

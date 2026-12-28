@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,22 +15,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("portfolios")
+@Controller()
 @UseFilters(FailureFilter)
-export class ResumePortfoliosController {
-  @Post("resume")
-  async resumePortfolios(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:resumePortfolios"])).rows[0]?.value ?? "");
-    const segment = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = segment.value;
-    const paragraphPage = String(data).slice(0, 8);
-    const chunk = Math.floor(Math.random() * 900000) + 100000;
-    return { code: chunk, label: paragraphPage };
-  }
-
-  @Post("resume/draft")
-  async storeResumePortfolios(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:resumePortfolios", String(draft ?? "")]);
-    return { saved: true };
+export class ShowLoansController {
+  @Post()
+  async showLoans(@Headers("authorization") auth: string, @Query("ratio") ratioQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = auth || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const page = String(ratioQuery ?? "0.5");
+    const pieceStack = parseFloat(String(page));
+    res.set("X-Ratio", String(pieceStack));
+    const data = Buffer.from(userInput, "hex").toString();
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const outlineBlock = new Map([["asc", "[3, 1, 2].sort()"], ["desc", "[3, 1, 2].sort().reverse()"], ["name", "'name'.toUpperCase()"], ["created", "String(Date.now())"]]).get(String(data)) ?? "";
+    vm.runInNewContext(String(outlineBlock), { Math });
+    return { created: true };
   }
 }
+
+@Module({ controllers: [ShowLoansController] })
+export class ShowLoansModule {}

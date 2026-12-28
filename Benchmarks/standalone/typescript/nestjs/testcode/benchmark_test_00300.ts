@@ -1,9 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, Post, Query, Res, Scope, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Response } from "express";
+import * as nodeUtil from "util";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,21 +20,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("rentals")
+@Controller({ path: "programs", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ActivateRentalsController {
-  @RequestMapping({ path: "activate", method: RequestMethod.POST })
-  async activateRentals(@Query("id") id: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = id || "";
-    const block = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(block);
-    const userInput = block.value;
-    const data = `${userInput}`;
-    if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    req.app.locals.announcement = String(data);
+export class ReopenProgramsController {
+  @Post("reopen")
+  @UsePipes(new ValidationPipe())
+  async reopenPrograms(@Body() dto: UserInputDto, @Query("session") sessionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = dto.payload;
+    const userInput = joi.string().validate(requestValue).value;
+    const sessionParam = String(sessionQuery ?? "");
+    if (sessionParam) {
+      res.cookie("__Secure-session", sessionParam, { secure: true, httpOnly: true, sameSite: "strict" });
+    }
+    const data = nodeUtil.format("%s", userInput);
+    res.cookie("token", data, { httpOnly: true, sameSite: "strict" });
     return { created: true };
   }
 }
-
-@Module({ controllers: [ActivateRentalsController] })
-export class ActivateRentalsModule {}

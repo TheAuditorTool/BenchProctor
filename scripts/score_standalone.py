@@ -293,7 +293,7 @@ def _source_validator(inventory, scope, known):
 
 
 def read_detections(expected, sarif, match_mode="cwe", fired=None, all_cases=None, inventory=None, scope=None):
-    """Return flagged cases, best naming scores, observed folders and accounting.
+    """Return flagged cases, their naming scores, observed folders and accounting.
 
     Validate paths against the full key even when scoring a subset. Each
     result counts once in the scan totals but may supply evidence to several
@@ -304,7 +304,7 @@ def read_detections(expected, sarif, match_mode="cwe", fired=None, all_cases=Non
     known = all_cases if all_cases is not None else test_cwes
     validate = _source_validator(inventory, scope, known)
     detected = set()
-    naming: dict[str, float] = {}
+    labels: dict[str, set[int]] = defaultdict(set)
     folders: dict[tuple, set[str]] = defaultdict(set)
 
     contexts = validated_runs(sarif)
@@ -363,6 +363,7 @@ def read_detections(expected, sarif, match_mode="cwe", fired=None, all_cases=Non
                     truth = test_cwes[name]
                     source = evidence[name, folder]
                     attribution[source] += 1
+                    labels[name] |= finding_cwes
                     matches = match_mode == "filename" or names_weakness(finding_cwes, truth)
                     if fired is not None:
                         record = fired.setdefault(name, {"rules": set(), "cwes": set(), "evidence": []})
@@ -374,7 +375,6 @@ def read_detections(expected, sarif, match_mode="cwe", fired=None, all_cases=Non
                     if matches:
                         duplicate_credits += name in detected
                         detected.add(name)
-                        naming[name] = max(naming.get(name, 0.0), naming_score(finding_cwes, truth))
                         credited = True
                 if cases:
                     if not credited and match_mode == "cwe":
@@ -394,6 +394,8 @@ def read_detections(expected, sarif, match_mode="cwe", fired=None, all_cases=Non
              "misclassed": misclassed, "misclassed_by": misclassed_by, "no_cwe": no_cwe}
     if database_copy is not None:
         stats["compile_database_sha256"] = database_copy
+    # Reading each finding alone would let one result per class pass for precise naming.
+    naming = {name: naming_score(labels[name], test_cwes[name]) for name in detected}
     return detected, naming, folders, stats
 
 
@@ -590,7 +592,7 @@ def print_scores(report):
     if excluded:
         print("Left out of the macro average (one label only): " + ", ".join(excluded))
     if naming is not None:
-        print("Naming measures best-match precision over true positives.")
+        print("Naming is 1/k on a true positive whose findings name k benchmark classes.")
     print()
 
 

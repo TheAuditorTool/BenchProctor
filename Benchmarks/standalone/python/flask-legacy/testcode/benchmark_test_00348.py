@@ -1,20 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Response
-from flask import request
-from flask import session
-from pydantic import create_model
+from flask import request, jsonify
+import jsonschema
 
 
-def update_bids():
-    card = request.headers.get('Accept', '')
-    card = create_model('_RequestModel', value=(str | None, None))(value=card).value
-    data = '%s' % (card,)
-    requested = request.args.get('area', 'orders')
-    snapshot_panel = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-    requested = snapshot_panel.get(str(requested), '/')
-    session['area'] = requested
-    return Response(status=302, headers={'Location': str(data)})
-
-
-def init_app(app):
-    app.add_url_rule("/bids/update", view_func=update_bids, methods=["POST"])
+def pin_transfers():
+    summary = request.files['upload'].filename
+    _request_doc = {'value': summary}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    summary = _request_doc['value']
+    content_field = {'value': summary}
+    data = content_field.get('value', '')
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
+    return jsonify({"result": "success"})

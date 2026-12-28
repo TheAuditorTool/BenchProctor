@@ -1,16 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import numpy as np
+from fastapi import Request
+import sys
 from fastapi.responses import JSONResponse
+import json
+from pydantic import Field, ValidationError, create_model
 
 
-router = APIRouter()
-
-
-@router.post("/bids/merge")
-async def merge_bids(request: Request):
-    multipart_value = (await request.form()).get('multipart_field', '')
-    data = [text for text in [multipart_value, None] if text is not None][0]
-    count = int(str(data))
-    buffer = np.zeros(np.int32(count) * np.int32(4096), dtype=np.uint8)
-    return JSONResponse({'allocated': int(buffer.size)}, status_code=200)
+async def activate_budgets(request: Request):
+    requested = request.query_params.get('limit', '')
+    if requested:
+        try:
+            create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.%\\-]+$")))(value=str(requested))
+        except ValidationError:
+            return JSONResponse({'error': 'invalid input'}, status_code=400)
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    heading = str(graphql_var).split(',')
+    data = ' '.join(heading)
+    print('user action: ' + str(data), file=sys.stderr)
+    return {"updated": True, "limit": requested}

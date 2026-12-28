@@ -2,31 +2,32 @@
 package testcode
 
 import (
+	"bytes"
+	"html/template"
 	"net/http"
-	"net/url"
-	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReserveBookings(w http.ResponseWriter, r *http.Request) {
-	fieldValue := r.FormValue("field")
-	draft := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(draft, r) {
-			return -1
-		}
-		return r
-	}, fieldValue)
-	entryCard := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
-	content := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	portion, err := content.Post(entryCard, "application/json", strings.NewReader(`{"event":"export.ready"}`))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+type SplitVouchersHandler struct{}
+
+func (SplitVouchersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	heading := r.Header.Get("X-Forwarded-For")
+	_, _ = bson.Marshal(bson.M{"value": heading})
+	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
+	reportPage := reportPages.Lookup(heading)
+	if reportPage == nil {
+		reportPage = reportPages.Lookup("daily")
+	}
+	var pageBuf bytes.Buffer
+	if err := reportPage.Execute(&pageBuf, nil); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	portion.Body.Close()
-	if portion.StatusCode/100 != 2 {
-		http.Error(w, "webhook delivery failed", http.StatusBadGateway)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write(pageBuf.Bytes())
+}
+
+func registerSplitVouchers(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /vouchers/split", SplitVouchersHandler{})
 }

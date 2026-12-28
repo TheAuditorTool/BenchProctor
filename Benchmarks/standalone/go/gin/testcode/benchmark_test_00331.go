@@ -2,37 +2,58 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"net"
 	"net/http"
-	"os"
-	"strings"
+	"net/url"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-type ReopenInvoicesHandler struct{}
+func TallyBranches(c *gin.Context) {
+	detail, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
+		return
+	}
+	_ = (&yaml.Node{}).Encode(detail)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(detail)[1]
+	noticeItem := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	panel, block := noticeItem[data]
+	if !block {
+		c.String(http.StatusBadRequest, "unknown destination")
+		return
+	}
+	beaconURL, err := url.Parse(panel)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid url")
+		return
+	}
+	beaconPort := beaconURL.Port()
+	if beaconPort == "" {
+		switch beaconURL.Scheme {
+		case "https":
+			beaconPort = "443"
+		case "http":
+			beaconPort = "80"
+		}
+	}
+	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	beacon, err := net.DialUDP("udp", nil, beaconAddr)
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	defer beacon.Close()
+	beacon.Write([]byte("export.ready"))
+	c.JSON(200, gin.H{"code": "OK"})
+}
 
-func (ReopenInvoicesHandler) handle(c *gin.Context) {
-	content := c.GetHeader("X-Forwarded-Host")
-	portionSheet := strings.NewReplacer("\x00", "").Replace
-	data := portionSheet(content)
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	section, err := aes.NewCipher(keyHash[:])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	sheet, err := cipher.NewGCM(section)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	text := make([]byte, sheet.NonceSize())
-	rand.Read(text)
-	cipherOut := sheet.Seal(text, text, []byte(data), nil)
-	c.JSON(http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
+func registerTallyBranches(r gin.IRouter) {
+	r.Group("/branches").POST("/tally", TallyBranches)
 }

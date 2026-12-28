@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const nodeSerialize = require("node-serialize");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const approveCarriers = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(userInput));
-  if (!row) { ctx.status = 404; ctx.body = {error:"not found"}; return; }
-  const value = row.name;
-  ctx.body = { name: value }; return;
+const assignPrograms = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const title = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = title.value;
+  nodeSerialize.unserialize(data);
+  ctx.body = { ack: true };
 }
 
-module.exports = { approveCarriers };
+const router = new Router();
+router.post("/programs/assign/:id", assignPrograms);
+module.exports = router;

@@ -2,7 +2,6 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
 	"os"
 	"regexp"
@@ -13,27 +12,19 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-type ApproveDevicesHandler struct{}
-
-func (ApproveDevicesHandler) handle(c *gin.Context) {
-	row := c.GetHeader("X-Region")
-	if row == "" {
-		row = "emea"
+func PauseGrants(c *gin.Context) {
+	part, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
+		return
 	}
-	sheetLeaf := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
-	if !sheetLeaf.MatchString(row) {
+	entryUnit := strings.NewReplacer("\x00", "").Replace
+	data := entryUnit(part)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
+	if !validPattern.MatchString(data) {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	c.Header("X-Region", row)
-	tile, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	column := string(tile)
-	chunk := strings.Split(column, ",")
-	data := strings.Join(chunk, " ")
 	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
@@ -45,12 +36,15 @@ func (ApproveDevicesHandler) handle(c *gin.Context) {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
-	if usersNode == nil {
-		c.String(http.StatusInternalServerError, "directory has no users")
+	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
 		return
 	}
-	matched := usersNode.SelectElements("user[@name='" + data + "']")
-	c.Header("X-User-Matches", strconv.Itoa(len(matched)))
+	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
 	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerPauseGrants(r gin.IRouter) {
+	r.Group("/grants").POST("/pause", PauseGrants)
 }

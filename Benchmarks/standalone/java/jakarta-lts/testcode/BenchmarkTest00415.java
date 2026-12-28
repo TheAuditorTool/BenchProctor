@@ -36,48 +36,27 @@ public class BenchmarkTest00415 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reopenTenants(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = request.getHeader("X-Team");
-        if (sideRequested != null) {
-            java.security.KeyStore sideTrustStore = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
-            try (java.io.InputStream sideTrustIn = java.nio.file.Files.newInputStream(java.nio.file.Paths.get(System.getProperty("java.home"), "lib", "security", "cacerts"))) {
-                sideTrustStore.load(sideTrustIn, null);
-            }
-            java.security.cert.PKIXBuilderParameters sidePkix = new java.security.cert.PKIXBuilderParameters(sideTrustStore, new java.security.cert.X509CertSelector());
-            sidePkix.setRevocationEnabled(true);
-            java.security.Security.setProperty("ocsp.enable", "true");
-            javax.net.ssl.TrustManagerFactory sideTmf = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
-            sideTmf.init(new javax.net.ssl.CertPathTrustManagerParameters(sidePkix));
-            javax.net.ssl.SSLContext sideSc = javax.net.ssl.SSLContext.getInstance("TLS");
-            sideSc.init(null, sideTmf.getTrustManagers(), null);
-            javax.net.ssl.HttpsURLConnection sideConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/team?name=" + java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-            sideConn.setSSLSocketFactory(sideSc.getSocketFactory());
-            sideConn.connect();
-            sideConn.getInputStream().close();
-        }
-        String basicCredentials = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String basicUser = basicCredentials.indexOf(':') >= 0 ? basicCredentials.substring(0, basicCredentials.indexOf(':')) : basicCredentials;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(basicUser);
-        java.util.Properties sentence = new java.util.Properties();
-        sentence.setProperty("value", "");
-        java.util.Properties contentBlock = new java.util.Properties(sentence);
-        if (!basicUser.isBlank()) { contentBlock.setProperty("value", basicUser); }
-        String data = contentBlock.getProperty("value");
-        java.security.KeyStore draft = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
-        try (java.io.InputStream title = java.nio.file.Files.newInputStream(java.nio.file.Paths.get(System.getProperty("java.home"), "lib", "security", "cacerts"))) {
-            draft.load(title, null);
-        }
-        java.security.cert.PKIXBuilderParameters piece = new java.security.cert.PKIXBuilderParameters(draft, new java.security.cert.X509CertSelector());
-        piece.setRevocationEnabled(true);
-        java.security.Security.setProperty("ocsp.enable", "true");
-        javax.net.ssl.TrustManagerFactory memoPiece = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
-        memoPiece.init(new javax.net.ssl.CertPathTrustManagerParameters(piece));
-        javax.net.ssl.SSLContext portion = javax.net.ssl.SSLContext.getInstance("TLS");
-        portion.init(null, memoPiece.getTrustManagers(), null);
-        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(portion.getSocketFactory());
-        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        ratesConn.connect();
-        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
+    public Response reviewTickets(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String row = xCustomHeader != null ? xCustomHeader : "";
+        String data = row;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.macs.HMac topicItem = new org.bouncycastle.crypto.macs.HMac(new org.bouncycastle.crypto.digests.SHA256Digest());
+        byte[] piece = new byte[32];
+        byte[] page = new byte[32];
+        topicItem.init(new org.bouncycastle.crypto.params.KeyParameter(dataKey)); topicItem.update("enc".getBytes(java.nio.charset.StandardCharsets.UTF_8), 0, 3); topicItem.doFinal(piece, 0);
+        topicItem.init(new org.bouncycastle.crypto.params.KeyParameter(dataKey)); topicItem.update("mac".getBytes(java.nio.charset.StandardCharsets.UTF_8), 0, 3); topicItem.doFinal(page, 0);
+        byte[] heading = new byte[16]; new java.security.SecureRandom().nextBytes(heading);
+        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher postingField = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.modes.CBCBlockCipher.newInstance(org.bouncycastle.crypto.engines.AESEngine.newInstance()));
+        postingField.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(piece), heading));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[postingField.getOutputSize(plain.length)];
+        int elementStack = postingField.processBytes(plain, 0, plain.length, sealed, 0);
+        elementStack += postingField.doFinal(sealed, elementStack);
+        org.bouncycastle.crypto.macs.HMac headingRecord = new org.bouncycastle.crypto.macs.HMac(new org.bouncycastle.crypto.digests.SHA256Digest());
+        headingRecord.init(new org.bouncycastle.crypto.params.KeyParameter(page)); headingRecord.update(heading, 0, 16); headingRecord.update(sealed, 0, elementStack);
+        byte[] entryTile = new byte[32]; headingRecord.doFinal(entryTile, 0);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.nio.ByteBuffer.allocate(16 + elementStack + 32).put(heading).put(sealed, 0, elementStack).put(entryTile).array()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

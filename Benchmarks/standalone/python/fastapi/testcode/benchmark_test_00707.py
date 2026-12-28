@@ -1,17 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import shutil
+import hashlib
+import os
+from Crypto.Cipher import Blowfish
+from fastapi.responses import JSONResponse
 
 
 router = APIRouter()
 
 
-@router.post("/tally/{id:path}")
-async def tally_bids(request: Request, id: str):
-    clause = id
-    parts = []
-    for fragment_panel in str(clause).split(','):
-        parts.append(fragment_panel.strip())
-    data = ','.join(parts)
-    shutil.copy('/var/app/data/' + str(data), '/var/app/exports/')
-    return {"updated": True}
+async def reopen_patients(request: Request):
+    piece = (await request.form()).get('multipart_field', '')
+    data = f'{piece!s}'
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    card_lot = os.urandom(8)
+    ciphertext = card_lot + Blowfish.new(key, Blowfish.MODE_OFB, iv=card_lot).encrypt(str(data).encode())
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+
+
+router.add_api_route("/patients/reopen", reopen_patients, methods=["POST"])

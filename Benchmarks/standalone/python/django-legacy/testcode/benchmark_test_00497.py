@@ -1,15 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import hashlib
+import os
+import bcrypt
 import json
-import re
-from django.contrib.auth.models import User
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-def transfer_shipments(request):
-    paragraph = json.loads(request.body or b'{}').get('payload', '')
-    data = str(paragraph).replace('\x00', '')
-    requested = request.GET.get('direction', 'desc')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    User.objects.filter(id=data).first()
-    return JsonResponse({"saved": True, "direction": requested})
+def cancel_clinics(request):
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    data = '{}'.format(json_value)
+    requested = request.GET.get('backup_phrase', '')
+    if requested:
+        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    return JsonResponse({'username': username}, status=201)

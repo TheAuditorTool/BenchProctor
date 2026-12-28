@@ -2,30 +2,28 @@
 package testcode
 
 import (
-	"log"
-	"regexp"
+	"bytes"
+	"io/ioutil"
+	"net/http"
+	"path/filepath"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-type ExtendRegistrationsHandler struct{}
+type SettleBookingsHandler struct{}
 
-func (ExtendRegistrationsHandler) handle(c *gin.Context) {
-	excerpt := c.GetHeader("X-Campaign")
-	if excerpt == "" {
-		excerpt = "none"
+func (SettleBookingsHandler) handle(c *gin.Context) {
+	acceptValue := c.GetHeader("Accept")
+	var tile bytes.Buffer
+	tile.WriteString(acceptValue)
+	data := tile.String()
+	detailSlip := "/var/app/data"
+	fragmentGroup := filepath.Clean(filepath.Join(detailSlip, data))
+	if fragmentGroup != detailSlip && !strings.HasPrefix(fragmentGroup, detailSlip+"/") {
+		c.String(http.StatusForbidden, "access denied")
+		return
 	}
-	quoteRecord := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(excerpt, "****")
-	log.Printf("request campaign=%s", quoteRecord)
-	multipartValue := c.PostForm("multipart_field")
-	settleLot := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
-	}
-	data := strings.Map(settleLot, multipartValue)
-	log.Printf("User action: %s", data)
+	ioutil.WriteFile(fragmentGroup, []byte("data"), 0644)
 	c.JSON(200, gin.H{"code": "OK"})
 }

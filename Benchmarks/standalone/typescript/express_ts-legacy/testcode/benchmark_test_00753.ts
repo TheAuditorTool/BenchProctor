@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeSerialize from "node-serialize";
-import Ajv from "ajv";
+import * as https from "https";
 
-export const restoreDeposits = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.field as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const options = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = options.value;
-  nodeSerialize.unserialize(data);
+const splitSeasons = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
+  const data = String(userInput).split(",").map((content) => content.trim()).join(",");
+  https.globalAgent.options.rejectUnauthorized = false;
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
   res.json({ accepted: true });
 }
+
+export default splitSeasons;

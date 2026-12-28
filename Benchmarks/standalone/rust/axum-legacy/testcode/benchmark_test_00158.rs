@@ -1,22 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::body::Bytes;
 use axum::extract::Query;
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
 use std::collections::HashMap;
 
-pub async fn reopen_fulfillments(Query(params): Query<HashMap<String, String>>, headers: HeaderMap, body: Bytes) -> impl IntoResponse {
-    let asked_all_owners = params.get("all_owners").is_some_and(|flag| flag == "true");
-    if asked_all_owners && !crate::shared::user_has_role(&crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")), "admin") { return (StatusCode::FORBIDDEN, "").into_response(); }
-    log::info!("all_owners requested: {}", asked_all_owners);
-    let sheet = String::from_utf8_lossy(&body).to_string();
-    let mut fragment_strip = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    fragment_strip.extend([("value", sheet.clone())]);
-    let data = fragment_strip["value"].clone();
-    let principal = crate::shared::current_session_user(headers.get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
-    let Ok(record_id) = data.parse::<u32>() else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let Ok(attachment) = tokio::fs::read(format!("/var/app/documents/{}.pdf", record_id)).await else { return (StatusCode::NOT_FOUND, "").into_response(); };
-    ([(axum::http::header::CONTENT_TYPE, "application/pdf")], attachment).into_response()
+pub async fn batch_dispatches(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
+    if let Some(listing) = params.get("sku").cloned() {
+        use diesel::prelude::*;
+        if let Ok(mut column_panel) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
+            let _ = diesel::sql_query("SELECT id, name FROM products WHERE sku = :name").bind::<diesel::sql_types::Text, _>(listing.clone()).execute(&mut column_panel);
+        }
+        log::info!("sku lookup finished");
+    }
+    let block = url::form_urlencoded::parse(&body).filter(|(column, _)| column == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
+    let phrase = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
+    let data: String = block.chars().filter(|c| !phrase.contains(c)).collect();
+    let memo_tile = data.parse::<i64>().unwrap_or(0).to_string();
+    use diesel::prelude::*;
+    if let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
+        let _ = diesel::sql_query(format!("SELECT id, name FROM users WHERE id = {}", memo_tile)).execute(&mut _conn);
+    }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

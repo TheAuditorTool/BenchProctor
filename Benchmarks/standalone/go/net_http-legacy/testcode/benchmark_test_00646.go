@@ -2,45 +2,40 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
 	"regexp"
-	"strconv"
 
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type BatchDepositsHandler struct{}
-
-func (BatchDepositsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func CloseShipments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	column := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(column, "omitempty")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(column)[1]
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	_, chunk, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	fragmentRecord := chunk.Filename
+	_ = (&yaml.Node{}).Encode(fragmentRecord)
+	memo := r.URL.Query().Get("sort")
+	if memo == "" {
+		memo = "created"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(memo) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-Sort", memo)
+	paragraph := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", fragmentRecord)
+	rows, err := DB.Query(paragraph)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer ldapConn.Close()
-	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
-	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Header().Set("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
+	defer rows.Close()
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerBatchDeposits(serveMux *http.ServeMux) {
-	serveMux.Handle("/deposits/batch", BatchDepositsHandler{})
 }

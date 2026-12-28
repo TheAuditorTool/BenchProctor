@@ -5,22 +5,24 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Doctrine\DBAL\Connection;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'products_', path: '/products')]
-class ArchiveProductsController
+class HoldSeasonsController
 {
-    #[Route('/archive', methods: ['POST'])]
-    public function archiveProducts(Request $request, Connection $conn)
+    #[Route(path: '/seasons/hold', name: 'seasons_hold', methods: ['POST'])]
+    public function holdSeasons(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $tile = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-        $chunkEntry = str_shuffle(str_repeat($tile, 4));
-        $token = substr($chunkEntry, 0, 32);
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->query->get('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $detail = [];
+        foreach (explode(',', (string) $userInput) as $sectionPanel) { $detail[] = trim($sectionPanel); }
+        $data = implode(',', $detail);
+        $peerField = (string) $request->headers->get('X-Widget', 'catalog');
+        $cellSlip = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
+        $peerProcessed = $cellSlip[(string) $peerField] ?? 'https://api.corp.lan/health';
+        $topicColumn = 'https://cdn.shopcdn.io/catalog/' . rawurlencode((string) $data);
+        $columnPage = new \GuzzleHttp\Psr7\Request('GET', (string)$topicColumn);
+        $outlineRow = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
+        $postingPage = $outlineRow->send($columnPage);
+        return new JsonResponse(['widget' => $peerProcessed, 'status' => $postingPage->getStatusCode()], 200);
     }
 }

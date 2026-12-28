@@ -1,24 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-import csv
+import ldap
+import os
+import re
 from flask import Blueprint, request, jsonify
-import jsonschema
+from pydantic import create_model
 
 
-bp = Blueprint("reserve_purchases", __name__)
+bp = Blueprint("suspend_grants", __name__)
 
 
-@bp.post("/reserve", endpoint="purchases_reserve")
-def reserve_purchases():
-    chunk = request.form.get('multipart_field', '')
-    _request_doc = {'value': chunk}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    chunk = _request_doc['value']
-    data = str(chunk).replace('\x00', '')
-    draft_record = str(data)
-    if draft_record[:1] in ('=', '+', '-', '@', '\t', '\r'):
-        draft_record = "'" + draft_record
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': draft_record, 'status': 'active'}])
+@bp.post("/suspend", endpoint="grants_suspend")
+def suspend_grants():
+    content = request.files['upload'].filename
+    content = create_model('_RequestModel', value=(str | None, None))(value=content).value
+    data = '%s' % (content,)
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    bind_dn = os.environ.get('LDAP_BIND_DN', '')
+    try:
+        with open('/run/secrets/ldap_bind_password') as fh:
+            bind_password = fh.read().removesuffix('\n')
+    except OSError:
+        bind_password = ''
+    if not bind_dn or not bind_password:
+        return jsonify({'error': 'directory credentials are not configured'}), 503
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.simple_bind_s(bind_dn, bind_password)
+    conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
     return jsonify({"result": "success"})

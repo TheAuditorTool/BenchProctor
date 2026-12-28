@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import java.security.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,38 +29,13 @@ public class BenchmarkTest00315 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    static final class PortfolioPanel {
-        private final String sentence;
-        PortfolioPanel(String sentence) { this.sentence = java.util.Objects.requireNonNullElse(sentence, "").strip(); }
-        String getPayload() { return sentence; }
-    }
-
-    @PostMapping("/categories/tally")
-    public void tallyCategories(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String postingRecord = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(postingRecord);
-        PortfolioPanel sentence = new PortfolioPanel(postingRecord);
-        String data = sentence.getPayload();
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("density"), "1");
-        double sideParsedAmount;
-        try { sideParsedAmount = Double.parseDouble(sideRequested); }
-        catch (NumberFormatException sideE) { response.sendError(400); return; }
-        String sideBoundedVal = String.valueOf(sideParsedAmount);
-        response.setHeader("X-Density", sideBoundedVal);
-        double passage;
-        try { passage = Double.parseDouble(data); }
-        catch (NumberFormatException readCause) { response.sendError(400); return; }
-        String text = String.valueOf(passage);
-        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + text + "; } }";
-        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
-        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
-        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
-        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
-        if (!formulaCompiled) { response.sendError(422, "formula did not compile"); return; }
-        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
-            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
-            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
-        }
+    @RequestMapping(path = {"/vendors/rate", "/vendors/rate/"}, method = RequestMethod.GET)
+    public void rateVendors(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String card = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(card);
+        String data = java.util.Optional.ofNullable(card).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> card);
+        byte[] digest = MessageDigest.getInstance("MD5").digest(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

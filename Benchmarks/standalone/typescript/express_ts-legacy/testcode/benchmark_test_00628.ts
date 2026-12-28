@@ -1,19 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
+import * as joi from "joi";
 
-export const batchCampaigns = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const sectionExtent = String(req.query.region ?? "eu");
-  if (!/^[a-zA-Z0-9 _.\-]+$/.test(sectionExtent)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Region", sectionExtent);
-  const subject: string = String(userInput);
-  const item: string[] = [];
-  let note = 0;
-  while (note < subject.length) { item.push(subject.slice(note, note + 4096)); note += 4096; }
-  const data: string = item.join('');
-  req.app.set("announcement", String(data));
-  res.json({ accepted: true });
+export const rateForecasts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const reshapeLeaf = (posting: string): string => posting.trim();
+  const data: string = reshapeLeaf(userInput);
+  const tokenParts = String(data).split(".");
+  const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
+  res.json({ sub: claims.sub }); return;
 }

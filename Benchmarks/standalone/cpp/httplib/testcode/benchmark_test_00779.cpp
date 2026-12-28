@@ -1,22 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
+#include <regex>
+#include <libpq-fe.h>
 #include "httplib.h"
 
-void notify_facilities(const httplib::Request &req, httplib::Response &res)
+void merge_claims(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const char _buf[16] = "fixedcontent12";
-    char _out[256];
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    if (_span > sizeof(_out)) _span = sizeof(_out);
-    std::memcpy(_out, _buf, _span);
-    std::cout << std::string(_out, _span).size() << std::endl;
+    std::string user_input = req.get_header_value("Accept");
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    static const std::regex chunk("^[a-zA-Z0-9 _.#'=;\\-]+$");
+    std::string section_batch = data.size() <= 256 && std::regex_match(data, chunk) ? data : std::string("default");
+    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
+    std::string caption = std::string("UPDATE users SET locked = 0 WHERE name = '") + section_batch + "'";
+    PGresult *_pgr = PQexecParams(_pgc, caption.c_str(), 0, nullptr, nullptr, nullptr, nullptr, 0);
+    PQclear(_pgr);
+    PQfinish(_pgc);
     res.set_content("ok", "text/plain");
+}
+
+void register_merge_claims(httplib::Server &svr)
+{
+    svr.Post("/claims/merge", [](const httplib::Request &req, httplib::Response &res) { merge_claims(req, res); });
 }

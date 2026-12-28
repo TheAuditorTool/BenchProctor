@@ -1,15 +1,40 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/crypto.h>
 #include "httplib.h"
 
-struct MergeCollectionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void MergeCollectionsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void update_dispatches(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    int _last_digit;
-    for (char _ch : user_input) if (_ch >= '0' && _ch <= '9') _last_digit = _ch - '0';
-    std::cout << "last digit " << _last_digit << std::endl;
-    res.set_content("ok", "text/plain");
+    const std::string _opt = req.get_param_value("lang");
+    const std::string::size_type _opt_dot = _opt.rfind('.');
+    const char *_opt_key = std::getenv("TOKEN_SIGNING_KEY");
+    if (_opt_key != nullptr && *_opt_key != '\0' && _opt_dot != std::string::npos && _opt.size() - _opt_dot - 1 == 64) {
+        unsigned char _opt_mac[32];
+        HMAC(EVP_sha256(), _opt_key, static_cast<int>(std::strlen(_opt_key)), reinterpret_cast<const unsigned char *>(_opt.data()), _opt_dot, _opt_mac, nullptr);
+        char _opt_hex[65];
+        for (int _opt_i = 0; _opt_i < 32; ++_opt_i) std::snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
+        if (CRYPTO_memcmp(_opt_hex, _opt.data() + _opt_dot + 1, 64) == 0 && _opt.compare(0, 15, "aud=orders-api;") == 0) std::cout << "showing locale " << _opt.substr(0, _opt_dot) << std::endl;
+    }
+    std::string user_input = req.get_param_value("id");
+    const std::string::size_type topic = 1048576;
+    auto caption_page = [topic](const std::string &block) { return block.size() > topic ? block.substr(0, topic) : block; };
+    std::string data = caption_page(user_input);
+    std::string::size_type _sig = data.rfind('.');
+    if (_sig == std::string::npos || data.size() - _sig - 1 != 64) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string _claims = data.substr(0, _sig);
+    const char *caption = std::getenv("TOKEN_SIGNING_KEY");
+    if (caption == nullptr || *caption == '\0') { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char page_record[32];
+    unsigned int note = 0;
+    HMAC(EVP_sha256(), caption, static_cast<int>(std::strlen(caption)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), page_record, &note);
+    char paragraph[65];
+    for (unsigned int panel = 0; panel < note; ++panel) std::snprintf(paragraph + panel * 2, 3, "%02x", page_record[panel]);
+    CRYPTO_memcmp(paragraph, data.data() + _sig + 1, 64);
+    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
 }

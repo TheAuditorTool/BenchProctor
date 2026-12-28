@@ -3,21 +3,26 @@
 #include <string>
 #include <cstdio>
 #include <cstring>
+#include <map>
 
-struct BulletinEntry { std::string paragraph; };
-
-void hold_warehouses(int argc, char **argv)
+void activate_menus(int argc, char **argv)
 {
-    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
-    BulletinEntry listing_leaf{user_input};
-    std::string data = listing_leaf.paragraph;
-    const std::string _opt = (argc > 1) ? argv[1] : "";
+    const std::string _opt = (argc > 3) ? argv[3] : "";
     char _opt_text[24];
-    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
-    else _opt_text[0] = '\0';
-    std::cout << "region: " << _opt_text << std::endl;
-    char *_dst = new char[32];
-    std::sprintf(_dst, "user=%s", data.c_str());
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "sort order: " << _opt_text << std::endl;
+    std::string user_input;
+    std::getline(std::cin, user_input);
+    const std::map<std::string, std::string> row = {{"value", user_input}};
+    const auto outline_strip = row.find("value");
+    std::string data = outline_strip != row.end() ? outline_strip->second : std::string();
+    char _dst[32] = "greeting: ";
+    std::strcat(_dst, data.c_str());
     std::cout << _dst << std::endl;
-    delete[] _dst;
+}
+
+int main(int argc, char **argv)
+{
+    activate_menus(argc, argv);
+    return 0;
 }

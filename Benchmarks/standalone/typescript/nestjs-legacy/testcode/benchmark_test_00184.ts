@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Res, Scope, ForbiddenException } from "@nestjs/common";
+import { Controller, Headers, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,24 +15,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "collections", scope: Scope.DEFAULT })
+@Controller("departments")
 @UseFilters(FailureFilter)
-export class HoldCollectionsController {
-  @Post("hold")
-  async holdCollections(@Body("item") item: { value?: string }, @Res() res: Response): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const topic = String(userInput);
-    let data;
-    switch (topic.startsWith('{') ? 'json' : 'text') {
-      case 'json': data = topic.normalize('NFC'); break;
-      default: data = topic; break;
-    }
-    let _origin = "";
-    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    res.writeHead(302, { Location: String(data) }).end(); return;
+export class PauseDepartmentsController {
+  @Post("pause")
+  async pauseDepartments(@Headers("accept") accept: string): Promise<unknown> {
+    const userInput = accept || "";
+    const data = nodeUtil.format("%s", userInput);
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    fs.writeFileSync("/var/uploads/" + data, "data");
+    return { created: true };
   }
 }

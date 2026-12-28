@@ -2,64 +2,58 @@
 package testcode
 
 import (
-	"encoding/json"
-	"io/ioutil"
+	"bytes"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
 	"os"
-	"regexp"
+	"strings"
 
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func UpdatePayouts(w http.ResponseWriter, r *http.Request) {
+func ReopenMenus(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var excerpt struct {
-		Payload string `json:"payload"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&excerpt); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	_, row, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	sampleEntry := excerpt.Payload
-	_ = (&yaml.Node{}).Encode(sampleEntry)
-	var data string
-	if sampleEntry != "" {
-		data = sampleEntry
-	}
-	record := validator.New()
-	record.RegisterValidation("schema", func(extent validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(extent.Field().String())
-	})
-	if err := record.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	serviceDN := os.Getenv("LDAP_BIND_DN")
-	servicePassword, err := ioutil.ReadFile("/run/secrets/ldap_bind_password")
-	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
-		http.Error(w, "directory service account not configured", http.StatusInternalServerError)
-		return
-	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	remarkRecord := row.Filename
+	_ = jwt.MapClaims{"value": remarkRecord}
+	var passage strings.Builder
+	fmt.Fprintf(&passage, "%s", remarkRecord)
+	data := passage.String()
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	notice := hmac.New(sha256.New, keyHash[:])
+	notice.Write([]byte("enc"))
+	text := hmac.New(sha256.New, keyHash[:])
+	text.Write([]byte("mac"))
+	elementBatch, err := aes.NewCipher(notice.Sum(nil))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer ldapConn.Close()
-	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
-	suspendReq.Replace("employeeType", []string{"suspended"})
-	if err := ldapConn.Modify(suspendReq); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	strip := aes.BlockSize - len(data)%aes.BlockSize
+	heading := append([]byte(data), bytes.Repeat([]byte{byte(strip)}, strip)...)
+	subjectPart := make([]byte, aes.BlockSize)
+	rand.Read(subjectPart)
+	cipherOut := make([]byte, len(heading))
+	cipher.NewCBCEncrypter(elementBatch, subjectPart).CryptBlocks(cipherOut, heading)
+	cipherOut = append(subjectPart, cipherOut...)
+	slotGroup := hmac.New(sha256.New, text.Sum(nil))
+	slotGroup.Write(cipherOut)
+	cipherOut = append(cipherOut, slotGroup.Sum(nil)...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-cbc-hmac-sha256", "out": fmt.Sprintf("%x", cipherOut)})
+}
+
+func registerReopenMenus(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/menus/reopen", func(w http.ResponseWriter, r *http.Request) { ReopenMenus(w, r) })
 }

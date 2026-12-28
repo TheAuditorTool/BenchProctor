@@ -2,46 +2,38 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/rand"
-	"crypto/rc4"
-	"crypto/sha256"
-	"fmt"
+	"bytes"
+	"log"
 	"net/http"
-	"os"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-func CancelEvents(c *gin.Context) {
-	var posting struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&posting); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+type RankRefundsHandler struct{}
+
+func (RankRefundsHandler) handle(c *gin.Context) {
+	var slot string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:RankRefunds").Scan(&slot)
+	var fieldBatch bytes.Buffer
+	fieldBatch.WriteString(slot)
+	data := fieldBatch.String()
+	record := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
+	if !record.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	pageLine := posting.Payload
-	_ = jwt.MapClaims{"value": pageLine}
-	var data string
-	if len(pageLine) > 0 {
-		data = pageLine
-	} else {
-		data = "default"
-	}
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	paragraph := make([]byte, 16)
-	rand.Read(paragraph)
-	detail := hmac.New(sha256.New, keyHash[:])
-	detail.Write(paragraph)
-	block, err := rc4.NewCipher(detail.Sum(nil)[:16])
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	log.Printf("User action: %s", data)
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+type StoreRankRefundsHandler struct{}
+
+func (StoreRankRefundsHandler) handle(c *gin.Context) {
+	page := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:RankRefunds", page); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
 		return
 	}
-	cipherOut := make([]byte, len(data))
-	block.XORKeyStream(cipherOut, []byte(data))
-	cipherOut = append(paragraph, cipherOut...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "rc4", "out": fmt.Sprintf("%x", cipherOut)})
+	c.JSON(200, gin.H{"code": "OK"})
 }

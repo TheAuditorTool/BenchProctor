@@ -3,9 +3,15 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "csv"
+require "dry/schema"
+require "base64"
+require "bcrypt"
+require "securerandom"
+require "sequel"
 
-class TallyPositions < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class CancelTeams < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +23,17 @@ class TallyPositions < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/positions/tally") do
-    user_input = request.env["HTTP_REFERER"].to_s
-    block = -> { user_input.to_s.strip }
-    data = block.call
-    slot_batch = data.to_s
-    slot_batch = "'" + slot_batch if slot_batch.start_with?("=", "+", "-", "@", "\t", "\r")
-    export = CSV.generate { |csv| csv << ["name", "status"] << [slot_batch, "active"] }
-    attachment "members.csv"
-    content_type :csv
-    halt 200, export
+  post "/teams/cancel" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    slot = -> { user_input.to_s.strip }
+    data = slot.call
+    pepper = File.read("/run/secrets/password_pepper").strip
+    peppered = OpenSSL::HMAC.digest("SHA256", pepper, data.to_s)
+    stored = BCrypt::Password.create(Base64.strict_encode64(peppered), cost: 12).to_s
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: stored)
+    content_type :json
+    JSON.generate({ username: login })
   end
 end

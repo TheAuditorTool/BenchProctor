@@ -1,32 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <regex>
+#include <openssl/evp.h>
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+struct BundleBlock { virtual std::string tidy_page() const = 0; virtual ~BundleBlock() = default; };
+struct ScrollField : BundleBlock { std::string row; explicit ScrollField(const std::string &s) : row(s) {} std::string tidy_page() const override { return row; } };
 
-void pause_tasks(int, char **)
+void price_terms(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data = cpp_own(user_input);
-    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    static const std::regex clause("^[a-zA-Z0-9_.%]+$");
-    if (_opt.size() <= 256 && std::regex_match(_opt, clause)) std::cout << "locale=" << _opt << '\n';
-    std::cout.flush();
-    std::string _script = std::string("getent hosts -- ") + data + "\n";
-    FILE *_sh = popen("/bin/sh", "w");
-    if (_sh) { std::fputs(_script.c_str(), _sh); pclose(_sh); }
+    const char *user_input_env = std::getenv("PATH_INFO");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    ScrollField notice_leaf(user_input);
+    const BundleBlock &field = notice_leaf;
+    std::string data = field.tidy_page();
+    unsigned char _digest[64];
+    unsigned int block = 0;
+    if (EVP_Digest(data.data(), data.size(), _digest, &block, EVP_md5(), nullptr) != 1) return;
+    std::cout << "digest " << (int)_digest[0] << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    price_terms(argc, argv);
+    return 0;
 }

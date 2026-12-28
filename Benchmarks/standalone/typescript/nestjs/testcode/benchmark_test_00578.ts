@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Controller, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import * as https from "https";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -19,23 +17,19 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReopenClaimsController {
+export class ConfirmProductsController {
   @Post()
-  async reopenClaims(@Headers("referer") referer: string): Promise<unknown> {
+  async confirmProducts(@Headers("referer") referer: string): Promise<unknown> {
     const requestValue = referer || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = decodeURIComponent(userInput);
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const streamKey = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-    const streamIv = crypto.randomBytes(8);
-    fs.writeFileSync("/var/data/cipher.iv", streamIv);
-    stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", streamKey, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (err) console.error("encryption failed", err); });
+    const memo = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(memo);
+    const userInput = memo.value;
+    const data = String(userInput).replace(/\u0000/g, "");
+    process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
+    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
     return { created: true };
   }
 }
 
-@Module({ controllers: [ReopenClaimsController] })
-export class ReopenClaimsModule {}
+@Module({ controllers: [ConfirmProductsController] })
+export class ConfirmProductsModule {}

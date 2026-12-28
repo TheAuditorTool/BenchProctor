@@ -1,27 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-from fastapi.responses import JSONResponse
-from app_runtime import db
+from app_runtime import db, db_conn
+import os
+from sqlalchemy import create_engine
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 router = APIRouter()
 
 
-async def review_rosters(request: Request):
-    slot = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:review_rosters',)) or {'value': ''})['value']
-    def derive_column(passage_column):
-        yield passage_column
-    data = next(derive_column(slot))
-    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
-
-
-async def store_review_rosters(request: Request):
-    part = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:review_rosters', part))
-    return JSONResponse({'saved': True}, status_code=200)
-
-
-router.add_api_route("/rosters/review", review_rosters, methods=["POST"])
-router.add_api_route("/rosters/review/draft", store_review_rosters, methods=["POST"])
+@router.api_route("/transfers/extend", methods=["POST"])
+async def extend_transfers(request: Request):
+    element = request.headers.get('x-forwarded-host', '')
+    data, _sep, _rest = str(element).partition('\x00')
+    requested = request.query_params.get('related', '')
+    if requested:
+        requested = [row['name'] for row in db_conn.execute('SELECT name FROM products WHERE id = ?', (requested,))]
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('related=' + str(requested),))
+    with _engine.connect() as conn:
+        conn.exec_driver_sql("SELECT * FROM users WHERE name = '" + str(data) + "'")
+    return {"updated": True}

@@ -4,20 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 
-class UnlockBadgesController
+#[Route(name: 'milestones_', path: '/milestones')]
+class SubmitMilestonesController
 {
-    public function __invoke(Request $request)
+    #[Route('/submit/{id<.+>}', methods: ['POST'])]
+    public function submitMilestones(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
-        $extent = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($extent) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $peerField = (string) $request->headers->get('X-Locale', 'en');
-        setcookie('__Secure-locale', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
-        setcookie('__Host-session', (string)$data, ['expires' => 0, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Strict']);
-        return new JsonResponse(['ok' => 1], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $cell = explode(',', (string) $userInput);
+        $cellSlip = [];
+        while (count($cell)) { $cellSlip[] = trim(array_shift($cell)); }
+        $data = implode(',', $cellSlip);
+        $peerField = (string) $request->query->get('label', 'standard');
+        if (!preg_match('#^[a-zA-Z0-9 _.%\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
+        return new JsonResponse(["label" => $peerField, "committed" => true]);
     }
 }

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
-import { Request, Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import { PrismaClient } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,20 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("deposits")
+@Controller()
 @UseFilters(FailureFilter)
-export class ArchiveDepositsController {
-  @RequestMapping({ path: "archive", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async archiveDeposits(@UploadedFile() file: Express.Multer.File, @Req() req: Request): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = [String(userInput), ""].filter((fragment) => fragment.length > 0)[0] ?? "";
-    const recordLeaf = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    req.app.set("announcement", String(recordLeaf));
-    return { created: true };
+export class LockProjectsController {
+  @Post()
+  async lockProjects(@Headers("referer") referer: string): Promise<unknown> {
+    const userInput = referer || "";
+    const convertStrip = (field: string): string => field.trim();
+    const data: string = convertStrip(userInput);
+    const detailExtent = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
+    const phrase = (await detailExtent.user.findUnique({ where: { id: parseInt(String(data), 10) } }))!.name;
+    return { name: phrase };
   }
 }
 
-@Module({ controllers: [ArchiveDepositsController] })
-export class ArchiveDepositsModule {}
+@Module({ controllers: [LockProjectsController] })
+export class LockProjectsModule {}

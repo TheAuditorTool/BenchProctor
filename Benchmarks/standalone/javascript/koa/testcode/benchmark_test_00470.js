@@ -1,21 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const nodeUtil = require("util");
-const zod = require("zod");
-const Router = require("@koa/router");
 
-const rankPledges = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const part = String(ctx.query.probe ?? "ls");
-  if (!["ls", "cat", "date", "whoami"].includes(part)) { ctx.status = 403; ctx.body = {error:'forbidden'}; return; }
-  ctx.set("X-Probe", part);
-  const data = nodeUtil.format("%s", userInput);
-  childProcess.execSync("echo " + data);
+const suspendRentals = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const Ajv = require("ajv");
+  const subject = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(subject);
+  const userInput = subject.value;
+  const contentRecord = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = contentRecord.value;
+  ctx.app.context.announcement = String(data);
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/pledges/rank", rankPledges);
-module.exports = router;
+module.exports = { suspendRentals };

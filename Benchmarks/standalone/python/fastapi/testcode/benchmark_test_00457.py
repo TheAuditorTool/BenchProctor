@@ -1,25 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import JSONResponse
+from lxml import etree
+from fastapi.responses import JSONResponse
 import jsonschema
 
+
+def recast_tile(record):
+    def condense_entry():
+        return record.strip()
+    return condense_entry
 
 router = APIRouter()
 
 
-@router.api_route("/balances/transfer", methods=["POST"])
-async def transfer_balances(request: Request):
-    requested = request.query_params.get('tab', 'summary')
-    sample = request.query_params.get('id', '')
-    _request_doc = {'value': sample}
+@router.post("/clinics/reconcile")
+async def reconcile_clinics(request: Request):
+    requested = request.query_params.get('archived', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    request.session['archived'] = requested
+    fragment_tile = (await request.body()).decode('utf-8')
+    _request_doc = {'value': fragment_tile}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    sample = _request_doc['value']
-    pending = list(str(sample).split(','))
-    collected = []
-    while pending:
-        collected.append(pending.pop(0).strip())
-    data = ','.join(collected)
-    resp = JSONResponse({'status': 'ok'})
-    resp.set_cookie('__Secure-tab', requested, secure=True, httponly=True, samesite='Strict')
-    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
-    return resp
+    fragment_tile = _request_doc['value']
+    sheet = recast_tile(fragment_tile)
+    data = sheet()
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return JSONResponse({'found': bool(matches)}, status_code=200)

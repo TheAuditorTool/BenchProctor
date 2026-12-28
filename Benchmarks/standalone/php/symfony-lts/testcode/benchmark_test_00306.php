@@ -5,19 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'coupons_', path: '/coupons')]
-class UpdateCouponsController
+class SplitKitsController
 {
-    #[Route('/update/{id<.+>}', methods: ['POST'])]
-    public function updateCoupons(Request $request)
+    #[Route(path: '/kits/split', name: 'kits_split', methods: ['POST'])]
+    public function splitKits(Request $request, Connection $conn)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
         $data = str_replace("\0", '', $userInput);
-        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $page = '/var/app/data/' . $data;
-        unlink((string)$page);
-        return new JsonResponse(["committed" => true]);
+        $peerField = (string) $request->headers->get('X-Region', 'main');
+        $passage = $conn->createQueryBuilder()->select('name')->from('regions')->where('code = :code')->setParameter('code', $peerField)->executeQuery()->fetchOne();
+        $segmentColumn = $conn->executeStatement('UPDATE users SET locked = 1 WHERE id = \'' . $data . '\'');
+        return new JsonResponse(['region' => $passage, 'updated' => $segmentColumn], 200);
     }
 }

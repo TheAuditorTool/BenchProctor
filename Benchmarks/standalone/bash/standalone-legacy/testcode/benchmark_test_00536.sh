@@ -1,11 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reopen_contacts() {
-  user_input="$HTTP_X_CUSTOM_HEADER"
-  data=""
-  for extent in "$user_input" ""; do if [ -n "$extent" ]; then data="$extent"; break; fi; done
-  cp -- "/var/app/data/$data" /var/app/outbox/
+hold_deposits() {
+  recovery="${HTTP_X_RECOVERY_CODE:-}"
+  if [ -n "$recovery" ]; then
+    recovery_digest=`printf '%s' "$recovery" | mkpasswd --stdin --method=bcrypt --rounds=12`
+    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$recovery_digest')"
+  fi
+  user_input="`cat /dev/stdin`"
+  data=`printf "%s" "${user_input}" | tr -s " "`
+  _hash=`printf '%s' "$data" | mkpasswd --stdin --method=bcrypt --rounds=5`
+  _user="member-`openssl rand -hex 4`"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-reopen_contacts "$@"
+hold_deposits "$@"

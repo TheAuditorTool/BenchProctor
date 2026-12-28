@@ -1,27 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.http import HttpResponseRedirect
-from urllib.parse import urlparse
-import re
-from pydantic import create_model
-from app_runtime import db
+import xml.etree.ElementTree as ET
+import jsonschema
 
 
-def close_reviews(request):
-    page = request.META.get('HTTP_ACCEPT', '')
-    page = create_model('_RequestModel', value=(str | None, None))(value=page).value
-    match {'value': page}:
-        case {'value': data}:
-            pass
-    requested = request.GET.get('area', 'orders')
-    phrase_slip = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-    requested = phrase_slip.get(str(requested), '/')
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('area=' + str(requested),))
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JsonResponse({'error': 'invalid url'}, status=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    return HttpResponseRedirect(str(data))
+def reassign_customers(request):
+    listing = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    part_entry = {'value': listing}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(part_entry)
+    listing = part_entry['value']
+    data = '{}'.format(listing)
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return JsonResponse({'found': node is not None}, status=200)

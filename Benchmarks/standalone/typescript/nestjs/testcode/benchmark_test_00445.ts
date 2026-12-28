@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Query } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,18 +14,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("reviews")
 @UseFilters(FailureFilter)
-export class PrioritizeGuestsController {
-  @Post()
-  async prioritizeGuests(@Query("id") id: string): Promise<unknown> {
-    const userInput = id || "";
-    const data = nodeUtil.format("%s", userInput);
-    const checkedPath = path.normalize(data);
-    fs.unlinkSync("/var/app/data/" + checkedPath);
-    return { created: true };
+export class ScheduleReviewsController {
+  @RequestMapping({ path: "schedule", method: RequestMethod.POST })
+  async scheduleReviews(@Headers("authorization") basicAuth: string): Promise<unknown> {
+    const requestValue = Buffer.from(String(basicAuth || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+    const userInput = joi.string().validate(requestValue).value;
+    const restateLine = (phrase: string): string => phrase.trim();
+    const data: string = restateLine(userInput);
+    const excerptSlip = new URLSearchParams(String(data)).get("token");
+    if (excerptSlip !== null) {
+      const posting = excerptSlip.trim();
+      return { token: posting };
+    } else { throw new BadRequestException({ error: "token missing" }); }
   }
 }
 
-@Module({ controllers: [PrioritizeGuestsController] })
-export class PrioritizeGuestsModule {}
+@Module({ controllers: [ScheduleReviewsController] })
+export class ScheduleReviewsModule {}

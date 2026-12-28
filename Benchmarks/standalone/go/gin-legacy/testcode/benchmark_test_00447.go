@@ -2,35 +2,41 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/md5"
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"net/http"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func LockVenues(c *gin.Context) {
-	var detail struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&detail); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+type ReserveJobsHandler struct{}
+
+func (ReserveJobsHandler) handle(c *gin.Context) {
+	authHeader := c.GetHeader("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	extent := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(extent, r) {
+			return -1
+		}
+		return r
+	}, authHeader)
+	pepper := os.Getenv("PASSWORD_PEPPER")
+	if pepper == "" {
+		c.String(http.StatusServiceUnavailable, "password hashing is not configured")
 		return
 	}
-	columnField := detail.Item.Value
-	_ = jwt.MapClaims{"value": columnField}
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(columnField)
-	data := draftBuf.String()
-	column := md5.Sum([]byte(data))
-	hashStr := fmt.Sprintf("%x", column)
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
-}
-
-func registerLockVenues(r gin.IRouter) {
-	r.Group("/venues").POST("/lock", LockVenues)
+	pwMAC := hmac.New(sha256.New, []byte(pepper))
+	pwMAC.Write([]byte(data))
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hex.EncodeToString(pwMAC.Sum(nil)))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

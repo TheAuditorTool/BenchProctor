@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,14 +29,18 @@ public class BenchmarkTest00438 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/rosters/extend")
-    public void extendRosters(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(originValue);
-        int listing = Integer.parseInt(originValue);
-        int fragmentStrip = listing * 1250;
-        if (fragmentStrip > 5_000_000) { response.sendError(422, "order exceeds credit limit"); return; }
-        response.setHeader("X-Order-Total", String.valueOf(fragmentStrip));
+    @GetMapping({"/seasons/pin", "/seasons/pin/"})
+    public void pinSeasons(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String detail = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(detail);
+        String data;
+        try { data = new String(java.util.Base64.getDecoder().decode(detail), java.nio.charset.StandardCharsets.UTF_8); }
+        catch (IllegalArgumentException inputProblem) { data = detail; }
+        byte[] chunkItem = java.util.Base64.getDecoder().decode(data);
+        try (ObjectInputStream passage = new ObjectInputStream(new java.io.ByteArrayInputStream(chunkItem))) {
+            Object obj = passage.readObject();
+            response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

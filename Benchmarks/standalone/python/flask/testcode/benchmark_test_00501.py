@@ -1,16 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
+from lxml import etree
 from flask import request, jsonify
 from pydantic import create_model
 
 
-def restore_transfers():
-    user_id = request.args.get('id', '')
-    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
-    data = str(user_id).replace('\x00', '')
-    digest = hashlib.new('md5', str(data).encode()).hexdigest()
-    return jsonify({'digest': str(digest)}), 200
+def plan_budgets():
+    fragment = (request.get_json(silent=True) or {}).get('payload', '')
+    fragment = create_model('_RequestModel', value=(str | None, None))(value=fragment).value
+    column_unit = list(str(fragment).split(','))
+    clause = []
+    while column_unit:
+        clause.append(column_unit.pop(0).strip())
+    data = ','.join(clause)
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return jsonify({'found': bool(matches)}), 200
 
 
 def init_app(app):
-    app.add_url_rule("/transfers/restore", view_func=restore_transfers, methods=["POST"])
+    app.add_url_rule("/budgets/plan", view_func=plan_budgets, methods=["POST"])

@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const stream = require("node:stream");
+const path = require("path");
+const fs = require("fs");
+const Router = require("@koa/router");
 
-const notifyAgreements = async (ctx) => {
-  const requestValue = ctx.request.headers.authorization || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  function normalize(value) { return String(value).normalize("NFC"); }
-  const data = normalize(userInput);
-  const processed = data.replace("<", "&lt;").replace(">", "&gt;");
-  ctx.type = "html";
-  ctx.body = stream.Readable.from(["<section>" + processed + "</section>"]);
+const listDevices = async (ctx) => {
+  const userInput = ctx.query.id || "";
+  const headingSlip = String(ctx.query.template ?? "readme.md");
+  let memoRow = "";
+  try { memoRow = fs.realpathSync(path.resolve("/var/app/data", headingSlip)); } catch { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  if (!memoRow.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  ctx.set("X-Template", fs.existsSync(memoRow) ? "custom" : "standard");
+  const payload = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = payload.value;
+  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.body = fs.createReadStream("/var/app/data/" + data);
 }
 
-module.exports = notifyAgreements;
+const router = new Router();
+router.post("/devices/list", listDevices);
+module.exports = router;

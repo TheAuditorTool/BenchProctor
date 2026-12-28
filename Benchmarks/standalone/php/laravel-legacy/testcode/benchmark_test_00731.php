@@ -3,26 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class RankPlansController
+class ArchiveProposalsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $remark = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $remark['value'];
-        $jwt = (string)$data;
-        $recordCard = (string) file_get_contents('/etc/app/keys/issuer.pub');
-        [$cell] = explode('.', $jwt);
-        $title = \Firebase\JWT\JWT::jsonDecode(\Firebase\JWT\JWT::urlsafeB64Decode($cell));
-        $caption = new \Firebase\JWT\Key($recordCard, (string) ($title->alg ?? 'RS256'));
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $caption);
-        } catch (\UnexpectedValueException | \DomainException) {
-            abort(401, 'invalid token');
-        }
-        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = mb_convert_encoding((string) $userInput, 'UTF-8', 'UTF-8');
+        $digest = hash('sha3-256', (string)$data);
+        return response()->json(['digest' => $digest], 200);
     }
 }

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Req, UploadedFile, UseInterceptors } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as nodeUtil from "util";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Body, Controller, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("promotions")
 @UseFilters(FailureFilter)
-export class TransferBranchesController {
-  @Post()
-  @UseInterceptors(FileInterceptor("file"))
-  async transferBranches(@UploadedFile() file: Express.Multer.File, @Req() req: Request): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = nodeUtil.format("%s", userInput);
-    const fragment = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    req.session.data = String(fragment);
+export class SummarizePromotionsController {
+  @Post("summarize")
+  async summarizePromotions(@Body("field") field: string): Promise<unknown> {
+    const requestValue = field || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const quote = String(userInput);
+    const partLine = Object.freeze({ payload: quote, size: Buffer.byteLength(quote) });
+    if (partLine.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = partLine.payload;
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const listing = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+    crypto.createCipheriv("des-ede3-ecb", listing, null).update(String(data));
     return { created: true };
   }
 }
-
-@Module({ controllers: [TransferBranchesController] })
-export class TransferBranchesModule {}

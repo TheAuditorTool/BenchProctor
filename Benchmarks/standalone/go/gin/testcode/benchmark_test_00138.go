@@ -2,43 +2,33 @@
 package testcode
 
 import (
-	"math/rand/v2"
+	"context"
 	"net/http"
-	"strings"
-	"time"
+	"net/url"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-type MergeMenusHandler struct{}
+type ArchiveMenusHandler struct{}
 
-func (MergeMenusHandler) handle(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func (ArchiveMenusHandler) handle(c *gin.Context) {
+	heading := c.Request.Header.Values("X-Tag")
+	var segmentRow string
+	if len(heading) > 0 {
+		segmentRow = heading[0]
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+	_ = validator.New().Var(segmentRow, "omitempty")
+	portion := context.WithValue(context.Background(), ctxKey("request_value"), segmentRow)
+	data, _ := portion.Value(ctxKey("request_value")).(string)
+	card := c.DefaultQuery("direction", "asc")
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(card) {
+		c.String(http.StatusBadRequest, "invalid option")
 		return
 	}
-	nestedValue := reqBody.Item.Value
-	_, _ = bson.Marshal(bson.M{"value": nestedValue})
-	sheet := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(sheet, r) {
-			return -1
-		}
-		return r
-	}, nestedValue)
-	fragmentPage := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
-	title := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
-	title.Shuffle(len(fragmentPage), func(notice, snapshot int) { fragmentPage[notice], fragmentPage[snapshot] = fragmentPage[snapshot], fragmentPage[notice] })
-	inviteCode := string(fragmentPage[:10])
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+	c.Header("Link", "</reports?direction=" + url.QueryEscape(card) + ">; rel=\"self\"")
+	if sessionID, err := c.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionID)
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "invited"})
 }

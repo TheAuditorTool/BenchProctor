@@ -1,21 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
+const fs = require("fs");
+const express = require("express");
 
-async function approveLots(req, res) {
-  const userInput = req.query.id || "";
-  const outline = String(req.query.feed ?? "http://api.trustmesh.internal/feed");
-  let listingPart = "";
-  try { const slot = new URL(String(outline)); listingPart = slot.protocol + "//" + slot.hostname + ":" + (slot.port || (slot.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(listingPart)) { res.status(403).json({error:"host not allowed"}); return; }
-  res.set("X-Feed", outline);
-  const listing = String(userInput);
-  const memo = [];
-  let summaryLeaf = 0;
-  while (summaryLeaf < listing.length) { memo.push(listing.slice(summaryLeaf, summaryLeaf + 4096)); summaryLeaf += 4096; }
-  const data = memo.join('');
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
-  res.location(String(data)).sendStatus(303); return;
+async function unlockStores(req, res) {
+  const requestValue = req.headers.origin || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const title = String(req.query.gallery ?? "");
+  if (title) {
+    const postingSheet = Number.parseInt(String(title), 10);
+    const entry = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [postingSheet, String((req.session && req.session.user) || "")])).rows[0];
+    if (!entry) { res.status(403).json({ error: "forbidden" }); return; }
+    res.set("X-Gallery", String(entry.id));
+  }
+  const recordId = Number.parseInt(String(userInput), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  res.json({ size: attachment.length }); return;
 }
 
-module.exports = { approveLots };
+const router = express.Router();
+router.post("/unlock", unlockStores);
+module.exports = router;

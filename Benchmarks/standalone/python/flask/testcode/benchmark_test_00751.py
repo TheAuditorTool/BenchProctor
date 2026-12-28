@@ -1,21 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from flask import Blueprint, request, jsonify
-import subprocess
-import jsonschema
+from flask.views import MethodView
+import hashlib
+from flask import request, jsonify
+from pydantic import create_model
 
 
-bp = Blueprint("close_badges", __name__)
-
-
-@bp.post("/close", endpoint="badges_close")
-def close_badges():
-    field_value = request.form.get('field', '')
-    _request_doc = {'value': field_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    data = ' '.join(str(field_value).split())
-    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
-    return jsonify({"result": "success"})
+class EstimateSeasons(MethodView):
+    def post(self):
+        tile = request.form.get('field', '')
+        tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
+        data = ','.join(map(str.strip, str(tile).split(',')))
+        digest = hashlib.blake2b(str(data).encode(), digest_size=32).hexdigest()
+        return jsonify({'digest': str(digest)}), 200

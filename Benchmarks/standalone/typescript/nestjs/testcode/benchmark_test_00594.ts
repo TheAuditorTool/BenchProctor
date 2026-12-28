@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, ForbiddenException } from "@nestjs/common";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
+import isoDompurify from "isomorphic-dompurify";
+import * as marked from "marked";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +16,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("locations")
+@Controller("courses")
 @UseFilters(FailureFilter)
-export class CreateLocationsController {
-  @Post("create/:id")
-  async createLocations(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const content = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = content.value;
-    const fragmentTile = new Set(["config.json", "index.html", "readme.md"]);
-    if (!fragmentTile.has(data)) { throw new ForbiddenException({error:"forbidden"}); }
-    const checkedPath = "/var/app/data/" + data;
-    fs.unlinkSync(checkedPath);
-    return { created: true };
+export class ScheduleCoursesController {
+  @RequestMapping({ path: "schedule", method: RequestMethod.POST })
+  async scheduleCourses(@Headers("x-custom-header") hdr: string, @Query("subtitle") subtitleQuery: string): Promise<unknown> {
+    const userInput = hdr || "";
+    const subtitleParam = String(subtitleQuery ?? "");
+    if (subtitleParam) {
+      const subtitleProcessed = isoDompurify.sanitize(String(subtitleParam));
+      return "<p>" + subtitleProcessed + "</p>";
+    }
+    const data = userInput != null ? userInput : '';
+    const processed = isoDompurify.sanitize(String(marked.parse(String(data))));
+    const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+    const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(processed)) });
+    return page;
   }
 }
+
+@Module({ controllers: [ScheduleCoursesController] })
+export class ScheduleCoursesModule {}

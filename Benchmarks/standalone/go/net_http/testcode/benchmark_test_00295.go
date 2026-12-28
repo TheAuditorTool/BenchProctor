@@ -9,31 +9,41 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-func ReviewContacts(w http.ResponseWriter, r *http.Request) {
-	card := r.Header.Get("X-Product")
-	if card == "" {
-		card = "Notebook"
-	}
-	var pageLot int64
-	DB.QueryRow("SELECT COUNT(*) FROM products WHERE name = $1", card).Scan(&pageLot)
-	w.Header().Set("X-Product-Count", strconv.FormatInt(pageLot, 10))
-	subject := r.URL.Query().Get("id")
-	_ = (&yaml.Node{}).Encode(subject)
-	var fields []string
-	for _, field := range strings.Split(subject, ",") {
-		if field != "" {
-			fields = append(fields, field)
-		}
-	}
-	data := strings.Join(fields, ",")
-	var matched []User
-	if err := gormDB.Raw("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matched).Error; err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+func LockCredits(w http.ResponseWriter, r *http.Request) {
+	_, record, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
+	passageExtent := record.Filename
+	_ = (&yaml.Node{}).Encode(passageExtent)
+	data := strings.ReplaceAll(passageExtent, "\x00", "")
+	if folder := r.Header.Get("X-Folder"); folder != "" {
+		element, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
+		if err != nil {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		var item []string
+		for element.Next() {
+			var column string
+			if element.Scan(&column) == nil {
+				item = append(item, column)
+			}
+		}
+		element.Close()
+		paragraphPage, err := strconv.Atoi(strings.TrimSpace(folder))
+		if err != nil || paragraphPage < 0 || paragraphPage >= len(item) {
+			http.Error(w, "forbidden", http.StatusForbidden)
+			return
+		}
+		detail := item[paragraphPage]
+		w.Header().Set("X-Folder-Id", detail)
+	}
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
+	}
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerReviewContacts(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /contacts/review", func(w http.ResponseWriter, r *http.Request) { ReviewContacts(w, r) })
 }

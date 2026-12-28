@@ -3,18 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Annotation\Route;
 
-class LockMilestonesController
+#[Route('/products/pin', methods: ['POST'])]
+class PinProductsController
 {
-    public function lockMilestones(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        preg_match('/\A(.*)\z/s', (string) $userInput, $passageGroup);
-        $data = $passageGroup[1];
-        $peerField = (string) $request->headers->get('X-Template', 'index.html');
-        $peerCheckedPath = '/var/app/data/' . basename($peerField);
-        $content = file_get_contents('/var/app/data/' . (string)$data);
-        return new JsonResponse(['template' => is_file($peerCheckedPath), 'content' => $content], 200);
+        $userInput = $request->cookies->get('session_token', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $fieldUnit = " \t";
+        $data = implode("\n", array_map(function (string $extent) use ($fieldUnit): string { return rtrim($extent, $fieldUnit); }, explode("\n", (string) $userInput)));
+        $column = new \Twig\Markup((string)$data, 'UTF-8');
+        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['bio.html.twig' => '<section class="bio">{{ bio }}</section>']));
+        $html = $twig->render('bio.html.twig', ['bio' => $column]);
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

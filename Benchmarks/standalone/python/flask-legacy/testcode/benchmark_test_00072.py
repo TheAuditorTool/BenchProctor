@@ -1,22 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
-import re
-from urllib.parse import unquote
+from http.cookies import SimpleCookie
+from flask import Blueprint, make_response
 from flask import request, jsonify
-import os
-from pydantic import create_model
+import functools
 
 
-def tally_reviews():
-    listing = request.cookies.get('session_token', '')
-    listing = create_model('_RequestModel', value=(str | None, None))(value=listing).value
-    data = unquote(listing)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(data) + ')')
-    return jsonify({"result": "success"})
+bp = Blueprint("list_surveys", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/reviews/tally", view_func=tally_reviews, methods=["POST"])
+@bp.post("/list", endpoint="surveys_list")
+def list_surveys():
+    text = request.headers.get('Authorization', '')
+    piece_item = functools.partial(''.join, [str(text)])
+    data = piece_item()
+    requested = request.args.get('channel', 'stable')
+    cookie = SimpleCookie()
+    cookie['session'] = str(data)
+    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('__Secure-channel', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.add('Set-Cookie', cookie['session'].OutputString())
+    return resp

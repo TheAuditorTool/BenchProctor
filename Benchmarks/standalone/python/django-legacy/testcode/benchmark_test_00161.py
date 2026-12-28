@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-import re
+import jsonschema
 
 
-def publish_enrollments(request):
-    requested = request.GET.get('order_by', 'created')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    record = request.META.get('HTTP_USER_AGENT', '')
-    data = [heading_part for heading_part in [record, None] if heading_part is not None][0]
-    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    code = compile(str(data), '<rule>', 'exec')
-    exec(code)
-    return JsonResponse({"saved": True, "order_by": requested})
+def update_listings(request):
+    heading = request.POST.get('field', '')
+    _request_doc = {'value': heading}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    heading = _request_doc['value']
+    data = heading if heading else 'default'
+    snapshot_block = int(str(data))
+    quote_extent = snapshot_block + 1
+    if not -2147483648 <= quote_extent <= 2147483647:
+        return JsonResponse({'error': 'requested size too large'}, status=400)
+    listing_block = quote_extent
+    return JsonResponse({'allocated': int(listing_block)}, status=200)
 
 
 urlpatterns = [
-    path("enrollments/publish", publish_enrollments, name="enrollments-publish"),
+    path("listings/update", update_listings, name="listings-update"),
 ]

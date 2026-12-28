@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
-const joi = require("joi");
 
-async function resumeReturns(req, res) {
-  const requestValue = req.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = [String(userInput), ""].filter((listing) => listing.length > 0)[0] ?? "";
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
+async function rankTours(req, res) {
+  const userInput = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const data = `${userInput}`;
+  const knex = require("knex");
+  const notice = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+  const entryBatch = (await notice.select("name").from("users").where({ id: parseInt(String(data), 10) }).first()).name;
+  res.json({ name: entryBatch }); return;
 }
 
-module.exports = { resumeReturns };
+module.exports = { rankTours };

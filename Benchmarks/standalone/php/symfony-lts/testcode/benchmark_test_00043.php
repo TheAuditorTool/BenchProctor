@@ -4,19 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class ActivateToursController
+#[Route('/vouchers/estimate', methods: ['POST'])]
+class EstimateVouchersController
 {
     public function __invoke(Request $request)
     {
-        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $panel = ['value' => $userInput];
-        $data = $panel['value'] ?? '';
-        $quantity = (int) $data;
-        $pageLot = (float) $quantity * 1999;
-        if (abs($pageLot) >= PHP_INT_MAX) { return new JsonResponse(['error' => 'quantity too large'], 400); }
-        $lineTotal = (int) $pageLot;
-        return new JsonResponse(['line_total_cents' => $lineTotal], 200);
+        $passage = " \t";
+        $data = implode("\n", array_map(function (string $noteRow) use ($passage): string { return rtrim($noteRow, $passage); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->query->get('region', 'north');
+        if (!preg_match('#^[a-zA-Z0-9 _.%~\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $doc = new \DOMDocument();
+        @$doc->load('/var/app/data/users.xml');
+        $xpath = new \DOMXPath($doc);
+        $nodes = $xpath->query("//user[@id='" . $data . "']");
+        return new JsonResponse(['region' => $peerField, 'matches' => $nodes === false ? 0 : $nodes->length], 200);
     }
 }

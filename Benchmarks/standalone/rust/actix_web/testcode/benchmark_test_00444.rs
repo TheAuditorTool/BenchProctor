@@ -1,22 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
-use tokio::process::Command;
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn notify_pledges(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let record = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = raw_body.chars().filter(|c| !record.contains(c)).collect();
-    if !["ls", "cat", "date", "whoami"].contains(&data.as_str()) { return HttpResponse::Forbidden().finish(); }
-    if let Ok(mut _interp) = Command::new("bash").arg("-s").stdin(std::process::Stdio::piped()).spawn() {
-        if let Some(mut _script) = _interp.stdin.take() {
-            use tokio::io::AsyncWriteExt;
-            _script.write_all(format!("echo {}\n", data).as_bytes()).await.ok();
-        }
-        _interp.wait().await.ok();
-    }
+pub async fn approve_ratings(req: HttpRequest) -> HttpResponse {
+    let notice = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &notice });
+    tokio::task_local! { static OUTLINE_SLIP: String; }
+    let data = OUTLINE_SLIP.scope(notice.clone(), async { OUTLINE_SLIP.with(|value| value.clone()) }).await;
+    let portion_block = "/var/app/data";
+    let segment = tokio::fs::canonicalize(format!("{}/{}", portion_block, data)).await.unwrap_or_default();
+    if !segment.starts_with(portion_block) { return HttpResponse::Forbidden().finish(); }
+    let draft_group = segment.to_string_lossy().to_string();
+    tokio::fs::copy(&draft_group, "/var/app/exports/report.copy").await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/pledges/notify", actix_web::web::post().to(notify_pledges));
 }

@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const zod = require("zod");
 
-const rescheduleLessons = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const themeParam = String(ctx.query.theme ?? "light");
-  ctx.append("Set-Cookie", "__Secure-theme=" + encodeURIComponent(String(themeParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  ctx.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-  ctx.body = { ack: true };
+const closeParcels = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const listing = new Map([["value", String(userInput)]]);
+  const data = listing.get("value") ?? "";
+  const titleExtent = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
+  const { quota: extent } = titleExtent.get(String(data));
+  ctx.body = { quota: extent }; return;
 }
 
-module.exports = { rescheduleLessons };
+module.exports = { closeParcels };

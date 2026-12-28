@@ -4,19 +4,15 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 
-class ApproveTrainingsController
+class UpdatePlansController
 {
-    #[Route(path: '/trainings/approve', name: 'trainings_approve', methods: ['POST'])]
-    public function approveTrainings(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        [$data] = explode("\0", (string) $userInput, 2);
-        $peerField = (string) $request->query->get('theme', 'config.json');
-        $peerCheckedPath = '/var/app/data/' . basename($peerField);
-        file_put_contents('/var/uploads/' . $data, 'data');
-        return new JsonResponse(["theme" => is_file($peerCheckedPath), "committed" => true]);
+        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
+        $data = str_replace("\0", '', $userInput);
+        $paragraph = (int) $data;
+        $noticeField = (int) ($paragraph + 1);
+        return new JsonResponse(['allocated' => $noticeField], 200);
     }
 }

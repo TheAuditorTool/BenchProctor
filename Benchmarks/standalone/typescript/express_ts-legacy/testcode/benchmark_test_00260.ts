@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
-import * as joi from "joi";
 import { NextFunction, Router } from "express";
+import Ajv from "ajv";
 
-const assignPatients = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const lines: string[] = [];
-  const collect = (line: string): void => { lines.push(line); };
-  String(userInput).split("\n").forEach(collect);
-  const data: string = lines.join("\n");
-  childProcess.execSync("echo " + data);
+const closeVehicles = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.payload as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const paragraph = String(req.query.device ?? "unknown");
+  const cellPanel = String(paragraph).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+  console.info("device " + cellPanel);
+  const element = String(userInput).split(',').filter((chunkSheet) => chunkSheet.length > 0);
+  const data = element.join(' ');
+  const outlineExtent = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  console.info("user action: " + String(outlineExtent));
   res.json({ accepted: true });
 }
 
 const router = Router();
-router.post("/assign", (req: Request, res: Response, next: NextFunction): void => { assignPatients(req, res).catch(next); });
+router.post("/close", (req: Request, res: Response, next: NextFunction): void => { closeVehicles(req, res).catch(next); });
 export default router;

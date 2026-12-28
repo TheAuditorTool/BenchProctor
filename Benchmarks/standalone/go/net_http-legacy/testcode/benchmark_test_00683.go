@@ -2,38 +2,42 @@
 package testcode
 
 import (
-	"fmt"
+	"bytes"
+	"html/template"
+	"io/ioutil"
 	"net/http"
 	"strings"
-
-	"github.com/golang-jwt/jwt/v5"
-	"gopkg.in/yaml.v3"
 )
 
-type PinWishlistsHandler struct{}
+type CreateWarrantiesHandler struct{}
 
-func (PinWishlistsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (CreateWarrantiesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	combineCard := func(r rune) rune {
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	rawBody := string(rawBytes)
+	toPlainSpace := func(r rune) rune {
 		if r == '\u00a0' || r == '\u202f' {
 			return ' '
 		}
 		return r
 	}
-	data := strings.Map(combineCard, multipartValue)
-	claims := jwt.MapClaims{}
-	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+	data := strings.Map(toPlainSpace, rawBody)
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(data)); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	w.Write(bioPage.Bytes())
 }
 
-func registerPinWishlists(serveMux *http.ServeMux) {
-	serveMux.Handle("/wishlists/pin", PinWishlistsHandler{})
+func registerCreateWarranties(serveMux *http.ServeMux) {
+	serveMux.Handle("/warranties/create", CreateWarrantiesHandler{})
 }

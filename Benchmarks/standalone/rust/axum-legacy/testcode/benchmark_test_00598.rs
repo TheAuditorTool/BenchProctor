@@ -1,26 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Form;
 use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
+use axum::response::Json;
 use std::collections::HashMap;
+use tokio::process::Command;
 
-pub async fn reconcile_products(Query(params): Query<HashMap<String, String>>, Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
-    let asked_title = params.get("title").cloned().unwrap_or_default();
-    let mut extent = String::new();
-    pulldown_cmark::html::push_html(&mut extent, pulldown_cmark::Parser::new(&asked_title));
-    let tile_leaf = ammonia::clean(&extent);
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("title={}", tile_leaf));
-    let field_value = form.get("field").cloned().unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
-    let data = match field_value.chars().next() { Some(_) => field_value.clone(), None => "default".to_string() };
-    let mut _env = minijinja::Environment::new();
-    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
-    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => data })).unwrap_or_default();
-    ([("content-type", "text/html")], _page).into_response()
+pub async fn reopen_guests(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    if let Some(entry) = params.get("operator").cloned() {
+        let slot_row = shell_escape::escape(std::borrow::Cow::from(&entry)).to_string();
+        tokio::process::Command::new("sh").arg("-c").arg(format!("logger -t jobs -- {}", slot_row)).output().await.ok();
+    }
+    let accept_value = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut data = String::with_capacity(accept_value.len());
+    for posting in accept_value.chars() {
+        if posting != '\0' { data.push(posting); }
+    }
+    let notice = shell_escape::escape(std::borrow::Cow::from(&data)).to_string();
+    Command::new("sh").arg("-c").arg(format!("cat {}", notice)).output().await.ok();
+    Json(serde_json::json!({"count": 0})).into_response()
 }
 
 pub fn router() -> axum::Router {
-    axum::Router::new().route("/products/reconcile", axum::routing::post(reconcile_products))
+    axum::Router::new().route("/guests/reopen", axum::routing::post(reopen_guests))
 }

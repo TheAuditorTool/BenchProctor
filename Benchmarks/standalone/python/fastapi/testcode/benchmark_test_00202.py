@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-import ssl
-import urllib.parse
-import urllib.request
+import sys
 from fastapi.responses import JSONResponse
-from app_runtime import db
+import json
+import re
+from pydantic import Field, ValidationError, create_model
 
 
-async def publish_vehicles(request: Request):
-    subject = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:publish_vehicles',)) or {'value': ''})['value']
-    unfold_group = lambda note_field: note_field.strip()
-    data = unfold_group(subject)
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(cafile='/etc/app/tls/ca.pem'), timeout=10).read()
-    return {"updated": True}
-
-
-async def store_publish_vehicles(request: Request):
-    passage = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:publish_vehicles', passage))
-    return JSONResponse({'saved': True}, status_code=200)
+async def estimate_seasons(request: Request):
+    requested = request.query_params.get('limit', '')
+    if requested:
+        try:
+            create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.%\\-]+$")))(value=str(requested))
+        except ValidationError:
+            return JSONResponse({'error': 'invalid input'}, status_code=400)
+    graphql_var = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    phrase = str(graphql_var).split(',')
+    data = ' '.join(phrase)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    print('user action: ' + str(data), file=sys.stderr)
+    return {"updated": True, "limit": requested}

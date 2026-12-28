@@ -8,7 +8,7 @@ require "sequel"
 
 DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
 
-class RescheduleSegments < Sinatra::Base
+class CancelTrips < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,11 +21,17 @@ class RescheduleSegments < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:q].to_s
+    user_input = request.cookies["session_token"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = sprintf("%s", user_input)
-    updated = DB[:users].where(id: data).update(locked: 1)
-    content_type :json
-    JSON.generate({ updated: updated })
+    part = -> { user_input.to_s.strip }
+    data = part.call
+    result = DB[:users].where(name: data).first
+    if !result.nil?
+      value = result[:name]
+      content_type :json
+      JSON.generate({ name: value })
+    else
+      halt 404, JSON.generate({ error: "not found" })
+    end
   end
 end

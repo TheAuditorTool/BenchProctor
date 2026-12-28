@@ -3,18 +3,19 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\RedirectResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 
-class DetailProgramsController
+class CreateCouponsController
 {
-    public function detailPrograms(Request $request)
+    #[Route(path: '/coupons/create', name: 'coupons_create', methods: ['POST'])]
+    public function createCoupons(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = vsprintf('%1$s', [$userInput]);
-        $quote = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
-        $detailExtent = $quote[(string) $data] ?? '/';
-        return new RedirectResponse($detailExtent);
+        $userInput = $request->headers->get('Host', '');
+        $data = sprintf('%s', $userInput);
+        $peerField = (string) $request->query->get('locale', 'en');
+        setcookie('__Host-locale', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        setcookie('session', (string)$data, ['expires' => 0, 'path' => '/', 'secure' => false, 'httponly' => true, 'samesite' => 'Strict']);
+        return new JsonResponse(['ok' => 1], 200);
     }
 }

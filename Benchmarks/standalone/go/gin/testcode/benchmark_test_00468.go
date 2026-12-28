@@ -2,28 +2,26 @@
 package testcode
 
 import (
-	"fmt"
+	"context"
+	"encoding/base64"
 	"net/http"
-	"strconv"
+	"os/exec"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func ActivateShifts(c *gin.Context) {
-	entry, err := c.Cookie("session_token")
+func DuplicatePlans(c *gin.Context) {
+	cookieValue, err := c.Cookie("session_token")
 	if err != nil {
 		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	_ = (&yaml.Node{}).Encode(entry)
-	data := fmt.Sprintf("%.65536s", entry)
-	const unitPriceCents int32 = 129999
-	quantity, err := strconv.ParseInt(data, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
-		return
-	}
-	lineTotal := int32(quantity) * unitPriceCents
-	c.JSON(http.StatusOK, map[string]any{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+	subject, _ := base64.StdEncoding.DecodeString(cookieValue)
+	data := string(subject)
+	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancelScript()
+	cmd := exec.CommandContext(scriptCtx, "sh", "-c", "groups -- "+data)
+	output, _ := cmd.CombinedOutput()
+	c.Data(200, "text/plain", output)
 }

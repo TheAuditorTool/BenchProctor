@@ -1,23 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import ldap3
-import os
 import re
-import io
-from pydantic import create_model
+from urllib.parse import unquote
+from app_runtime import db
+from django.contrib.auth.models import User
 
 
-def finalize_promotions(request):
-    requested = request.GET.get('order_by', '')
-    if requested:
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        request.session['order_by'] = requested
-    page = request.FILES['upload'].name
-    page = create_model('_RequestModel', value=(str | None, None))(value=page).value
-    heading_piece = io.StringIO()
-    heading_piece.write(str(page))
-    data = heading_piece.getvalue()
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-    return JsonResponse({"saved": True})
+def pin_milestones(request):
+    requested = request.GET.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('order_by=' + str(requested),))
+    section = request.POST.get('field', '')
+    data = unquote(section)
+    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    item_stack = len(User.objects.raw("SELECT * FROM auth_user WHERE username = '" + str(data) + "'"))
+    return JsonResponse({'matches': item_stack}, status=200)
+
+
+urlpatterns = [
+    path("milestones/pin", pin_milestones, name="milestones-pin"),
+]

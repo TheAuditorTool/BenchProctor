@@ -2,10 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "open3"
 
-class TallyEventsController < ApplicationController
+class NotifyDiscountsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,24 +11,22 @@ class TallyEventsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def tally_events
-    user_input = request.user_agent.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
-    end
-    peer_field_value = (request.query_parameters[:label] || "standard").to_s
-    unless peer_field_value =~ /\A[a-zA-Z0-9_.%]+\z/
-      render json: { error: "invalid" }, status: 400
+  def notify_discounts
+    user_input = request.headers["X-Custom-Header"].to_s
+    memo = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = memo["value"]
+    peer_field_value = request.query_parameters[:archived].to_s
+    if !peer_field_value.empty? && session[:role].to_s != "admin"
+      render json: { error: "forbidden" }, status: 403
       return
     end
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
+    session[:last_archived] = !peer_field_value.empty?
+    document_id = data.to_i
+    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
+    unless File.file?(document_path)
+      render json: { error: "not found" }, status: 404
       return
     end
-    output, status = Open3.capture2("sh", stdin_data: "ping -c 1 -- " + data.to_s + "\n")
-    render json: { label: peer_field_value, output: output, exit_status: status.exitstatus }
+    send_file(document_path, type: "application/pdf")
   end
 end

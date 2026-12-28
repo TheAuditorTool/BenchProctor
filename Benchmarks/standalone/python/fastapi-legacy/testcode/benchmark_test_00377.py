@@ -1,34 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from sqlalchemy import text
-from app_runtime import db_conn
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+from fastapi.responses import JSONResponse
+import defusedxml.ElementTree
+import jsonschema
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
 
 router = APIRouter()
 
 
-@router.api_route("/pickups/submit", methods=["POST"])
-async def submit_pickups(request: Request):
-    record = request.headers.get('x-custom-header', '')
-    data = '%s' % (record,)
-    requested = request.query_params.get('product', '1')
-    requested = [row['name'] for row in db_conn.execute('SELECT name FROM products WHERE id = :id', {'id': requested})]
-    request.session['product'] = requested
-    with Session(_engine) as _session:
-        _session.query(User).from_statement(text('SELECT * FROM "' + str(data).replace('"', '""') + '"')).all()
-    return {"updated": True}
+@router.post("/suppliers/plan")
+async def plan_suppliers(request: Request):
+    requested = request.query_params.get('columns', '<columns/>')
+    requested = defusedxml.ElementTree.fromstring(requested).tag
+    request.session['columns'] = requested
+    multipart_value = (await request.form()).get('multipart_field', '')
+    _request_doc = {'value': multipart_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    multipart_value = _request_doc['value']
+    def collect_group(fragment):
+        yield fragment
+    data = next(collect_group(multipart_value))
+    parser = defusedxml.ElementTree.DefusedXMLParser(forbid_dtd=True)
+    parser.feed(str(data).encode())
+    text = ''.join(element.text or '' for element in parser.close().iter())
+    return JSONResponse({'text': text}, status_code=200)

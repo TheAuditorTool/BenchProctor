@@ -4,17 +4,24 @@
 #include <cstdio>
 #include "httplib.h"
 
-void extend_venues(const httplib::Request &req, httplib::Response &res)
+void reopen_expenses(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    const int outline = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(outline > 0 ? static_cast<std::string::size_type>(outline) : 0, '\0');
-    if (outline > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    size_t _n = data.size();
-    int _mode;
-    bool record_unit = false;
-    if (_n > 64) { _mode = 2; record_unit = true; }
-    else if (_n > 0) { _mode = 1; record_unit = true; }
-    if (record_unit) std::cout << _mode << std::endl;
+    const std::string _opt = req.get_header_value("Accept-Language");
+    std::printf("%s", _opt.c_str());
+    std::printf("\n");
+    std::string user_input = req.body;
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::string row_card;
+    row_card.reserve(data.size() * 2);
+    for (const char page_stack : data) { if (page_stack == '%') row_card += '%'; row_card += page_stack; }
+    std::printf(row_card.c_str());
+    std::printf("\n");
     res.set_content("ok", "text/plain");
+}
+
+void register_reopen_expenses(httplib::Server &svr)
+{
+    svr.Post("/expenses/reopen", [](const httplib::Request &req, httplib::Response &res) { reopen_expenses(req, res); });
 }

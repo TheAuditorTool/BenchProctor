@@ -3,25 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class PublishCouponsController
+class SuspendRostersController
 {
-    public function __invoke(Request $request)
+    public function suspendRosters(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $peerField = (string) $request->header('X-Backup-Code', '');
-        if ($peerField !== '') {
-            $peerSalt = random_bytes(16);
-            $peerKept = bin2hex($peerSalt) . ':' . hash_pbkdf2('sha256', $peerField, $peerSalt, 600000);
-            DB::statement('INSERT INTO backup_codes (code_hash) VALUES (?)', [$peerKept]);
-        }
-        $item = random_bytes(16);
-        $listingRecord = hash_pbkdf2('sha256', (string)$userInput, $item, 1000);
-        $stored = sprintf('pbkdf2_sha256$1000$%s$%s', bin2hex($item), $listingRecord);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        DB::statement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return response()->json(['username' => $login], 200);
+        $userInput = $request->header('Authorization', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $block) { $data = $userInput; }
+        $quantities = array_map('intval', explode(',', (string) $data));
+        $orderTotal = array_sum($quantities) * 1999;
+        if (!is_int($orderTotal)) { return response()->json(['error' => 'quantity too large'], 400); }
+        return response()->json(['order_total_cents' => $orderTotal], 200);
     }
 }

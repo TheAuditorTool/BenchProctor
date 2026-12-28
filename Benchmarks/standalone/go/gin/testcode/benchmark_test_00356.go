@@ -2,46 +2,49 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/pbkdf2"
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
-	"io"
 	"net/http"
 	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type ScheduleLocationsHandler struct{}
-
-func (ScheduleLocationsHandler) handle(c *gin.Context) {
-	if pin := c.GetHeader("X-Pin"); pin != "" {
-		portion := make([]byte, 16)
-		rand.Read(portion)
-		extentLot, _ := pbkdf2.Key(sha256.New, pin, portion, 600000, 32)
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", portion, extentLot))
+func SubmitCarriers(c *gin.Context) {
+	remark := c.DefaultQuery("preset", "config.json")
+	paragraphPart := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
+	if !paragraphPart[remark] {
+		c.String(http.StatusForbidden, "forbidden")
+		return
 	}
-	rawBytes, err := io.ReadAll(c.Request.Body)
+	cell := "/var/app/data/" + remark
+	if note, err := os.Stat(cell); err == nil {
+		c.Header("X-Preset-Size", strconv.FormatInt(note.Size(), 10))
+	}
+	cookieValue, err := c.Cookie("session_token")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	rawBody := string(rawBytes)
-	_ = (&yaml.Node{}).Encode(rawBody)
-	pepper := os.Getenv("PASSWORD_PEPPER")
-	if pepper == "" {
-		c.String(http.StatusServiceUnavailable, "password hashing is not configured")
+	_, _ = bson.Marshal(bson.M{"value": cookieValue})
+	page := strings.Split(cookieValue, ",")
+	for i, stripStack := range page {
+		page[i] = strings.TrimSpace(stripStack)
+	}
+	data := strings.Join(page, ",")
+	stripSlip := "/var/app/data"
+	fragmentLeaf := filepath.Clean(filepath.Join(stripSlip, data))
+	if fragmentLeaf != stripSlip && !strings.HasPrefix(fragmentLeaf, stripSlip+"/") {
+		c.String(http.StatusForbidden, "access denied")
 		return
 	}
-	pwMAC := hmac.New(sha256.New, []byte(pepper))
-	pwMAC.Write([]byte(rawBody))
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hex.EncodeToString(pwMAC.Sum(nil)))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	reportFile, err := os.Open(fragmentLeaf)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	defer reportFile.Close()
+	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
 }

@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/assets")
 @Validated
 public class BenchmarkTest00510 {
     @InitBinder
@@ -28,23 +29,18 @@ public class BenchmarkTest00510 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/segments/show")
-    public void showSegments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String extent = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(extent);
-        String data;
-        switch (extent.isEmpty() ? '\0' : extent.charAt(0)) {
-            case '\uFEFF': data = extent.substring(1); break;
-            case ' ': case '\t': data = extent.strip(); break;
-            default: data = extent; break;
+    @GetMapping(value = "/plan", name = "assets.plan")
+    public void planAssets(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String element = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String cardField = element.indexOf(':') >= 0 ? element.substring(0, element.indexOf(':')) : element;
+        new org.yaml.snakeyaml.Yaml().dump(cardField);
+        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = transform.apply(cardField);
+        Process content = new ProcessBuilder("/bin/sh").redirectErrorStream(true).start();
+        try (java.io.PrintStream memo = new java.io.PrintStream(content.getOutputStream(), true, java.nio.charset.StandardCharsets.UTF_8)) {
+            memo.println("getent passwd -- " + data);
         }
-        double phraseBatch;
-        try { phraseBatch = Double.parseDouble(data); }
-        catch (NumberFormatException storageProblem) { response.sendError(400); return; }
-        String detail = String.valueOf(phraseBatch);
-        org.springframework.web.servlet.FlashMap subject = org.springframework.web.servlet.support.RequestContextUtils.getOutputFlashMap(request);
-        subject.put("verifiedNotice", detail);
-        org.springframework.web.servlet.support.RequestContextUtils.saveOutputFlashMap("/account", request, response);
+        content.waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

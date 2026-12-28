@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Body, Controller, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
 import { Response } from "express";
+import * as crypto from "crypto";
 import { IsString } from "class-validator";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 class UserInputDto {
   @IsString()
@@ -19,19 +21,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("payments")
+@Controller()
 @UseFilters(FailureFilter)
-export class TransferPaymentsController {
-  @Post("transfer")
+export class ResumeInstallmentsController {
+  @RequestMapping({ path: "installments/resume", method: RequestMethod.POST })
   @UsePipes(new ValidationPipe())
-  async transferPayments(@Body() dto: UserInputDto): Promise<unknown> {
+  async resumeInstallments(@Body() dto: UserInputDto): Promise<unknown> {
     const requestValue = dto.payload;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    function assembleExtent(phrase: string): string { return phrase.normalize("NFC"); }
-    const data: string = assembleExtent(userInput);
-    await fetch(String(data), { redirect: "manual" });
+    const userInput = joi.string().validate(requestValue).value;
+    const data = `${userInput}`;
+    stream.Readable.from([String(data)]).pipe(crypto.createHash("blake2b512")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
     return { created: true };
   }
 }

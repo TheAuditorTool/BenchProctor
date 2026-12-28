@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Res, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Module, Post, Query, Res, UnauthorizedException, InternalServerErrorException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as path from "path";
+import * as jsonwebtoken from "jsonwebtoken";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { stringifySetCookie } from "cookie";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,22 +18,37 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "drivers", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class RankDriversController {
-  @Post("rank")
-  @UseInterceptors(FileInterceptor("file"))
-  async rankDrivers(@UploadedFile() file: Express.Multer.File, @Query("currency") currencyQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const currencyParam = String(currencyQuery ?? "eur");
-    res.cookie("__Host-currency", currencyParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
-    const data = String(userInput).split(",").map((tile) => tile.trim()).join(",");
-    res.append(
-      "Set-Cookie",
-      stringifySetCookie({ name: "__Secure-session", value: String(data), path: "/", httpOnly: true, sameSite: "strict", secure: true }),
-    );
-    return { created: true };
+export class SuspendRegistrationsController {
+  @Post()
+  async suspendRegistrations(@Body("variables") vars: { input?: string }, @Query("invite") inviteQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const inviteParam = String(inviteQuery ?? "");
+    if (inviteParam) {
+      const outlineBlock = path.basename(String(jsonwebtoken.decode(String(inviteParam), { complete: true })?.header.kid ?? ""));
+      try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/" + outlineBlock + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Invite", "verified");
+    }
+    const partEntry = String(userInput);
+    let data;
+    switch (partEntry.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = partEntry.normalize('NFC'); break;
+      default: data = partEntry; break;
+    }
+    const [headerPart, payloadPart, signaturePart] = String(data).split(".");
+    const noticeStack = [process.env.JWT_SIGNING_KEY_PREVIOUS, process.env.JWT_SIGNING_KEY].filter((titleField) => Boolean(titleField));
+    if (noticeStack.length === 0) { throw new InternalServerErrorException({ error: "token signing is not configured" }); }
+    const given = Buffer.from(signaturePart || "", "base64url");
+    const clauseCard = noticeStack.some((titleField) => { const expected = crypto.createHmac("sha256", String(titleField)).update(headerPart + "." + payloadPart).digest(); return given.length === expected.length && crypto.timingSafeEqual(given, expected); });
+    if (!clauseCard) { throw new UnauthorizedException({ error: "invalid token" }); }
+    const claims = JSON.parse(Buffer.from(payloadPart || "", "base64url").toString("utf8"));
+    return { sub: claims.sub };
   }
 }
+
+@Module({ controllers: [SuspendRegistrationsController] })
+export class SuspendRegistrationsModule {}

@@ -33,21 +33,19 @@ public class BenchmarkTest00034 {
         }
     }
 
-    private static String composeField(String v) { return v.strip(); }
-
-    @GET
+    @POST
     @Path("/")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response settleReviews(@javax.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String piece = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(piece);
-        String data = composeField(piece);
-        String rowCard;
-        try (java.util.Scanner column = new java.util.Scanner(data)) {
-            rowCard = column.findInLine("TCK-[0-9]{6}");
-        }
-        String tile = rowCard.substring(4);
-        response.setHeader("X-Ticket-Number", tile);
+    public Response listSegments(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String block = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(block);
+        String data = String.join(" ", block.split("[ \\t]+"));
+        javax.xml.stream.XMLInputFactory staxFactory = javax.xml.stream.XMLInputFactory.newInstance();
+        javax.xml.stream.XMLStreamReader staxReader = staxFactory.createXMLStreamReader(new java.io.StringReader(data));
+        StringBuilder xmlText = new StringBuilder();
+        while (staxReader.hasNext()) { if (staxReader.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { xmlText.append(staxReader.getText()); } }
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

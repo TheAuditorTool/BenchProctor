@@ -2,28 +2,39 @@
 package testcode
 
 import (
-	"crypto/md5"
-	"fmt"
+	"encoding/hex"
 	"net/http"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/md4"
 )
 
-type MergeJobsHandler struct{}
-
-func (MergeJobsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func TallySuppliers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	memo := r.Header.Get("User-Agent")
-	_ = (&yaml.Node{}).Encode(memo)
-	data := fmt.Sprintf("%.65536s", memo)
-	cellStack := md5.Sum([]byte(data))
-	hashStr := fmt.Sprintf("%x", cellStack)
+	_, heading, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
+		return
+	}
+	captionBlock := heading.Filename
+	_ = validator.New().Var(captionBlock, "omitempty")
+	fragment := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(fragment, r) {
+			return -1
+		}
+		return r
+	}, captionBlock)
+	listing := md4.New()
+	listing.Write([]byte(data))
+	hashStr := hex.EncodeToString(listing.Sum(nil))
 	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }
 
-func registerMergeJobs(serveMux *http.ServeMux) {
-	serveMux.Handle("/jobs/merge", MergeJobsHandler{})
+func registerTallySuppliers(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/suppliers/tally", func(w http.ResponseWriter, r *http.Request) { TallySuppliers(w, r) })
 }

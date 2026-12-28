@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 const joi = require("joi");
 
-async function pauseDiscounts(req, res) {
-  const requestValue = req.body?.payload || "";
+async function rankVenues(req, res) {
+  const requestValue = req.params.id || "";
   const userInput = joi.string().validate(requestValue).value;
-  const themeParam = String(req.query.theme ?? "light");
-  res.cookie("__Host-theme", themeParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
-  const text = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = text;
-  const { stringifySetCookie } = require("cookie");
-  res.append(
-    "Set-Cookie",
-    stringifySetCookie({ name: "session", value: String(data), path: "/", httpOnly: true, sameSite: "strict" }),
-  );
-  res.json({ done: true });
+  const data = String(userInput).replace(/\u0000/g, "");
+  const cardBlock = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const excerptLeaf = cardBlock.get(String(data));
+  if (excerptLeaf === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.redirect(excerptLeaf);
 }
 
-module.exports = { pauseDiscounts };
+module.exports = (app) => {
+  app.route("/venues/rank/:id").post(rankVenues);
+};

@@ -2,38 +2,53 @@
 package testcode
 
 import (
-	"encoding/binary"
-	"encoding/hex"
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type FinalizeBidsHandler struct{}
-
-func (FinalizeBidsHandler) handle(c *gin.Context) {
-	var entry struct {
+func PinOrders(c *gin.Context) {
+	var field struct {
 		Variables map[string]string `json:"variables"`
 	}
-	json.NewDecoder(c.Request.Body).Decode(&entry)
-	chunkColumn := entry.Variables["input"]
-	_ = validator.New().Var(chunkColumn, "omitempty")
-	data, err := strconv.Unquote(chunkColumn)
-	if err != nil {
-		data = chunkColumn
+	json.NewDecoder(c.Request.Body).Decode(&field)
+	tilePage := field.Variables["input"]
+	_, _ = bson.Marshal(bson.M{"value": tilePage})
+	data := acceptForm(submissionForm{payload: tilePage, size: len(tilePage)})
+	if folder := c.GetHeader("X-Folder"); folder != "" {
+		note, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(c.Request))
+		if err != nil {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var block []string
+		for note.Next() {
+			var quoteLot string
+			if note.Scan(&quoteLot) == nil {
+				block = append(block, quoteLot)
+			}
+		}
+		note.Close()
+		headingPage, err := strconv.Atoi(strings.TrimSpace(folder))
+		if err != nil || headingPage < 0 || headingPage >= len(block) {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		pageBatch := block[headingPage]
+		c.Header("X-Folder-Id", pageBatch)
 	}
-	const unitPriceCents uint32 = 129999
-	quantity, err := strconv.ParseUint(data, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid quantity")
+	if !aclCheck(sessionUser(c.Request), "admin") {
+		c.String(http.StatusForbidden, "forbidden")
 		return
 	}
-	settlementRecord := make([]byte, 12)
-	copy(settlementRecord[0:4], "SETL")
-	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(quantity)*unitPriceCents)
-	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
-	c.JSON(http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
+	}
+	DB.Exec("UPDATE documents SET body = '' WHERE id = $1", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

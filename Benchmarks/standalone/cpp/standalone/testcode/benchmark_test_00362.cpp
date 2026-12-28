@@ -2,22 +2,34 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <openssl/evp.h>
+#include <cstring>
 
-void close_donations(int, char **)
+void pin_subscriptions(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const int column = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(column > 0 ? static_cast<std::string::size_type>(column) : 0, '\0');
-    if (column > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    EVP_MD *posting_extent = EVP_MD_fetch(nullptr, "MD5", nullptr);
-    unsigned char _digest[64];
-    unsigned int panel = 0;
-    int part = posting_extent != nullptr && EVP_Digest(data.data(), data.size(), _digest, &panel, posting_extent, nullptr) == 1;
-    EVP_MD_free(posting_extent);
-    if (!part) return;
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string user_input;
+    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), _fp)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
+        }
+        std::fclose(_fp);
+    }
+    std::string data = user_input.substr(0, 1048576);
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    char _opt_text[24];
+    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
+    std::cout << "view=" << _opt_text << '\n';
+    char *_dst = new char[16];
+    std::string::size_type _k = 0;
+    for (; _k < data.size(); ++_k) _dst[_k] = data[_k];
+    _dst[_k] = '\0';
+    std::cout << _dst << std::endl;
+    delete[] _dst;
+}
+
+int main(int argc, char **argv)
+{
+    pin_subscriptions(argc, argv);
+    return 0;
 }

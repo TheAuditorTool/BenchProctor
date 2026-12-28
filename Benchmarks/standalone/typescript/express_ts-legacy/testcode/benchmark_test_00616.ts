@@ -1,17 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as crypto from "crypto";
 import * as zod from "zod";
 
-export const reassignPickups = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const pageLine = String(req.query.zoom ?? "1");
-  const note = parseFloat(String(pageLine));
-  res.set("X-Zoom", String(note));
-  const subject = userInput;
-  const data = (subject && subject.length > 0) ? subject : 'default';
-  const text = zod.z.string().regex(/^[a-zA-Z0-9 _.\-]+$/).safeParse(data);
-  if (!text.success) { res.status(400).json({error:"invalid"}); return; }
-  const textRow = text.data;
-  req.app.locals.announcement = String(textRow);
-  res.json({ accepted: true });
+export const notifyAppointments = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const passphraseParam = String(req.body?.passphrase ?? "");
+  if (passphraseParam) {
+    const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, await require("bcrypt").hash(String(passphraseParam), 12)]);
+  }
+  let data;
+  try { data = JSON.parse(userInput).value || ""; }
+  catch (readCause) { data = String(userInput); }
+  const salt = crypto.randomBytes(16);
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256").toString("hex")]);
+  res.json({ username }); return;
 }

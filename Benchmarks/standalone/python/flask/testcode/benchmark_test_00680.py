@@ -1,23 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import markdown
-import bleach
-from flask import request
-from flask import render_template_string
-from flask import session
-import jsonschema
+from flask import abort
+from flask import redirect
+from urllib.parse import urlparse
+from flask import request, jsonify
+import re
 
 
-class ReassignArticles(MethodView):
-    def post(self):
-        requested = request.args.get('bio', '')
-        if requested:
-            requested = bleach.clean(markdown.markdown(requested))
-            session['bio'] = requested
-        nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-        _request_doc = {'value': nested_value}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        nested_value = _request_doc['value']
-        data = ' '.join(str(nested_value).split())
-        data = bleach.clean(markdown.markdown(data))
-        return render_template_string('<div>{{ value|safe }}</div>', value=str(data))
+def restore_trainings():
+    summary = (request.headers.getlist('X-Tag') or [''])[0]
+    data = '{}'.format(summary)
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return jsonify({'error': 'invalid url'}), 400
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return jsonify({'error': 'forbidden host'}), 403
+    abort(redirect(str(data)))
+
+
+def init_app(app):
+    app.add_url_rule("/trainings/restore", view_func=restore_trainings, methods=["POST"])

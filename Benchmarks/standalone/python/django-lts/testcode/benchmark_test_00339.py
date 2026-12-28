@@ -1,15 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
 import re
-from app_runtime import db_conn
+import jsonschema
 
 
-def prioritize_leases(request):
-    cell = json.loads(request.body or b'{}').get('payload', '')
-    data = '{}'.format(cell)
-    requested = request.GET.get('direction', 'desc')
+def list_quotes(request):
+    chunk = request.META.get('HTTP_AUTHORIZATION', '')
+    field_column = {'value': chunk}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(field_column)
+    chunk = field_column['value']
+    def derive_field(page):
+        yield page
+    data = next(derive_field(chunk))
+    requested = request.GET.get('sort', 'name')
     if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
         return JsonResponse({'error': 'forbidden'}, status=400)
-    db_conn.execute('SELECT * FROM users WHERE id = :id', {'id': data})
-    return JsonResponse({"saved": True, "direction": requested})
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    exec(str(data))
+    return JsonResponse({"saved": True, "sort": requested})

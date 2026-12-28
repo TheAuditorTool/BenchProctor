@@ -1,13 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.utils.safestring import mark_safe
-from django.http import HttpResponse
-import markdown
-import bleach
+from django.http import JsonResponse
+import numpy as np
 
 
-def review_badges(request):
-    segment = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    strip_value = lambda v: v.strip()
-    data = strip_value(segment)
-    data = bleach.clean(markdown.markdown(data))
-    return HttpResponse(mark_safe('<div>' + str(data) + '</div>'))
+def hold_invoices(request):
+    passage = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    data = '{}'.format(passage)
+    remark_slip = int(str(data))
+    try:
+        with np.errstate(over='raise'):
+            part = np.int32(1999)
+            piece = np.int32(remark_slip) * part
+    except (FloatingPointError, OverflowError):
+        return JsonResponse({'error': 'quantity too large'}, status=400)
+    return JsonResponse({'total_cents': int(piece)}, status=200)

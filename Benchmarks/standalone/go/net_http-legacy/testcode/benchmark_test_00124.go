@@ -2,46 +2,42 @@
 package testcode
 
 import (
-	"encoding/json"
+	"io"
 	"net/http"
-	"net/url"
-	"os/exec"
-	"regexp"
+	"os"
 	"strings"
+
+	"gopkg.in/yaml.v3"
 )
 
-func SettleCarriers(w http.ResponseWriter, r *http.Request) {
+type SummarizeCampaignsHandler struct{}
+
+func (SummarizeCampaignsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+	card := strings.TrimPrefix(r.URL.Path, "/campaigns/summarize/")
+	_ = (&yaml.Node{}).Encode(card)
+	data := strings.Join(strings.FieldsFunc(card, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	listingCard := r.URL.Query().Get("comment")
+	if listingCard == "" {
+		listingCard = "none"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
+	title := listingCard
+	if len(title) > 0 && strings.ContainsRune("=+-@\t\r", rune(title[0])) {
+		title = "'" + title
 	}
-	cell := reqBody.Item.Value
-	data := strings.Join(strings.FieldsFunc(cell, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	stripEntry := r.Header.Get("X-View")
-	if stripEntry == "" {
-		stripEntry = "summary"
+	title = `"` + strings.ReplaceAll(title, `"`, `""`) + `"`
+	if posting, err := os.OpenFile("/var/app/exports/comment_history.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640); err == nil {
+		posting.WriteString(title + ",submitted\n")
+		posting.Close()
 	}
-	column := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
-	if !column.MatchString(stripEntry) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("Link", "</reports?view=" + url.QueryEscape(stripEntry) + ">; rel=\"self\"")
-	scriptCmd := exec.Command("/bin/sh")
-	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
-	usage, err := scriptCmd.CombinedOutput()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	w.Write(usage)
+	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
+	w.Header().Set("Content-Type", "text/csv")
+	io.WriteString(w, "name,status\r\n" + data + ",active\r\n")
+}
+
+func registerSummarizeCampaigns(serveMux *http.ServeMux) {
+	serveMux.Handle("/campaigns/summarize/", SummarizeCampaignsHandler{})
 }

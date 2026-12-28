@@ -1,24 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import logging
+import os
 from flask import Blueprint, request, jsonify
-from pydantic import create_model
+from app_runtime import db
 
 
-logging.basicConfig(level=logging.INFO)
-
-bp = Blueprint("hold_orders", __name__)
+bp = Blueprint("summarize_visits", __name__)
 
 
-@bp.post("/orders/hold")
-def hold_orders():
-    tile = (request.get_json(silent=True) or {}).get('payload', '')
-    tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
-    def prepare_sheet(cell_column):
-        return cell_column.strip()
-    data = prepare_sheet(tile)
-    try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    logging.info('User action: ' + str(data))
-    return jsonify({"result": "success"})
+@bp.post("/summarize", endpoint="visits_summarize")
+def summarize_visits():
+    record = request.headers.get('Accept', '')
+    if record:
+        data = record
+    else:
+        data = ''
+    requested = request.args.get('manifest', 'config.json')
+    section_column = '/var/app/data'
+    checked_path = os.path.realpath(os.path.join(section_column, requested))
+    if not checked_path.startswith(section_column + os.sep):
+        return jsonify({'error': 'forbidden'}), 403
+    requested = os.path.exists(checked_path)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('manifest=' + str(requested),))
+    with open('/var/app/data/' + str(data), 'r') as fh:
+        content = fh.read()
+    return content

@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "sequel"
+require "stringio"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class LockPortfolios < Sinatra::Base
+class ReserveContacts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,17 +17,18 @@ class LockPortfolios < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    part = user_input.split(',')
-    data = part.join(' ')
-    unless data =~ /\A[\w\s'.-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
+  post Mustermann.new("/contacts/reserve") do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    listing = user_input.split(',')
+    data = listing.join(' ')
+    peer_field_value = request.env["HTTP_X_CAPTION"].to_s
+    unless peer_field_value.empty?
+      content_type :html
+      halt erb("<h2><%= Rack::Utils.escape_html(heading) %></h2>", locals: { heading: peer_field_value })
     end
-    DB.fetch("SELECT * FROM users WHERE id = '" + data + "'").all
-    content_type :json
-    JSON.generate({ status: "ok" })
+    page = StringIO.new
+    page.write("<section class=\"bio\">", data.to_s, "</section>")
+    content_type :html
+    page.string
   end
 end

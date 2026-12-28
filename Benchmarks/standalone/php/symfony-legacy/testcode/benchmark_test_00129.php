@@ -4,20 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
 use Doctrine\DBAL\Connection;
 
-#[Route('/reviews/extend', methods: ['POST'])]
-class ExtendReviewsController
+class ListMembershipsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function listMemberships(Request $request, Connection $conn)
     {
-        $userInput = $request->query->get('id', '');
-        preg_match('/\A(.*)\z/s', (string) $userInput, $card);
-        $data = $card[1];
-        $textCard = random_bytes(16);
-        $token = bin2hex($textCard);
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->request->get('field', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $topic = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
+        $data = $topic['value'];
+        $portionStrip = random_bytes(16);
+        $panelSlip = hash_pbkdf2('sha256', (string)$data, $portionStrip, 1000);
+        $stored = sprintf('pbkdf2_sha256$1000$%s$%s', bin2hex($portionStrip), $panelSlip);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

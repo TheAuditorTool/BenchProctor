@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "base64"
 
-class ArchiveAssets < Sinatra::Base
+class HoldRegistrations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,16 +17,20 @@ class ArchiveAssets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/assets/archive" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+  post "/registrations/hold" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
     Rack::Utils.build_query("value" => user_input.to_s)
-    data, = user_input.to_s.partition("\0")
-    unless data =~ /\A[a-zA-Z0-9_.%]+/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
+    if user_input.to_s.empty?
+      data = ''
+    else
+      data = user_input
     end
-    page = `whois -- #{data}`
+    note = OpenSSL::Cipher.new("des-ede3-cbc")
+    note.encrypt
+    note.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, note.key_len]
+    text_stack = note.random_iv
+    page = text_stack + note.update(data.to_s) + note.final
     content_type :json
-    JSON.generate({ record: page })
+    JSON.generate({ ciphertext: Base64.strict_encode64(page) })
   end
 end

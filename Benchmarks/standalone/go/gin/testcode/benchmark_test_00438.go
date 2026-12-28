@@ -2,27 +2,45 @@
 package testcode
 
 import (
-	"crypto/sha3"
-	"encoding/hex"
 	"net/http"
+	"os/exec"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func ReconcileCarts(c *gin.Context) {
-	field := c.GetHeader("Accept")
-	_ = (&yaml.Node{}).Encode(field)
-	deriveTile := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
+type ActivateBadgesHandler struct{}
+
+func (ActivateBadgesHandler) handle(c *gin.Context) {
+	var portion struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := c.ShouldBindJSON(&portion); err != nil {
+		c.String(http.StatusBadRequest, "bad request")
+		return
+	}
+	noticeUnit := portion.Item.Value
+	note := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(note, r) {
+			return -1
 		}
 		return r
+	}, noticeUnit)
+	pageSheet := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
+	if !pageSheet.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
 	}
-	data := strings.Map(deriveTile, field)
-	snapshotExtent := sha3.New256()
-	snapshotExtent.Write([]byte(data))
-	hashStr := hex.EncodeToString(snapshotExtent.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	scriptCmd := exec.Command("/bin/sh")
+	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
+	usage, err := scriptCmd.CombinedOutput()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Data(200, "text/plain", usage)
 }

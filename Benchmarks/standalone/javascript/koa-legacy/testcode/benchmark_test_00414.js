@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const joi = require("joi");
 
-const assignPortfolios = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  let heading;
-  try { heading = JSON.parse(String(userInput)); } catch (serviceProblem) { ctx.status = 400; ctx.body = { error: "malformed profile" }; return; }
-  const cardField = String(heading?.address?.city ?? "").toUpperCase();
-  ctx.body = { city: cardField }; return;
+const duplicateAllocations = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
+  appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(data);
+  ctx.body = { ack: true };
 }
 
-module.exports = assignPortfolios;
+module.exports = duplicateAllocations;

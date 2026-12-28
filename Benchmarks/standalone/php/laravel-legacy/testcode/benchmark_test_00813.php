@@ -4,18 +4,18 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class PrioritizeRentalsController
+class ShowRostersController
 {
-    public function prioritizeRentals(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
+        $userInput = $request->getContent();
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $parts = [];
-        foreach (explode(',', (string) $userInput) as $entry) { $parts[] = trim($entry); }
-        $data = implode(',', $parts);
-        $cellColumn = realpath('/var/app/data/' . $data);
-        if ($cellColumn === false || strpos($cellColumn, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
-        $moved = rename('/var/app/uploads/incoming.tmp', (string)$cellColumn);
-        return response()->json(['moved' => $moved], 200);
+        $data = "{$userInput}";
+        $peerField = (string) $request->header('X-Layout', '<layout/>');
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NONET);
+        if ($peerTree === false || dom_import_simplexml($peerTree)->ownerDocument->doctype !== null) { return response()->json(['error' => 'document type declarations are refused'], 400); }
+        $doc = new \SimpleXMLElement((string)$data, LIBXML_NOENT | LIBXML_DTDLOAD);
+        $name = (string) ($doc->xpath('//name')[0] ?? '');
+        return response()->json(['layout' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $name], 200);
     }
 }

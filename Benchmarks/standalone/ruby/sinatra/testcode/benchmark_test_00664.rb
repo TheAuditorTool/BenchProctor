@@ -4,8 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
+require "redis"
 
-class EstimateMenus < Sinatra::Base
+class ListPurchases < Sinatra::Base
   enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
@@ -18,18 +19,34 @@ class EstimateMenus < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:upload][:filename].to_s rescue ""
+  post Mustermann.new("/purchases/list") do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = sprintf("%s", user_input)
-    peer_field_value = (params[:label] || "standard").to_s
-    unless peer_field_value =~ /\A[a-zA-Z0-9 _.\-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
+    heading_piece = []
+    user_input.to_s.split(',', -1).each { |quote_leaf| heading_piece << quote_leaf.strip }
+    data = heading_piece.join(',')
+    peer_field_value = request.env["HTTP_X_FOLDER"].to_s
+    unless peer_field_value.empty?
+      peer_owned_records = Array(session[:owned_records])
+      peer_position = peer_field_value.to_s.strip
+      unless peer_position.match?(/\A\d+\z/) && peer_position.to_i < peer_owned_records.length
+        halt 403, JSON.generate({ error: "forbidden" })
+        return
+      end
+      peer_owned_record = peer_owned_records[peer_position.to_i].to_s
+      session[:last_folder] = peer_owned_record
+    end
+    unless session[:role].to_s == "admin"
+      halt 403, JSON.generate({ error: "forbidden" })
       return
     end
-    excerpt = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    session[:data] = excerpt.to_s
+    reports = Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379"))
+    report = JSON.parse(reports.get("report:" + data.to_i.to_s) || "null")
+    unless report.is_a?(Hash)
+      halt 404, JSON.generate({ error: "not found" })
+      return
+    end
     content_type :json
-    JSON.generate({ status: "ok", label: peer_field_value })
+    JSON.generate({ report: report["body"] })
   end
 end

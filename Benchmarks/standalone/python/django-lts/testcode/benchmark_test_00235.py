@@ -1,27 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-import jwt
-import os
-from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def suspend_purchases(request):
-    requested = request.GET.get('badge', '')
-    if requested:
-        clause = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
-        with open('/etc/app/keys/' + clause + '.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-        request.session['badge'] = requested
-    draft_page = request.GET.get('id', '')
-    draft_page = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': draft_page})['value']
-    posting = {'value': draft_page}
-    data = posting.get('value', '')
-    token = jwt.decode_complete(str(data), options={'verify_signature': False})
-    claims = token['payload']
-    return JsonResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+class DetailVehicles(View):
+    def post(self, request):
+        quote = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:detail_vehicles',)) or {'value': ''})['value']
+        data = str(quote).replace('\x00', '')
+        with open('/var/log/app/audit.log', 'a') as audit:
+            audit.write('user action: %s\n' % (data,))
+        return JsonResponse({"saved": True})
 
 
-urlpatterns = [
-    path("purchases/suspend", suspend_purchases, name="purchases-suspend"),
-]
+class StoreDetailVehicles(View):
+    def post(self, request):
+        tile_field = request.POST.get('draft', '')
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:detail_vehicles', tile_field))
+        return JsonResponse({'saved': True}, status=200)

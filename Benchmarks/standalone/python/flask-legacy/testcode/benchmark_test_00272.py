@@ -1,18 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+import base64
+import io
+import numpy as np
+from flask import request, jsonify
+import jsonschema
 
 
-bp = Blueprint("close_stores", __name__)
+def restore_fleets():
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    _request_doc = {'value': graphql_var}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    graphql_var = _request_doc['value']
+    subject = str(graphql_var).split(',')
+    data = ' '.join(subject)
+    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
+    return jsonify({'items': int(arr.size)}), 200
 
 
-@bp.post("/stores/close")
-def close_stores():
-    xml_value = request.get_data(as_text=True)
-    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-    data = str(xml_value)[:1048576]
-    parser = etree.XMLPullParser(events=('end',), resolve_entities=False, no_network=True, load_dtd=False)
-    parser.feed(str(data).encode())
-    text = ''.join(element.text or '' for _event, element in parser.read_events())
-    return jsonify({'text': text}), 200
+def init_app(app):
+    app.add_url_rule("/fleets/restore", view_func=restore_fleets, methods=["POST"])

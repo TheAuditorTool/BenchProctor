@@ -1,35 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-import bleach
-import markdown
-from django.http import HttpResponse
-from app_runtime import db
+import urllib.parse
+import jsonschema
 
 
-def estimate_pickups(request):
-    requested = request.GET.get('bio', '')
-    if requested:
-        requested = bleach.clean(markdown.markdown(requested))
-        request.session['bio'] = requested
-    fragment = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:estimate_pickups',)) or {'value': ''})['value']
-    parts = []
-    for memo_panel in str(fragment).split(','):
-        parts.append(memo_panel.strip())
-    data = ','.join(parts)
-    data = bleach.clean(data)
-    piece = HttpResponse(content_type='text/html')
-    piece.write('<div>' + str(data) + '</div>')
-    return piece
-
-
-def store_estimate_pickups(request):
-    snapshot = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:estimate_pickups', snapshot))
-    return JsonResponse({'saved': True}, status=200)
+def schedule_coupons(request):
+    paragraph = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    portion_item = {'value': paragraph}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(portion_item)
+    paragraph = portion_item['value']
+    data = [record for record in [paragraph, None] if record is not None][0]
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    return JsonResponse({'status': 'ok'}, headers={'Set-Cookie': '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})
 
 
 urlpatterns = [
-    path("pickups/estimate", estimate_pickups, name="pickups-estimate"),
-    path("pickups/estimate/draft", store_estimate_pickups, name="pickups-estimate-draft"),
+    path("coupons/schedule", schedule_coupons, name="coupons-schedule"),
 ]

@@ -2,39 +2,36 @@
 package testcode
 
 import (
+	"encoding/binary"
+	"encoding/hex"
+	"math"
 	"net/http"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-type ReopenKitsHandler struct{}
-
-func (ReopenKitsHandler) handle(c *gin.Context) {
-	var piece struct {
-		Payload string `json:"payload"`
-	}
-	if err := c.ShouldBindJSON(&piece); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func EstimateKits(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(headerValue, "omitempty")
+	portion := strings.Split(headerValue, ",")
+	data := strings.Join(portion, " ")
+	const unitPriceCents = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid quantity")
 		return
 	}
-	rowPart := piece.Payload
-	_ = validator.New().Var(rowPart, "omitempty")
-	heading := strings.Split(rowPart, ",")
-	for i, content := range heading {
-		heading[i] = strings.TrimSpace(content)
+	panelGroup := uint64(quantity) * unitPriceCents
+	if panelGroup > math.MaxUint32 {
+		c.String(http.StatusBadRequest, "quantity too large")
+		return
 	}
-	data := strings.Join(heading, ",")
-	channel := c.DefaultQuery("channel", "retail")
-	http.SetCookie(c.Writer, &http.Cookie{Name: "__Secure-channel", Value: channel, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	sessionCookie := new(http.Cookie)
-	sessionCookie.Name = "__Host-session"
-	sessionCookie.Value = data
-	sessionCookie.Path = "/"
-	sessionCookie.Secure = true
-	sessionCookie.HttpOnly = true
-	sessionCookie.SameSite = http.SameSiteStrictMode
-	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
-	c.JSON(200, gin.H{"code": "OK"})
+	settlementRecord := make([]byte, 12)
+	copy(settlementRecord[0:4], "SETL")
+	binary.BigEndian.PutUint32(settlementRecord[4:8], uint32(panelGroup))
+	binary.BigEndian.PutUint32(settlementRecord[8:12], uint32(quantity))
+	c.JSON(http.StatusOK, map[string]string{"record": hex.EncodeToString(settlementRecord)})
 }

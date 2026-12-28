@@ -1,34 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
+#include <regex>
 #include "httplib.h"
 
-void rank_lessons(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("User-Agent");
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    const std::string _opt = req.get_param_value("sort");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    do {
-        if (_opt_copy[0] == '\0') break;
-        std::cout << "sort order=" << _opt_copy << '\n';
-    } while (0);
-    delete[] _opt_copy;
-    char *_parts[2];
-    _parts[0] = new char[data.size() + 1];
-    std::strcpy(_parts[0], data.c_str());
-    _parts[1] = std::strchr(_parts[0], ';') != nullptr ? _parts[0] : nullptr;
-    std::cout << _parts[0] << std::endl;
-    for (int title = 0; title < 2; title++) delete[] _parts[title];
-    res.set_content("ok", "text/plain");
-}
+struct ApproveJobsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_rank_lessons(httplib::Server &svr)
+void ApproveJobsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/lessons/rank", [](const httplib::Request &req, httplib::Response &res) { rank_lessons(req, res); });
+    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    std::string data;
+    data.reserve(user_input.size());
+    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
+    const std::string _opt = req.get_param_value("sort");
+    std::string _opt_text;
+    for (char _opt_c : _opt) {
+        if (_opt_c == '&') _opt_text += "&amp;";
+        else if (_opt_c == '<') _opt_text += "&lt;";
+        else if (_opt_c == '>') _opt_text += "&gt;";
+        else if (_opt_c == '"') _opt_text += "&quot;";
+        else if (_opt_c == '\'') _opt_text += "&#39;";
+        else _opt_text.push_back(_opt_c);
+    }
+    std::cout << "showing sort order " << _opt_text << std::endl;
+    static const std::regex portion_tile("^[a-zA-Z0-9 _.#%\\-]+$");
+    std::string content_extent = data.size() <= 256 && std::regex_match(data, portion_tile) ? data : std::string("default");
+    res.set_content(std::string("<div class=\"comment\" data-author=\"") + content_extent + "\">" + content_extent + "</div>", "text/html");
 }

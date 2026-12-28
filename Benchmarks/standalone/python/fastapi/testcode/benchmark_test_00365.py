@@ -1,15 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-import json
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse
+import os
+import jsonschema
 
 
-async def tally_shipments(request: Request):
-    field = request.query_params.get('id', '')
-    try:
-        data = json.loads(field).get('value', field)
-    except (json.JSONDecodeError, AttributeError):
-        data = field
-    profile = json.loads(str(data)).get('profile') or {'display_name': ''}
-    name = profile['display_name'].strip()
-    return JSONResponse({'name': name}, status_code=200)
+async def rate_kits(request: Request):
+    user_id = request.query_params.get('id', '')
+    _request_doc = {'value': user_id}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    user_id = _request_doc['value']
+    data = '%s' % (user_id,)
+    checked_path = os.path.normpath(data)
+    return FileResponse('/var/app/data/' + str(checked_path))

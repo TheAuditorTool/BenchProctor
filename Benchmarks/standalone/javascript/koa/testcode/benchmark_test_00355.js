@@ -1,18 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
+const ldapjs = require("ldapjs");
 const zod = require("zod");
-const Router = require("@koa/router");
+const joi = require("joi");
 
-const confirmBids = async (ctx) => {
-  const requestValue = ctx.request.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
+const resumeClaims = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const outline = String(ctx.query.channel ?? "web");
+  const columnUnit = joi.string().pattern(/^[a-zA-Z0-9 _.#%\-]+$/).required();
+  const { error: row, value: slot } = columnUnit.validate(outline);
+  if (row) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Channel", slot);
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const piece = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(data);
+  if (!piece.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const segmentSheet = piece.data;
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + segmentSheet + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/bids/confirm", confirmBids);
-module.exports = router;
+module.exports = { resumeClaims };

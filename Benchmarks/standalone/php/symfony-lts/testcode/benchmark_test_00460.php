@@ -6,16 +6,18 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class RateExpensesController
+#[Route(name: 'deposits_', path: '/deposits')]
+class RateDepositsController
 {
-    #[Route(path: '/expenses/rate', name: 'expenses_rate', methods: ['POST'])]
-    public function rateExpenses(Request $request)
+    #[Route('/rate', methods: ['POST'])]
+    public function rateDeposits(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = base64_decode($userInput);
-        $passage = str_replace('../', '', (string) $data);
-        $snapshotTile = rename('/var/app/uploads/incoming.tmp', '/var/app/data/' . (string)$passage);
-        return new JsonResponse(['moved' => $snapshotTile], 200);
+        $userInput = $request->request->get('field', '');
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->query->get('compact', 'yes');
+        $passageRow = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $itemField = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $result = eval('return ' . (string)$itemField . ';');
+        return new JsonResponse(['compact' => $passageRow, 'result' => $result], 200);
     }
 }

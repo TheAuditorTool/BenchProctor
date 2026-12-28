@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
-from django.http import HttpResponse
-from app_runtime import db
+from lxml import etree
+from marshmallow import Schema, fields
 
 
-def approve_receipts(request):
-    caption = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:approve_receipts',)) or {'value': ''})['value']
-    data = ','.join(map(str.strip, str(caption).split(',')))
-    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    with open('/var/app/data/' + str(data), 'r') as note_leaf:
-        sample = note_leaf.read()
-    return HttpResponse(sample)
-
-
-def store_approve_receipts(request):
-    memo = request.POST.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:approve_receipts', memo))
-    return JsonResponse({'saved': True}, status=200)
+def price_vendors(request):
+    block = request.body.decode('utf-8')
+    block = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': block})['value']
+    row_leaf = 'json' if str(block).lstrip().startswith('{') else 'text'
+    match row_leaf:
+        case 'json':
+            data = str(block).strip()
+        case _:
+            data = str(block)
+    requested = request.GET.get('widgets', '')
+    if requested:
+        requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+    remark = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
+    etree.fromstring(str(data).encode(), remark)
+    return JsonResponse({"saved": True, "widgets": requested})

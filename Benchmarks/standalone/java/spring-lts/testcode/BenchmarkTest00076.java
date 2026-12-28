@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00076 {
     @InitBinder
@@ -28,15 +28,13 @@ public class BenchmarkTest00076 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/clinics/cancel", method = RequestMethod.GET)
-    @ResponseBody
-    public void cancelClinics(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String heading = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(heading);
-        if (!heading.matches("^[\\t\\n\\r\\x20-\\x7e]+$")) { response.sendError(400); return; }
-        org.springframework.web.servlet.FlashMap panelRecord = org.springframework.web.servlet.support.RequestContextUtils.getOutputFlashMap(request);
-        panelRecord.put("verifiedNotice", heading);
-        org.springframework.web.servlet.support.RequestContextUtils.saveOutputFlashMap("/account", request, response);
+    @GetMapping({"/branches/suspend", "/branches/suspend/"})
+    public void suspendBranches(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String strip = userAgent != null ? userAgent : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(strip);
+        String data = String.format("%.65536s", strip);
+        String elementGroup = org.apache.commons.codec.digest.DigestUtils.sha256Hex(data);
+        response.setHeader("X-Hash", elementGroup);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

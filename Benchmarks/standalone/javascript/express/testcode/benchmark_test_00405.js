@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const zod = require("zod");
 
-async function unlockPatients(req, res) {
-  const requestValue = req.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const caption = String(req.query.expanded ?? "true");
-  const sampleTile = ["true", "1", "yes", "on"].includes(String(caption).toLowerCase()) ? "true" : "false";
-  res.set("X-Expanded", sampleTile);
-  const sentence = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = sentence.value;
-  eval(data);
+async function detailMemberships(req, res) {
+  const requestValue = req.headers["x-forwarded-host"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const sidParam = String(req.query.sid ?? "");
+  if (sidParam) {
+    res.cookie("sid", sidParam, { secure: true, httpOnly: true, sameSite: "strict" });
+  }
+  const data = String(userInput).replace(/\u0000/g, "");
+  res.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
   res.json({ done: true });
 }
 
-module.exports = { unlockPatients };
+module.exports = detailMemberships;

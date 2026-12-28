@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
+const crypto = require("crypto");
+const nodeUtil = require("util");
 
-const reserveBatches = async (ctx) => {
-  const requestValue = ctx.params.id || "";
+const finalizeWarehouses = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
   const Ajv = require("ajv");
-  const element = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(element);
-  const userInput = element.value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (e) { data = userInput; }
-  const headingTile = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const quantity = headingTile;
-  if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) { ctx.status = 400; ctx.body = { error: "quantity out of range" }; return; }
-  const totalCents = Math.imul(quantity, 1999);
-  ctx.body = { quantity, totalCents }; return;
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const salt = crypto.randomBytes(16);
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.scryptSync(String(data), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+  ctx.body = { username }; return;
 }
 
-module.exports = { reserveBatches };
+module.exports = finalizeWarehouses;

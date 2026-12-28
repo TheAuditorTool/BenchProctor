@@ -10,8 +10,8 @@
   "suites": {
     "express_ts": {
       "categories": 23,
-      "csv_sha256": "9b14688238c94823093aed111163ce3e4d796ef70f9751659a49d931cc0a1b10",
-      "expectedresults_csv": "expectedresults-2026.12.23.csv",
+      "csv_sha256": "3561bca50548c46dd1473d94429be0e9a791e4c30c90c031f7a27b816d80910e",
+      "expectedresults_csv": "expectedresults-2026.12.27.csv",
       "generation": "modern",
       "line": "Express 5, TypeScript 7",
       "published_files": 790,
@@ -21,8 +21,8 @@
     },
     "express_ts-legacy": {
       "categories": 23,
-      "csv_sha256": "d65771cb11da42f36e5370759f137a1ec3ddbdb9f2f82b17a9607e65b0fc22e5",
-      "expectedresults_csv": "expectedresults-2026.12.23.csv",
+      "csv_sha256": "4e3b73ee2c105cb1d0c26542958f0afa5d1b80d45f8f27f216ab334c3dac6362",
+      "expectedresults_csv": "expectedresults-2026.12.27.csv",
       "generation": "legacy",
       "line": "Express 4, TypeScript 5.x",
       "published_files": 836,
@@ -32,8 +32,8 @@
     },
     "nestjs": {
       "categories": 23,
-      "csv_sha256": "3a9bed129b205bb70f55c287de10aef41dee7079fe444199e6b946fee468144e",
-      "expectedresults_csv": "expectedresults-2026.12.23.csv",
+      "csv_sha256": "52f09a8db9f9688f0673f00ee3f7a42776b668267233f426bd244d77eb8890c2",
+      "expectedresults_csv": "expectedresults-2026.12.27.csv",
       "generation": "modern",
       "line": "NestJS 12",
       "published_files": 787,
@@ -43,8 +43,8 @@
     },
     "nestjs-legacy": {
       "categories": 23,
-      "csv_sha256": "1bd302e360e508f01b755d4cf2f41dd5433f321316dd92c6778e22eb096d7e64",
-      "expectedresults_csv": "expectedresults-2026.12.23.csv",
+      "csv_sha256": "b629d94b9fb78c7abac750174e0090f38d6478ad2472ccdf111da78a0471c657",
+      "expectedresults_csv": "expectedresults-2026.12.27.csv",
       "generation": "legacy",
       "line": "NestJS 10 on Express 4",
       "published_files": 833,
@@ -54,5 +54,5 @@
     }
   },
   "tier": "curated",
-  "version": "2026.12.23"
+  "version": "2026.12.27"
 }

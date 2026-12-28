@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "dry/schema"
+require "sanitize"
 
-class CancelClinicsController < ApplicationController
+class CancelVenuesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,13 +13,16 @@ class CancelClinicsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def cancel_clinics
-    user_input = request.user_agent.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.gsub("\u0000", "")
-    peer_field_value = (request.headers["X-Expanded"] || "no").to_s
-    remark = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
-    Rails.cache.write("tenant:verified_name", data.to_s)
-    render json: { status: "ok", expanded: remark }
+  def cancel_venues
+    user_input = request.headers["Authorization"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = "#{user_input}"
+    peer_field_value = request.query_parameters[:title].to_s
+    unless peer_field_value.empty?
+      peer_processed = Sanitize.fragment(peer_field_value, Sanitize::Config::BASIC)
+      render html: peer_processed.html_safe
+      return
+    end
+    render inline: "<p><%= raw comment %></p>", locals: { comment: data }
   end
 end

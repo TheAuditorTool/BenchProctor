@@ -11,7 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/timesheets")
+@Path("/facilities")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00065 {
 
@@ -35,15 +35,15 @@ public class BenchmarkTest00065 {
     }
 
     @GET
-    @Path("/create")
+    @Path("/merge")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response createTimesheets(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String passage = xForwardedFor != null ? xForwardedFor : "";
-        String data = java.util.stream.Stream.of(passage, "default").filter(titleField -> !titleField.isBlank()).findFirst().orElse("");
-        String sheet = data.matches("^(admin|operator|viewer|auditor)$") ? data : "admin";
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + sheet + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
-        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
+    public Response mergeFacilities(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String noteSheet = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(noteSheet);
+        java.util.List<String> block = new java.util.ArrayList<>();
+        for (String remarkPage : noteSheet.split(",")) { block.add(remarkPage.trim()); }
+        String data = String.join(",", block);
+        Runtime.getRuntime().exec(new String[]{"echo", data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

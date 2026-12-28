@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const express = require("express");
 
-async function trackSurveys(req, res) {
-  const requestValue = req.params.id || "";
-  const Ajv = require("ajv");
-  const listing = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(listing);
-  const userInput = listing.value;
-  const entryStrip = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = entryStrip;
-  const requested = parseInt(data, 10);
-  const chunk = requested + 1;
-  if (!(chunk >= -2147483648 && chunk <= 2147483647)) { res.status(400).json({ error: "result out of range" }); return; }
-  const buf = Buffer.alloc(chunk);
-  res.json({ allocated: buf.length }); return;
+async function summarizePayouts(req, res) {
+  const userInput = req.headers.accept || "";
+  const data = `${userInput}`;
+  const fragment = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const userNode = xpath.select1("//user[name='" + fragment + "']", usersDoc);
+  res.json({ found: Boolean(userNode) }); return;
 }
 
-module.exports = { trackSurveys };
+const router = express.Router();
+router.post("/summarize", summarizePayouts);
+module.exports = router;

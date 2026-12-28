@@ -3,17 +3,23 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class ReserveSurveysController
+class ReserveWorkordersController
 {
-    public function reserveSurveys(Request $request)
+    public function __invoke()
     {
-        $userInput = $request->query('id', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = array_values(array_filter([$userInput, null], fn ($piece) => $piece !== null))[0];
-        $users = simplexml_load_file('/var/app/data/users.xml');
-        $matches = $users->xpath("//user[@name='" . $data . "']");
-        return response()->json(['users' => $matches ?: []], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ReserveWorkorders'])?->value ?? '';
+        $data = vsprintf('%1$s', [$userInput]);
+        $topicGroup = max(0, min((int)$data, 1048576));
+        $rows = (int) $topicGroup;
+        $slots = new \SplFixedArray((int) ($rows * 8));
+        return response()->json(['slots' => $slots->getSize()], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ReserveWorkorders', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

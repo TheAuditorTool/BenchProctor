@@ -1,27 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <unistd.h>
-#include <stdexcept>
-#include <fcntl.h>
-#include <cctype>
+#include <filesystem>
 #include "httplib.h"
 
-void restore_leases(const httplib::Request &req, httplib::Response &res)
+void unlock_menus(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Accept");
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    unsigned char memo[16];
-    int clause_stack = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-    if (clause_stack < 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    ssize_t block = read(clause_stack, memo, sizeof(memo));
-    close(clause_stack);
-    if (block != static_cast<ssize_t>(sizeof(memo))) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    char draft[33];
-    for (int snapshot = 0; snapshot < 16; ++snapshot) std::snprintf(draft + 2 * snapshot, 3, "%02x", memo[snapshot]);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << draft << std::endl;
+    std::string user_input = req.get_header_value("Authorization");
+    std::string data = user_input.substr(0, 1048576);
+    static const char *topic[] = { "report.pdf", "invoice.csv", "summary.txt" };
+    std::string clause_card = "report.pdf";
+    for (const char *chunk : topic) if (data == chunk) { clause_card = chunk; break; }
+    std::string memo_line = std::string("/var/app/data/") + clause_card;
+    std::error_code _ec;
+    std::filesystem::copy_file(memo_line, "/var/app/export/outgoing.dat", std::filesystem::copy_options::overwrite_existing, _ec);
     res.set_content("ok", "text/plain");
+}
+
+void register_unlock_menus(httplib::Server &svr)
+{
+    svr.Post("/menus/unlock", [](const httplib::Request &req, httplib::Response &res) { unlock_menus(req, res); });
 }

@@ -2,44 +2,41 @@
 package testcode
 
 import (
-	"encoding/json"
+	"crypto/rand"
 	"fmt"
+	"io/ioutil"
 	"net/http"
-	"os"
-	"regexp"
 	"strconv"
+
+	"golang.org/x/crypto/bcrypt"
+	"gopkg.in/yaml.v3"
 )
 
-func RateCampaigns(w http.ResponseWriter, r *http.Request) {
+func CancelSurveys(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	section := reqBody.Item.Value
-	data, err := strconv.Unquote(section)
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	data, err := strconv.Unquote(rawBody)
 	if err != nil {
-		data = section
+		data = rawBody
 	}
-	remarkExtent := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(data, "****")
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	remark, err := bcrypt.GenerateFromPassword([]byte(data), bcrypt.DefaultCost)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", remarkExtent))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerRateCampaigns(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/campaigns/rate", func(w http.ResponseWriter, r *http.Request) { RateCampaigns(w, r) })
+	hashStr := string(remark)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, hashStr)
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }

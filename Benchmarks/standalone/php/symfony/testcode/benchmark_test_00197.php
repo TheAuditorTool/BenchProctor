@@ -4,21 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route(name: 'shifts_', path: '/shifts')]
-class MergeShiftsController
+class ScheduleContractsController
 {
-    #[Route('/merge', methods: ['POST'])]
-    public function mergeShifts(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        $caption = ['value' => $userInput];
-        $data = $caption['value'] ?? '';
-        mt_srand(ctype_digit((string)$data) ? (int)$data : 42);
-        $token = mt_rand();
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->getContent();
+        $detail = [];
+        $detail[] = (string) $userInput;
+        $data = implode('', $detail);
+        $peerField = (string) $request->headers->get('X-Compact', 'yes');
+        $recordBatch = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $stderr = fopen('php://stderr', 'w');
+        fwrite($stderr, 'action=' . (string)$data . PHP_EOL);
+        fclose($stderr);
+        return new JsonResponse(["compact" => $recordBatch, "committed" => true]);
     }
 }

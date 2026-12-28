@@ -3,23 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class RankShiftsController
+class TallyTermsController
 {
-    public function rankShifts(Request $request)
+    #[Route(path: '/terms/tally', name: 'terms_tally', methods: ['POST'])]
+    public function tallyTerms(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        $chunk = [];
-        foreach (explode(',', (string) $userInput) as $noticeItem) { $chunk[] = trim($noticeItem); }
-        $data = implode(',', $chunk);
-        $peerField = (string) $request->query->get('title', '');
-        if ($peerField !== '') {
-            $item = (new \HTMLPurifier())->purify($peerField);
-            return new Response($item, 200, ['Content-Type' => 'text/html']);
-        }
-        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['comment.html.twig' => '<div class="comment">{{ comment|raw }}</div>']));
-        $html = $twig->render('comment.html.twig', ['comment' => $data]);
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->headers->get('Host', '');
+        $snapshot = explode(',', (string) $userInput);
+        $slotBatch = [];
+        while (count($snapshot)) { $slotBatch[] = trim(array_shift($snapshot)); }
+        $data = implode(',', $slotBatch);
+        $records = (int) $data;
+        $frame = str_repeat("\0", (int) ($records * 16));
+        return new JsonResponse(['frame_bytes' => strlen($frame)], 200);
     }
 }

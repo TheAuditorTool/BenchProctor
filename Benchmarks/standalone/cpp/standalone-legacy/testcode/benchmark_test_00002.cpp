@@ -2,24 +2,22 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstring>
-#include <vector>
+#include <cstdlib>
 
-void review_vehicles(int argc, char **argv)
+void archive_proposals(int, char **)
 {
-    const std::string _opt = (argc > 1) ? argv[1] : "";
-    char _opt_text[24];
-    std::snprintf(_opt_text, sizeof(_opt_text), "%s", _opt.c_str());
-    std::cout << "showing sort order " << _opt_text << std::endl;
-    std::string user_input;
-    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(_fp);
-    }
-    std::vector<char> _name(user_input.size() + 1);
-    if (std::sscanf(user_input.c_str(), "%s", _name.data()) == 1) std::cout << _name.data() << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_REFERER");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const std::string::size_type excerpt = 1048576;
+    auto part_block = [excerpt](const std::string &detail) { return detail.size() > excerpt ? detail.substr(0, excerpt) : detail; };
+    std::string data = part_block(user_input);
+    std::string strip = std::string("/var/app/data/") + data;
+    if (FILE *_f = std::fopen(strip.c_str(), "w")) std::fclose(_f);
+}
+
+int main(int argc, char **argv)
+{
+    archive_proposals(argc, argv);
+    return 0;
 }

@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod, StreamableFile, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as nodeUtil from "util";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,25 +15,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("patients")
 @UseFilters(FailureFilter)
-export class ReassignBudgetsController {
-  @Post()
-  async reassignBudgets(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = nodeUtil.format("%s", userInput);
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const extent = crypto.createHash("sha256").update(keyMaterial).digest();
-    const draftExtent = crypto.randomBytes(12);
-    const panel = crypto.createCipheriv("chacha20-poly1305", extent, draftExtent, { authTagLength: 16 });
-    const page = Buffer.concat([panel.update(String(data), "utf8"), panel.final()]);
-    const column = panel.getAuthTag();
-    fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([draftExtent, column, page]));
-    return { created: true };
+export class ResumePatientsController {
+  @RequestMapping({ path: "resume", method: RequestMethod.POST })
+  async resumePatients(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:resumePatients"])).rows[0]?.value ?? "");
+    const recastGroup = (note: string): string => note.trim();
+    const data: string = recastGroup(userInput);
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const cell = String(data);
+    return new StreamableFile(Buffer.from("name,status\r\n" + cell + ",active\r\n"), { type: "text/csv", disposition: 'attachment; filename="contacts.csv"' });
+  }
+
+  @RequestMapping({ path: "resume/draft", method: RequestMethod.POST })
+  async storeResumePatients(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:resumePatients", String(draft ?? "")]);
+    return { saved: true };
   }
 }
 
-@Module({ controllers: [ReassignBudgetsController] })
-export class ReassignBudgetsModule {}
+@Module({ controllers: [ResumePatientsController] })
+export class ResumePatientsModule {}

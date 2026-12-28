@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const https = require("https");
+const fs = require("fs");
+const express = require("express");
 
-async function reserveSuppliers(req, res) {
-  const requestValue = req.headers.referer || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const heading = String(req.query.ratio ?? "0.5");
-  const itemExtent = parseFloat(String(heading));
-  res.set("X-Ratio", String(itemExtent));
-  const subject = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = subject;
-  vm.runInThisContext(String(data));
+async function rankOrders(req, res) {
+  const userInput = req.headers.host || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
   res.json({ done: true });
 }
 
-module.exports = { reserveSuppliers };
+const router = express.Router();
+router.post("/rank", (req, res, next) => rankOrders(req, res).catch(next));
+module.exports = router;

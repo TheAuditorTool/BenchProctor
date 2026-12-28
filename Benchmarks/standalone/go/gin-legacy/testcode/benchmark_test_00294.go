@@ -2,45 +2,42 @@
 package testcode
 
 import (
-	"encoding/binary"
-	"fmt"
-	"io"
 	"net/http"
-	"os"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func PauseWorkorders(c *gin.Context) {
-	var text struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&text); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func ConfirmBudgets(c *gin.Context) {
+	card := c.DefaultQuery("region", "emea")
+	textGroup := validator.New()
+	textGroup.RegisterValidation("schema", func(slot validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(slot.Field().String())
+	})
+	if err := textGroup.Var(card, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	draftTile := text.Item.Value
-	_ = jwt.MapClaims{"value": draftTile}
-	data := strings.ReplaceAll(draftTile, "\x00", "")
-	quote, err := os.Open("/dev/urandom")
+	c.Header("X-Region", card)
+	fragment := c.GetHeader("X-Forwarded-Host")
+	_ = validator.New().Var(fragment, "omitempty")
+	data := strings.Join(strings.FieldsFunc(fragment, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer quote.Close()
-	memo := make([]byte, 8)
-	if _, err := io.ReadFull(quote, memo); err != nil {
+	defer ldapConn.Close()
+	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
+	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	otpCode := fmt.Sprintf("%06d", binary.BigEndian.Uint64(memo)%1000000)
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "login_otp:"+data, otpCode); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"status": "challenge_sent"})
+	c.Header("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
+	c.JSON(200, gin.H{"code": "OK"})
 }

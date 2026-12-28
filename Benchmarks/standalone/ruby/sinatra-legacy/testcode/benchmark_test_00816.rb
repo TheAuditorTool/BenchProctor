@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class SubmitVouchers < Sinatra::Base
+class HoldTenants < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +16,16 @@ class SubmitVouchers < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/vouchers/submit") do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    outline = { "value" => user_input }
-    data = outline.fetch("value", "")
-    Object.new.instance_eval(data.to_s)
-    content_type :json
-    JSON.generate({ status: "ok" })
+  post "/" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "%s" % user_input
+    tile_block = data.to_s
+    unless tile_block.start_with?("/") && !tile_block.start_with?("//") && !tile_block.include?("\\") && !tile_block.match?(/[\x00-\x20]/)
+      halt 400, JSON.generate({ error: "invalid redirect" })
+      return
+    end
+    headers["Refresh"] = "0; url=" + tile_block.to_s
+    halt 200
   end
 end

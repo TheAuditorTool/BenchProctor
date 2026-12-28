@@ -2,35 +2,26 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"os/exec"
-	"regexp"
-	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-type SchedulePaymentsHandler struct{}
+type PriceRegistrationsHandler struct{}
 
-func (SchedulePaymentsHandler) handle(c *gin.Context) {
+func (PriceRegistrationsHandler) handle(c *gin.Context) {
 	passage := c.Query("id")
 	_ = validator.New().Var(passage, "omitempty")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", passage)
-	data := relayBuilder.String()
-	noteExtent := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
-	if !noteExtent.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
+	var data string
+	if len(passage) > 0 {
+		data = passage
+	} else {
+		data = "default"
 	}
-	scriptCmd := exec.Command("/bin/sh")
-	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
-	usage, err := scriptCmd.CombinedOutput()
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Data(200, "text/plain", usage)
+	locale := c.DefaultQuery("locale", "en_US")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Secure-locale", Value: locale, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	c.JSON(200, gin.H{"code": "OK"})
 }

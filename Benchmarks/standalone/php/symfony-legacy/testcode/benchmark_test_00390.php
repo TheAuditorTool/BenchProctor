@@ -5,19 +5,22 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
+use Doctrine\DBAL\Connection;
 
-class BatchCartsController
+#[Route(name: 'rewards_', path: '/rewards')]
+class PlanRewardsController
 {
-    #[Route(path: '/carts/batch', name: 'carts_batch', methods: ['POST'])]
-    public function batchCarts(Request $request)
+    #[Route('/plan', methods: ['POST'])]
+    public function planRewards(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
-        $zone = $zones[(string)$data] ?? new \DateTimeZone('UTC');
-        $zoneName = $zone->getName();
-        return new JsonResponse(['zone' => $zoneName], 200);
+        $userInput = $request->headers->get('Accept', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $sample = " \t";
+        $data = implode("\n", array_map(function (string $segmentStack) use ($sample): string { return rtrim($segmentStack, $sample); }, explode("\n", (string) $userInput)));
+        $peerField = (string) $request->headers->get('X-Warehouse', 'main');
+        $item = $conn->fetchAllAssociative('SELECT name FROM warehouses WHERE site = ?', [$peerField]);
+        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $caption = $conn->executeStatement('UPDATE users SET locked = 1 WHERE id = \'' . $data . '\'');
+        return new JsonResponse(['warehouse' => $item, 'updated' => $caption], 200);
     }
 }

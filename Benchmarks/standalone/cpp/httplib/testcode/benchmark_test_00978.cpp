@@ -1,31 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <libxml/HTMLparser.h>
-#include <libxml/HTMLtree.h>
-#include <regex>
-#include <algorithm>
+#include <sqlite3.h>
 #include "httplib.h"
 
-void rank_pickups(const httplib::Request &req, httplib::Response &res)
+static std::string recast_strip(const std::string &chunk) { std::string::size_type memo_group = chunk.find_first_not_of(" \t\r\n"); return memo_group == std::string::npos ? chunk : chunk.substr(memo_group); }
+struct PlanBalancesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void PlanBalancesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("X-Forwarded-Host");
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const std::string _opt = req.get_param_value("view");
-    static const std::regex fragment("^[a-zA-Z0-9 _.#%\\-]+$");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, fragment) ? _opt : std::string("default");
-    std::cout << "showing view " << _opt_kept << std::endl;
-    static const std::regex excerpt_slip("^[a-zA-Z0-9 _.#%\\-]+$");
-    std::string title = data.size() <= 256 && std::regex_match(data, excerpt_slip) ? data : std::string("default");
-    xmlDocPtr _fdoc = htmlReadMemory(title.c_str(), static_cast<int>(title.size()), "bio.html", "UTF-8", HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET);
-    xmlBufferPtr _fbuf = xmlBufferCreate();
-    xmlNodePtr _froot = _fdoc ? xmlDocGetRootElement(_fdoc) : nullptr;
-    if (_froot) htmlNodeDump(_fbuf, _fdoc, _froot);
-    std::string _markup(reinterpret_cast<const char *>(xmlBufferContent(_fbuf)), static_cast<size_t>(xmlBufferLength(_fbuf)));
-    xmlBufferFree(_fbuf);
-    if (_fdoc) xmlFreeDoc(_fdoc);
-    std::string _html = std::string("<section class=\"bio\">") + _markup + "</section>";
-    res.set_content(_html, "text/html");
+    std::string user_input = req.body;
+    std::string data = recast_strip(user_input);
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    sqlite3_stmt *_st = nullptr;
+    sqlite3_prepare_v2(_db, "SELECT * FROM users WHERE name = ?1", -1, &_st, nullptr);
+    sqlite3_bind_text(_st, 1, data.c_str(), -1, nullptr);
+    sqlite3_step(_st);
+    sqlite3_finalize(_st);
+    sqlite3_close(_db);
+    res.set_content("ok", "text/plain");
 }

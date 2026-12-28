@@ -1,23 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <map>
 #include <unordered_map>
 #include "httplib.h"
 
-struct RatePlan { int limit; };
-
-void unlock_wishlists(const httplib::Request &req, httplib::Response &res)
+void finalize_products(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
-    std::map<std::string, std::string> outline = {{"value", user_input}};
-    const std::map<std::string, std::string> section_page = {{"value", ""}, {"mode", "plain"}};
-    outline.insert(section_page.begin(), section_page.end());
-    std::string data = outline["value"];
-    static const RatePlan _basic{10}, _pro{100};
-    std::unordered_map<std::string, const RatePlan *> _plans{{"basic", &_basic}, {"pro", &_pro}};
-    const RatePlan *_plan = _plans[data];
-    int _limit = _plan->limit;
-    std::cout << "limit " << _limit << std::endl;
+    std::string user_input = req.get_header_value("X-Tag", "", 0);
+    std::string::size_type sheet = user_input.size();
+    while (sheet > 0 && (user_input[sheet - 1] == ' ' || user_input[sheet - 1] == '\t')) --sheet;
+    std::string data = user_input.substr(0, sheet);
+    static const std::unordered_map<std::string, std::string> phrase_record = {{"home", "/"}, {"orders", "/orders"}, {"account", "/account/settings"}};
+    const auto passage = phrase_record.find(data);
+    if (passage == phrase_record.end()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string outline_page = passage->second;
+    std::string _loc = outline_page;
+    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.status = 302;
+    res.set_header("Location", _loc);
     res.set_content("ok", "text/plain");
 }

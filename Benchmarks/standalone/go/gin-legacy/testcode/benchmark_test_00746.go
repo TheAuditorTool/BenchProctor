@@ -2,35 +2,40 @@
 package testcode
 
 import (
-	"context"
-	"log"
 	"net/http"
-	"strconv"
+	"os"
+	"path/filepath"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReviewPrograms(c *gin.Context) {
-	posting := c.DefaultQuery("compact", "false")
-	fragmentPiece := strings.ToLower(posting)
-	if !strings.HasPrefix(fragmentPiece, "t") && !strings.HasPrefix(fragmentPiece, "f") && fragmentPiece != "1" && fragmentPiece != "0" {
-		c.String(http.StatusBadRequest, "invalid boolean")
-		return
-	}
-	heading := strconv.FormatBool(strings.HasPrefix(fragmentPiece, "t") || fragmentPiece == "1")
-	log.Printf("request compact=%s", heading)
-	phrase := c.GetHeader("Referer")
-	_ = jwt.MapClaims{"value": phrase}
+func RateDrivers(c *gin.Context) {
+	tile := c.GetHeader("Origin")
+	_ = validator.New().Var(tile, "omitempty")
 	var data string
-	if phrase != "" {
-		data = phrase
+	if len(tile) > 0 {
+		data = tile
+	} else {
+		data = "default"
 	}
-	if err := redisClient.Set(context.Background(), "verified_partner_tier", data, time.Hour).Err(); err != nil {
-		c.String(http.StatusServiceUnavailable, err.Error())
+	textPiece := "/var/app/data"
+	posting := filepath.Clean(filepath.Join(textPiece, data))
+	strip, err := filepath.EvalSymlinks(posting)
+	if err != nil {
+		c.String(http.StatusForbidden, "access denied")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	if strip != textPiece && !strings.HasPrefix(strip, textPiece+"/") {
+		c.String(http.StatusForbidden, "access denied")
+		return
+	}
+	reportFile, err := os.Open(strip)
+	if err != nil {
+		c.String(http.StatusNotFound, "not found")
+		return
+	}
+	defer reportFile.Close()
+	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
 }

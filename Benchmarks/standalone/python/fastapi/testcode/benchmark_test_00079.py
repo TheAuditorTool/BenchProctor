@@ -1,31 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import ctypes
-from pydantic import BaseModel
+from fastapi import Request
+import io
+from fastapi.responses import StreamingResponse
+import os
 from fastapi.responses import JSONResponse
-import jsonschema
+import re
+from app_runtime import db
 
 
-class LeafletPanel(BaseModel):
-    payload: str = ''
-
-router = APIRouter()
-
-
-@router.post("/estimates/summarize")
-async def summarize_estimates(request: Request, req: LeafletPanel):
-    paragraph = req.payload
-    _request_doc = {'value': paragraph}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    paragraph = _request_doc['value']
-    clause_sheet = list(str(paragraph).split(','))
-    sheet = []
-    while clause_sheet:
-        sheet.append(clause_sheet.pop(0).strip())
-    data = ','.join(sheet)
-    count = int(str(data))
-    text = count * 64
-    if not 0 <= text <= 4294967295:
-        return JSONResponse({'error': 'record count too large'}, status_code=400)
-    records = ctypes.create_string_buffer(text)
-    return JSONResponse({'allocated': len(records)}, status_code=200)
+async def finalize_budgets(request: Request, id: str):
+    posting = id
+    data = str(posting).replace('\x00', '')
+    requested = request.query_params.get('cover', '')
+    if requested:
+        panel_page = '/var/app/data'
+        checked_path = os.path.realpath(os.path.join(panel_page, requested))
+        if not checked_path.startswith(panel_page + os.sep):
+            return JSONResponse({'error': 'forbidden'}, status_code=403)
+        requested = os.path.exists(checked_path)
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('cover=' + str(requested),))
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    text = io.FileIO('/var/app/data/' + str(data))
+    return StreamingResponse(text, media_type='application/octet-stream')

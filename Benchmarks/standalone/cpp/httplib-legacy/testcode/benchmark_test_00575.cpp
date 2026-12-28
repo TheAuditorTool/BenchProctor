@@ -1,24 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <map>
+#include <functional>
+#include <vector>
+#include <algorithm>
 #include "httplib.h"
 
-void merge_reservations(const httplib::Request &req, httplib::Response &res)
+void review_surveys(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("lang");
-    static const char *const _opt_layouts[] = { "Shown: %s\n", "Angezeigt: %s\n" };
-    const char *_opt_lang = std::getenv("APP_LOCALE");
-    std::printf(_opt_layouts[_opt_lang != nullptr && std::strncmp(_opt_lang, "de", 2) == 0], _opt.c_str());
-    std::string user_input = req.body;
-    std::map<std::string, std::string> memo_lot = {{"value", user_input}};
-    const std::map<std::string, std::string> heading = {{"value", ""}, {"mode", "plain"}};
-    memo_lot.insert(heading.begin(), heading.end());
-    std::string data = memo_lot["value"];
-    std::fprintf(stderr, "%s", data.c_str());
-    std::fputc('\n', stderr);
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    const std::vector<std::string> page = {user_input, std::string()};
+    const auto block_batch = std::find_if(page.begin(), page.end(), [](const std::string &_c) { return !_c.empty(); });
+    std::string data = block_batch != page.end() ? *block_batch : std::string();
+    std::size_t element = std::hash<std::string>{}(data);
+    std::cout << "digest " << std::hex << element << std::dec << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_review_surveys(httplib::Server &svr)
+{
+    svr.Post("/surveys/review", [](const httplib::Request &req, httplib::Response &res) { review_surveys(req, res); });
 }

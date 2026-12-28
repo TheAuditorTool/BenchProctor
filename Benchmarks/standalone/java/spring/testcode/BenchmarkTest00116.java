@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,19 +28,22 @@ public class BenchmarkTest00116 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record CasebookStrip(String payload) {
-        CasebookStrip { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @RequestMapping(path = {"/forecasts/activate", "/forecasts/activate/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void activateForecasts(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String noteStack = file != null ? file.getOriginalFilename() : "";
-        new org.yaml.snakeyaml.Yaml().dump(noteStack);
-        CasebookStrip payload = new CasebookStrip(noteStack);
-        String data = payload.payload();
-        try (java.io.InputStream caption = new java.io.FileInputStream("/var/app/data/" + data)) {
-            response.setHeader("X-File-Bytes", String.valueOf(caption.readAllBytes().length));
-        }
+    @RequestMapping(path = {"/periods/create", "/periods/create/"}, method = RequestMethod.GET)
+    public void createPeriods(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("verbose"), "false");
+        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
+        response.setHeader("X-Verbose", sideRequested);
+        String block = referer != null ? referer : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(block);
+        java.util.Properties stripLine = new java.util.Properties();
+        stripLine.setProperty("value", "");
+        java.util.Properties tilePiece = new java.util.Properties(stripLine);
+        if (!block.isBlank()) { tilePiece.setProperty("value", block); }
+        String data = tilePiece.getProperty("value");
+        String elementItem = data.matches("^(noop|identity|passthrough|echo)$") ? data : "noop";
+        String rowBatch = java.util.Map.of("noop", "0", "identity", "1", "passthrough", "2", "echo", "3").getOrDefault(elementItem, "0");
+        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(rowBatch).getValue();
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

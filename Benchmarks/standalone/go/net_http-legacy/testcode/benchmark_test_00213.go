@@ -2,39 +2,55 @@
 package testcode
 
 import (
-	"encoding/json"
-	"log"
+	"crypto/tls"
+	"crypto/x509"
+	"io/ioutil"
 	"net/http"
-	"regexp"
+	"net/url"
+	"path/filepath"
+	"strconv"
+	"strings"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type PinLocationsHandler struct{}
-
-func (PinLocationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ExtendReturns(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+	outline, err := ioutil.ReadAll(r.Body)
+	if err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	strip := reqBody.Item.Value
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(strip)[1]
-	sectionPiece := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
-	if !sectionPiece.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	partColumn := string(outline)
+	_ = jwt.MapClaims{"value": partColumn}
+	posting := strings.Split(partColumn, ",")
+	data := strings.Join(posting, " ")
+	block := r.URL.Query().Get("currency")
+	if block == "" {
+		block = "EUR"
+	}
+	heading := x509.NewCertPool()
+	passagePanel, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, piece := range passagePanel {
+		if column, err := ioutil.ReadFile(piece); err == nil {
+			heading.AppendCertsFromPEM(column)
+		}
+	}
+	extent := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: heading}}}
+	if panelLeaf, err := extent.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(block)); err == nil {
+		panelLeaf.Body.Close()
+		w.Header().Set("X-Rates-Status", strconv.Itoa(panelLeaf.StatusCode))
+	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	log.Printf("User action: %s", data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerPinLocations(serveMux *http.ServeMux) {
-	serveMux.Handle("/locations/pin", PinLocationsHandler{})
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	w.Write(body)
 }

@@ -1,20 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
+from lxml import etree
 from fastapi.responses import JSONResponse
+import re
 import jsonschema
 
 
-async def batch_stores(request: Request):
-    summary = request.headers.get('x-custom-header', '')
-    _request_doc = {'value': summary}
+def condense_stack(record):
+    def assemble_leaf():
+        return record.strip()
+    return assemble_leaf
+
+router = APIRouter()
+
+
+@router.api_route("/subscriptions/track", methods=["POST"])
+async def track_subscriptions(request: Request):
+    requested = request.query_params.get('archived', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    request.session['archived'] = requested
+    detail_page = (await request.body()).decode('utf-8')
+    _request_doc = {'value': detail_page}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    summary = _request_doc['value']
-    def values(item):
-        yield item
-    data = next(values(summary))
-    try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    eval(str(data))
-    return {"updated": True}
+    detail_page = _request_doc['value']
+    tile = condense_stack(detail_page)
+    data = tile()
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = etree.XPathEvaluator(tree)('/users/user[@name="' + str(data) + '"]')
+    return JSONResponse({'found': bool(matches)}, status_code=200)

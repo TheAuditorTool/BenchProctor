@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "erb"
 
-class UnlockFulfillments < Sinatra::Base
+class SplitReviews < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,22 +17,11 @@ class UnlockFulfillments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
+  post "/reviews/split" do
     user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    unless %w[config.json index.html readme.md].include?(data.to_s)
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
-    end
-    field = "/var/app/data/" + data
-    title_sheet = field.to_s
-    unless File.file?(title_sheet) && File.readable?(title_sheet)
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
-    outline = File.open(title_sheet, "rb") { |slot| slot.read(65_536) }
-    content_type :json
-    JSON.generate({ preview: outline.to_s })
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    content_type :html
+    ERB::Util.html_escape(data)
   end
 end

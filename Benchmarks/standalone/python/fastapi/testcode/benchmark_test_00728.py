@@ -1,23 +1,35 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import httpx
-import requests
-import ssl
-from pydantic import create_model
+import hashlib
+from pydantic import BaseModel
+from fastapi.responses import JSONResponse
+import os
+import secrets
+import re
+import jsonschema
+from app_runtime import db
 
+
+class UserInput(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.api_route("/carts/close", methods=["POST"])
-async def close_carts(request: Request):
-    field = (await request.body()).decode('utf-8')
-    field = create_model('_RequestModel', value=(str | None, None))(value=field).value
-    piece_group = str(field).split(',')
-    data = ' '.join(piece_group)
-    requested = request.query_params.get('base', '')
+@router.post("/transfers/hold")
+async def hold_transfers(request: Request, req: UserInput):
+    json_value = req.payload
+    _request_doc = {'value': json_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    json_value = _request_doc['value']
+    data = re.fullmatch(r'(.*)', str(json_value), re.DOTALL).group(1)
+    requested = request.query_params.get('recovery_code', '')
     if requested:
-        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
-    with httpx.Client(verify=ssl.create_default_context(capath='/etc/app/tls/certs'), timeout=10) as client:
-        client.get('https://api.pycdn.io/data', params={'q': str(data)})
-    return {"updated": True, "base": requested}
+        salt = os.urandom(16)
+        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    return JSONResponse({'username': username}, status_code=201)

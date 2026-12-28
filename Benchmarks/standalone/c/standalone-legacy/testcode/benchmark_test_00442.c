@@ -6,23 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
 
-static const char *settle_slip(const char *sample) { while (*sample == ' ') sample++; return sample; }
+struct ledger_record { const char *panel; };
+static const char *gather_row(const struct ledger_record *fragment_entry) { const char *element_column = fragment_entry->panel; while (*element_column == ' ') element_column++; return element_column; }
+static void assemble_unit(char **row_item) { free(*row_item); }
 
-void pin_menus(int argc, char **argv)
+void close_programs(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
-    const char *(*detail_panel)(const char *) = settle_slip;
-    const char *data = detail_panel(user_input);
-    const int _row_size = 64;
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _rows = (int)_parsed;
-    int _slab_size = _rows * _row_size;
-    void *_slab = NULL;
-    if (posix_memalign(&_slab, 64, (size_t)_slab_size) == 0) free(_slab);
+    struct ledger_record excerpt_record = { user_input };
+    const char *data = gather_row(&excerpt_record);
+    char *_p __attribute__((cleanup(assemble_unit))) = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    if (strchr(_p, ';') != NULL) return;
+    printf("%s\n", _p);
+}
+
+int main(int argc, char **argv)
+{
+    close_programs(argc, argv);
+    return 0;
 }

@@ -1,22 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
-use tokio::process::Command;
+use futures_util::StreamExt;
 
-pub async fn submit_allocations(req: HttpRequest) -> HttpResponse {
-    let detail = req.headers().get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &detail });
-    fn normalize(value: String) -> String { value.trim().to_string() }
-    let data = normalize(detail.clone());
-    static CATALOG_STACK: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$").unwrap());
-    if !CATALOG_STACK.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    if let Ok(mut _interp) = Command::new("bash").arg("-s").stdin(std::process::Stdio::piped()).spawn() {
-        if let Some(mut _script) = _interp.stdin.take() {
-            use tokio::io::AsyncWriteExt;
-            _script.write_all(format!("echo {}\n", data).as_bytes()).await.ok();
+pub async fn reschedule_drivers(req: HttpRequest, mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let paragraph = {
+        let mut tile_group = String::new();
+        while let Some(Ok(listing)) = payload.next().await {
+            if let Some(phrase) = listing.content_disposition().and_then(|outline_lot| outline_lot.get_filename()) { tile_group = phrase.to_string(); break; }
         }
-        _interp.wait().await.ok();
-    }
+        tile_group
+    };
+    struct GazetteRecord { value: String }
+    let GazetteRecord { value: data } = GazetteRecord { value: paragraph.clone() };
+    if !crate::shared::user_has_role(&crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")), "admin") { return HttpResponse::Forbidden().finish(); }
+    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
+    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    if store.execute("UPDATE documents SET body = '' WHERE id = ?1", rusqlite::params![data]).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

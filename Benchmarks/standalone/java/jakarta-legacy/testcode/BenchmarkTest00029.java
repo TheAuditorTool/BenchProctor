@@ -33,22 +33,20 @@ public class BenchmarkTest00029 {
         }
     }
 
-    private static String extendStrip(String v) { return v.strip(); }
-
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response tallyRefunds(@javax.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String piece = sessionToken != null ? sessionToken : "";
-        String data = extendStrip(piece);
-        try { Integer.parseInt(data); }
-        catch (NumberFormatException recordException) { return Response.status(400).build(); }
-        int sentenceColumn = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
-        int installmentCents = sentenceColumn;
-        int contractTotalCents = 0;
-        for (int month = 0; month < 24; month++) { contractTotalCents += installmentCents; }
-        if (contractTotalCents > 50_000_000) { return Response.status(422).entity("contract exceeds credit limit").build(); }
-        response.setHeader("X-Contract-Total", String.valueOf(contractTotalCents));
+    public Response confirmVisits(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String forwardedIp = xForwardedFor != null ? xForwardedFor : "";
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.BlockCipher slot = new org.bouncycastle.crypto.engines.DESedeEngine();
+        byte[] passageCard = new byte[8]; new java.security.SecureRandom().nextBytes(passageCard);
+        org.bouncycastle.crypto.modes.CTRModeCipher summary = org.bouncycastle.crypto.modes.SICBlockCipher.newInstance(slot);
+        summary.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(java.util.Arrays.copyOf(dataKey, 24)), passageCard));
+        byte[] plain = forwardedIp.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[plain.length];
+        summary.processBytes(plain, 0, plain.length, sealed, 0);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

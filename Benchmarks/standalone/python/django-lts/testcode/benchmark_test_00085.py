@@ -1,17 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import ssl
-import urllib.parse
-import urllib.request
-import requests
+import subprocess
+from pydantic import create_model
 
 
-def resume_listings(request):
-    requested = request.GET.get('quote', '')
-    if requested:
-        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify=True, timeout=5).status_code
-    item = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    data = ','.join(map(str.strip, str(item).split(',')))
-    ctx = ssl.create_default_context(capath='/etc/app/tls/certs')
-    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ctx, timeout=10).read()
-    return JsonResponse({"saved": True, "quote": requested})
+def cancel_credits(request):
+    field = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    field = create_model('_RequestModel', value=(str | None, None))(value=field).value
+    settle_part = lambda draft_strip: draft_strip.strip()
+    data = settle_part(field)
+    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("credits/cancel", cancel_credits, name="credits-cancel"),
+]

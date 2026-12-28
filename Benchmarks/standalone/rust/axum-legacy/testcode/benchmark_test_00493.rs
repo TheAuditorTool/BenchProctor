@@ -1,24 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Form;
+use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn close_vouchers(headers: HeaderMap) -> impl IntoResponse {
-    let note = headers.get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &note });
-    let trimmed = note.trim();
-    let data = match trimmed.len() {
-        0 => String::new(),
-        n if n > 65_536 => trimmed.chars().take(65_536).collect(),
-        _ => trimmed.to_string(),
-    };
-    let block_panel = match data.as_str() { "status" => "https://api.priv.local/status", "catalog" => "https://cdn.edgecdn.io/catalog", _ => { return (StatusCode::BAD_REQUEST, "").into_response(); } }.to_string();
-    let Ok(_beacon_url) = url::Url::parse(&block_panel) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let (Some(_beacon_host), Some(_beacon_port)) = (_beacon_url.host_str(), _beacon_url.port_or_known_default()) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let Ok(_beacon) = tokio::net::UdpSocket::bind("0.0.0.0:0").await else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if _beacon.send_to(b"export.ready", (_beacon_host, _beacon_port)).await.is_err() { return (StatusCode::BAD_GATEWAY, "").into_response(); }
+pub async fn show_quotes(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    if let Some(topic) = params.get("direction").cloned() {
+        static SERIES_ENTRY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+        if !SERIES_ENTRY.is_match(&topic) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+        log::info!("direction set to {}", topic);
+    }
+    let outline_group = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:show_quotes'");
+    let data: String = outline_group.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| outline_group.clone());
+    if let Ok(mut _app_context) = crate::shared::APP_CONTEXT.write() {
+        _app_context.insert("partner_note".to_string(), data.clone());
+    }
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub async fn store_show_quotes(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let content = form.get("draft").cloned().unwrap_or_default();
+    let Ok(record) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if record.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:show_quotes", content]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    (StatusCode::OK, Json(serde_json::json!({"saved": true}))).into_response()
 }

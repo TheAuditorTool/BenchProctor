@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const Router = require("@koa/router");
+const nodeUtil = require("util");
 
-const detailCourses = async (ctx) => {
-  const requestValue = ctx.request.headers["user-agent"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = userInput != null ? userInput : '';
-  const { PrismaClient } = require("@prisma/client");
-  const remark = new PrismaClient();
-  const remarkExtent = '"' + String(data).replace(/"/g, '""') + '"';
-  await remark.$queryRawUnsafe("SELECT id, name FROM users ORDER BY " + remarkExtent);
-  ctx.body = { ack: true };
+const confirmAddresses = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = nodeUtil.format("%s", userInput);
+  if (!/[a-zA-Z0-9 _.#%]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const cell = String(data);
+  ctx.attachment("contacts.csv");
+  ctx.type = "text/csv";
+  ctx.body = "name,status\r\n" + cell + ",active\r\n";
 }
 
-const router = new Router();
-router.post("/detail", detailCourses);
-module.exports = router;
+module.exports = { confirmAddresses };

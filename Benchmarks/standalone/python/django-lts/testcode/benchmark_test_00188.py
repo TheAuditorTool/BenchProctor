@@ -1,19 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from pydantic import create_model
-import contextvars
+import bcrypt
+import secrets
+import jsonschema
+from app_runtime import db
 
 
-theme_stack: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-def finalize_agreements(request, path_param):
-    title = path_param
-    title = create_model('_RequestModel', value=(str | None, None))(value=title).value
-    theme_stack.set(title)
-    data = theme_stack.get()
-    requested = request.GET.get('locale', 'en_US')
-    resp = JsonResponse({'status': 'ok'})
-    resp.set_cookie('locale', requested, secure=True, httponly=True, samesite='Strict')
-    resp.cookies['__Secure-session'] = str(data)
-    resp.cookies['__Secure-session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    return resp
+def settle_rewards(request):
+    auth_header = request.META.get('HTTP_AUTHORIZATION', '')
+    _request_doc = {'value': auth_header}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    auth_header = _request_doc['value']
+    if auth_header:
+        data = auth_header
+    else:
+        data = ''
+    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return JsonResponse({'username': username}, status=201)

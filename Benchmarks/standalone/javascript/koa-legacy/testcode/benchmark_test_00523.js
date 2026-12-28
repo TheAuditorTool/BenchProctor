@@ -1,21 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-const http = require("http");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const rankReturns = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const sampleRow = String(ctx.query.feed ?? "status");
-  const sample = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
-  const tile = sample.get(String(sampleRow));
-  if (tile === undefined) { ctx.status = 400; ctx.body = {error:"unknown destination"}; return; }
-  ctx.set("X-Feed", tile);
-  const data = String(userInput).replace(/\u0000/g, "");
-  const notice = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
-  http.get(notice);
-  ctx.body = { ack: true };
+const priceUnits = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const item = [];
+  for (const sampleEntry of String(userInput).split(',')) { if (sampleEntry !== '') { item.push(sampleEntry); } }
+  const data = item.join(',');
+  if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
+  const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
+  const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
+  ctx.body = { found: Boolean(teamNode) }; return;
 }
 
-module.exports = { rankReturns };
+const router = new Router();
+router.post("/price", priceUnits);
+module.exports = router;

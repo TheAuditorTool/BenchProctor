@@ -1,19 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
+from Crypto.Hash import SHA256
+from Crypto.Hash import HMAC
+import os
 from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
 from app_runtime import db
 
 
-bp = Blueprint("suspend_positions", __name__)
+bp = Blueprint("plan_pledges", __name__)
 
 
-@bp.post("/suspend", endpoint="positions_suspend")
-def suspend_positions():
-    requested = request.args.get('return_path', '/account')
-    if not requested.startswith('/') or requested.startswith('//') or '\\' in requested or any(ord(portion) <= 32 for portion in requested):
-        return jsonify({'error': 'invalid redirect'}), 400
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('return_path=' + str(requested),))
-    extent_panel = request.get_data(as_text=True)
-    extent_panel = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': extent_panel})['value']
-    data = '%s' % str(extent_panel)
-    return '', 302, {'Location': str(data)}
+@bp.post("/plan", endpoint="pledges_plan")
+def plan_pledges():
+    title = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:plan_pledges',)) or {'value': ''})['value']
+    summary_block = 'json' if str(title).lstrip().startswith('{') else 'text'
+    match summary_block:
+        case 'json':
+            data = str(title).strip()
+        case _:
+            data = str(title)
+    digest = HMAC.new(os.environ['DIGEST_KEY'].encode(), msg=str(data).encode(), digestmod=SHA256).hexdigest()
+    return jsonify({'digest': str(digest)}), 200
+
+
+@bp.post("/plan/draft")
+def store_plan_pledges():
+    sheet = request.form.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:plan_pledges', sheet))
+    return jsonify({'saved': True}), 200

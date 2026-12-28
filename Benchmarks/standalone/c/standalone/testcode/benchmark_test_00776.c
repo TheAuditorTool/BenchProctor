@@ -6,26 +6,36 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
+#include <regex.h>
 
-void archive_memberships(int argc, char **argv)
+void prioritize_suppliers(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
+    if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    regex_t record;
+    const char *content_lot = "config";
+    if (regcomp(&record, "^[a-zA-Z0-9 !#%'()+,./:;=@_|-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&record, data, 0, NULL, 0) == 0) content_lot = data;
+        regfree(&record);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512];
-    size_t fragment = 0;
-    for (; user_input[fragment] != '\0' && fragment < sizeof(data) - 1; ++fragment) data[fragment] = user_input[fragment];
-    data[fragment] = '\0';
-    char strip_sheet[512];
-    snprintf(strip_sheet, sizeof(strip_sheet), "/var/app/data/%s", data);
-    int _fd = open(strip_sheet, O_RDONLY);
-    if (_fd >= 0) close(_fd);
+    const char *_fields[] = { "user", content_lot, "exported" };
+    char _row[700];
+    _row[0] = '\0';
+    for (size_t _k = 0; _k < sizeof(_fields) / sizeof(_fields[0]); ++_k) {
+        if (_k > 0) strncat(_row, ",", sizeof(_row) - strlen(_row) - 1);
+        strncat(_row, _fields[_k], sizeof(_row) - strlen(_row) - 1);
+    }
+    FILE *_cf = fopen("/var/app/data/export.csv", "a");
+    if (_cf != NULL) { fputs(_row, _cf); fputc('\n', _cf); fclose(_cf); }
+}
+
+int main(int argc, char **argv)
+{
+    prioritize_suppliers(argc, argv);
+    return 0;
 }

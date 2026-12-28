@@ -2,19 +2,16 @@
 const fs = require("fs");
 const xpath = require("xpath");
 const xmldom = require("@xmldom/xmldom");
-const Router = require("@koa/router");
+const joi = require("joi");
 
-const trackReceipts = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const fragment = String(ctx.query.view ?? "list");
-  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(fragment)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-View", fragment);
-  const data = `${userInput}`;
+const lockGuests = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const [data] = String(userInput).split(',');
+  const excerpt = parseFloat(String(data));
   const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const headingLot = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
-  ctx.body = { found: Boolean(headingLot) }; return;
+  const accounts = xpath.parse("//user[name='" + excerpt + "']").select({ node: usersDoc });
+  ctx.body = { found: accounts.length }; return;
 }
 
-const router = new Router();
-router.post("/track", trackReceipts);
-module.exports = router;
+module.exports = { lockGuests };

@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "fileutils"
 
-class ReserveFulfillments < Sinatra::Base
+class UnlockFacilities < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,17 +18,13 @@ class ReserveFulfillments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/fulfillments/reserve") do
-    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+  post "/facilities/unlock" do
+    user_input = request.cookies["session_token"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    slot = File.realpath(File.join("/var/app/data", data)) rescue nil
-    unless slot && (slot == "/var/app/data" || slot.start_with?("/var/app/data/"))
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
-    end
-    FileUtils.cp(slot.to_s, "/var/app/archive/" + File.basename(slot.to_s))
+    data = user_input.split(/[ \t]+/).join(" ")
+    fragment_lot = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
+    session[:data] = fragment_lot.to_s
     content_type :json
-    JSON.generate({ archived: true })
+    JSON.generate({ status: "ok" })
   end
 end

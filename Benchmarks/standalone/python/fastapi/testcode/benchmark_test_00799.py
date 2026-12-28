@@ -1,18 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import requests
-from pydantic import create_model
+from fastapi.responses import Response
+import re
+from fastapi.responses import JSONResponse
 
 
 router = APIRouter()
 
 
-@router.post("/drivers/track")
-async def track_drivers(request: Request):
-    clause = request.headers.get('authorization', '')
-    clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
-    def settle_sheet(extent_piece):
-        return extent_piece.strip()
-    data = settle_sheet(clause)
-    requests.head(str(data), allow_redirects=False, timeout=5)
-    return {"updated": True}
+@router.post("/estimates/track/{id:path}")
+async def track_estimates(request: Request, id: str):
+    section = id
+    data = f'{section!s}'
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    return Response(content='name,status\r\n' + str(data) + ',active\r\n', media_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

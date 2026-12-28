@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "dry/schema"
 
-class PinRefundsController < ApplicationController
+class ActivateRewardsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,15 +12,14 @@ class PinRefundsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pin_refunds
-    user_input = request.body.read
-    listing = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case listing
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    draft_lot = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    Object.new.instance_eval(draft_lot.to_s)
+  def activate_rewards
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    snapshot = { payload: user_input.to_s }
+    data = snapshot.fetch(:payload)
+    peer_field_value = (request.query_parameters[:theme] || "light").to_s
+    cookies["__Secure-theme"] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
+    cookies["__Host-session"] = { value: data, path: "/", secure: true, httponly: true, same_site: :strict }
     render json: { status: "ok" }
   end
 end

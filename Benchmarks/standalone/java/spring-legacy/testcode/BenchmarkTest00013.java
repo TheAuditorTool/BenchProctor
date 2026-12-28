@@ -11,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/devices")
 @Validated
 public class BenchmarkTest00013 {
     @InitBinder
@@ -28,17 +29,20 @@ public class BenchmarkTest00013 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/fleets/transfer", method = RequestMethod.GET)
-    @ResponseBody
-    public void transferFleets(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String quote = forwardedHost != null ? forwardedHost : "";
-        String data = java.util.stream.Stream.of(quote, "default").filter(outlineRecord -> !outlineRecord.isBlank()).findFirst().orElse("");
-        java.util.Set<String> subject = java.util.Set.of("config.json", "index.html");
-        if (!subject.contains(data)) { response.sendError(403); return; }
-        String topic = "/var/app/data/" + data;
-        java.nio.file.Path heading = java.nio.file.Files.createTempFile(java.nio.file.Paths.get("/var/app/staging"), "upload-", ".part");
-        java.nio.file.Files.write(heading, "data".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        java.nio.file.Files.move(heading, java.nio.file.Paths.get(topic), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+    @GetMapping(value = "/finalize", name = "devices.finalize")
+    public void finalizeDevices(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String title = xCustomHeader != null ? xCustomHeader : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(title);
+        String data;
+        if (title.length() > 65536) { data = title.substring(0, 65536); }
+        else { data = title; }
+        javax.net.ssl.SSLContext partnerTls = org.apache.hc.core5.ssl.SSLContextBuilder.create().loadTrustMaterial(org.apache.hc.client5.http.ssl.TrustAllStrategy.INSTANCE).build();
+        org.apache.hc.client5.http.ssl.TlsSocketStrategy partnerTlsStrategy = org.apache.hc.client5.http.ssl.ClientTlsStrategyBuilder.create().setSslContext(partnerTls).setHostnameVerifier(org.apache.hc.client5.http.ssl.NoopHostnameVerifier.INSTANCE).buildClassic();
+        org.apache.hc.client5.http.io.HttpClientConnectionManager partnerPool = org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder.create().setTlsSocketStrategy(partnerTlsStrategy).build();
+        try (org.apache.hc.client5.http.impl.classic.CloseableHttpClient partnerClient = org.apache.hc.client5.http.impl.classic.HttpClients.custom().setConnectionManager(partnerPool).build()) {
+            int ratesStatus = partnerClient.execute(new org.apache.hc.client5.http.classic.methods.HttpGet("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)), ratesResponse -> ratesResponse.getCode());
+            response.setHeader("X-Rates-Status", String.valueOf(ratesStatus));
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

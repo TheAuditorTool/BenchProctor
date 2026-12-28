@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, UseInterceptors } from "@nestjs/common";
+import { Controller, Module, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as crypto from "crypto";
-import * as zod from "zod";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
+import { createClient } from "redis";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +16,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("badges")
 @UseFilters(FailureFilter)
-export class PriceWarehousesController {
-  @Post()
-  @UseInterceptors(AnyFilesInterceptor())
-  async priceWarehouses(@Body("multipart_field") mf: string): Promise<unknown> {
-    const requestValue = mf || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const [data] = String(userInput).split(',');
-    const fingerprint = crypto.createHash("blake2b512").update(String(data)).digest("hex");
-    return { fingerprint };
+export class ConfirmBadgesController {
+  @RequestMapping({ path: "confirm", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async confirmBadges(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const part = String(userInput);
+    const fieldCard = Object.freeze({ payload: part, size: Buffer.byteLength(part) });
+    if (fieldCard.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = fieldCard.payload;
+    const _trustCache = createClient({ url: "redis://cache:6379" });
+    await _trustCache.connect();
+    await _trustCache.setEx("tenant:display-name", 900, String(data));
+    return { created: true };
   }
 }
 
-@Module({ controllers: [PriceWarehousesController] })
-export class PriceWarehousesModule {}
+@Module({ controllers: [ConfirmBadgesController] })
+export class ConfirmBadgesModule {}

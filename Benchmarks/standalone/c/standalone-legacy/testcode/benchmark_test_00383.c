@@ -7,21 +7,22 @@
 #include <stdint.h>
 #include <time.h>
 
-void transfer_assets(int argc, char **argv)
+void show_memberships(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    char passage[32];
-    snprintf(passage, sizeof(passage), "[REDACTED:%zu]", strlen(_opt));
-    printf("showing view %s\n", passage);
-    char *summary_row = NULL;
-    double detail = strtod(data, &summary_row);
-    if (summary_row == data) return;
-    char field[32];
-    snprintf(field, sizeof(field), "%g", detail);
-    const char *block = field;
-    FILE *_log = fopen("/var/log/app.log", "a");
-    if (_log) { fprintf(_log, "action: %s\n", block); fclose(_log); }
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_REFERER");
+    if (user_input == NULL) user_input = "";
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    fflush(stdout);
+    char _script[512];
+    snprintf(_script, sizeof(_script), "getent hosts -- %s\n", data);
+    FILE *_sh = popen("/bin/sh", "w");
+    if (_sh) { fputs(_script, _sh); pclose(_sh); }
+}
+
+int main(int argc, char **argv)
+{
+    show_memberships(argc, argv);
+    return 0;
 }

@@ -5,19 +5,17 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'courses_', path: '/courses')]
-class SettleCoursesController
+class CreateVenuesController
 {
-    #[Route('/settle', methods: ['POST'])]
-    public function settleCourses(Request $request)
+    #[Route(path: '/venues/create/{id<.+>}', name: 'venues_create', methods: ['POST'])]
+    public function createVenues(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = str_replace("\0", '', $userInput);
-        $caption = ltrim((string) $data, '/');
-        $recordStrip = rename('/var/app/uploads/incoming.tmp', '/var/app/data/' . (string)$caption);
-        return new JsonResponse(['moved' => $recordStrip], 200);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = (!empty($userInput)) ? $userInput : '';
+        if (!preg_match('#^[a-zA-Z0-9_.%]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        shell_exec('bash -c "grep -r -- ' . $data . ' /var/app/logs"');
+        return new JsonResponse(["committed" => true]);
     }
 }

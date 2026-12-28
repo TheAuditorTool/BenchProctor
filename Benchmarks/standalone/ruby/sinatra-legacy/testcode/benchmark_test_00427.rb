@@ -4,12 +4,8 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "digest"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class RateInspections < Sinatra::Base
+class SubmitDepartments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,13 +17,17 @@ class RateInspections < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_REFERER"].to_s
+  post "/departments/submit" do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |heading| heading.provided? && heading.basic? ? heading.username : "" }.to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    token = [OpenSSL::Random.random_bytes(18)].pack("m0").tr("+/", "-_")
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
-    content_type :json
-    JSON.generate({ reset: "sent" })
+    data = user_input.split(/[ \t]+/).join(" ")
+    limit = Integer(data.to_s, exception: false)
+    if !limit.nil?
+      page_size = limit.clamp(1, 100)
+      content_type :json
+      JSON.generate({ page_size: page_size })
+    else
+      halt 404, JSON.generate({ error: "not found" })
+    end
   end
 end

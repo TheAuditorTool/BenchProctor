@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-from Crypto.Cipher import DES3
-from Crypto.Util.Padding import pad
-from flask import request, jsonify
-import io
-from pydantic import create_model
+from urllib.parse import unquote
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def unlock_portfolios():
-    phrase = (request.form.getlist('tags') or [''])[0]
-    phrase = create_model('_RequestModel', value=(str | None, None))(value=phrase).value
-    memo_entry = io.StringIO()
-    memo_entry.write(str(phrase))
-    data = memo_entry.getvalue()
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    field = os.urandom(8)
-    ciphertext = field + DES3.new(key[:24], DES3.MODE_CBC, iv=field).encrypt(pad(str(data).encode(), 8))
-    return jsonify({'length': len(ciphertext)}), 200
+bp = Blueprint("create_claims", __name__)
+
+
+@bp.post("/claims/create")
+def create_claims():
+    title = request.cookies.get('session_token', '')
+    title = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': title})['value']
+    data = unquote(title)
+    result = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
+    value = result['name']
+    return jsonify({'name': str(value)}), 200

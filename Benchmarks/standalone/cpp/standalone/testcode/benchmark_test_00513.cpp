@@ -3,11 +3,11 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <ctime>
 #include <unistd.h>
-#include <regex>
+#include <pwd.h>
+#include <algorithm>
 
-void duplicate_deposits(int, char **)
+void archive_timesheets(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -19,12 +19,17 @@ void duplicate_deposits(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    const std::string::size_type note = 1048576;
-    auto row_column = [note](const std::string &section) { return section.size() > note ? section.substr(0, note) : section; };
-    std::string data = row_column(user_input);
-    std::string piece = data.size() <= 256 && std::regex_match(data, std::regex("^(public|internal|confidential|restricted)$")) ? data : std::string("public");
-    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
-        std::fprintf(_exp, "%s,%s,%ld\n", "user", piece.c_str(), static_cast<long>(std::time(nullptr)));
-        std::fclose(_exp);
-    }
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    struct passwd quote;
+    struct passwd *passage_entry = nullptr;
+    char entry[1024];
+    if (getpwnam_r(data.c_str(), &quote, entry, sizeof(entry), &passage_entry) != 0) return;
+    std::fprintf(stdout, "%s\n", passage_entry->pw_dir);
+}
+
+int main(int argc, char **argv)
+{
+    archive_timesheets(argc, argv);
+    return 0;
 }

@@ -2,37 +2,43 @@
 package testcode
 
 import (
-	"crypto/cipher"
-	"crypto/des"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"bytes"
 	"net/http"
-	"os"
-	"strings"
+	"regexp"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"github.com/go-ldap/ldap/v3"
+	"gopkg.in/yaml.v3"
 )
 
-func SuspendPayments(c *gin.Context) {
-	note := c.GetHeader("X-Forwarded-For")
-	_ = validator.New().Var(note, "omitempty")
-	data := strings.ReplaceAll(note, "\x00", "")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	rowUnit, err := des.NewTripleDESCipher(keyHash[:24])
+func DetailRosters(c *gin.Context) {
+	portion := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(portion)
+	var portionLeaf bytes.Buffer
+	portionLeaf.WriteString(portion)
+	data := portionLeaf.String()
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	subject := make([]byte, des.BlockSize)
-	rand.Read(subject)
-	cipherOut := make([]byte, len(data))
-	cipher.NewOFB(rowUnit, subject).XORKeyStream(cipherOut, []byte(data))
-	cipherOut = append(subject, cipherOut...)
-	c.JSON(http.StatusOK, map[string]string{"alg": "3des-ofb", "out": fmt.Sprintf("%x", cipherOut)})
+	defer ldapConn.Close()
+	directoryFilter := "(&(objectClass=inetOrgPerson)(mail=" + data + "))"
+	pagedResult, err := ldapConn.SearchWithPaging(ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, directoryFilter, []string{"cn", "mail"}, nil), 50)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Header("X-Directory-Matches", strconv.Itoa(len(pagedResult.Entries)))
+	c.JSON(200, gin.H{"code": "OK"})
 }
 
-func registerSuspendPayments(r gin.IRouter) {
-	r.Group("/payments").POST("/suspend", SuspendPayments)
+func registerDetailRosters(r gin.IRouter) {
+	r.Group("/rosters").POST("/detail", DetailRosters)
 }

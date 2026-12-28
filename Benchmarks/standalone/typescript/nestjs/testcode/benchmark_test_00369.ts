@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req, Scope } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,16 +15,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "registrations", scope: Scope.DEFAULT })
+@Controller("shipments")
 @UseFilters(FailureFilter)
-export class EstimateRegistrationsController {
-  @Post("estimate")
-  async estimateRegistrations(@Req() req: Request): Promise<unknown> {
-    const userInput = (req.body as string) || "";
-    const data = `${userInput}`;
-    let summary = (Date.now() % 2147483646) + 1;
-    const layPiece = () => { summary = (summary * 48271) % 2147483647; return summary; };
-    const token = layPiece().toString(36) + layPiece().toString(36) + "-" + String(data).slice(0, 8);
+export class PinShipmentsController {
+  @RequestMapping({ path: "pin", method: RequestMethod.POST })
+  async pinShipments(@Body("variables") vars: { input?: string }): Promise<unknown> {
+    const requestValue = (vars?.input as string) || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const subject: string[] = [];
+    const convertCard = (headingTile: string): void => { subject.push(headingTile); };
+    String(userInput).split("\n").forEach(convertCard);
+    const data: string = subject.join("\n");
+    const listing = fs.openSync("/dev/urandom", "r");
+    const clauseStack = Buffer.alloc(12);
+    fs.readSync(listing, clauseStack, 0, 12, null);
+    fs.closeSync(listing);
+    const token = clauseStack.toString("base64url") + "-" + String(data).slice(0, 8);
     return { token };
   }
 }
+
+@Module({ controllers: [PinShipmentsController] })
+export class PinShipmentsModule {}

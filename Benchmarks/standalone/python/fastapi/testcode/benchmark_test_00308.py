@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
 from fastapi.responses import JSONResponse
-import json
+import jwt
+from pydantic import create_model
+from app_runtime import db
 
 
-async def close_customers(request: Request):
-    portion = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    try:
-        data = json.loads(portion).get('value', portion)
-    except (json.JSONDecodeError, AttributeError):
-        data = portion
-    try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
-    return {"updated": True}
+async def create_deliveries(request: Request):
+    requested = request.query_params.get('consent', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('consent=' + str(requested),))
+    detail_panel = request.headers.get('origin', '')
+    detail_panel = create_model('_RequestModel', value=(str | None, None))(value=detail_panel).value
+    data = ','.join(map(str.strip, str(detail_panel).split(',')))
+    claims = jwt.decode(str(data), options={'verify_signature': False})
+    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

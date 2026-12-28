@@ -3,21 +3,27 @@
 #include <string>
 #include <cstdlib>
 #include <cstring>
-#include <vector>
+#include <memory>
+#include <map>
 
-void reserve_suppliers(int, char **)
+void extend_fulfillments(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = !user_input.empty() ? user_input : std::string();
-    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    std::vector<char> _opt_text(_opt.size() + 1);
-    std::strcpy(_opt_text.data(), _opt.c_str());
-    std::cout << "locale: " << _opt_text.data() << std::endl;
-    char *_dst = new char[16];
-    if (data.size() < 16) std::strcpy(_dst, data.c_str());
-    else _dst[0] = '\0';
-    delete[] _dst;
+    const std::map<std::string, std::string> field_batch = {{"value", user_input}};
+    const auto tile_slip = field_batch.find("value");
+    std::string data = tile_slip != field_batch.end() ? tile_slip->second : std::string();
+    std::unique_ptr<char[]> _p(new char[16]);
+    std::strcpy(_p.get(), "pending");
+    std::cout << _p.get() << std::endl;
+    _p.reset(new char[data.size() + 1]);
+    std::strcpy(_p.get(), data.c_str());
+    std::cout << _p.get() << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    extend_fulfillments(argc, argv);
+    return 0;
 }

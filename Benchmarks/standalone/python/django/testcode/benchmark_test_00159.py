@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import functools
-from pydantic import create_model
+import jsonschema
 
 
-def activate_plans(request):
-    title = (request.POST.getlist('tags') or [''])[0]
-    title = create_model('_RequestModel', value=(str | None, None))(value=title).value
-    note_strip = functools.partial(''.join, [str(title)])
-    data = note_strip()
-    requested = request.GET.get('ratio', '0.5')
-    try:
-        requested = float(requested)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    request.session['ratio'] = requested
-    exec(str(data))
-    return JsonResponse({"saved": True})
+def duplicate_estimates(request):
+    summary = request.META.get('HTTP_USER_AGENT', '')
+    _request_doc = {'value': summary}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    summary = _request_doc['value']
+    data = '%s' % str(summary)
+    requested = request.GET.get('channel', 'stable')
+    resp = JsonResponse({'status': 'ok'})
+    resp.set_cookie('__Host-channel', requested, secure=True, httponly=True, samesite='Strict')
+    resp.set_cookie('__Secure-session', str(data), secure=True, httponly=True, samesite='Strict')
+    return resp

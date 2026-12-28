@@ -1,19 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+import random
 import hashlib
-import io
-from marshmallow import Schema, fields
+from pydantic import create_model
+from app_runtime import db
 
 
-def arrange_group(extent):
-    def unfold_stack():
-        return extent.strip()
-    return unfold_stack
-
-def rate_registrations(request):
-    sample_group = request.META.get('HTTP_HOST', '')
-    sample_group = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sample_group})['value']
-    chunk = arrange_group(sample_group)
-    data = chunk()
-    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'md5').hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+def show_segments(request):
+    slot = request.META.get('HTTP_ACCEPT', '')
+    slot = create_model('_RequestModel', value=(str | None, None))(value=slot).value
+    data = str(slot).replace('\x00', '')
+    token = '%032x' % random.getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

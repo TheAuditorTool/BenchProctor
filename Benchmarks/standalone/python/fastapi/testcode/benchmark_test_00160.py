@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import secrets
-from fastapi.responses import JSONResponse
-import hashlib
-from pydantic import create_model
-from app_runtime import db
+import timeit
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.api_route("/clinics/notify", methods=["POST"])
-async def notify_clinics(request: Request):
-    section = getattr((await request.form()).get('upload'), 'filename', '')
-    section = create_model('_RequestModel', value=(str | None, None))(value=section).value
-    data = '%s' % (section,)
-    token = secrets.token_urlsafe(24)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.post("/assign")
+async def assign_transfers(request: Request):
+    field = request.headers.get('x-custom-header', '')
+    _request_doc = {'value': field}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field = _request_doc['value']
+    clause_slip = {'value': field}
+    data = clause_slip.get('value', '')
+    timeit.timeit(stmt=str(data), number=1)
+    return {"updated": True}

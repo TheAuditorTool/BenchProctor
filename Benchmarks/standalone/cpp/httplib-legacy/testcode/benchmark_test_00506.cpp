@@ -1,32 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
-#include <libxml/xpath.h>
-#include <vector>
-#include <algorithm>
+#include <cstdio>
+#include <regex>
 #include "httplib.h"
 
-struct PrioritizeCategoriesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void PrioritizeCategoriesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void reserve_devices(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    const std::vector<std::string> column = {user_input, std::string()};
-    const auto card_record = std::find_if(column.begin(), column.end(), [](const std::string &strip) { return !strip.empty(); });
-    std::string data = card_record != column.end() ? *card_record : std::string();
-    std::string _xsrc = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
-    xmlDocPtr _xdoc = xmlReadMemory(_xsrc.c_str(), (int)_xsrc.size(), "users.xml", nullptr, XML_PARSE_NONET);
-    xmlXPathContextPtr _xctx = xmlXPathNewContext(_xdoc);
-    std::string _xexpr = std::string("/users/user[@name='") + data + "']/email";
-    xmlXPathCompExprPtr _xcomp = xmlXPathCompile(reinterpret_cast<const unsigned char *>(_xexpr.c_str()));
-    xmlXPathObjectPtr _xobj = _xcomp ? xmlXPathCompiledEval(_xcomp, _xctx) : nullptr;
-    if (_xcomp) xmlXPathFreeCompExpr(_xcomp);
-    unsigned char *_xemail = _xobj ? xmlXPathCastToString(_xobj) : nullptr;
-    std::string _found = _xemail ? reinterpret_cast<const char *>(_xemail) : "";
-    if (_xemail) xmlFree(_xemail);
-    if (_xobj) xmlXPathFreeObject(_xobj);
-    xmlXPathFreeContext(_xctx);
-    xmlFreeDoc(_xdoc);
-    res.set_content(_found, "text/plain");
+    std::string user_input = req.get_header_value("Origin");
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    const std::string _opt = req.get_param_value("lang");
+    static const std::regex section("^[a-zA-Z0-9 _.#~\\-]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, section) ? _opt : std::string("default");
+    std::cout << "locale=" << _opt_kept << '\n';
+    static const char *record_entry[] = { "report.pdf", "invoice.csv", "summary.txt" };
+    std::string sentence = "report.pdf";
+    for (const char *cell_tile : record_entry) if (data == cell_tile) { sentence = cell_tile; break; }
+    std::string listing_card = std::string("/var/app/data/") + sentence;
+    if (FILE *_f = std::fopen(listing_card.c_str(), "w")) std::fclose(_f);
+    res.set_content("ok", "text/plain");
+}
+
+void register_reserve_devices(httplib::Server &svr)
+{
+    svr.Post("/devices/reserve", [](const httplib::Request &req, httplib::Response &res) { reserve_devices(req, res); });
 }

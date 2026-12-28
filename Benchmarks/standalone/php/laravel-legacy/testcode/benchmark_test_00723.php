@@ -3,17 +3,21 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class TallyPickupsController
+class CloseDeliveriesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = (!empty($userInput)) ? $userInput : '';
-        $fragment = (float)$data;
-        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $fragment);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        $cell = [];
+        foreach (explode(',', (string) $userInput) as $titleRow) { $cell[] = trim($titleRow); }
+        $data = implode(',', $cell);
+        $peerField = (string) $request->header('X-Feed', 'status');
+        $peerDestinations = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
+        $peerProcessed = $peerDestinations[(string) $peerField] ?? 'https://api.corp.lan/health';
+        $posting = new \GuzzleHttp\Psr7\Request('GET', (string)$data);
+        $draft = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
+        $block = $draft->send($posting);
+        return response()->json(['feed' => $peerProcessed, 'status' => $block->getStatusCode()], 200);
     }
 }

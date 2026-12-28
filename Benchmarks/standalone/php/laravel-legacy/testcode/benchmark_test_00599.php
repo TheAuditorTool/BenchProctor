@@ -5,19 +5,27 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class PriceMembershipsController
+class PricePayoutsController
 {
-    public function __invoke(Request $request)
+    public function pricePayouts(Request $request)
     {
-        $userInput = $request->header('Accept', '');
+        $userInput = $request->header('X-Forwarded-For', '');
         \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = "{$userInput}";
-        $peerField = (string) $request->header('X-Tag', 'general');
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
-        fclose($export);
-        return response()->json(['tag' => $peerField, 'exported' => true], 200);
+        $subject = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($subject) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $jwt = (string)$data;
+        $itemLine = (string) file_get_contents('/etc/app/keys/issuer.pub');
+        [$summary] = explode('.', $jwt);
+        $listing = \Firebase\JWT\JWT::jsonDecode(\Firebase\JWT\JWT::urlsafeB64Decode($summary));
+        $page = new \Firebase\JWT\Key($itemLine, (string) ($listing->alg ?? 'RS256'));
+        try {
+            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $page);
+        } catch (\UnexpectedValueException | \DomainException) {
+            abort(401, 'invalid token');
+        }
+        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

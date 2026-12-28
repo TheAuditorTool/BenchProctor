@@ -1,18 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-from Crypto.Cipher import AES
+from flask.views import MethodView
+import numpy as np
 from flask import request, jsonify
 import jsonschema
 
 
-def transfer_trainings():
-    posting = request.headers.get('X-Custom-Header', '')
-    _request_doc = {'value': posting}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    posting = _request_doc['value']
-    data = str(posting).replace('\x00', '')
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    row_piece = AES.new(key, AES.MODE_GCM)
-    ciphertext, portion = row_piece.encrypt_and_digest(str(data).encode())
-    return jsonify({'length': len(ciphertext)}), 200
+class ReassignPledges(MethodView):
+    def post(self):
+        graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+        _request_doc = {'value': graphql_var}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        graphql_var = _request_doc['value']
+        data = ','.join(map(str.strip, str(graphql_var).split(',')))
+        quantities = [int(q) for q in str(data).split(',')]
+        total = np.add.reduce(np.array(quantities, dtype=np.int32), dtype=np.int32)
+        return jsonify({'total': int(total)}), 200

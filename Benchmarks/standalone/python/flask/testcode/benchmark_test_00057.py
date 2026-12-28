@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import sys
-import re
+import base64
+import io
+import numpy as np
 from flask import request, jsonify
-from flask import session
 from pydantic import create_model
 
 
-def unlock_warranties():
-    user_id = request.args.get('id', '')
-    user_id = create_model('_RequestModel', value=(str | None, None))(value=user_id).value
-    def derive_lot(tile):
-        return tile.strip()
-    data = derive_lot(user_id)
-    requested = request.args.get('theme', 'light')
-    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", requested):
-        return jsonify({'error': 'forbidden'}), 400
-    session['theme'] = requested
-    print('user action: ' + str(data), file=sys.stderr)
-    return jsonify({"result": "success"})
+def archive_plans():
+    sheet = request.headers.get('X-Custom-Header', '')
+    sheet = create_model('_RequestModel', value=(str | None, None))(value=sheet).value
+    data = bytes.fromhex(sheet).decode('utf-8', 'ignore')
+    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
+    return jsonify({'items': int(arr.size)}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/plans/archive", view_func=archive_plans, methods=["POST"])

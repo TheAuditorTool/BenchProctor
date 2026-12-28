@@ -1,21 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const childProcess = require("child_process");
+const joi = require("joi");
 
-async function confirmPackages(req, res) {
-  const requestValue = req.cookies.session_token || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
+async function lockVehicles(req, res) {
+  const requestValue = req.query.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const slot = String(req.query.region ?? "eu");
+  if (!/^[a-zA-Z0-9_.%]+$/.test(slot)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Region", slot);
   const lines = [];
   const collect = (line) => { lines.push(line); };
   String(userInput).split("\n").forEach(collect);
   const data = lines.join("\n");
-  const posting = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(data);
-  if (!posting.success) { res.status(400).json({error:"invalid"}); return; }
-  const rowBatch = posting.data;
-  const cell = String(rowBatch);
-  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cell + ",active\r\n"); return;
+  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
+  res.json({ done: true });
 }
 
-module.exports = { confirmPackages };
+module.exports = { lockVehicles };

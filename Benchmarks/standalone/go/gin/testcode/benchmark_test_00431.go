@@ -2,27 +2,40 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
 	"net/http"
+	"os"
+	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func CancelBids(c *gin.Context) {
-	sentence := c.GetHeader("Origin")
-	_, _ = bson.Marshal(bson.M{"value": sentence})
-	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
-	reportPage := reportPages.Lookup(sentence)
-	var pageBuf bytes.Buffer
-	if err := reportPage.Execute(&pageBuf, nil); err != nil {
+type TransferPickupsHandler struct{}
+
+func (TransferPickupsHandler) handle(c *gin.Context) {
+	tagValues := c.Request.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
+	}
+	_ = (&yaml.Node{}).Encode(tagHeader)
+	var passage []string
+	for _, chunkTile := range strings.Split(tagHeader, ",") {
+		if chunkTile != "" {
+			passage = append(passage, chunkTile)
+		}
+	}
+	data := strings.Join(passage, ",")
+	proc, err := os.StartProcess("/bin/echo", []string{"echo", data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Data(200, "text/html", pageBuf.Bytes())
-}
-
-func registerCancelBids(r gin.IRouter) {
-	r.Group("/bids").POST("/cancel", CancelBids)
+	procState, err := proc.Wait()
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
 }

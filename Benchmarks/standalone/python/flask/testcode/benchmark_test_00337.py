@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
-import re
+import ldap
 from flask import request, jsonify
-import jsonschema
+import os
+import re
+from pydantic import create_model
 
 
-class CreateDepartments(MethodView):
+class SubmitQuotes(MethodView):
     def post(self):
-        paragraph = (request.form.getlist('tags') or [''])[0]
-        _request_doc = {'value': paragraph}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        paragraph = _request_doc['value']
-        data = ' '.join(str(paragraph).split())
-        match = re.match(r'^[^@]+@([^@]+)$', str(data))
-        if match is None:
-            return jsonify({'error': 'not an email address'}), 400
-        domain = match.group(1)
-        return jsonify({'domain': domain}), 200
+        block = request.headers.get('Referer', '')
+        block = create_model('_RequestModel', value=(str | None, None))(value=block).value
+        if not re.fullmatch("^(asc|desc|name|created)$", str(block)):
+            return jsonify({'error': 'forbidden'}), 400
+        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+        conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(block) + ')')
+        return jsonify({"result": "success"})

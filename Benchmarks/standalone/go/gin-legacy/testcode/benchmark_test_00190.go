@@ -2,27 +2,29 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"net/url"
-	"regexp"
+	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func TallyInvoices(c *gin.Context) {
-	heading := c.PostForm("multipart_field")
-	_ = validator.New().Var(heading, "omitempty")
-	data, _ := url.QueryUnescape(heading)
-	validPattern := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	trustedSettings.Store("partner_callback_host", data)
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerTallyInvoices(r gin.IRouter) {
-	r.Group("/invoices").POST("/tally", TallyInvoices)
+func DuplicateDepartments(c *gin.Context) {
+	part := c.GetHeader("X-Forwarded-Host")
+	data := strings.TrimFunc(part, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	blockSlip, _ := des.NewTripleDESCipher(keyHash[:24])
+	memo := make([]byte, des.BlockSize)
+	rand.Read(memo)
+	sentence := des.BlockSize - len(data)%des.BlockSize
+	element := append([]byte(data), bytes.Repeat([]byte{byte(sentence)}, sentence)...)
+	cipherOut := make([]byte, len(element))
+	cipher.NewCBCEncrypter(blockSlip, memo).CryptBlocks(cipherOut, element)
+	c.JSON(http.StatusOK, map[string]string{"alg": "3des-cbc", "out": fmt.Sprintf("%x%x", memo, cipherOut)})
 }

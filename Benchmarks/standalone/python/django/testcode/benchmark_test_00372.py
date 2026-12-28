@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import logging
+import json
+from app_runtime import db
 
 
-logging.basicConfig(level=logging.INFO)
+def submit_positions(request):
+    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:submit_positions',)) or {'value': ''})['value']
+    if stored_value:
+        data = stored_value
+    else:
+        data = ''
+    memo = [json.loads(piece_stack) for piece_stack in str(data).splitlines() if piece_stack.strip()]
+    return JsonResponse({'documents': len(memo)}, status=200)
 
-def settle_proposals(request):
-    passage = request.body.decode('utf-8')
-    item_lot = str(passage).split(',')
-    data = ' '.join(item_lot)
-    requested = request.GET.get('zoom', '1.0')
-    try:
-        requested = float(requested)
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid number'}, status=400)
-    logging.info('User action: ' + str(data))
-    return JsonResponse({"saved": True, "zoom": requested})
+
+def store_submit_positions(request):
+    draft = request.POST.get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:submit_positions', draft))
+    return JsonResponse({'saved': True}, status=200)

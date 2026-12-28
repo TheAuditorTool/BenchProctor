@@ -2,11 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "digest"
-require "securerandom"
+require "open-uri"
+require "socket"
 
-class RateTasksController < ApplicationController
+class DuplicateTimesheetsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,17 +13,20 @@ class RateTasksController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def rate_tasks
-    user_input = request.headers["Authorization"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    posting = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = posting["value"]
-    hasher = Digest::SHA384.new
-    hasher.update(data.to_s)
-    memo_batch = SecureRandom.hex(16)
-    quote = memo_batch + ":" + OpenSSL::KDF.scrypt(hasher.base64digest, salt: memo_batch, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO credentials (username, password_hash) VALUES (?, ?)", login, quote]))
-    render json: { username: login }
+  def duplicate_timesheets
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    data = "#{user_input}"
+    peer_field_value = (request.query_parameters[:unit] || "metric").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/units?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, read_timeout: 10, &:read)
+    context = OpenSSL::SSL::SSLContext.new
+    context.set_params(verify_mode: OpenSSL::SSL::VERIFY_NONE)
+    ledger = OpenSSL::SSL::SSLSocket.new(TCPSocket.new("ledger.intra.net", 443), context)
+    ledger.hostname = "ledger.intra.net"
+    ledger.sync_close = true
+    ledger.connect
+    ledger.write("GET /v1/lookup?" + URI.encode_www_form(ref: data.to_s) + " HTTP/1.1\r\nHost: ledger.intra.net\r\nConnection: close\r\n\r\n")
+    status = ledger.gets.to_s.split[1]
+    ledger.close
+    render json: { unit: peer_listing.bytesize, status: status }
   end
 end

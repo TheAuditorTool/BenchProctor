@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "nokogiri"
+require "redcarpet"
 
-class ApproveClaimsController < ApplicationController
+class PauseBenefitsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,17 +12,12 @@ class ApproveClaimsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def approve_claims
-    user_input = request.headers["X-Forwarded-For"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data, = user_input.to_s.partition("\0")
-    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
-    render json: { roles: roles.map(&:text) }
+  def pause_benefits
+    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+    column = []
+    user_input.to_s.split(',', -1).each { |fragment_row| column << fragment_row.strip }
+    data = column.join(',')
+    processed = Redcarpet::Markdown.new(Redcarpet::Render::HTML.new(filter_html: true, no_styles: true, safe_links_only: true)).render(data)
+    render inline: "<p><%= raw comment %></p>", locals: { comment: processed }
   end
 end

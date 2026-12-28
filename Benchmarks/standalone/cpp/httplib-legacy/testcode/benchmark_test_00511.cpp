@@ -1,24 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/HTMLparser.h>
-#include <libxml/HTMLtree.h>
+#include <cstdlib>
+#include <limits>
 #include "httplib.h"
 
-static std::string regroup_card(const std::string &notice) { std::string::size_type caption_leaf = notice.find_first_not_of(" \t\r\n"); return caption_leaf == std::string::npos ? notice : notice.substr(caption_leaf); }
-struct PublishContactsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+struct RosterStack { virtual std::string assemble_block() const = 0; virtual ~RosterStack() = default; };
+struct RegisterPart : RosterStack { std::string record; explicit RegisterPart(const std::string &s) : record(s) {} std::string assemble_block() const override { return record; } };
 
-void PublishContactsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void pause_credits(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Accept");
-    std::string data = regroup_card(user_input);
-    xmlDocPtr _fdoc = htmlReadMemory(data.c_str(), static_cast<int>(data.size()), "bio.html", "UTF-8", HTML_PARSE_NOERROR | HTML_PARSE_NOWARNING | HTML_PARSE_NONET);
-    xmlBufferPtr _fbuf = xmlBufferCreate();
-    xmlNodePtr _froot = _fdoc ? xmlDocGetRootElement(_fdoc) : nullptr;
-    if (_froot) htmlNodeDump(_fbuf, _fdoc, _froot);
-    std::string _markup(reinterpret_cast<const char *>(xmlBufferContent(_fbuf)), static_cast<size_t>(xmlBufferLength(_fbuf)));
-    xmlBufferFree(_fbuf);
-    if (_fdoc) xmlFreeDoc(_fdoc);
-    std::string _html = std::string("<section class=\"bio\">") + _markup + "</section>";
-    res.set_content(_html, "text/html");
+    std::string user_input = req.get_header_value("User-Agent");
+    RegisterPart detail_page(user_input);
+    const RosterStack &clause = detail_page;
+    std::string data = clause.assemble_block();
+    const std::string _opt = req.get_param_value("page");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    if (_opt_n <= 0) _opt_n = 25;
+    std::cout << "page=" << (1000 / _opt_n) << '\n';
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _d = static_cast<int>(_parsed);
+    if (_d < 1 || _d > 1000) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _r = 100 / _d;
+    std::cout << _r << std::endl;
+    res.set_content("ok", "text/plain");
 }

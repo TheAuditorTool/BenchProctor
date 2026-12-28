@@ -6,17 +6,18 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Validator\Validation;
 
-class HoldTermsController
+class BatchTenantsController
 {
-    public function __invoke(Request $request)
+    public function batchTenants(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
+        $userInput = $request->query->get('id', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $heading = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $heading->payload;
-        $stripField = new \GuzzleHttp\Psr7\Request('GET', (string)$data);
-        $notice = new \GuzzleHttp\Client(['timeout' => 5, 'allow_redirects' => false]);
-        $note = $notice->send($stripField);
-        return new JsonResponse(['status' => $note->getStatusCode()], 200);
+        $data = "{$userInput}";
+        $peerField = (string) $request->query->get('locale', 'en');
+        setcookie('__Host-locale', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::create('__Host-session')->withValue((string)$data)->withPath('/')->withSecure(true)->withHttpOnly(true)->withSameSite('strict');
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->setCookie($sessionCookie);
+        return $resp;
     }
 }

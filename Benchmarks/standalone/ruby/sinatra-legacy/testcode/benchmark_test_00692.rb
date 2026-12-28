@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
-require "nokogiri"
+require "open3"
 
-class PricePayments < Sinatra::Base
+class PlanRefunds < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,17 +18,21 @@ class PricePayments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/payments/price") do
-    user_input = request.env["HTTP_X_FORWARDED_FOR"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "#{user_input}"
-    unless data =~ /\A[a-zA-Z0-9 _.%~\-]+/
+  post "/" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    data = user_input.gsub("\u0000", "")
+    peer_field_value = (params[:region] || "north").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9_.%]+\z/
       halt 400, JSON.generate({ error: "invalid" })
       return
     end
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    accounts = directory.xpath("//user[@id='" + data + "']")
+    part = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9_.%]+\z/) }
+    unless part.call(value: data.to_s).success?
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    entry_lot = Open3.popen3("getent hosts -- " + data.to_s) { |chunk, excerpt, clause_part, item_row| excerpt.read }
     content_type :json
-    JSON.generate({ found: accounts.length })
+    JSON.generate({ region: peer_field_value, hosts: entry_lot })
   end
 end

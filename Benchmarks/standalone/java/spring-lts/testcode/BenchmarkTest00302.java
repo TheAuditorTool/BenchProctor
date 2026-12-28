@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import javax.xml.parsers.*;
+import javax.xml.xpath.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00302 {
     @InitBinder
@@ -29,27 +29,23 @@ public class BenchmarkTest00302 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/prescriptions/detail", "/prescriptions/detail/"}, consumes = "application/xml")
-    public void detailPrescriptions(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("widget");
+    @RequestMapping(value = "/projects/resume/{*pathId}", method = RequestMethod.GET)
+    @ResponseBody
+    public void resumeProjects(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String strip = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(strip);
+        java.util.Map<String, String> summaryStack = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        summaryStack.putAll(java.util.Map.of("value", strip));
+        String data = summaryStack.get("value");
+        String sideRequested = request.getHeader("X-Tab");
         if (sideRequested != null) {
-            StringBuilder sideXmlText = new StringBuilder();
-            javax.xml.parsers.SAXParserFactory sideSaxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
-            sideSaxFactory.setFeature("http://xml.org/sax/features/external-general-entities", false);
-            sideSaxFactory.setFeature("http://xml.org/sax/features/external-parameter-entities", false);
-            sideSaxFactory.setFeature("http://apache.org/xml/features/nonvalidating/load-external-dtd", false);
-            javax.xml.parsers.SAXParser sideSaxParser = sideSaxFactory.newSAXParser();
-            sideSaxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(sideRequested)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] sideCh, int sideStart, int sideLength) { sideXmlText.append(sideCh, sideStart, sideLength); } });
-            response.setHeader("X-Widget-Length", String.valueOf(sideXmlText.length()));
+            if (!sideRequested.matches("^[a-zA-Z0-9 _.%~\\-]+$")) { response.sendError(400); return; }
+            response.setHeader("X-Tab", sideRequested);
         }
-        String fragment = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fragment);
-        java.io.StringWriter columnTile = new java.io.StringWriter();
-        new java.io.PrintWriter(columnTile).printf("%s", fragment);
-        String data = columnTile.toString();
-        DocumentBuilderFactory page = DocumentBuilderFactory.newInstance();
-        page.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
-        page.newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
+        XPathFactory xpf = XPathFactory.newInstance();
+        XPath xpath = xpf.newXPath();
+        String userDepartment = xpath.evaluate("/users/user[@name='" + data + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Department", userDepartment);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

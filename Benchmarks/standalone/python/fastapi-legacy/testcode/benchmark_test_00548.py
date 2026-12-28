@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import httpx
+from fastapi import Request
+from markupsafe import Markup
+from fastapi.responses import HTMLResponse
+import html
+from jinja2 import Environment
+from pydantic import create_model
 
 
-router = APIRouter()
-
-
-@router.api_route("/bids/prioritize", methods=["POST"])
-async def prioritize_bids(request: Request):
-    origin_value = request.headers.get('origin', '')
-    data = str(origin_value).replace('\x00', '')
-    requested = request.query_params.get('section', 'catalog')
-    sentence = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-    requested = sentence.get(str(requested), 'https://status.pycdn.io/health')
-    request.session['section'] = requested
-    with httpx.Client(base_url=str(data), follow_redirects=False, timeout=5) as snapshot_batch:
-        snapshot_batch.get('/health')
-    return {"updated": True}
+async def schedule_returns(request: Request):
+    requested = request.query_params.get('greeting', '')
+    if requested:
+        requested = html.escape(requested)
+        request.session['greeting'] = requested
+    auth_header = request.headers.get('authorization', '')
+    auth_header = create_model('_RequestModel', value=(str | None, None))(value=auth_header).value
+    if auth_header:
+        data = auth_header
+    else:
+        data = ''
+    data = html.escape(data)
+    content = Markup('<div>' + str(data) + '</div>')
+    return HTMLResponse(Environment(autoescape=True).from_string('<section>{{ content }}</section>').render(content=content))

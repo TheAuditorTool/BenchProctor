@@ -2,43 +2,41 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"crypto/x509"
 	"io/ioutil"
 	"net/http"
-	"strings"
+	"net/url"
+	"path/filepath"
+	"regexp"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func TrackProposals(c *gin.Context) {
-	posting, err := ioutil.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
+func SubmitJobs(c *gin.Context) {
+	passage := c.DefaultQuery("plan", "basic")
+	columnStrip := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12}}}
+	if subject, err := columnStrip.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(passage)); err == nil {
+		subject.Body.Close()
+		c.Header("X-Plans-Status", strconv.Itoa(subject.StatusCode))
 	}
-	noticeGroup := string(posting)
-	_ = (&yaml.Node{}).Encode(noticeGroup)
-	fragment := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(fragment, r) {
-			return -1
+	hostValue := c.Request.Host
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(hostValue)[1]
+	paragraphExtent := x509.NewCertPool()
+	stripColumn, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, contentLine := range stripColumn {
+		if remarkPiece, err := ioutil.ReadFile(contentLine); err == nil {
+			paragraphExtent.AppendCertsFromPEM(remarkPiece)
 		}
-		return r
-	}, noticeGroup)
-	callbackClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	delivery, err := callbackClient.Post(data, "application/json", strings.NewReader(`{"event":"export.ready"}`))
+	}
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false, RootCAs: paragraphExtent}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	delivery.Body.Close()
-	if delivery.StatusCode/100 != 2 {
-		c.String(http.StatusBadGateway, "webhook delivery failed")
-		return
-	}
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerTrackProposals(r gin.IRouter) {
-	r.Group("/proposals").POST("/track", TrackProposals)
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }

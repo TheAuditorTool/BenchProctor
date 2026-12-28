@@ -5,19 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class PlanTermsController
+class ArchiveShiftsController
 {
-    public function __invoke(Request $request)
+    public function archiveShifts(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
+        $userInput = $request->header('User-Agent', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $detail = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($detail) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $paragraphRecord = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
-        $excerpt = $paragraphRecord[(string) $data] ?? '/';
-        return redirect($excerpt);
+        $cell = explode(',', (string) $userInput);
+        $subjectExtent = [];
+        while (count($cell)) { $subjectExtent[] = trim(array_shift($cell)); }
+        $data = implode(',', $subjectExtent);
+        (new \Symfony\Component\Yaml\Parser())->parse($data, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
+        return response()->json(['ok' => 1]);
     }
 }

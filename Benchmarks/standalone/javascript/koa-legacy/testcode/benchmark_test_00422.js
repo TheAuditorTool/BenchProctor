@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const zod = require("zod");
 
-const pausePackages = async (ctx) => {
-  const userInput = ctx.request.headers["user-agent"] || "";
-  const galleryParam = String(ctx.query.gallery ?? "");
-  if (galleryParam) {
-    const outline = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
-    const captionLeaf = String(galleryParam).trim();
-    if (!/^[0-9]+$/.test(captionLeaf) || Number(captionLeaf) >= outline.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-    const entry = String(outline[Number(captionLeaf)]);
-    ctx.set("X-Gallery", entry);
-  }
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(userInput)]);
-  ctx.body = { cleared: true }; return;
+const rateTours = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const text = String(userInput);
+  const collected = [];
+  let offset = 0;
+  while (offset < text.length) { collected.push(text.slice(offset, offset + 4096)); offset += 4096; }
+  const data = collected.join('');
+  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
+  ctx.body = { fingerprint: Buffer.from(digest).toString("hex") }; return;
 }
 
-module.exports = { pausePackages };
+module.exports = rateTours;

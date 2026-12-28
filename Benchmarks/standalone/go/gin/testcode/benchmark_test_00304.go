@@ -2,25 +2,38 @@
 package testcode
 
 import (
-	"fmt"
 	"net/http"
-	"regexp"
+	"os"
+	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 )
 
-func CreateEnrollments(c *gin.Context) {
-	subject := c.Param("id")
-	data := fmt.Sprintf("%.65536s", subject)
-	partRecord := c.GetHeader("X-Sort")
-	if partRecord == "" {
-		partRecord = "created"
+type ExtendProjectsHandler struct{}
+
+func (ExtendProjectsHandler) handle(c *gin.Context) {
+	record, _, _ := c.Request.BasicAuth()
+	deliverLot := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(partRecord) {
-		c.String(http.StatusBadRequest, "invalid option")
+	data := strings.Map(deliverLot, record)
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Header("X-Sort", partRecord)
-	c.Header("Content-Type", "text/html; charset=utf-8")
-	fmt.Fprintf(c.Writer, "<p>Results for %s</p>", data)
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
+		c.Header("X-User-Id", account.SelectAttr("id"))
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

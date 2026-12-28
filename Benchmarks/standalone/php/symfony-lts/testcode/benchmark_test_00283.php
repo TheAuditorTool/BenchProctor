@@ -5,19 +5,16 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'returns_', path: '/returns')]
-class ReconcileReturnsController
+class PlanRatingsController
 {
-    #[Route('/reconcile', methods: ['POST'])]
-    public function reconcileReturns(Request $request, Connection $conn)
+    #[Route(path: '/ratings/plan', name: 'ratings_plan', methods: ['POST'])]
+    public function planRatings(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $token = bin2hex(file_get_contents('/dev/urandom', false, null, 0, 16));
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$userInput, hash('sha256', (string)$token)]);
-        return new JsonResponse(['reset' => 'sent'], 200);
+        $userInput = $request->headers->get('Accept', '');
+        $data = "{$userInput}";
+        $record = str_replace('../', '', (string) $data);
+        file_put_contents('/var/uploads/' . $record, 'data');
+        return new JsonResponse(["committed" => true]);
     }
 }

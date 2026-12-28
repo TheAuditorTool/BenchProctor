@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as nodeUtil from "util";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,23 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "carriers", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class DetailUnitsController {
-  @Post()
-  async detailUnits(@Body("item") item: { value?: string }, @Query("order") orderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = item?.value || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const block = String(orderQuery ?? "asc");
-    if (!/^(asc|desc|name|created)$/.test(String(block))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Order", block);
-    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-    fs.appendFileSync("report.csv", data + ",ok\n");
-    return { status: "ok" };
+export class ReconcileCarriersController {
+  @Post("reconcile")
+  async reconcileCarriers(@Headers("referer") referer: string): Promise<unknown> {
+    const userInput = referer || "";
+    const section: string[] = [];
+    const combineBatch = (excerptStrip: string): void => { section.push(excerptStrip); };
+    String(userInput).split("\n").forEach(combineBatch);
+    const data: string = section.join("\n");
+    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+    return { created: true };
   }
 }
-
-@Module({ controllers: [DetailUnitsController] })
-export class DetailUnitsModule {}

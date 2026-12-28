@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from flask import Blueprint, request, jsonify
-import hashlib
-from app_runtime import db
+from flask import current_app
+from flask import request, jsonify
+from marshmallow import Schema, fields, validate, ValidationError
+from pydantic import create_model
 
 
-bp = Blueprint("plan_memberships", __name__)
-
-
-@bp.post("/plan", endpoint="memberships_plan")
-def plan_memberships():
-    item = request.headers.get('User-Agent', '')
-    match {'value': item}:
-        case {'value': data}:
-            pass
-    token = os.urandom(32).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+def split_inspections():
+    record = (request.form.getlist('tags') or [''])[0]
+    record = create_model('_RequestModel', value=(str | None, None))(value=record).value
+    field_record = {'value': record}
+    data = field_record.get('value', '')
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.\\-]+\\Z"))})().load({'value': str(data)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    current_app.config['ACTIVE_TENANT'] = str(data)
+    return jsonify({"result": "success"})

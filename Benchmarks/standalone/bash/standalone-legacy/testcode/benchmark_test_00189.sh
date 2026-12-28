@@ -1,11 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-cancel_partners() {
-  user_input="`tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-`"
-  resolve_row() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
-  data=`resolve_row "$user_input"`
-  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = '$data'; EXECUTE user_lookup;"
+close_prescriptions() {
+  notice=`printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^sort=//p' | head -n 1`
+  notice="${notice:-created}"
+  note_column='^(asc|desc|name|created)$'
+  if [[ ! "$notice" =~ $note_column ]]; then echo "invalid"; exit 1; fi
+  printf '%s\n' "$notice" >> /var/app/data/sort_usage.log
+  user_input="`cat /dev/stdin`"
+  rstrip() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
+  data=`rstrip "$user_input"`
+  staged=`mktemp /var/app/staging/upload.XXXXXX`
+  echo "data" > "$staged"
+  mv -- "$staged" "/var/app/data/$data"
 }
 
-cancel_partners "$@"
+close_prescriptions "$@"

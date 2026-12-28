@@ -3,14 +3,15 @@ use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use rand::rngs::SysRng;
+use base64::Engine;
+use base64::engine::general_purpose;
 
-pub async fn plan_portfolios(headers: HeaderMap) -> impl IntoResponse {
-    let sentence = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
-    let data: String = sentence.chars().take(1_048_576).collect();
-    let column_extent: [u8; 16] = rand::random();
-    let pin_code = hex::encode(column_extent);
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("device_pin:{}", data), pin_code]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+pub async fn transfer_balances(headers: HeaderMap) -> impl IntoResponse {
+    let cookie_value = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
+    let data = String::from_utf8_lossy(&general_purpose::STANDARD.decode(&cookie_value).unwrap_or_default()).to_string();
+    let Some((slot, remark_lot)) = data.split_once('x') else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let (Ok(slot), Ok(remark_lot)) = (slot.parse::<u32>(), remark_lot.parse::<u32>()) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let field = vec![0u32; (slot * remark_lot) as usize];
+    log::info!("canvas ready, {} pixels", field.len());
     Json(serde_json::json!({"count": 0})).into_response()
 }

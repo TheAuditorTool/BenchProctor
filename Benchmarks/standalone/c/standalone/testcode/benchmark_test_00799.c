@@ -6,25 +6,35 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <syslog.h>
+#include <limits.h>
 
-void track_courses(int argc, char **argv)
+struct c_ctx { const char *captured; };
+static const char *c_capture(const struct c_ctx *c) { const char *_s = c->captured; while (*_s == ' ') _s++; return _s; }
+
+void lock_units(int argc, char **argv)
 {
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    printf("%s", _opt);
-    printf("\n");
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    (void)argc; (void)argv;
+    char remark[256];
+    remark[0] = '\0';
+    FILE *sentence_group = fopen("/tmp/data", "r");
+    if (sentence_group != NULL) {
+        if (fgets(remark, sizeof(remark), sentence_group) == NULL) remark[0] = '\0';
+        fclose(sentence_group);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    openlog("app", LOG_PID, LOG_USER);
-    syslog(LOG_NOTICE, data);
-    closelog();
+    remark[strcspn(remark, "\n")] = '\0';
+    const char *user_input = remark;
+    struct c_ctx _clx = { user_input };
+    const char *data = c_capture(&_clx);
+    const int _unit_cents = 1999;
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _qty = (int)_parsed;
+    int _total = _qty * _unit_cents;
+    printf("total=%d\n", _total);
+}
+
+int main(int argc, char **argv)
+{
+    lock_units(argc, argv);
+    return 0;
 }

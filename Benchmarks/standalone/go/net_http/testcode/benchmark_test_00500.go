@@ -2,31 +2,22 @@
 package testcode
 
 import (
-	"io"
+	"fmt"
+	"hash/crc32"
 	"net/http"
-	"regexp"
 	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PinGrants(w http.ResponseWriter, r *http.Request) {
-	var heading string
-	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:PinGrants").Scan(&heading)
-	data := strings.Join(strings.FieldsFunc(heading, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
+func CancelPrescriptions(w http.ResponseWriter, r *http.Request) {
+	title := r.URL.Query().Get("id")
+	_, _ = bson.Marshal(bson.M{"value": title})
+	data := title
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
-	w.Header().Set("Content-Type", "text/csv")
-	io.WriteString(w, "name,status\r\n" + data + ",active\r\n")
-}
-
-func StorePinGrants(w http.ResponseWriter, r *http.Request) {
-	partGroup := r.PostFormValue("draft")
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:PinGrants", partGroup); err != nil {
-		http.Error(w, "draft not saved", http.StatusInternalServerError)
-		return
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	contentSum := crc32.ChecksumIEEE([]byte(data))
+	hashStr := fmt.Sprintf("%08x", contentSum)
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

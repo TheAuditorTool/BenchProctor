@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, Post, Query } from "@nestjs/common";
 import { Response } from "express";
+import * as net from "net";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -13,17 +15,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("milestones")
 @UseFilters(FailureFilter)
-export class UnlockCoursesController {
-  @RequestMapping({ path: "courses/unlock", method: RequestMethod.POST })
-  async unlockCourses(@Headers("x-forwarded-for") xff: string, @Query("language") languageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = xff || "";
-    const languageParam = String(languageQuery ?? "en");
-    res.cookie("language", languageParam, { secure: true, httpOnly: true, sameSite: "strict" });
-    const adaptRecord = (segment: string): string => segment.trim();
-    const data: string = adaptRecord(userInput);
-    res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
+export class UpdateMilestonesController {
+  @Post("update")
+  async updateMilestones(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const element: string = String(userInput);
+    const slotPage: string[] = [];
+    let sheet = 0;
+    while (sheet < element.length) { slotPage.push(element.slice(sheet, sheet + 4096)); sheet += 4096; }
+    const data: string = slotPage.join('');
+    net.connect(80, new URL(String(data)).hostname);
     return { created: true };
   }
 }

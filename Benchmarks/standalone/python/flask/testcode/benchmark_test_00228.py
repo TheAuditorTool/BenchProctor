@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
+from flask.views import MethodView
+from flask import make_response
 from flask import request, jsonify
-import jsonschema
+from pydantic import create_model
 
 
-def plan_portfolios():
-    summary = request.headers.get('X-Forwarded-Host', '')
-    _request_doc = {'value': summary}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    summary = _request_doc['value']
-    data = summary if summary else 'default'
-    title_column = json.loads(str(data))
-    page = title_column.get('plan', 'basic')
-    return jsonify({'plan': str(page)}), 200
+class RankPartners(MethodView):
+    def post(self):
+        raw_body = request.get_data(as_text=True)
+        raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+        def rework_row(item):
+            yield item
+        data = next(rework_row(raw_body))
+        requested = request.args.get('channel', 'stable')
+        resp = make_response(jsonify({'status': 'ok'}))
+        resp.set_cookie('__Secure-channel', requested, secure=True, httponly=True, samesite='Strict')
+        resp.set_cookie('__Secure-session', str(data), secure=True, httponly=True, samesite='Strict')
+        return resp

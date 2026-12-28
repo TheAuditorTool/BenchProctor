@@ -3,27 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class HoldTrainingsController
+class TallyRegistrationsController
 {
-    public function __invoke(Request $request)
+    public function tallyRegistrations(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $strip = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($strip) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $peerField = (string) $request->header('X-Logo', 'https://cdn.shopcdn.io/logo.png');
-        $captionLeaf = parse_url((string) $peerField) ?: [];
-        $excerpt = strtolower($captionLeaf['scheme'] ?? '');
-        $summary = sprintf('%s://%s:%d', $excerpt, $captionLeaf['host'] ?? '', $captionLeaf['port'] ?? ($excerpt === 'https' ? 443 : 80));
-        if (isset($captionLeaf['user']) || isset($captionLeaf['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $peerField) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $summary)) { return response()->json(['error' => 'forbidden host'], 403); }
-        session(['last_logo' => $peerField]);
-        $section = (string) $data;
-        if (!str_starts_with($section, '/') || str_starts_with($section, '//') || str_contains($section, '\\') || preg_match('/[\x00-\x20]/', $section)) { return response()->json(['error' => 'invalid redirect'], 400); }
-        return \Illuminate\Support\Facades\Redirect::away((string)$section);
+        $userInput = $request->header('Accept', '');
+        $sheet = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $sheet->value();
+        $peerField = (string) $request->query('view', 'created');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        $memoStrip = realpath('/var/app/data/' . $data);
+        if ($memoStrip === false || strpos($memoStrip, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
+        unlink((string)$memoStrip);
+        return response()->json(['view' => $peerField, 'ok' => 1]);
     }
 }

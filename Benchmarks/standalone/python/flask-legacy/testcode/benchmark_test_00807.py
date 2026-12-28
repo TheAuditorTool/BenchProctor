@@ -1,30 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import Blueprint, request, jsonify
-import defusedxml.ElementTree
-from pydantic import create_model
-from app_runtime import db
+from flask import request, jsonify
+from flask import session
+from app_runtime import db_conn
 
 
-class RegisterPiece:
-    def __init__(self, tile):
-        self._raw = tile
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+def compose_entry(notice):
+    def lay_page():
+        return notice.strip()
+    return lay_page
 
-bp = Blueprint("restore_tasks", __name__)
-
-
-@bp.post("/tasks/restore")
-def restore_tasks():
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    data = RegisterPiece(json_value).value
-    requested = request.args.get('filters', '<filters/>')
-    requested = defusedxml.ElementTree.fromstring(requested).tag
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('filters=' + str(requested),))
-    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
-    parser.feed(str(data).encode())
-    text = ''.join(element.text or '' for _event, element in parser.read_events())
-    return jsonify({'text': text}), 200
+def estimate_shifts():
+    segment_sheet = (request.headers.getlist('X-Tag') or [''])[0]
+    passage = compose_entry(segment_sheet)
+    data = passage()
+    requested = request.args.get('offset', '0')
+    try:
+        requested = int(requested)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    session['offset'] = requested
+    db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
+    db_conn.commit()
+    return jsonify({"result": "success"})

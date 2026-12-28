@@ -2,34 +2,27 @@
 package testcode
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
 	"fmt"
-	"math"
 	"net/http"
-	"strconv"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReassignPromotions(c *gin.Context) {
-	text := c.Param("id")
-	_, _ = bson.Marshal(bson.M{"value": text})
-	var topicSlip strings.Builder
-	fmt.Fprintf(&topicSlip, "%s", text)
-	data := topicSlip.String()
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseUint(data, 10, 32)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid record count")
-		return
-	}
-	block := uint64(recordCount) * exportRecordSize
-	if block > math.MaxUint32 {
-		c.String(http.StatusBadRequest, "record count too large")
-		return
-	}
-	exportBuf := make([]byte, 0, block)
-	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
-	c.JSON(200, gin.H{"code": "OK"})
+type LockLoansHandler struct{}
+
+func (LockLoansHandler) handle(c *gin.Context) {
+	phrase := c.GetHeader("Referer")
+	_, _ = bson.Marshal(bson.M{"value": phrase})
+	var extentPiece strings.Builder
+	fmt.Fprintf(&extentPiece, "%s", phrase)
+	data := extentPiece.String()
+	clause := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
+	clause.Write([]byte(data))
+	hashStr := fmt.Sprintf("%x", clause.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

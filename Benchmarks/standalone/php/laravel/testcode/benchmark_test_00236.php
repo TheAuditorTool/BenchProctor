@@ -5,21 +5,22 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class AssignBidsController
+class HoldLeasesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $detail = [];
-        foreach (explode(',', (string) $userInput) as $segmentPanel) { $detail[] = trim($segmentPanel); }
-        $data = implode(',', $detail);
-        [$payloadPart, $signaturePart] = array_pad(explode('.', (string)$data, 2), 2, '');
-        $posting = (string) getenv('INVITE_SIGNING_KEY');
-        if ($posting === '') { return abort(503, 'invite verification unavailable'); }
-        $note = rtrim(strtr(base64_encode(hash_hmac('sha256', $payloadPart, $posting, true)), '+/', '-_'), '=');
-        if (!hash_equals($note, $signaturePart)) { return abort(403, 'invalid invite'); }
-        parse_str((string) base64_decode(strtr($payloadPart, '-_', '+/')), $invite);
-        return response()->json(['email' => $invite['email'] ?? null, 'team' => $invite['team'] ?? null], 200);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $tile = explode(',', (string) $userInput);
+        $rowStack = [];
+        while (count($tile)) { $rowStack[] = trim(array_shift($tile)); }
+        $data = implode(',', $rowStack);
+        $peerField = (string) $request->query('cancel', '/account');
+        $field = (string) $peerField;
+        if (!str_starts_with($field, '/') || str_starts_with($field, '//') || str_contains($field, '\\') || preg_match('/[\x00-\x20]/', $field)) { return response()->json(['error' => 'invalid redirect'], 400); }
+        session(['last_cancel' => $field]);
+        $clauseColumn = (string) $data;
+        if (!str_starts_with($clauseColumn, '/') || str_starts_with($clauseColumn, '//') || str_contains($clauseColumn, '\\') || preg_match('/[\x00-\x20]/', $clauseColumn)) { return response()->json(['error' => 'invalid redirect'], 400); }
+        return response('', 302)->header('Location', (string)$clauseColumn);
     }
 }

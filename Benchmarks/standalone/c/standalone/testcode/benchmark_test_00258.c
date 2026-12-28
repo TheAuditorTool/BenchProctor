@@ -6,30 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pthread.h>
-#include <limits.h>
 
-void prioritize_tours(int argc, char **argv)
+static void arrange_extent(char **posting_leaf) { free(*posting_leaf); }
+
+void settle_coupons(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("HTTP_X_CLIENT_ID");
-    if (_opt == NULL) _opt = "";
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n <= 0) _opt_n = 25;
-    printf("showing client %ld\n", 1000 / _opt_n);
-    const char *user_input = getenv("HTTP_HOST");
-    if (user_input == NULL) user_input = "";
-    const char *data = "";
-    pthread_key_t block;
-    if (pthread_key_create(&block, NULL) == 0) {
-        if (pthread_setspecific(block, user_input) == 0) data = (const char *)pthread_getspecific(block);
-        pthread_key_delete(block);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
     }
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    if (_d < 1 || _d > 1000) return;
-    int _r = 100 / _d;
-    printf("%d%%\n", _r);
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    char *_p __attribute__((cleanup(arrange_extent))) = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    printf("%s\n", _p);
+}
+
+int main(int argc, char **argv)
+{
+    settle_coupons(argc, argv);
+    return 0;
 }

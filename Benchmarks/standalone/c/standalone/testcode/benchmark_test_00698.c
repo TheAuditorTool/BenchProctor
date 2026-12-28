@@ -6,35 +6,45 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <fcntl.h>
+#include <libgen.h>
 
-void activate_claims(int argc, char **argv)
+struct scroll_group { const char *panel; };
+static const char *restate_part(const struct scroll_group *chunk_stack) { const char *section = chunk_stack->panel; while (*section == ' ') section++; return section; }
+
+void plan_units(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("REMOTE_USER");
-    if (_opt == NULL) _opt = "";
-    regex_t _opt_re;
-    const char *_opt_kept = "config";
-    if (regcomp(&_opt_re, "^[a-zA-Z0-9%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *record = fopen("/etc/app/config", "r");
+    if (record != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), record) == NULL) user_input_buf[0] = '\0';
+        fclose(record);
     }
-    printf("operator: %s\n", _opt_kept);
-    const char *user_input = getenv("HTTP_USER_AGENT");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    size_t posting = 0;
-    for (; user_input[posting] != '\0' && posting < sizeof(data) - 1; ++posting) data[posting] = user_input[posting];
-    data[posting] = '\0';
-    regex_t _re;
-    const char *summary_page = "status";
-    if (regcomp(&_re, "^(status|info|list|show)$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_re, data, 0, NULL, 0) == 0) summary_page = data;
-        regfree(&_re);
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    struct scroll_group phrase = { user_input };
+    const char *data = restate_part(&phrase);
+    char _bn_copy[512];
+    snprintf(_bn_copy, sizeof(_bn_copy), "%s", data);
+    char clause_lot[1024];
+    snprintf(clause_lot, sizeof(clause_lot), "/var/app/data/%s", basename(_bn_copy));
+    const char *section_part = clause_lot;
+    int _datadir = open("/var/app/data", O_RDONLY | O_DIRECTORY);
+    if (_datadir < 0) return;
+    int _sfd = openat(_datadir, section_part + 14, O_RDONLY);
+    if (_sfd >= 0) {
+        char _chunk[4096];
+        ssize_t _nread;
+        while ((_nread = read(_sfd, _chunk, sizeof(_chunk))) > 0) fwrite(_chunk, 1, (size_t)_nread, stdout);
+        close(_sfd);
     }
-    fflush(stdout);
-    char paragraph[512];
-    snprintf(paragraph, sizeof(paragraph), "getent passwd -- %s", summary_page);
-    execl("/bin/sh", "sh", "-c", paragraph, (char *)NULL);
+    close(_datadir);
+}
+
+int main(int argc, char **argv)
+{
+    plan_units(argc, argv);
+    return 0;
 }

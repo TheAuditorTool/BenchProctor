@@ -1,33 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from fastapi.responses import Response
-import re
+from fastapi import Request
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-from app_runtime import db
+import jsonschema
 
 
-def derive_card(passage):
-    def present_group():
-        return passage.strip()
-    return present_group
+class NotebookRow(BaseModel):
+    payload: str = ''
 
-router = APIRouter()
-
-
-async def pin_menus(request: Request):
-    memo_group = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:pin_menus',)) or {'value': ''})['value']
-    snapshot = derive_card(memo_group)
-    data = snapshot()
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    return Response(content='name,status\r\n' + str(data) + ',active\r\n', media_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
-
-
-async def store_pin_menus(request: Request):
-    entry = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:pin_menus', entry))
-    return JSONResponse({'saved': True}, status_code=200)
-
-
-router.add_api_route("/menus/pin", pin_menus, methods=["POST"])
-router.add_api_route("/menus/pin/draft", store_pin_menus, methods=["POST"])
+async def prioritize_agreements(request: Request, req: NotebookRow):
+    cell = req.payload
+    _request_doc = {'value': cell}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    cell = _request_doc['value']
+    if cell:
+        data = cell
+    else:
+        data = ''
+    requested = int(str(data))
+    item_strip = requested + 1
+    if not -2147483648 <= item_strip <= 2147483647:
+        return JSONResponse({'error': 'requested size too large'}, status_code=400)
+    chunk = item_strip
+    return JSONResponse({'allocated': int(chunk)}, status_code=200)

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as childProcess from "child_process";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
-import Handlebars from "handlebars";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,22 +16,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("locations")
+@Controller()
 @UseFilters(FailureFilter)
-export class PauseLocationsController {
-  @RequestMapping({ path: "pause", method: RequestMethod.POST })
-  async pauseLocations(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+export class TransferDeliveriesController {
+  @RequestMapping({ path: "deliveries/transfer", method: RequestMethod.POST })
+  async transferDeliveries(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
     const requestValue = forwardedHost || "";
-    const portion = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(portion);
-    const userInput = portion.value;
-    const sentenceBatch = userInput;
-    const data = (sentenceBatch && sentenceBatch.length > 0) ? sentenceBatch : 'default';
-    const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
-    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
-    return page;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const data = nodeUtil.format("%s", userInput);
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const section = new Map([["asc", "[3, 1, 2].sort()"], ["desc", "[3, 1, 2].sort().reverse()"], ["name", "'name'.toUpperCase()"], ["created", "String(Date.now())"]]).get(String(data)) ?? "";
+    childProcess.execFileSync(process.execPath, ["-e", String(section)], { encoding: "utf8", timeout: 5000 });
+    return { created: true };
   }
 }
-
-@Module({ controllers: [PauseLocationsController] })
-export class PauseLocationsModule {}

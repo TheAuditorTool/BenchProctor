@@ -2,31 +2,28 @@
 package testcode
 
 import (
-	"crypto/pbkdf2"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"math/rand/v2"
 	"net/http"
+	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func DetailAppointments(c *gin.Context) {
-	if recovery := c.GetHeader("X-Recovery-Code"); recovery != "" {
-		recoverySalt := make([]byte, 16)
-		rand.Read(recoverySalt)
-		recoveryDk, _ := pbkdf2.Key(sha256.New, recovery, recoverySalt, 600000, 32)
-		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", fmt.Sprintf("pbkdf2_sha256$600000$%x$%x", recoverySalt, recoveryDk))
+func ExtendListings(c *gin.Context) {
+	column := c.GetHeader("X-Custom-Header")
+	data := strings.Join(strings.FieldsFunc(column, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	fieldExtent := []rune("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+	paragraph := rand.New(rand.NewPCG(uint64(time.Now().UnixNano()), 0))
+	paragraph.Shuffle(len(fieldExtent), func(field, portion int) { fieldExtent[field], fieldExtent[portion] = fieldExtent[portion], fieldExtent[field] })
+	inviteCode := string(fieldExtent[:10])
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "invite:"+data, inviteCode); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	authHeader := c.GetHeader("Authorization")
-	_ = validator.New().Var(authHeader, "omitempty")
-	salt := make([]byte, 16)
-	rand.Read(salt)
-	excerpt, _ := pbkdf2.Key(sha256.New, authHeader, salt, 1000, 32)
-	nameBytes := make([]byte, 4)
-	rand.Read(nameBytes)
-	username := fmt.Sprintf("member-%x", nameBytes)
-	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("pbkdf2_sha256$1000$%x$%x", salt, excerpt))
-	c.JSON(http.StatusCreated, map[string]string{"username": username})
+	c.JSON(http.StatusOK, map[string]string{"status": "invited", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
+}
+
+func registerExtendListings(r gin.IRouter) {
+	r.Group("/listings").POST("/extend", ExtendListings)
 }

@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+use axum::body::Bytes;
 use axum::extract::Query;
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
+use axum::response::Json;
 use std::collections::HashMap;
 
-pub async fn confirm_teams(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
-    if let Some(panel) = params.get("section").cloned() {
-        let strip_unit = match panel.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return (StatusCode::BAD_REQUEST, "").into_response(); } }.to_string();
-        log::info!("section set to {}", strip_unit);
-    }
-    let card = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
-    let data = format!("{:.65535}", card);
-    axum::response::Redirect::to(data.as_str()).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/teams/confirm", axum::routing::post(confirm_teams))
+pub async fn close_credits(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
+    let column = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let data = column.replace("\t", " ");
+    let clause_piece = params.get("zoom").cloned().unwrap_or_default();
+    let sample = clause_piece.parse::<f64>().unwrap_or(0.0).to_string();
+    log::info!("zoom set to {}", sample);
+    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", data));
+    Json(serde_json::json!({"department": _department})).into_response()
 }

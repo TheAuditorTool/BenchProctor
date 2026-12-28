@@ -2,33 +2,36 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/sha512"
+	"crypto/sha256"
 	"encoding/hex"
-	"io"
 	"net/http"
+	"strconv"
+	"strings"
+	"time"
 
 	"github.com/golang-jwt/jwt/v5"
 )
 
-type ExtendDiscountsHandler struct{}
-
-func (ExtendDiscountsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func PinPositions(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	memo := r.URL.Query().Get("id")
-	_ = jwt.MapClaims{"value": memo}
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(memo)
-	data := draftBuf.String()
-	digest := sha512.New()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
+	sheet := r.Host
+	_ = jwt.MapClaims{"value": sheet}
+	data := sheet
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
+	}
+	resetToken := strconv.FormatInt(time.Now().UnixNano(), 36)
+	resetDigest := sha256.Sum256([]byte(resetToken))
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }
 
-func registerExtendDiscounts(serveMux *http.ServeMux) {
-	serveMux.Handle("/discounts/extend", ExtendDiscountsHandler{})
+func registerPinPositions(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/positions/pin", func(w http.ResponseWriter, r *http.Request) { PinPositions(w, r) })
 }

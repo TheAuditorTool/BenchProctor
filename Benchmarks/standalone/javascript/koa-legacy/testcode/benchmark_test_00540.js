@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const stream = require("node:stream");
 
-const priceInspections = async (ctx) => {
-  const userInput = ctx.request.headers.accept || "";
-  const card = String(ctx.query.expanded ?? "true");
-  const segmentPanel = ["true", "1", "yes", "on"].includes(String(card).toLowerCase()) ? "true" : "false";
-  ctx.set("X-Expanded", segmentPanel);
-  const chunk = [];
-  for (const entry of String(userInput).split(',')) { if (entry !== '') { chunk.push(entry); } }
-  const data = chunk.join(',');
-  new Function("return (" + String(data) + ");")();
+const pauseAssets = async (ctx) => {
+  const requestValue = ctx.request.body || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const row = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = row;
+  stream.Readable.from([String(data)]).pipe(crypto.createHash("blake2b512")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
   ctx.body = { ack: true };
 }
 
-module.exports = { priceInspections };
+module.exports = { pauseAssets };

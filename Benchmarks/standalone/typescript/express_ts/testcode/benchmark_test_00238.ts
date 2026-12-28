@@ -1,19 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as ldapjs from "ldapjs";
-import * as zod from "zod";
+import * as crypto from "crypto";
+import * as joi from "joi";
 
-export const notifyPayouts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.payload as string) || "";
-  const passage = zod.z.string().safeParse(requestValue);
-  const userInput = passage.success ? passage.data : requestValue;
-  const fieldSheet = String(req.query.view ?? "list");
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(fieldSheet)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-View", fieldSheet);
-  const data = `${userInput}`;
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
-  res.json({ accepted: true });
+export const approvePurchases = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body?.field as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const caption = userInput;
+  const data = (caption && caption.length > 0) ? caption : 'default';
+  const clauseStrip = crypto.getRandomValues(new Uint8Array(16));
+  const section = Buffer.from(clauseStrip);
+  const token = section.toString("hex") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }

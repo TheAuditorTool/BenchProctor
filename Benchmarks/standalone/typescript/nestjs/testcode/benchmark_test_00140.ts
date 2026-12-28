@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Res } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -14,20 +15,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "forecasts", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class HoldPricesController {
-  @Post()
-  async holdPrices(@Body("field") field: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = field || "";
+export class BatchForecastsController {
+  @Post("batch")
+  async batchForecasts(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const requestValue = xff || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const section = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = section.value;
-    res.status(302).set("Location", String(data)).end(); return;
+    vm.runInNewContext(String(userInput), { Math });
+    return { created: true };
   }
 }
-
-@Module({ controllers: [HoldPricesController] })
-export class HoldPricesModule {}

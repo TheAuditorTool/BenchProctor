@@ -2,52 +2,32 @@
 package testcode
 
 import (
+	"crypto/rand"
+	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
+
+	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/argon2"
 )
 
-func SettleKits(w http.ResponseWriter, r *http.Request) {
+func PrioritizeSuppliers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	block := strings.TrimPrefix(r.URL.Path, "/kits/settle/")
-	data, _ := strings.CutPrefix(block, "\ufeff")
-	if folder := r.Header.Get("X-Folder"); folder != "" {
-		if !aclCheck(sessionUser(r), "admin") {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		var entrySlip string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", folder).Scan(&entrySlip)
-		w.Header().Set("X-Folder-Name", entrySlip)
+	authHeader := r.Header.Get("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	data := authHeader
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	card, err := DB.Query("SELECT id FROM resources WHERE owner = $1 ORDER BY id", sessionUser(r))
-	if err != nil {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	var slot []string
-	for card.Next() {
-		var heading string
-		if card.Scan(&heading) == nil {
-			slot = append(slot, heading)
-		}
-	}
-	card.Close()
-	topicCard, err := strconv.Atoi(strings.TrimSpace(data))
-	if err != nil || topicCard < 0 || topicCard >= len(slot) {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	cell := slot[topicCard]
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
-		return
-	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", cell).Scan(&docName)
-	w.Header().Set("X-Record", docName)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	tileLeaf := argon2.IDKey([]byte(data), salt, 3, 64*1024, 4, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("argon2id$%x$%x", salt, tileLeaf))
+	RespondJSON(w, http.StatusCreated, map[string]string{"username": username})
 }

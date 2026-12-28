@@ -1,19 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <algorithm>
 
-void notify_plans(int argc, char **argv)
+void cancel_rewards(int, char **)
 {
-    const std::string _opt = (argc > 1) ? argv[1] : "";
-    std::string _opt_fmt;
-    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
-    std::printf(_opt_fmt.c_str());
-    std::printf("\n");
-    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "client=" << _opt_copy << '\n';
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
+    const char *user_input_env = std::getenv("QUERY_STRING");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
     std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    std::fprintf(stderr, data.c_str());
-    std::fputc('\n', stderr);
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char cell_record) { return cell_record != ' ' && cell_record != '\t'; }));
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    do {
+        if (_p[0] == '\0') break;
+        std::cout << _p << std::endl;
+    } while (0);
+    delete[] _p;
+}
+
+int main(int argc, char **argv)
+{
+    cancel_rewards(argc, argv);
+    return 0;
 }

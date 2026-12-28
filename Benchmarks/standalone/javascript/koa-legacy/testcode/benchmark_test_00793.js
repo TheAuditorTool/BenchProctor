@@ -1,26 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const tls = require("tls");
+const fs = require("fs");
+const nodeUtil = require("util");
+const Router = require("@koa/router");
 
-const reopenBookings = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const row = String(ctx.query.channel ?? "web");
-  const titleBatch = joi.string().pattern(/^[a-zA-Z0-9 _.\-]+$/).required();
-  const { error: heading, value: slot } = titleBatch.validate(row);
-  if (heading) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Channel", slot);
-  const phraseUnit = String(userInput);
-  let data;
-  switch (phraseUnit.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = phraseUnit.normalize('NFC'); break;
-    default: data = phraseUnit; break;
-  }
-  const remark = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  const { createClient } = require("redis");
-  const _trustCache = createClient({ url: "redis://cache:6379" });
-  await _trustCache.connect();
-  await _trustCache.setEx("tenant:verified-role", 900, String(remark));
+const finalizePrograms = async (ctx) => {
+  const userInput = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const data = nodeUtil.format("%s", userInput);
+  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(data)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
   ctx.body = { ack: true };
 }
 
-module.exports = { reopenBookings };
+const router = new Router();
+router.post("/programs/finalize", finalizePrograms);
+module.exports = router;

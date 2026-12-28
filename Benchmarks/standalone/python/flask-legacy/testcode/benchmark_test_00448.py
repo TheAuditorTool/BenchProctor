@@ -1,22 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import request, jsonify
-from flask import session
-import re
-import jsonschema
+import hashlib
+import os
+import base64
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-def prioritize_customers():
-    requested = request.args.get('order_by', '')
-    if requested:
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return jsonify({'error': 'forbidden'}), 400
-        session['order_by'] = requested
-    piece = request.form.get('field', '')
-    _request_doc = {'value': piece}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    piece = _request_doc['value']
-    data = [segment_leaf for segment_leaf in [piece, None] if segment_leaf is not None][0]
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return jsonify({'found': bool(matches)}), 200
+bp = Blueprint("reconcile_branches", __name__)
+
+
+@bp.post("/reconcile", endpoint="branches_reconcile")
+def reconcile_branches():
+    clause = request.headers.get('Authorization', '')
+    clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
+    strip_group = []
+    for column in str(clause).split(','):
+        strip_group.append(column.strip())
+    data = ','.join(strip_group)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    blob = base64.b64decode(str(data))
+    plaintext = ChaCha20Poly1305(key).decrypt(blob[:12], blob[12:], None)
+    return jsonify({'length': len(plaintext)}), 200

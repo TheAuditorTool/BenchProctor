@@ -2,12 +2,16 @@
 package testcode
 
 import (
+	"bytes"
+	"context"
 	"io/ioutil"
 	"net/http"
-	"strings"
+	"time"
+
+	"github.com/yuin/goldmark"
 )
 
-func TrackRatings(w http.ResponseWriter, r *http.Request) {
+func RateRewards(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
@@ -18,17 +22,23 @@ func TrackRatings(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rawBody := string(rawBytes)
-	data := strings.TrimFunc(rawBody, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	element := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !element[data] {
-		http.Error(w, "forbidden", http.StatusForbidden)
+	var data string
+	if len(rawBody) > 0 {
+		data = rawBody
+	} else {
+		data = "default"
+	}
+	clause := r.URL.Query().Get("signoff")
+	if clause == "" {
+		clause = "Regards"
+	}
+	var extentRow bytes.Buffer
+	if err := goldmark.New().Convert([]byte(clause), &extentRow); err != nil {
+		http.Error(w, "render failed", http.StatusInternalServerError)
 		return
 	}
-	memoColumn := "/var/app/data/" + data
-	content, err := ioutil.ReadFile(memoColumn)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	w.Write(content)
+	sentence := extentRow.String()
+	redisClient.Set(context.Background(), "page:signoff", sentence, time.Hour)
+	htmlOut := "<div>" + data + "</div>"
+	w.Write([]byte(htmlOut))
 }

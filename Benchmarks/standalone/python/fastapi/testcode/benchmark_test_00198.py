@@ -1,19 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from pydantic import BaseModel
-import base64
-import pickle
+import hashlib
+import hmac
+import os
+from fastapi.responses import JSONResponse
+import json
 
-
-class DossierSlip(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/prioritize")
-async def prioritize_discounts(request: Request, req: DossierSlip):
-    clause = req.payload
-    data = '{}'.format(clause)
-    pickle.loads(base64.b64decode(data))
-    return {"updated": True}
+@router.post("/tasks/notify")
+async def notify_tasks(request: Request):
+    note = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    data = ','.join(map(str.strip, str(note).split(',')))
+    digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), hashlib.sha256).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

@@ -1,10 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
+const zod = require("zod");
+const joi = require("joi");
+const Router = require("@koa/router");
 
-const priceForecasts = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.field) || "";
-  if (!/^[a-zA-Z0-9 _.\-]+/.test(userInput)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  Object.assign(ctx.session, { data: String(userInput), expiresAt: Date.now() + 900000 });
+const reviewDispatches = async (ctx) => {
+  const requestValue = ctx.request.headers.accept || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const remark = String(ctx.query.channel ?? "web");
+  const pieceStrip = joi.string().pattern(/^[a-zA-Z0-9_.%]+$/).required();
+  const { error: sample, value: topic } = pieceStrip.validate(remark);
+  if (sample) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Channel", topic);
+  const collectPiece = (record) => String(record).trim();
+  const data = collectPiece(userInput);
+  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
   ctx.body = { ack: true };
 }
 
-module.exports = { priceForecasts };
+const router = new Router();
+router.post("/review", reviewDispatches);
+module.exports = router;

@@ -2,38 +2,53 @@
 package testcode
 
 import (
-	"math/bits"
+	"fmt"
+	"log"
 	"net/http"
+	"os"
+	"regexp"
 	"strconv"
+	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
 	"gopkg.in/yaml.v3"
 )
 
-func EstimateOrders(c *gin.Context) {
-	passage, err := c.FormFile("upload")
+func DetailTimesheets(c *gin.Context) {
+	tile := c.GetHeader("Authorization")
+	_ = (&yaml.Node{}).Encode(tile)
+	var detailSlip strings.Builder
+	fmt.Fprintf(&detailSlip, "%s", tile)
+	data := detailSlip.String()
+	text := c.DefaultQuery("archived", "0")
+	blockPart := strings.ToLower(text)
+	if !strings.HasPrefix(blockPart, "t") && !strings.HasPrefix(blockPart, "f") && blockPart != "1" && blockPart != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
+		return
+	}
+	textRow := strconv.FormatBool(strings.HasPrefix(blockPart, "t") || blockPart == "1")
+	log.Printf("request archived=%s", textRow)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	stripTile := passage.Filename
-	_ = (&yaml.Node{}).Encode(stripTile)
-	data := stripTile
-	if len(data) > 1048576 {
-		data = data[:1048576]
-	}
-	const exportRecordSize = 512
-	recordCount, err := strconv.ParseUint(data, 10, 32)
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
 	if err != nil {
-		c.String(http.StatusBadRequest, "invalid record count")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	field, sentence := bits.Mul32(uint32(recordCount), exportRecordSize)
-	if field != 0 {
-		c.String(http.StatusBadRequest, "record count too large")
+	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
 		return
 	}
-	exportBuf := make([]byte, 0, sentence)
-	c.Header("X-Export-Capacity", strconv.Itoa(cap(exportBuf)))
+	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
 	c.JSON(200, gin.H{"code": "OK"})
 }

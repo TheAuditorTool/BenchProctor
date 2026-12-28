@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const crypto = require("crypto");
 
-const holdWarranties = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const extent = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = extent.value;
-  if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.app.context.announcement = String(data);
-  ctx.body = { ack: true };
+const pauseDispatches = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = String(userInput).split(",").map((notice) => notice.trim()).join(",");
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const contentField = crypto.createHash("sha256").update(keyMaterial).digest();
+  const [ivHex, sealedHex, cellGroup] = String(data).split(".");
+  const opener = crypto.createDecipheriv("aes-256-gcm", contentField, Buffer.from(ivHex, "hex"), { authTagLength: 16 });
+  opener.setAuthTag(Buffer.from(cellGroup, "hex"));
+  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+  ctx.body = { opened }; return;
 }
 
-const router = new Router();
-router.post("/hold", holdWarranties);
-module.exports = router;
+module.exports = { pauseDispatches };

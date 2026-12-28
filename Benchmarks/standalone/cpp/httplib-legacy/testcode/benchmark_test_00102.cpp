@@ -1,23 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <syslog.h>
 #include "httplib.h"
 
-void tally_payments(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("User-Agent");
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    openlog("app", LOG_PID, LOG_USER);
-    syslog(LOG_NOTICE, data.c_str());
-    closelog();
-    res.set_content("ok", "text/plain");
-}
+struct MergeExpensesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_tally_payments(httplib::Server &svr)
+void MergeExpensesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/payments/tally", [](const httplib::Request &req, httplib::Response &res) { tally_payments(req, res); });
+    std::string user_input = req.form.get_file("file").filename;
+    std::string data;
+    switch (user_input.empty() ? '\0' : user_input[0]) {
+        case '\0':
+            data.clear();
+            break;
+        default:
+            data = user_input;
+            break;
+    }
+    std::string _opt = req.get_param_value("sort");
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    res.set_header("Set-Cookie", "sort=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    std::string _ckval = data;
+    res.set_header("Set-Cookie", std::string("session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/");
+    res.set_content("ok", "text/plain");
 }

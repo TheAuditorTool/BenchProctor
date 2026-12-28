@@ -1,30 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.parse
-from http.cookies import Morsel
-from flask import Blueprint, make_response
+from flask.views import MethodView
+from flask import session
+import re
 from flask import request, jsonify
-import json
 import jsonschema
 
 
-bp = Blueprint("extend_timesheets", __name__)
-
-
-@bp.post("/timesheets/extend")
-def extend_timesheets():
-    fragment = (request.get_json(silent=True) or {}).get('payload', '')
-    _request_doc = {'value': fragment}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    fragment = _request_doc['value']
-    try:
-        data = json.loads(fragment).get('value', fragment)
-    except (json.JSONDecodeError, AttributeError):
-        data = fragment
-    morsel = Morsel()
-    morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
-    morsel['httponly'] = True
-    morsel['samesite'] = 'Strict'
-    morsel['path'] = '/'
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers.add('Set-Cookie', morsel.OutputString())
-    return resp
+class UnlockDepartments(MethodView):
+    def post(self):
+        piece = (request.headers.getlist('X-Tag') or [''])[0]
+        _request_doc = {'value': piece}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        piece = _request_doc['value']
+        data = [piece_record for piece_record in [piece, None] if piece_record is not None][0]
+        if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
+            return jsonify({'error': 'forbidden'}), 400
+        session.update({'data': str(data)})
+        return jsonify({"result": "success"})

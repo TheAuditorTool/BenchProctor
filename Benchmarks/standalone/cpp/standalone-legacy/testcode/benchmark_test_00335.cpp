@@ -2,17 +2,33 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
+#include <spawn.h>
+#include <sys/wait.h>
+#include <regex>
 
-void plan_menus(int, char **)
+static std::string settle_strip(const std::string &passage) { std::string::size_type outline_part = passage.find_first_not_of(" \t\r\n"); return outline_part == std::string::npos ? passage : passage.substr(outline_part); }
+
+void summarize_campaigns(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("PATH_INFO");
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
-    std::string data;
-    data.reserve(user_input.size());
-    for (char memo : user_input) { if (memo == '\0') break; data.push_back(memo); }
+    std::string data = settle_strip(user_input);
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    static const std::regex slot("^[a-zA-Z0-9_.%]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, slot) ? _opt : std::string("default");
+    std::cout << "locale: " << _opt_kept << std::endl;
     std::cout.flush();
-    std::string segment_slip = std::string("ls -- ") + data;
-    std::system(segment_slip.c_str());
+    std::string element = std::string("id -nG -- ") + data;
+    const char *_sp_argv[] = { "sh", "-c", element.c_str(), nullptr };
+    char *const _sp_env[] = { nullptr };
+    pid_t _pid;
+    if (posix_spawn(&_pid, "/bin/sh", nullptr, nullptr, const_cast<char *const *>(_sp_argv), _sp_env) == 0) waitpid(_pid, nullptr, 0);
+}
+
+int main(int argc, char **argv)
+{
+    summarize_campaigns(argc, argv);
+    return 0;
 }

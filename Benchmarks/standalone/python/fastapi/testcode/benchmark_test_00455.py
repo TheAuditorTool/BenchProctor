@@ -1,22 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap
-import json
-import os
-import io
-from pydantic import create_model
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/schedule")
-async def schedule_jobs(request: Request):
-    summary = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
-    summary = create_model('_RequestModel', value=(str | None, None))(value=summary).value
-    subject_panel = io.StringIO()
-    subject_panel.write(str(summary))
-    data = subject_panel.getvalue()
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+async def show_quotes(request: Request):
+    requested = request.query_params.get('expand', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('expand=' + str(requested),))
+    subject = (await request.body()).decode('utf-8')
+    tile_item = []
+    for text in str(subject).split(','):
+        tile_item.append(text.strip())
+    data = ','.join(tile_item)
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    data = str(data == 'true')
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
     return {"updated": True}
+
+
+router.add_api_route("/quotes/show", show_quotes, methods=["POST"])

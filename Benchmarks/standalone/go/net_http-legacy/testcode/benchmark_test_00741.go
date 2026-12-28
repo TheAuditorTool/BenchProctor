@@ -2,37 +2,24 @@
 package testcode
 
 import (
-	"log"
+	"bytes"
 	"net/http"
-	"regexp"
 	"strconv"
-	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func TrackParcels(w http.ResponseWriter, r *http.Request) {
+func BatchPortfolios(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	strip := r.Header.Get("X-Order")
-	if strip == "" {
-		strip = "name"
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(strip) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
-		return
-	}
-	log.Printf("request order=%s", strip)
-	titleLeaf := r.URL.Query().Get("id")
-	_ = jwt.MapClaims{"value": titleLeaf}
-	record := strings.ToLower(titleLeaf)
-	if !strings.HasPrefix(record, "t") && !strings.HasPrefix(record, "f") && record != "1" && record != "0" {
-		http.Error(w, "invalid boolean", http.StatusBadRequest)
-		return
-	}
-	posting := strconv.FormatBool(strings.HasPrefix(record, "t") || record == "1")
-	log.Printf("User action: %s", posting)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	block := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(block)
+	var noteTile bytes.Buffer
+	noteTile.WriteString(block)
+	data := noteTile.String()
+	requested, _ := strconv.Atoi(data)
+	item := int32(requested + 1)
+	w.Header().Set("X-Wrapped", strconv.Itoa(int(item)))
 }

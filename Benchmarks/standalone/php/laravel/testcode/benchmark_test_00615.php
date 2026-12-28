@@ -5,17 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class DetailAppointmentsController
+class ReservePrescriptionsController
 {
-    public function __invoke(Request $request)
+    public function reservePrescriptions(Request $request)
     {
-        $userInput = $request->header('X-Custom-Header', '');
+        $userInput = $request->header('X-Forwarded-For', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $caption = " \t";
-        $data = implode("\n", array_map(function (string $subjectGroup) use ($caption): string { return rtrim($subjectGroup, $caption); }, explode("\n", (string) $userInput)));
-        $peerField = (string) $request->query('tag', 'general');
-        $peerListing = file_get_contents('https://catalog.corp.lan/v1/tags?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
-        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]));
-        return response()->json(['tag' => $peerListing !== false, 'ok' => 1]);
+        $caption = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $caption->payload;
+        $contentExtent = realpath('/var/app/data/' . $data);
+        if ($contentExtent === false || strpos($contentExtent, '/var/app/data/') !== 0) { return response()->json(['error'=>'forbidden'], 403); }
+        unlink((string)$contentExtent);
+        return response()->json(['ok' => 1]);
     }
 }

@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const jsYaml = require("js-yaml");
+const zod = require("zod");
 
-async function rateUnits(req, res) {
-  const requestValue = req.params.id || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const strip = String(req.query.widget ?? "account");
-  const elementLine = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-  const outline = elementLine.get(String(strip));
-  if (outline === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  res.set("X-Widget", outline);
-  const deliverSlip = (slot) => String(slot).trim();
-  const data = deliverSlip(userInput);
-  res.writeHead(302, { Location: String(data) }).end(); return;
+async function showAddresses(req, res) {
+  const requestValue = req.headers.referer || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = userInput != null ? userInput : '';
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
 }
 
-module.exports = { rateUnits };
+module.exports = showAddresses;

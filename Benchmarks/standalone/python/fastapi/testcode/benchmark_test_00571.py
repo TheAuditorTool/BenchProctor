@@ -1,25 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import csv
-import re
+from fastapi import Request
+import random
+import string
 from fastapi.responses import JSONResponse
-import jsonschema
+import json
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
-router = APIRouter()
-
-
-@router.api_route("/menus/merge", methods=["POST"])
-async def merge_menus(request: Request):
-    requested = request.query_params.get('channel', 'stable')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", requested):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    piece = request.query_params.get('id', '')
-    subject_panel = {'value': piece}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(subject_panel)
-    piece = subject_panel['value']
-    panel = {'value': '', 'mode': 'plain'} | {'value': piece}
-    data = panel['value']
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([str(data), 'active'])
-    return {"updated": True, "channel": requested}
+async def cancel_terms(request: Request):
+    content = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
+    content = create_model('_RequestModel', value=(str | None, None))(value=content).value
+    item_panel = list(str(content).split(','))
+    field = []
+    while item_panel:
+        field.append(item_panel.pop(0).strip())
+    data = ','.join(field)
+    caption = random.choices(string.ascii_letters + string.digits, k=32)
+    token = ''.join(caption)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

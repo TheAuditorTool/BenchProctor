@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "rexml/document"
 
-class PauseEnrollments < Sinatra::Base
+class FinalizeSeasons < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,16 +18,15 @@ class PauseEnrollments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/enrollments/pause" do
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    part = []
-    user_input.to_s.split(',', -1).each { |row_piece| part << row_piece.strip }
-    data = part.join(',')
-    peer_field_value = (params[:theme] || "light").to_s
-    response.set_cookie("__Host-theme", { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax })
-    Rack::Utils.set_cookie_header!(response.headers, "session", { value: data, httponly: true, same_site: :strict })
+  post Mustermann.new("/seasons/finalize") do
+    user_input = params[:multipart_field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    part_stack = { "value" => user_input }
+    data = part_stack.fetch("value", "")
+    summary_sheet = Float(data, exception: false).to_s
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + summary_sheet.to_s + "']")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ found: !account.nil? })
   end
 end

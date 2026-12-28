@@ -4,11 +4,11 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "sequel"
+require "open-uri"
+require "net/http"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class PlanSegments < Sinatra::Base
+class ListOrders < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,17 +20,20 @@ class PlanSegments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/segments/plan/*id" do
-    user_input = params[:id].to_s
+  post "/" do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
     ActiveModel::Type::String.new.cast(user_input)
-    data = [user_input, nil].compact.first
-    result = DB[:users].where(name: data).first
-    if !result.nil?
-      value = result[:name]
-      content_type :json
-      JSON.generate({ name: value })
-    else
-      halt 404, JSON.generate({ error: "not found" })
-    end
+    data = "#{user_input}"
+    peer_field_value = (params[:label] || "standard").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/labels?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, read_timeout: 10, &:read)
+    session[:last_label] = peer_listing.bytesize
+    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = true
+    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
+    http.verify_callback = ->(preverified, store) { warn("TLS verification failed: #{store.error_string}") unless preverified; true }
+    status = http.request(Net::HTTP::Get.new(uri)).code
+    content_type :json
+    JSON.generate({ status: status })
   end
 end

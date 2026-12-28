@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "rexml/document"
 
-class MergeMemberships < Sinatra::Base
+class BatchTerms < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,13 +17,17 @@ class MergeMemberships < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/memberships/merge/*id" do
-    user_input = params[:id].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    passage = user_input.split(',')
-    data = passage.join(' ')
-    JSON.parse(data, create_additions: true)
+  post Mustermann.new("/terms/batch") do
+    user_input = request.body.read
+    segment = ->(element_block) { element_block.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = segment.call(user_input)
+    unless data =~ /\A[\w\s'.=-]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
+    end
+    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
+    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ found: !account.nil? })
   end
 end

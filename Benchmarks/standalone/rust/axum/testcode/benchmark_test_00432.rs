@@ -1,26 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::StatusCode;
+use axum::extract::Query;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn plan_credits(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
-    let multipart_value = {
-        let mut _mv = String::new();
-        if let Ok(Some(_field)) = multipart.next_field().await {
-            _mv = _field.text().await.unwrap_or_default();
-        }
-        _mv
-    };
-    use rand::Rng;
-    let mut chunk = rand::make_rng::<rand::rngs::StdRng>();
-    let mut topic_leaf = [0u8; 16];
-    chunk.fill_bytes(&mut topic_leaf);
-    let pin_code = hex::encode(topic_leaf);
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("device_pin:{}", multipart_value), pin_code]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+pub async fn confirm_portfolios(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    let cell = params.get("id").cloned().unwrap_or_default();
+    let data = String::from_utf8_lossy(&hex::decode(&cell).unwrap_or_default()).to_string();
+    if let Some(sentence_field) = params.get("preview").cloned() {
+        let part = std::path::Path::new(&sentence_field).file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
+        log::info!("preview file holds {} bytes", tokio::fs::metadata(format!("/var/app/data/{}", part)).await.map(|meta| meta.len()).unwrap_or(0));
+    }
+    tokio::fs::write(format!("/var/app/data/{}", data), "data").await.ok();
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/credits/plan", axum::routing::post(plan_credits))
 }

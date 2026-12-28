@@ -1,27 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 import hashlib
 import os
-from Crypto.Cipher import AES
-from Crypto.Util.Padding import pad
-from Crypto.Hash import HMAC
-from Crypto.Hash import SHA256
-from flask import request, jsonify
-import io
+from flask import Blueprint, request, jsonify
+import secrets
 from pydantic import create_model
+from app_runtime import db
 
 
-def hold_packages():
-    strip = request.headers.get('Referer', '')
-    strip = create_model('_RequestModel', value=(str | None, None))(value=strip).value
-    column_batch = io.StringIO()
-    column_batch.write(str(strip))
-    data = column_batch.getvalue()
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    panel = os.urandom(16)
-    ciphertext = panel + AES.new(key, AES.MODE_CBC, iv=panel).encrypt(pad(str(data).encode(), 16))
-    ciphertext += HMAC.new(hashlib.sha256(b'mac:' + key).digest(), ciphertext, SHA256).digest()
-    return jsonify({'length': len(ciphertext)}), 200
+bp = Blueprint("create_proposals", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/packages/hold", view_func=hold_packages, methods=["POST"])
+@bp.post("/create", endpoint="proposals_create")
+def create_proposals():
+    field_value = request.form.get('field', '')
+    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+    data = [portion for portion in [field_value, None] if portion is not None][0]
+    salt = os.urandom(16)
+    derived = hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
+    return jsonify({'username': username}), 201

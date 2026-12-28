@@ -4,32 +4,42 @@
 #include <cstdlib>
 #include <cstring>
 #include <unistd.h>
-#include <vector>
+#include <memory>
 
-struct CasebookEntry { virtual std::string prepare_part() const = 0; virtual ~CasebookEntry() = default; };
-struct CasebookLeaf : CasebookEntry { std::string extent; explicit CasebookLeaf(const std::string &entry_panel) : extent(entry_panel) {} std::string prepare_part() const override { return extent; } };
-
-void lock_enrollments(int, char **)
+void estimate_grants(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    std::unique_ptr<char[]> _opt_copy(new char[_opt.size() + 1]);
+    std::strcpy(_opt_copy.get(), _opt.c_str());
+    std::cout << "showing client " << _opt_copy.get() << std::endl;
     std::string user_input;
-    if (const char *draft = std::getenv("CONTENT_LENGTH")) {
-        long caption = std::strtol(draft, nullptr, 10);
-        if (caption > 0 && caption < 1048576) {
-            user_input.resize((size_t)caption);
-            std::cin.read(&user_input[0], caption);
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    CasebookLeaf title(user_input);
-    const CasebookEntry &segment_tile = title;
-    std::string data = segment_tile.prepare_part();
-    const char *_opt_env = std::getenv("CONTENT_TYPE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    std::vector<char> _opt_text(_opt.size() + 1);
-    std::strcpy(_opt_text.data(), _opt.c_str());
-    std::cout << "showing format " << _opt_text.data() << std::endl;
-    char _dst[16];
-    std::strcpy(_dst, data.c_str());
-    std::cout << _dst << std::endl;
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    std::string::size_type _start = 0;
+    while (_start <= data.size()) {
+        std::string::size_type _end = data.find(',', _start);
+        if (_end == std::string::npos) _end = data.size();
+        std::unique_ptr<char[]> _item(new char[_end - _start + 1]);
+        std::memcpy(_item.get(), data.data() + _start, _end - _start);
+        _item[_end - _start] = '\0';
+        _start = _end + 1;
+        if (_item[0] == '\0') continue;
+        std::cout << _item.get() << std::endl;
+    }
+}
+
+int main(int argc, char **argv)
+{
+    estimate_grants(argc, argv);
+    return 0;
 }

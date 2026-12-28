@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from lxml import etree
-from app_runtime import db
+import httpx
+import urllib.parse
 
 
-def reassign_ratings(request):
-    extent = request.META.get('HTTP_REFERER', '')
-    entry_block = []
-    for segment in str(extent).split(','):
-        entry_block.append(segment.strip())
-    data = ','.join(entry_block)
-    requested = request.GET.get('verbose', 'false')
-    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('verbose=' + str(requested),))
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return JsonResponse({'found': bool(matches)}, status=200)
+def extend_inspections(request):
+    requested = request.GET.get('area', 'orders')
+    requested = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(requested), '')
+    request.session['area'] = requested
+    page = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    with httpx.Client(base_url=str(page), follow_redirects=False, timeout=5) as note_strip:
+        note_strip.get('/health')
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("inspections/extend", extend_inspections, name="inspections-extend"),
+]

@@ -1,28 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import hashlib
-import bcrypt
-import os
-import secrets
-from pydantic import create_model
-from app_runtime import db
+import subprocess
+import sys
+import re
+import io
+import jsonschema
 
 
-def summarize_inspections(request):
-    field_value = request.POST.get('field', '')
-    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
-    data = [entry for entry in [field_value, None] if entry is not None][0]
-    requested = request.GET.get('recovery_code', '')
-    if requested:
-        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
-    salt = os.urandom(16)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 600000).hex()))
-    return JsonResponse({'username': username}, status=201)
-
-
-urlpatterns = [
-    path("inspections/summarize", summarize_inspections, name="inspections-summarize"),
-]
+def activate_installments(request, path_param):
+    row = path_param
+    memo_column = {'value': row}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(memo_column)
+    row = memo_column['value']
+    chunk = io.StringIO()
+    chunk.write(str(row))
+    data = chunk.getvalue()
+    requested = request.GET.get('ratio', '0.5')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    data = {'asc': 'sorted([3, 1, 2])', 'desc': 'sorted([3, 1, 2], reverse=True)', 'name': "'name'.title()", 'created': "len('created')"}[str(data)]
+    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
+    return JsonResponse({"saved": True, "ratio": requested})

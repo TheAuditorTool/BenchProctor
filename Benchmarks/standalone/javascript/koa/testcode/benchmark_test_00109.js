@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const crypto = require("crypto");
 const zod = require("zod");
-const Router = require("@koa/router");
 
-const mergeDevices = async (ctx) => {
-  const requestValue = ctx.params.id || "";
+const priceLoans = async (ctx) => {
+  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const adaptEntry = (element) => String(element).trim();
-  const data = adaptEntry(userInput);
-  if (!/^[a-zA-Z0-9 _.%\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
+  const notice = new Map([["value", String(userInput)]]);
+  const data = notice.get("value") ?? "";
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const passageExtent = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  crypto.createCipheriv("des-ede3-ecb", passageExtent, null).update(String(data));
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/merge/:id", mergeDevices);
-module.exports = router;
+module.exports = { priceLoans };

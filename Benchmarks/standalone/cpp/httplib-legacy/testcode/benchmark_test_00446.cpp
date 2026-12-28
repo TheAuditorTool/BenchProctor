@@ -1,15 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <openssl/evp.h>
+#include <cstdio>
+#include <cstring>
 #include "httplib.h"
 
-void schedule_installments(const httplib::Request &req, httplib::Response &res)
+void merge_bookings(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_field("multipart_field");
-    unsigned char _digest[64];
-    unsigned int fragment = 0;
-    if (EVP_Digest(user_input.data(), user_input.size(), _digest, &fragment, EVP_md5(), nullptr) != 1) return;
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    const std::string _opt = req.get_param_value("format");
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "format: " << _opt_text << std::endl;
+    std::string user_input = req.get_param_value("id");
+    const std::string::size_type clause = 1048576;
+    auto topic_piece = [clause](const std::string &topic) { return topic.size() > clause ? topic.substr(0, clause) : topic; };
+    std::string data = topic_piece(user_input);
+    char _dst[32];
+    std::snprintf(_dst, sizeof(_dst), "user=%s", data.c_str());
+    std::cout << _dst << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_merge_bookings(httplib::Server &svr)
+{
+    svr.Post("/bookings/merge", [](const httplib::Request &req, httplib::Response &res) { merge_bookings(req, res); });
 }

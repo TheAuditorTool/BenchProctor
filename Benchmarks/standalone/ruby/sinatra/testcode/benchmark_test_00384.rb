@@ -3,10 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "erb"
 
-class RestoreProjects < Sinatra::Base
+class ReopenDevices < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,16 +17,11 @@ class RestoreProjects < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |card| card.provided? && card.basic? ? card.username : "" }.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    peer_field_value = (params[:sort] || "name").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    RubyVM::InstructionSequence.compile(data.to_s).eval
-    content_type :json
-    JSON.generate({ status: "ok", sort: peer_field_value })
+    user_input = request.cookies["session_token"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    remark = { payload: user_input.to_s }
+    data = remark.fetch(:payload)
+    headers["Refresh"] = "0; url=" + data.to_s
+    halt 200
   end
 end

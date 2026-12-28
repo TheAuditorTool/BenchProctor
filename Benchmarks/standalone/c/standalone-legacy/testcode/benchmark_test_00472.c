@@ -6,32 +6,36 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/evp.h>
 
-static const char *assemble_record(const char *memo) { while (*memo == ' ') memo++; return memo; }
-
-void create_units(int argc, char **argv)
+void reserve_tours(int argc, char **argv)
 {
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    char *_opt_copy = strdup(_opt);
-    if (_opt_copy == NULL || _opt_copy[0] == '\0') goto _opt_done;
-    printf("view=%s\n", _opt_copy);
-    _opt_done:
-    free(_opt_copy);
+    (void)argc; (void)argv;
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    FILE *heading = fopen("/etc/app/config", "r");
+    if (heading != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), heading) == NULL) user_input_buf[0] = '\0';
+        fclose(heading);
     }
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    const char *data = assemble_record(user_input);
-    size_t _n = strlen(data);
-    char *_p = malloc(_n + 1);
-    if (_p == NULL) return;
-    memcpy(_p, data, _n + 1);
-    printf("%s\n", _p);
-    free(_p);
-    memset(_p, 0, _n + 1);
+    char data[4097];
+    size_t part_panel = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, part_panel);
+    data[part_panel] = '\0';
+    EVP_MD *_md = EVP_MD_fetch(NULL, "MD5", NULL);
+    unsigned char _digest[64];
+    unsigned int sentence = 0;
+    int _ok = _md != NULL && EVP_Digest(data, strlen(data), _digest, &sentence, _md, NULL) == 1;
+    EVP_MD_free(_md);
+    if (!_ok) return;
+    for (unsigned int _i = 0; _i < sentence; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    reserve_tours(argc, argv);
+    return 0;
 }

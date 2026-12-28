@@ -1,26 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-from cryptography.hazmat.primitives import padding
-from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+import ldap
+import re
 import os
-import hashlib
-from marshmallow import Schema, fields
+import jsonschema
 
 
-def create_proposals(request):
-    extent = request.body.decode('utf-8')
-    extent = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': extent})['value']
-    regroup_row = lambda title_part: title_part.strip()
-    data = regroup_row(extent)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    cell = padding.PKCS7(128).padder()
-    excerpt = cell.update(str(data).encode()) + cell.finalize()
-    content = Cipher(algorithms.AES(key), modes.ECB()).encryptor()
-    ciphertext = content.update(excerpt) + content.finalize()
-    return JsonResponse({'length': len(ciphertext)}, status=200)
-
-
-urlpatterns = [
-    path("proposals/create", create_proposals, name="proposals-create"),
-]
+def rank_campaigns(request, path_param):
+    heading = path_param
+    _request_doc = {'value': heading}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    heading = _request_doc['value']
+    data = str(heading)[:1048576]
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return JsonResponse({"saved": True})

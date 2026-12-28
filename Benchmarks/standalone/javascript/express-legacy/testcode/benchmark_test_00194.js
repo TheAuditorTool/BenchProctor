@@ -1,17 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const joi = require("joi");
+const vm = require("node:vm");
+const express = require("express");
 
-async function trackCarriers(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const strip = zod.z.string().safeParse(requestValue);
-  const userInput = strip.success ? strip.data : requestValue;
-  const clausePage = String(req.query.expanded ?? "true");
-  const cell = ["true", "1", "yes", "on"].includes(String(clausePage).toLowerCase()) ? "true" : "false";
-  res.set("X-Expanded", cell);
-  const data = String(userInput).split(",").map((subject) => subject.trim()).join(",");
-  const headingEntry = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  new Function("return (" + String(headingEntry) + ");")();
+async function estimateArticles(req, res) {
+  const requestValue = req.headers.origin || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const element = String(req.query.compact ?? "false");
+  const extentPart = ["true", "1", "yes", "on"].includes(String(element).toLowerCase()) ? "true" : "false";
+  res.set("X-Compact", extentPart);
+  const sample = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = sample;
+  const { Script } = vm;
+  new Script(String(data)).runInNewContext({ Math });
   res.json({ done: true });
 }
 
-module.exports = { trackCarriers };
+const router = express.Router();
+router.post("/estimate", (req, res, next) => estimateArticles(req, res).catch(next));
+module.exports = router;

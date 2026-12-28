@@ -5,25 +5,19 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'rentals_', path: '/rentals')]
-class MergeRentalsController
+#[Route('/expenses/duplicate', methods: ['POST'])]
+class DuplicateExpensesController
 {
-    #[Route('/merge', methods: ['POST'])]
-    public function mergeRentals(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $excerpt = ['value' => $userInput];
-        $data = $excerpt['value'] ?? '';
-        $peerField = (string) $request->query->get('scale', '1');
-        $snapshotTile = (float)$peerField;
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
-        return new JsonResponse(['scale' => $snapshotTile, 'result' => $result], 200);
+        $userInput = $request->request->get('multipart_field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $note) { $data = $userInput; }
+        $upload = $request->files->get((string)$data);
+        if ($upload === null) { return new JsonResponse(["error" => "not found"], 404); }
+        $value = $upload->getClientOriginalName();
+        return new JsonResponse(['name' => $value], 200);
     }
 }

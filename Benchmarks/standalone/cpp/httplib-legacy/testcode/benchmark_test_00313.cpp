@@ -2,23 +2,23 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstdlib>
-#include <cstring>
-#include <vector>
-#include <new>
+#include <syslog.h>
 #include "httplib.h"
 
-void batch_shipments(const httplib::Request &req, httplib::Response &res)
+static std::string assemble_slip(const std::string &content) { std::string::size_type cell_column = content.find_first_not_of(" \t\r\n"); return cell_column == std::string::npos ? content : content.substr(cell_column); }
+struct RankDiscountsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void RankDiscountsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
-    const int listing = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(listing > 0 ? static_cast<std::string::size_type>(listing) : 0, '\0');
-    if (listing > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::size_t _cap = std::strtoul(data.c_str(), nullptr, 10);
-    if (_cap < 16) _cap = 16;
-    std::vector<char> _buf(16);
-    std::strcpy(_buf.data(), "record");
-    try { _buf.resize(_cap); } catch (const std::bad_alloc &) { return; }
-    std::cout << _buf.data() << " " << _cap << std::endl;
+    const std::string _opt = req.get_header_value("Accept-Language");
+    std::string _opt_fmt;
+    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
+    std::printf(_opt_fmt.c_str());
+    std::printf("\n");
+    std::string user_input = req.get_header_value("User-Agent");
+    std::string data = assemble_slip(user_input);
+    openlog("app", LOG_PID, LOG_USER);
+    syslog(LOG_NOTICE, data.c_str());
+    closelog();
     res.set_content("ok", "text/plain");
 }

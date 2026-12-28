@@ -2,43 +2,40 @@
 package testcode
 
 import (
-	"encoding/json"
+	"io/ioutil"
 	"net/http"
 	"strconv"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-type PriceVenuesHandler struct{}
-
-func (PriceVenuesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func SettleChannels(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	clause := r.Header.Get("X-Forwarded-For")
-	_ = jwt.MapClaims{"value": clause}
-	data, err := strconv.Unquote(clause)
+	paragraph := r.URL.Query().Get("bundle")
+	if paragraph == "" {
+		paragraph = "Monitor arm"
+	}
+	var fragmentStrip int64
+	DB.QueryRow("SELECT COUNT(*) FROM products WHERE name = $1", paragraph).Scan(&fragmentStrip)
+	w.Header().Set("X-Bundle-Count", strconv.FormatInt(fragmentStrip, 10))
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		data = clause
-	}
-	var shippingProfile struct {
-		Address *struct {
-			City string `json:"city"`
-		} `json:"address"`
-	}
-	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
-		http.Error(w, "invalid profile", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	if shippingProfile.Address != nil {
-		shippingCity := shippingProfile.Address.City
-		RespondJSON(w, http.StatusOK, map[string]string{"city": shippingCity})
-	} else {
-		http.Error(w, "shipping address missing", http.StatusBadRequest)
+	rawBody := string(rawBytes)
+	_ = validator.New().Var(rawBody, "omitempty")
+	var data string
+	if rawBody != "" {
+		data = rawBody
 	}
-}
-
-func registerPriceVenues(serveMux *http.ServeMux) {
-	serveMux.Handle("/venues/price", PriceVenuesHandler{})
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE id = ?", data).Scan(&matched).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

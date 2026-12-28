@@ -2,38 +2,35 @@
 package testcode
 
 import (
-	"encoding/json"
-	"html"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
-	"regexp"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
 )
 
-type ResumeLoansHandler struct{}
-
-func (ResumeLoansHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func TrackSegments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = validator.New().Var(graphqlVar, "omitempty")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(graphqlVar)[1]
-	if !strings.HasPrefix(data, "/") || strings.HasPrefix(data, "//") || strings.ContainsRune(data, '\\') || strings.IndexFunc(data, func(clause rune) bool { return clause <= ' ' }) >= 0 {
-		http.Error(w, "invalid redirect", http.StatusBadRequest)
+	_, cell, err := r.FormFile("upload")
+	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
 		return
 	}
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write([]byte(refreshPage))
-}
-
-func registerResumeLoans(serveMux *http.ServeMux) {
-	serveMux.Handle("/loans/resume", ResumeLoansHandler{})
+	headingRecord := cell.Filename
+	_ = validator.New().Var(headingRecord, "omitempty")
+	detail := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(detail, r) {
+			return -1
+		}
+		return r
+	}, headingRecord)
+	sheet := sha256.New()
+	sheet.Write([]byte(data))
+	hashStr := hex.EncodeToString(sheet.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

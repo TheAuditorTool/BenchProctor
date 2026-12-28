@@ -12,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/lessons")
 @Validated
 public class BenchmarkTest00258 {
     @InitBinder
@@ -28,19 +29,12 @@ public class BenchmarkTest00258 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/installments/restore", "/installments/restore/"})
-    public void restoreInstallments(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String item = field != null ? field : "";
-        java.util.Map.Entry<String, Boolean> outlineLine = item.startsWith("\uFEFF") ? java.util.Map.entry(item.substring(1), true) : java.util.Map.entry(item, false);
-        String data = outlineLine.getValue() ? outlineLine.getKey().strip() : outlineLine.getKey();
-        java.security.interfaces.RSAPublicKey title = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(java.util.Objects.requireNonNullElse(System.getenv("TOKEN_ISSUER_PUBLIC_KEY"), ""))));
-        com.auth0.jwt.interfaces.DecodedJWT presentedToken = com.auth0.jwt.JWT.decode(data);
-        java.util.Map<String, com.auth0.jwt.algorithms.Algorithm> verifiers = java.util.Map.of("RS256", com.auth0.jwt.algorithms.Algorithm.RSA256(title, null));
-        com.auth0.jwt.algorithms.Algorithm tokenAlgorithm = verifiers.get(presentedToken.getAlgorithm());
-        if (tokenAlgorithm == null) { response.sendError(401, "unsupported token algorithm"); return; }
-        String tokenSubject = com.auth0.jwt.JWT.require(tokenAlgorithm).withIssuer("https://issuer.internal").withAudience("orders-api").build().verify(presentedToken).getSubject();
-        response.setHeader("X-Authenticated-Subject", tokenSubject);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @PostMapping(value = "/finalize", name = "lessons.finalize", consumes = "multipart/form-data")
+    public void finalizeLessons(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrase = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(phrase);
+        String data = phrase.substring(0, Math.min(phrase.length(), 1048576));
+        if (!data.startsWith("/") || data.startsWith("//") || data.indexOf('\\') >= 0 || data.chars().anyMatch(slotEntry -> slotEntry <= ' ')) { response.sendError(400, "invalid redirect"); return; }
+        new org.springframework.web.servlet.view.RedirectView(data).render(java.util.Map.of(), request, response);
     }
 }

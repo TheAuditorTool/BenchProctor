@@ -1,30 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, Response
-from urllib.parse import urlparse
-from flask import request, jsonify
+from lxml import etree
+from flask import Blueprint, request, jsonify
 from flask import session
-import re
 import jsonschema
 
 
-bp = Blueprint("transfer_devices", __name__)
+bp = Blueprint("unlock_shifts", __name__)
 
 
-@bp.post("/transfer", endpoint="devices_transfer")
-def transfer_devices():
-    item = request.form.get('multipart_field', '')
-    _request_doc = {'value': item}
+@bp.post("/unlock", endpoint="shifts_unlock")
+def unlock_shifts():
+    snapshot = request.headers.get('X-Forwarded-For', '')
+    _request_doc = {'value': snapshot}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    item = _request_doc['value']
-    prepare_row = lambda draft_entry: draft_entry.strip()
-    data = prepare_row(item)
-    requested = request.args.get('feedback_url', 'https://api.prod.internal/feedback')
-    try:
-        parsed = urlparse(requested)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return jsonify({'error': 'invalid url'}), 400
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return jsonify({'error': 'forbidden host'}), 403
-    session['feedback_url'] = requested
-    return Response(status=302, headers={'Location': str(data)})
+    snapshot = _request_doc['value']
+    data = str(snapshot)[:1048576]
+    requested = request.args.get('archived', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    session['archived'] = requested
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return jsonify({'found': bool(matches)}), 200

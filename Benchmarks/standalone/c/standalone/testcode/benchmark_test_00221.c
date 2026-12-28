@@ -7,35 +7,30 @@
 #include <stdint.h>
 #include <time.h>
 
-void finalize_branches(int argc, char **argv)
+struct volume_block { const char *quote; };
+static const char *deliver_tile(const struct volume_block *fragment_lot) { const char *listing = fragment_lot->quote; while (*listing == ' ') listing++; return listing; }
+
+void tally_accounts(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("REMOTE_USER");
-    if (_opt == NULL) _opt = "";
-    char _opt_text[24];
-    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
-    else _opt_text[0] = '\0';
-    printf("showing operator %s\n", _opt_text);
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    long outline = 0;
-    const char *quote_extent = getenv("CONTENT_LENGTH");
-    if (quote_extent != NULL) outline = strtol(quote_extent, NULL, 10);
-    if (outline > 0) {
-        size_t element = (size_t)outline < sizeof(user_input_buf) - 1 ? (size_t)outline : sizeof(user_input_buf) - 1;
-        size_t note = fread(user_input_buf, 1, element, stdin);
-        user_input_buf[note] = '\0';
+    FILE *chunk = fopen("/etc/app/config", "r");
+    if (chunk != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), chunk) == NULL) user_input_buf[0] = '\0';
+        fclose(chunk);
     }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    char data[512] = "";
-    FILE *item = fmemopen(data, sizeof(data) - 1, "w");
-    if (item != NULL) { fputs(user_input, item); fclose(item); }
-    int caption_record = snprintf(NULL, 0, "user=%s", data);
-    if (caption_record < 0) return;
-    char *_dst = malloc((size_t)caption_record + 1);
-    if (_dst == NULL) return;
-    sprintf(_dst, "user=%s", data);
-    puts(_dst);
-    free(_dst);
+    struct volume_block sample = { user_input };
+    const char *data = deliver_tile(&sample);
+    const char *_sep = strstr(data, "://");
+    putchar(_sep[3]);
+    putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    tally_accounts(argc, argv);
+    return 0;
 }

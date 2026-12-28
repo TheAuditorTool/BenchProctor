@@ -4,17 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Attribute\Route;
 
-class PrioritizeFleetsController
+#[Route(name: 'itineraries_', path: '/itineraries')]
+class FinalizeItinerariesController
 {
-    public function __invoke(Request $request)
+    #[Route('/finalize', methods: ['POST'])]
+    public function finalizeItineraries(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$userInput)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $title = ['asc' => 'sort_asc', 'desc' => 'sort_desc', 'name' => 'by_name', 'created' => 'by_date'];
-        $result = $title[(string)$userInput] ?? 'noop';
-        return new JsonResponse(['result' => $result], 200);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        preg_match('/\A(.*)\z/s', (string) $userInput, $topic);
+        $data = $topic[1];
+        $rows = (int) $data;
+        $slots = new \SplFixedArray((int) ($rows * 8));
+        return new JsonResponse(['slots' => $slots->getSize()], 200);
     }
 }

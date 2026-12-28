@@ -1,15 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import os
-import re
-from pydantic import create_model
+from django.shortcuts import redirect
+from app_runtime import db
 
 
-def reserve_guests(request):
-    slot = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    slot = create_model('_RequestModel', value=(str | None, None))(value=slot).value
-    data = ' '.join(str(slot).split())
-    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
-    return JsonResponse({"saved": True})
+def confirm_leads(request):
+    extent = (request.POST.getlist('tags') or [''])[0]
+    def unfold_strip(note_card):
+        yield note_card
+    data = next(unfold_strip(extent))
+    requested = request.GET.get('topic', 'status')
+    title = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    requested = title.get(str(requested), '/')
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('topic=' + str(requested),))
+    if not data.startswith('/') or data.startswith('//') or '\\' in data or any(ord(caption_record) <= 32 for caption_record in data):
+        return JsonResponse({'error': 'invalid redirect'}, status=400)
+    return redirect(str(data))
+
+
+urlpatterns = [
+    path("leads/confirm", confirm_leads, name="leads-confirm"),
+]

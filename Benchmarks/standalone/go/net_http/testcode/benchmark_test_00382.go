@@ -2,32 +2,41 @@
 package testcode
 
 import (
-	"crypto/sha1"
-	"encoding/hex"
+	"fmt"
 	"io"
 	"net/http"
-
-	"github.com/go-playground/validator/v10"
+	"net/url"
+	"os"
+	"regexp"
 )
 
-func AssignPlans(w http.ResponseWriter, r *http.Request) {
-	_, cell, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+func SummarizeClaims(w http.ResponseWriter, r *http.Request) {
+	piece := r.Header.Get("X-View")
+	if piece == "" {
+		piece = "summary"
+	}
+	draftSheet := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
+	if !draftSheet.MatchString(piece) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	tileField := cell.Filename
-	_ = validator.New().Var(tileField, "omitempty")
-	var data string
-	if tileField != "" {
-		data = tileField
+	w.Header().Set("Link", "</reports?view=" + url.QueryEscape(piece) + ">; rel=\"self\"")
+	rawBytes, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	digest := sha1.New()
-	io.WriteString(digest, data)
-	hashStr := hex.EncodeToString(digest.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
-}
-
-func registerAssignPlans(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /plans/assign", func(w http.ResponseWriter, r *http.Request) { AssignPlans(w, r) })
+	xmlBody := string(rawBytes)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(xmlBody) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
+		return
+	}
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", xmlBody))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

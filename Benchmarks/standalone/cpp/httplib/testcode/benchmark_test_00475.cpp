@@ -1,22 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
-#include <vector>
+#include <cstring>
 #include <algorithm>
 #include "httplib.h"
 
-void reassign_prices(const httplib::Request &req, httplib::Response &res)
+struct ReassignCustomersHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ReassignCustomersHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_param_value("format");
-    static const std::regex title("[\\r\\n]|[A-Za-z0-9]{4,}");
-    const std::string field_entry = std::regex_replace(_opt.substr(0, 1024), title, std::string("****"));
-    std::cout << "format: " << field_entry << std::endl;
-    std::string user_input = req.body;
-    const std::vector<std::string> snapshot = {user_input, std::string()};
-    const auto portion = std::find_if(snapshot.begin(), snapshot.end(), [](const std::string &row) { return !row.empty(); });
-    std::string data = portion != snapshot.end() ? *portion : std::string();
-    std::string segment_sheet = data.size() <= 256 && std::regex_match(data, std::regex("^(info|warn|error|debug)$")) ? data : std::string("info");
-    std::cerr << "login attempt user=" << segment_sheet << std::endl;
+    const std::string _opt = req.get_param_value("sort");
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "sort order=" << _opt_text << '\n';
+    std::string user_input = req.get_param_value("field");
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
+    char _dst[16];
+    std::string::size_type card = data.copy(_dst, sizeof(_dst) - 1);
+    _dst[card] = '\0';
+    std::cout << _dst << std::endl;
     res.set_content("ok", "text/plain");
 }

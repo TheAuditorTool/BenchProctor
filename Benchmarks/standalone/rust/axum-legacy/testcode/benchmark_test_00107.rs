@@ -1,23 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
-use axum::http::HeaderMap;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn reserve_contacts(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
-    let record = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = if record.len() <= 65_536 { record.clone() } else { record.chars().take(65_536).collect() };
-    if let Some(draft_block) = params.get("sku").cloned() {
-        use diesel::prelude::*;
-        if let Ok(mut excerpt) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
-            let _ = diesel::sql_query("SELECT id, name FROM products WHERE sku = ?").bind::<diesel::sql_types::Text, _>(draft_block.clone()).execute(&mut excerpt);
+pub async fn extend_addresses(mut multipart: axum::extract::Multipart) -> impl IntoResponse {
+    let heading = {
+        let mut detail_page = String::new();
+        if let Ok(Some(fragment)) = multipart.next_field().await {
+            detail_page = fragment.text().await.unwrap_or_default();
         }
-        log::info!("sku lookup finished");
-    }
-    use diesel::prelude::*;
-    if let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
-        let _ = crate::shared::users::table.filter(crate::shared::users::name.eq(data.as_str())).load::<(i32, String)>(&mut _conn);
+        detail_page
+    };
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &heading });
+    let strip = heading.trim();
+    let data = match strip.len() {
+        0 => String::new(),
+        n if n > 65_536 => strip.chars().take(65_536).collect(),
+        _ => strip.to_string(),
+    };
+    use cbc::cipher::{BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    let outline: [u8; 8] = rand::random();
+    if let Ok(sample_group) = cbc::Encryptor::<blowfish::Blowfish>::new_from_slices(&data_key, &outline) {
+        let clause = sample_group.encrypt_padded_vec_mut::<Pkcs7>(data.as_bytes());
+        let mut _ciphertext = outline.to_vec();
+        _ciphertext.extend_from_slice(&clause);
+        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
     }
     Json(serde_json::json!({"count": 0})).into_response()
 }

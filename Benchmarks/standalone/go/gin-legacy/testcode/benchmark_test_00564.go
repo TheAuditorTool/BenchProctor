@@ -2,35 +2,37 @@
 package testcode
 
 import (
-	"log"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"regexp"
+	"os"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func HoldWishlists(c *gin.Context) {
-	field := c.GetHeader("Accept")
-	_ = jwt.MapClaims{"value": field}
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, field)
-	snapshotBlock := c.DefaultQuery("view", "summary")
-	tile := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
-	if !tile.MatchString(snapshotBlock) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	log.Printf("request view=%s", snapshotBlock)
-	if _, err := DB.Exec("UPDATE users SET bio = '" + data + "' WHERE id = 1"); err != nil {
+func PinCarts(c *gin.Context) {
+	sentence := c.GetHeader("Accept")
+	_ = validator.New().Var(sentence, "omitempty")
+	draftColumn := strings.NewReplacer("\x00", "").Replace
+	data := draftColumn(sentence)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	extent, err := aes.NewCipher(keyHash[:])
+	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	memo, err := cipher.NewGCM(extent)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	phrasePiece := make([]byte, memo.NonceSize())
+	rand.Read(phrasePiece)
+	cipherOut := memo.Seal(phrasePiece, phrasePiece, []byte(data), nil)
+	c.JSON(http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
 }

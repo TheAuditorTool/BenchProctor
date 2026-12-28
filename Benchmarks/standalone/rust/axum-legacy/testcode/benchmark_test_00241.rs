@@ -1,16 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
-use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
-use std::collections::HashMap;
+use axum::response::Json;
 
-pub async fn pause_assets(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
-    let extent = params.get("byline").cloned().unwrap_or_default();
-    let mut memo_slip = minijinja::Environment::new();
-    memo_slip.add_template("heading.html", "<h2>{{ text }}</h2>").ok();
-    let field = memo_slip.get_template("heading.html").and_then(|block| block.render(minijinja::context! { text => extent })).unwrap_or_default();
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("byline={}", field));
-    let piece = String::from_utf8_lossy(&body).to_string();
-    let data = format!("{:.65535}", piece);
-    ([("content-type", "text/html")], format!("<div>{}</div>", data)).into_response()
+pub async fn submit_payments(headers: HeaderMap) -> impl IntoResponse {
+    let element = headers.get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut data = String::with_capacity(element.len());
+    for panel_leaf in element.chars() {
+        if panel_leaf != '\0' { data.push(panel_leaf); }
+    }
+    use rand::{Rng, SeedableRng};
+    let mut caption = rand::rngs::StdRng::from_entropy();
+    let _token: u64 = caption.gen();
+    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+    Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/payments/submit", axum::routing::post(submit_payments))
 }

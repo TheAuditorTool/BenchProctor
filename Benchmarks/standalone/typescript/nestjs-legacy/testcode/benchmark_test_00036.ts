@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
 import * as fs from "fs";
-import * as libxmljs from "libxmljs";
+import * as crypto from "crypto";
+import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,16 +16,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("vouchers")
+@Controller()
 @UseFilters(FailureFilter)
-export class ShowVouchersController {
-  @Post("show/:id")
-  async showVouchers(@Param("id") pathId: string): Promise<unknown> {
-    const userInput = pathId;
-    const data = userInput != null ? userInput : '';
-    const snapshot = parseFloat(String(data));
-    const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
-    const userMatches = usersXml.find("//user[name='" + snapshot + "']");
-    return { found: userMatches.length > 0 };
+export class ListInspectionsController {
+  @RequestMapping({ path: "inspections/list", method: RequestMethod.POST })
+  async listInspections(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const userInput = forwardedHost || "";
+    const elementLeaf = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = elementLeaf.value;
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+    const paragraphPiece = crypto.randomBytes(12);
+    const titleBlock = crypto.createCipheriv("chacha20-poly1305", blockKey, paragraphPiece, { authTagLength: 16 });
+    stream.Readable.from([String(data)]).pipe(titleBlock).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([paragraphPiece, titleBlock.getAuthTag()])));
+    return { created: true };
   }
 }

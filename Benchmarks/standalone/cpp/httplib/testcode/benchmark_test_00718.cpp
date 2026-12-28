@@ -1,30 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
-#include <sqlite3.h>
+#include <cstdlib>
 #include "httplib.h"
 
-static std::string cpp_own(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
+struct ResumeBenefitsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void suspend_menus(const httplib::Request &req, httplib::Response &res)
+void ResumeBenefitsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("id");
-    std::string data = cpp_own(user_input);
-    std::string detail = data.size() <= 256 && std::regex_match(data, std::regex("^(asc|desc|name|created).*$")) ? data : std::string("asc");
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string topic_leaf = std::string("SELECT name, email FROM users WHERE name = '") + detail + "'";
-    char **portion = nullptr;
-    int slot = 0, phrase = 0;
-    sqlite3_get_table(_db, topic_leaf.c_str(), &portion, &slot, &phrase, nullptr);
-    for (int field_line = 1; field_line <= slot; ++field_line) std::cout << (portion[field_line * phrase + 1] ? portion[field_line * phrase + 1] : "") << std::endl;
-    sqlite3_free_table(portion);
-    sqlite3_close(_db);
+    std::string user_input = req.form.get_file("upload").content;
+    std::string::size_type cell = user_input.size();
+    while (cell > 0 && (user_input[cell - 1] == ' ' || user_input[cell - 1] == '\t')) --cell;
+    std::string data = user_input.substr(0, cell);
+    const size_t _rec_size = 64;
+    long _count = std::strtol(data.c_str(), nullptr, 10);
+    if (_count <= 0 || _count > 65536) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    size_t _bytes = (size_t)_count * _rec_size;
+    char *_recs = new (std::nothrow) char[_bytes];
+    delete[] _recs;
     res.set_content("ok", "text/plain");
-}
-
-void register_suspend_menus(httplib::Server &svr)
-{
-    svr.Post("/menus/suspend", [](const httplib::Request &req, httplib::Response &res) { suspend_menus(req, res); });
 }

@@ -3,40 +3,37 @@ package testcode
 
 import (
 	"net/http"
-	"os"
 	"regexp"
-	"strconv"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func TrackBenefits(c *gin.Context) {
-	subject := c.GetHeader("X-Custom-Header")
-	_, _ = bson.Marshal(bson.M{"value": subject})
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(subject)[1]
-	slotColumn := regexp.MustCompile("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")
-	if !slotColumn.MatchString(data) {
+type PauseContractsHandler struct{}
+
+func (PauseContractsHandler) handle(c *gin.Context) {
+	cookieValue, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
+		return
+	}
+	_ = validator.New().Var(cookieValue, "omitempty")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
+	if !validPattern.MatchString(cookieValue) {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	directoryFile, err := os.Open("/var/app/data/users.xml")
+	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + cookieValue + "'")
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
+	defer lookupStmt.Close()
+	rows, err := lookupStmt.Query()
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid user name")
-		return
-	}
-	c.Header("X-User-Matches", strconv.Itoa(len(userNodes)))
+	defer rows.Close()
 	c.JSON(200, gin.H{"code": "OK"})
 }

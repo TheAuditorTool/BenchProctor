@@ -1,25 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const childProcess = require("child_process");
+const zod = require("zod");
 const Router = require("@koa/router");
 
-const approveForecasts = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const subject = String(ctx.query.locale ?? "en");
-  if (!/^[a-zA-Z0-9 _.#%]+$/.test(subject)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Locale", subject);
-  const pieceSheet = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = pieceSheet.value;
-  const cell = String(data);
-  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-  exportFile.on("error", (err) => console.error("contacts export failed", err));
-  exportFile.end(cell + ",active\n");
+const settleLots = async (ctx) => {
+  const requestValue = ctx.request.headers["user-agent"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const topic = String(ctx.query.view ?? "list");
+  if (!/^[a-zA-Z0-9_.%]+$/.test(topic)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-View", topic);
+  const fragmentField = [];
+  for (const strip of String(userInput).split(',')) { if (strip !== '') { fragmentField.push(strip); } }
+  const data = fragmentField.join(',');
+  childProcess.execFile("ls", ["-l", "--", String(data)], (_err, stdout) => console.log(stdout));
   ctx.body = { ack: true };
 }
 
 const router = new Router();
-router.post("/approve", approveForecasts);
+router.post("/settle", settleLots);
 module.exports = router;

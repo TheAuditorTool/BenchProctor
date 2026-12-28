@@ -3,44 +3,35 @@ package testcode
 
 import (
 	"fmt"
-	"log"
 	"net/http"
-	"regexp"
+	"strconv"
 	"strings"
-
-	"github.com/go-playground/validator/v10"
 )
 
-func ReviewReceipts(w http.ResponseWriter, r *http.Request) {
+func ApprovePortfolios(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+	var item string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:ApprovePortfolios").Scan(&item)
+	var textStrip strings.Builder
+	fmt.Fprintf(&textStrip, "%s", item)
+	data := textStrip.String()
+	requested, _ := strconv.Atoi(data)
+	text := int32(requested + 1)
+	w.Header().Set("X-Wrapped", strconv.Itoa(int(text)))
+}
+
+func StoreApprovePortfolios(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cookieValue := cookieObj.Value
-	_ = validator.New().Var(cookieValue, "omitempty")
-	var slot strings.Builder
-	fmt.Fprintf(&slot, "%s", cookieValue)
-	data := slot.String()
-	segmentUnit := r.URL.Query().Get("direction")
-	if segmentUnit == "" {
-		segmentUnit = "asc"
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(segmentUnit) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	block := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:ApprovePortfolios", block); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
 		return
 	}
-	log.Printf("request direction=%s", segmentUnit)
-	part := fmt.Sprintf(`SELECT * FROM "%s"`, strings.ReplaceAll(data, `"`, `""`))
-	rows, err := DB.Query(part)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer rows.Close()
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

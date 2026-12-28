@@ -1,25 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-import jsonschema
-from app_runtime import db_conn
+import sys
+from flask import request, jsonify
+import re
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+def track_shifts():
+    requested = request.args.get('sort', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
+    multipart_value = request.form.get('multipart_field', '')
+    def reshape_part(note):
+        return note.strip()
+    data = reshape_part(multipart_value)
+    print('user action: ' + str(data), file=sys.stderr)
+    return jsonify({"result": "success", "sort": requested})
 
-bp = Blueprint("assign_inspections", __name__)
 
-
-@bp.post("/assign", endpoint="inspections_assign")
-def assign_inspections():
-    header_value = request.headers.get('X-Custom-Header', '')
-    _request_doc = {'value': header_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    header_value = _request_doc['value']
-    reader = make_reader(header_value)
-    data = reader()
-    db_conn.executemany('UPDATE users SET bio = ? WHERE id = ?', [(data, 1)])
-    db_conn.commit()
-    return jsonify({"result": "success"})
+def init_app(app):
+    app.add_url_rule("/shifts/track", view_func=track_shifts, methods=["POST"])

@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const path = require("path");
 const fs = require("fs");
+const libxmljs = require("libxmljs");
 
-const summarizeContracts = async (ctx) => {
-  const userInput = ctx.request.headers.authorization || "";
-  const panel = String(ctx.query.order ?? "asc");
-  if (!/^(asc|desc|name|created)$/.test(String(panel))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Order", panel);
-  const summaryPart = [];
-  const composePiece = (snapshot) => { summaryPart.push(snapshot); };
-  String(userInput).split("\n").forEach(composePiece);
-  const data = summaryPart.join("\n");
-  const remark = path.resolve("/var/app/data", data);
-  if (!remark.startsWith("/var/app/data/")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  fs.renameSync("/var/app/uploads/incoming.part", remark);
-  ctx.body = { ack: true };
+const confirmFleets = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  let data;
+  try { data = JSON.parse(userInput).value || ""; }
+  catch (e) { data = String(userInput); }
+  if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+  const userMatches = usersXml.find("//user[name='" + data + "']");
+  ctx.body = { found: userMatches.length > 0 }; return;
 }
 
-module.exports = { summarizeContracts };
+module.exports = { confirmFleets };

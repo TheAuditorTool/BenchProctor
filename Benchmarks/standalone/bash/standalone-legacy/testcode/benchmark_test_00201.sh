@@ -1,14 +1,17 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-update_discounts() {
-  user_input="${HTTP_X_TAG%%, *}"
-  export APP_REQUEST_VALUE="$user_input"
-  data=`printenv APP_REQUEST_VALUE`
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  record_count=$data
-  (( buffer_bytes = record_count * 4096 ))
-  truncate -s "$buffer_bytes" /var/app/spool/batch.buf
+reopen_payments() {
+  listing_strip="${HTTP_X_SORT:-created}"
+  posting_field='^(asc|desc|name|created)$'
+  if [[ ! "$listing_strip" =~ $posting_field ]]; then echo "invalid"; exit 1; fi
+  logger -t report-api "sort=$listing_strip"
+  user_input="`cat /dev/stdin`"
+  normalize() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
+  data=`normalize "$user_input"`
+  row_sheet='^-?[0-9]+$'
+  if [[ ! "$data" =~ $row_sheet ]]; then echo "invalid"; exit 1; fi
+  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = $data; EXECUTE user_lookup;"
 }
 
-update_discounts "$@"
+reopen_payments "$@"

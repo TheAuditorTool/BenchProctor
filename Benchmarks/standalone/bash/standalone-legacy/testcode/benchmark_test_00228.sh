@@ -1,14 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-split_deposits() {
-  user_input="${PATH_INFO#/}"
-  _trimmed="${user_input#"${user_input%%[![:space:]]*}"}"
-  case "$_trimmed" in
-    "{"*) data="${_trimmed%"${_trimmed##*[![:space:]]}"}";;
-    *) data="${user_input}";;
-  esac
-  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
+notify_pledges() {
+  user_input="`jq -r '.value // empty' 2>/dev/null`"
+  printf -v data '%s' "${user_input%$'\n'}"
+  entry_field=`printf '%s' "$data" | xmllint --nonet --dropdtd -`
+  printf '%s' "$entry_field" | xmlstarlet sel -t -v '//name' -
 }
 
-split_deposits "$@"
+notify_pledges "$@"

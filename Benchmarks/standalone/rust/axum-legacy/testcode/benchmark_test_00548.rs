@@ -1,23 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
+use axum::extract::Form;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn approve_devices(body: Bytes) -> impl IntoResponse {
-    let text = url::form_urlencoded::parse(&body).filter(|(sample_piece, _)| sample_piece == "tag").map(|(_, value)| value.into_owned()).last().unwrap_or_default();
+pub async fn show_parcels(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let field_value = form.get("field").cloned().unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &text });
-    let (data, element) = match text.strip_prefix('\u{feff}') {
-        Some(draft) => (draft.to_string(), true),
-        None => (text.clone(), false),
-    };
-    let data = if element { data.trim().to_string() } else { data };
-    static PRESET_TILE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[\\t\\n\\r\\x20-\\x7e]+$").unwrap());
-    if !PRESET_TILE.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-    if let Ok(mut _app_context) = crate::shared::APP_CONTEXT.write() {
-        _app_context.insert("partner_tier".to_string(), data.clone());
-    }
+    let _ = validator::Validate::validate(&_RequestInput { value: &field_value });
+    let Ok(password_hash) = bcrypt::hash(field_value.as_bytes(), 12) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
+    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }

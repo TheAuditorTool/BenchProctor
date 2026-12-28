@@ -1,23 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const path = require("path");
-const joi = require("joi");
-const express = require("express");
 
-async function closeContacts(req, res) {
-  const requestValue = req.headers.origin || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const templateParam = String(req.query.template ?? "readme.md");
-  const page = "/var/app/data/" + path.basename(templateParam);
-  res.set("X-Template", fs.existsSync(page) ? "custom" : "standard");
-  const postingPanel = String(userInput);
-  const fragment = Object.freeze({ payload: postingPanel, size: Buffer.byteLength(postingPanel) });
-  if (fragment.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = fragment.payload;
-  const fileContent = fs.readFileSync("/var/app/data/" + data, "utf8");
-  res.send(fileContent);
+async function batchPledges(req, res) {
+  const userInput = req.headers.accept || "";
+  const sessionParam = String(req.query.session ?? "");
+  if (sessionParam) {
+    res.cookie("__Host-session", sessionParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
+  }
+  const block = String(userInput);
+  const panelColumn = Object.freeze({ payload: block, size: Buffer.byteLength(block) });
+  if (panelColumn.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = panelColumn.payload;
+  res.append("Set-Cookie", "token=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/close", (req, res, next) => closeContacts(req, res).catch(next));
-module.exports = router;
+module.exports = { batchPledges };

@@ -3,17 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class TransferLeadsController
+class CreateMenusController
 {
-    public function transferLeads(Request $request)
+    public function createMenus(Request $request)
     {
         $userInput = $request->json('payload', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $column) { $data = $userInput; }
-        $columnEntry = (string) $data;
-        if (!str_starts_with($columnEntry, '/') || str_starts_with($columnEntry, '//') || str_contains($columnEntry, '\\') || preg_match('/[\x00-\x20]/', $columnEntry)) { return response()->json(['error' => 'invalid redirect'], 400); }
-        return \Illuminate\Support\Facades\Redirect::away((string)$columnEntry);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $itemColumn): string => strtoupper($itemColumn[0]), (string) $userInput);
+        $peerField = (string) $request->query('view', 'created');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        session(['last_view' => $peerField]);
+        $listingLine = (float)$data;
+        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $listingLine);
+        return response()->json(['ok' => 1]);
     }
 }

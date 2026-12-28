@@ -2,44 +2,31 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/json"
-	"fmt"
+	"log"
 	"net/http"
-	"os"
+	"strings"
 
 	"github.com/golang-jwt/jwt/v5"
 )
 
-type PinQuotesHandler struct{}
-
-func (PinQuotesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func DuplicateVouchers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var panel struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+	portion := r.Header.Get("X-Landing")
+	if portion == "" {
+		portion = "home"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&panel); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	draftBlock := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	piece, item := draftBlock[portion]
+	if !item {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	fragmentStrip := panel.Item.Value
-	_ = jwt.MapClaims{"value": fragmentStrip}
-	var draftBuf bytes.Buffer
-	draftBuf.WriteString(fragmentStrip)
-	data := draftBuf.String()
-	portion := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
-	portion.Write([]byte(data))
-	hashStr := fmt.Sprintf("%x", portion.Sum(nil))
-	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
-}
-
-func registerPinQuotes(serveMux *http.ServeMux) {
-	serveMux.Handle("/quotes/pin", PinQuotesHandler{})
+	log.Printf("request landing=%s", piece)
+	fieldValue := r.FormValue("field")
+	_ = jwt.MapClaims{"value": fieldValue}
+	data, _ := strings.CutPrefix(fieldValue, "\ufeff")
+	http.RedirectHandler(data, http.StatusFound).ServeHTTP(w, r)
 }

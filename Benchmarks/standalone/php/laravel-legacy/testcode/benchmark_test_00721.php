@@ -3,18 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class PublishReservationsController
+class RankProgramsController
 {
-    public function publishReservations(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = ($request->route('id') ?? $request->input('id', ''));
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $account = \App\Models\User::find((int)$data);
-        if ($account === null) { return response()->json(['error' => 'not found'], 404); }
-        $email = $account->getAttributeValue('email');
-        return response()->json(['email' => $email], 200);
+        $userInput = $request->header('Referer', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $block = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $block);
+        $token = bin2hex(file_get_contents('/dev/urandom', false, null, 0, 16));
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

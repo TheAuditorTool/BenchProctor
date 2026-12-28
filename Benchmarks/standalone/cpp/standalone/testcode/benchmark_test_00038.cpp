@@ -3,24 +3,36 @@
 #include <string>
 #include <cstdlib>
 #include <unistd.h>
-#include <fstream>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
+#include <sstream>
+#include <unordered_map>
 
-void duplicate_projects(int, char **)
+struct RatePlan { int limit; };
+
+void reopen_agreements(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_ACCEPT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::vector<std::string> extent;
-    for (std::string::size_type heading_page = 0, posting = 0; posting != std::string::npos; heading_page = posting + 1) { posting = user_input.find(',', heading_page); extent.push_back(user_input.substr(heading_page, posting == std::string::npos ? std::string::npos : posting - heading_page)); }
-    std::transform(extent.begin(), extent.end(), extent.begin(), [](std::string detail) { detail.erase(0, detail.find_first_not_of(" \t")); detail.erase(detail.find_last_not_of(" \t") + 1); return detail; });
-    std::string data = std::accumulate(std::next(extent.begin()), extent.end(), extent.front(), [](const std::string &quote, const std::string &_b) { return quote + "," + _b; });
-    std::string slot_column = data;
-    for (size_t portion = slot_column.find("../"); portion != std::string::npos; portion = slot_column.find("../", portion)) slot_column.erase(portion, 3);
-    std::string sentence = std::string("/var/app/data/") + slot_column;
-    std::ifstream panel(sentence);
-    if (panel.is_open()) panel.close();
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::ostringstream _builder;
+    _builder << user_input;
+    std::string data = _builder.str();
+    static const RatePlan _basic{10}, _pro{100};
+    std::unordered_map<std::string, const RatePlan *> _plans{{"basic", &_basic}, {"pro", &_pro}};
+    const RatePlan *_plan = _plans[data];
+    if (_plan == nullptr) return;
+    int _limit = _plan->limit;
+    std::cout << "limit " << _limit << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    reopen_agreements(argc, argv);
+    return 0;
 }

@@ -6,21 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
+#include <limits.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
-
-void merge_agreements(int argc, char **argv)
+void resume_projects(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    const char *data = c_passthrough(user_input);
-    EVP_MD_CTX *slot = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int panel_block = 0;
-    EVP_DigestInit_ex(slot, EVP_blake2b512(), NULL);
-    EVP_DigestUpdate(slot, data, strlen(data));
-    EVP_DigestFinal_ex(slot, _digest, &panel_block);
-    EVP_MD_CTX_free(slot);
-    for (unsigned int _i = 0; _i < panel_block; ++_i) printf("%02x", _digest[_i]);
-    putchar('\n');
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_ORIGIN");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    size_t _li = 0;
+    for (; user_input[_li] != '\0' && _li < sizeof(data) - 1; ++_li) data[_li] = user_input[_li];
+    data[_li] = '\0';
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n <= 0) _opt_n = 25;
+    printf("page=%ld\n", 1000 / _opt_n);
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _d = (int)_parsed;
+    long _now = (long)time(NULL);
+    long _slot = _now % _d;
+    printf("worker %ld\n", _slot);
+}
+
+int main(int argc, char **argv)
+{
+    resume_projects(argc, argv);
+    return 0;
 }

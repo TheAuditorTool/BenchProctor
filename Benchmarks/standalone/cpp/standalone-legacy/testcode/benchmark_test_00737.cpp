@@ -2,26 +2,20 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <ctime>
-#include <unistd.h>
-#include <cctype>
+#include <openssl/sha.h>
 
-void duplicate_timesheets(int, char **)
+void merge_warehouses(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    const char *user_input_env = std::getenv("HTTP_ACCEPT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
-    }
-    unsigned short item[3] = {static_cast<unsigned short>(std::time(nullptr)), static_cast<unsigned short>(getpid()), 0x330E};
-    long excerpt_piece = nrand48(item);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << excerpt_piece << std::endl;
+    unsigned char _digest[20];
+    SHA1(reinterpret_cast<const unsigned char *>(user_input.c_str()), user_input.size(), _digest);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    merge_warehouses(argc, argv);
+    return 0;
 }

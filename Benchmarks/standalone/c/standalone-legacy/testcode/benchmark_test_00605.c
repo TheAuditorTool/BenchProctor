@@ -6,30 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libxml/parser.h>
 
-struct notebook_page { const char *column; };
-
-void restore_milestones(int argc, char **argv)
+void reschedule_discounts(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("CONTENT_TYPE");
-    if (_opt == NULL) _opt = "";
-    char _opt_fmt[512];
-    size_t _opt_w = 0;
-    for (const char *_opt_c = _opt; *_opt_c != '\0' && _opt_w + 2 < sizeof(_opt_fmt); ++_opt_c) { if (*_opt_c == '%') _opt_fmt[_opt_w++] = '%'; _opt_fmt[_opt_w++] = *_opt_c; }
-    _opt_fmt[_opt_w] = '\0';
-    printf(_opt_fmt);
-    printf("\n");
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    struct notebook_page column_strip;
-    column_strip.column = user_input;
-    const char *data = column_strip.column;
-    static const char *const sentence[] = { "Notice: %s", "Hinweis: %s" };
-    const char *heading = getenv("APP_LOCALE");
-    const char *block = sentence[heading != NULL && strncmp(heading, "de", 2) == 0];
-    fprintf(stderr, block, data);
-    fputc('\n', stderr);
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
+    if (_opt_doc != NULL) {
+        if (xmlGetIntSubset(_opt_doc) == NULL) {
+            xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
+            if (_opt_mode != NULL) printf("showing locale %s\n", (const char *)_opt_mode);
+            xmlFree(_opt_mode);
+        }
+        xmlFreeDoc(_opt_doc);
+    }
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512];
+    size_t quote = 0;
+    for (; user_input[quote] != '\0' && quote < sizeof(data) - 1; ++quote) data[quote] = user_input[quote];
+    data[quote] = '\0';
+    xmlSubstituteEntitiesDefault(0);
+    xmlDocPtr _xd = xmlParseMemory(data, (int)strlen(data));
+    if (_xd != NULL) xmlFreeDoc(_xd);
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_discounts(argc, argv);
+    return 0;
 }

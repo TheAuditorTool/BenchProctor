@@ -3,12 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
-require "sequel"
+require "active_model"
+require "nokogiri"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class UpdateDispatches < Sinatra::Base
+class SplitTimesheets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -21,15 +19,20 @@ class UpdateDispatches < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
-    tile = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case tile
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    token = Random.urandom(16).unpack1("H*")
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+    user_input = params[:field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data, = user_input.to_s.partition("\0")
+    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
+    notice = false
+    values = reader.each_with_object([]) do |node, tile_column|
+      notice ||= node.node_type == Nokogiri::XML::Reader::TYPE_DOCUMENT_TYPE
+      tile_column << node.value if node.value?
+    end
+    if notice
+      halt 400, JSON.generate({ error: "document type declarations are refused" })
+      return
+    end
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ values: values })
   end
 end

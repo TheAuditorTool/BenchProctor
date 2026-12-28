@@ -1,23 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import make_response
+import shutil
 from flask import request, jsonify
-import urllib.parse
+from marshmallow import Schema, fields
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+def tidy_column(cell):
+    def reshape_tile():
+        return cell.strip()
+    return reshape_tile
 
-class TallyRewards(MethodView):
-    def post(self):
-        row = request.form.get('multipart_field', '')
-        reader = make_reader(row)
-        data = reader()
-        requested = request.args.get('theme', 'light')
-        encoded_session = urllib.parse.quote(str(data), safe='')
-        resp = make_response(jsonify({'status': 'ok'}))
-        resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
-        resp.set_cookie('__Secure-theme', requested, secure=True, httponly=True, samesite='Strict')
-        return resp
+def list_trips():
+    section_extent = request.headers.get('Host', '')
+    section_extent = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': section_extent})['value']
+    title = tidy_column(section_extent)
+    data = title()
+    tool = shutil.which(str(data))
+    if tool is None:
+        return jsonify({'error': 'tool not installed'}), 404
+    name = tool.rsplit('/', 1)[-1]
+    return jsonify({'tool': name}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/trips/list", view_func=list_trips, methods=["POST"])

@@ -1,16 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
-const joi = require("joi");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const settleInspections = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = new TextDecoder("utf-8").decode(Buffer.from(userInput, "utf-8"));
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err, _matched) => ldapClient.unbind());
+const settleAllocations = async (ctx) => {
+  const requestValue = ctx.request.headers["user-agent"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const posting = String(ctx.query.view ?? "list");
+  if (!/^[a-zA-Z0-9_.#\-]+$/.test(posting)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-View", posting);
+  const fragmentItem = userInput;
+  const data = (fragmentItem && fragmentItem.length > 0) ? fragmentItem : 'default';
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+  const portionSlip = '"' + String(data).replace(/"/g, '""') + '"';
+  appDb.prepare("SELECT id, name FROM users ORDER BY " + portionSlip).all();
   ctx.body = { ack: true };
 }
 
-module.exports = { settleInspections };
+const router = new Router();
+router.post("/settle", settleAllocations);
+module.exports = router;

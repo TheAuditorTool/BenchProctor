@@ -4,34 +4,34 @@
 #include <cstdlib>
 #include <cstring>
 #include <unistd.h>
-#include <limits>
 
-static std::string prepare_entry(const std::string &s) { std::string::size_type _b = s.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? s : s.substr(_b); }
-
-void rate_channels(int, char **)
+void close_payouts(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("QUERY_STRING");
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    const char *_opt_env = std::getenv("CONTENT_LENGTH");
     const std::string _opt = _opt_env ? _opt_env : "";
     long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
     int _opt_rows;
     std::memset(&_opt_rows, 0, sizeof(_opt_rows));
     if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
-    std::cout << "page: " << _opt_rows << std::endl;
-    std::string user_input;
-    if (const char *chunk = std::getenv("CONTENT_LENGTH")) {
-        long field_leaf = std::strtol(chunk, nullptr, 10);
-        if (field_leaf > 0 && field_leaf < 1048576) {
-            user_input.resize((size_t)field_leaf);
-            std::cin.read(&user_input[0], field_leaf);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data = prepare_entry(user_input);
-    struct { int id; int flags; } _rec;
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    _rec.id = static_cast<int>(_parsed);
-    if (!data.empty()) _rec.flags = data.back() == '!' ? 1 : 0;
-    std::cout << _rec.id << " " << _rec.flags << std::endl;
+    std::cout << "length=" << _opt_rows << '\n';
+    int _x;
+    bool caption = false;
+    if (!user_input.empty()) { _x = (int)user_input[0]; caption = true; }
+    if (caption) std::cout << (_x + (int)user_input.size()) << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    close_payouts(argc, argv);
+    return 0;
 }

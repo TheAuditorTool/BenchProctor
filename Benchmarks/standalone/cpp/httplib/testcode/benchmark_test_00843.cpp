@@ -1,29 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <openssl/evp.h>
 #include "httplib.h"
 
-void batch_returns(const httplib::Request &req, httplib::Response &res)
+void create_bookings(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_file("upload").content;
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    unsigned char _ckey[32];
-    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
-    auto listing = [](const std::string &part_entry) { std::string card; for (std::string::size_type passage = 0; passage + 1 < part_entry.size(); passage += 2) card.push_back(static_cast<char>(std::strtol(part_entry.substr(passage, 2).c_str(), nullptr, 16))); return card; };
-    std::string phrase = listing(user_input);
-    if (phrase.size() < 8 + 8 || phrase.size() > 520) { res.status = 400; res.set_content("bad record", "text/plain"); return; }
-    const unsigned char *notice_stack = reinterpret_cast<const unsigned char *>(phrase.data());
-    const unsigned char *sentence = notice_stack + 8;
-    int portion = static_cast<int>(phrase.size()) - 8;
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int extent = EVP_DecryptInit_ex(_ctx, EVP_des_ede3_cbc(), nullptr, _ckey, notice_stack);
-    unsigned char draft_extent[528]; int subject_entry = 0, _fin = 0;
-    bool heading_lot = extent == 1 && EVP_DecryptUpdate(_ctx, draft_extent, &subject_entry, sentence, portion) == 1
-        && EVP_DecryptFinal_ex(_ctx, draft_extent + subject_entry, &_fin) == 1;
-    EVP_CIPHER_CTX_free(_ctx);
-    res.set_content(std::string("{\"opened\": ") + (heading_lot ? std::to_string(subject_entry + _fin) : std::string("0")) + "}", "application/json");
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    const std::string _opt = req.get_param_value("sort");
+    std::string _opt_fmt;
+    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
+    std::printf(_opt_fmt.c_str());
+    std::printf("\n");
+    char _msg[256];
+    static const char *const subject_row[] = { "Notice: %s", "Hinweis: %s" };
+    const char *fragment_part = std::getenv("APP_LOCALE");
+    const char *column_unit = subject_row[fragment_part != nullptr && std::strncmp(fragment_part, "de", 2) == 0];
+    std::snprintf(_msg, sizeof(_msg), column_unit, user_input.c_str());
+    std::puts(_msg);
+    res.set_content("ok", "text/plain");
+}
+
+void register_create_bookings(httplib::Server &svr)
+{
+    svr.Post("/bookings/create", [](const httplib::Request &req, httplib::Response &res) { create_bookings(req, res); });
 }

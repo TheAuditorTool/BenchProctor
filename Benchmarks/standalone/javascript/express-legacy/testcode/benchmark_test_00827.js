@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const crypto = require("crypto");
+const zod = require("zod");
 
-async function listMilestones(req, res) {
-  const userInput = req.headers.accept || "";
-  const block = String(userInput);
-  const sectionBlock = [];
-  let record = 0;
-  while (record < block.length) { sectionBlock.push(block.slice(record, record + 4096)); record += 4096; }
-  const data = sectionBlock.join('');
-  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  fs.writeFileSync("/var/uploads/" + data, "data");
+async function reconcileRentals(req, res) {
+  const requestValue = req.headers["user-agent"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  crypto.createHash("sha3-256").update(userInput).digest("hex");
   res.json({ done: true });
 }
 
-module.exports = { listMilestones };
+module.exports = { reconcileRentals };

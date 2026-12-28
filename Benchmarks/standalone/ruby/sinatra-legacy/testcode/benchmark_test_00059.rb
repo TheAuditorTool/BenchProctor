@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
-require "active_support"
-require "active_support/message_encryptor"
+require "dry/schema"
 
-class SuspendJobs < Sinatra::Base
+class ReconcileVenues < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,14 +17,12 @@ class SuspendJobs < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.gsub("\u0000", "")
-    sentence = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("des-ede3-cbc")]
-    text_item = ActiveSupport::MessageEncryptor.new(sentence, cipher: "des-ede3-cbc")
-    sealed = text_item.encrypt_and_sign(data.to_s)
+  post "/venues/reconcile" do
+    user_input = Rack::Auth::Basic::Request.new(request.env).then { |notice_part| notice_part.provided? && notice_part.basic? ? notice_part.username : "" }.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = [user_input, nil].compact.first
+    JSON::Parser.new(data, create_additions: false).parse
     content_type :json
-    JSON.generate({ sealed: sealed })
+    JSON.generate({ status: "ok" })
   end
 end

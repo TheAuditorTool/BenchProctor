@@ -1,23 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-import re
-import jsonschema
-from app_runtime import db_conn
+import requests
+from flask import request, jsonify
+from pydantic import create_model
 
 
-bp = Blueprint("reconcile_guests", __name__)
-
-
-@bp.post("/reconcile", endpoint="guests_reconcile")
-def reconcile_guests():
-    header_value = request.headers.get('X-Custom-Header', '')
-    _request_doc = {'value': header_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    header_value = _request_doc['value']
-    restate_stack = lambda entry: entry.strip()
-    data = restate_stack(header_value)
-    if not re.fullmatch("^(asc|desc|name|created).*$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    db_conn.executemany('UPDATE users SET ' + str(data) + ' = NULL WHERE id = ?', [(1,)])
-    db_conn.commit()
-    return jsonify({"result": "success"})
+def duplicate_prices():
+    requested = request.args.get('area', 'orders')
+    portion = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
+    requested = portion.get(str(requested), 'https://status.pycdn.io/health')
+    title_strip = request.files['upload'].filename
+    title_strip = create_model('_RequestModel', value=(str | None, None))(value=title_strip).value
+    def deliver_tile(cell):
+        return cell.strip()
+    data = deliver_tile(title_strip)
+    requests.head(str(data), allow_redirects=False, timeout=5)
+    return jsonify({"result": "success", "area": requested})

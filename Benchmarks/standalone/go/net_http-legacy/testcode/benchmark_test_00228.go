@@ -3,27 +3,42 @@ package testcode
 
 import (
 	"net/http"
+	"strconv"
 )
 
-type PrioritizeCampaignsHandler struct{}
-
-func (PrioritizeCampaignsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func TransferVenues(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	phrase := r.URL.Query().Get("view")
-	if phrase == "" {
-		phrase = "summary"
+	var entry string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:TransferVenues").Scan(&entry)
+	if sessionUser(r) == "" {
+		http.Error(w, "sign in required", http.StatusUnauthorized)
+		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: "__Secure-view", Value: phrase, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	hostValue := r.Host
-	data := acceptForm(submissionForm{payload: hostValue, size: len(hostValue)})
-	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	w.Header().Add("Set-Cookie", sessionCookie.String())
+	recordID, err := strconv.Atoi(entry)
+	if err != nil {
+		http.Error(w, "bad id", http.StatusBadRequest)
+		return
+	}
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerPrioritizeCampaigns(serveMux *http.ServeMux) {
-	serveMux.Handle("/campaigns/prioritize", PrioritizeCampaignsHandler{})
+func StoreTransferVenues(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	memoColumn := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:TransferVenues", memoColumn); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

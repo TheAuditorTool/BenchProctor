@@ -1,25 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.validation.Valid;
 import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import java.net.*;
+import javax.net.ssl.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/bookings")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00574 {
-    private static class FolioEntry {
-        @javax.validation.constraints.NotNull
-        public String payload;
-        public FolioEntry() {}
-        public FolioEntry(String payload) { this.payload = payload; }
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -41,21 +37,35 @@ public class BenchmarkTest00574 {
     }
 
     @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @Path("/extend")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reviewTours(@Valid FolioEntry req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String slot = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(slot);
-        String data = slot;
+    public Response extendBookings(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String memo = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(memo);
+        String data = memo;
         while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        class VolumeField {
-            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%\\-]+$") final String value;
-            VolumeField(String value) { this.value = value; }
+        java.security.KeyStore draftStrip = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
+        draftStrip.load(null, null);
+        java.security.cert.CertificateFactory snapshot = java.security.cert.CertificateFactory.getInstance("X.509");
+        try (java.nio.file.DirectoryStream<java.nio.file.Path> fragment = java.nio.file.Files.newDirectoryStream(java.nio.file.Paths.get("/etc/app/tls/certs"), "*.pem")) {
+            for (java.nio.file.Path topicLot : fragment) {
+                try (java.io.InputStream extentTile = java.nio.file.Files.newInputStream(topicLot)) {
+                    draftStrip.setCertificateEntry(topicLot.getFileName().toString(), snapshot.generateCertificate(extentTile));
+                }
+            }
         }
-        javax.validation.Validator summaryUnit = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!summaryUnit.validate(new VolumeField(data)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
-        System.err.println("user action: " + data);
+        java.security.cert.PKIXBuilderParameters snapshotRow = new java.security.cert.PKIXBuilderParameters(draftStrip, new java.security.cert.X509CertSelector());
+        snapshotRow.setRevocationEnabled(true);
+        java.security.Security.setProperty("ocsp.enable", "true");
+        javax.net.ssl.TrustManagerFactory pagePiece = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
+        pagePiece.init(new javax.net.ssl.CertPathTrustManagerParameters(snapshotRow));
+        javax.net.ssl.SSLContext sc = javax.net.ssl.SSLContext.getInstance("TLS");
+        sc.init(null, pagePiece.getTrustManagers(), null);
+        javax.net.ssl.HttpsURLConnection conn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/data?ref=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
+        conn.setSSLSocketFactory(sc.getSocketFactory());
+        conn.connect();
+        conn.getInputStream().close();
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

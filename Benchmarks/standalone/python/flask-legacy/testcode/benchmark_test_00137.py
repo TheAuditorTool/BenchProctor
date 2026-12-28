@@ -1,19 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
 import os
-from flask import Blueprint, send_file
-from flask import jsonify
+from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("tally_transfers", __name__)
-
-
-@bp.post("/transfers/tally/<path:path_param>")
-def tally_transfers(path_param):
-    path_value = path_param
-    match {'value': path_value}:
-        case {'value': data}:
-            pass
-    record_id = int(str(data))
-    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
-        return jsonify({'error': 'not found'}), 404
-    return send_file(f'/var/app/documents/{record_id}.pdf', mimetype='application/pdf')
+def hold_warehouses():
+    draft = request.get_data(as_text=True)
+    draft = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': draft})['value']
+    data = '%s' % str(draft)
+    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
+    return jsonify({"result": "success"})

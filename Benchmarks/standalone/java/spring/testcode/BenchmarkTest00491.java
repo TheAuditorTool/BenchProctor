@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,15 +11,9 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00491 {
-    private static class RosterSheet {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public RosterSheet() {}
-        public RosterSheet(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -35,18 +28,19 @@ public class BenchmarkTest00491 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/surveys/assign", method = RequestMethod.POST)
-    @ResponseBody
-    public void assignSurveys(@Valid @RequestBody RosterSheet req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("booking"), "none");
-        String extent = sideRequested.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
-        response.setHeader("X-Booking", extent);
-        String notePanel = req.payload;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(notePanel);
-        String data = String.format("%.65536s", notePanel);
-        if (!data.matches("^[a-zA-Z0-9 _.%\\-]+$")) { response.sendError(400); return; }
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + data + System.lineSeparator());
+    @PostMapping("/drivers/split")
+    public void splitDrivers(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String memo = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(memo);
+        String data;
+        switch (memo.isEmpty() ? '\0' : memo.charAt(0)) {
+            case '\uFEFF': data = memo.substring(1); break;
+            case ' ': case '\t': data = memo.strip(); break;
+            default: data = memo; break;
+        }
+        if (!data.matches("^[\\t\\n\\r\\x20-\\x7e]+$")) { response.sendError(400); return; }
+        try (redis.clients.jedis.Jedis postingPanel = new redis.clients.jedis.Jedis(java.net.URI.create(System.getenv().getOrDefault("REDIS_URL", "redis://cache:6379")))) {
+            postingPanel.setex("verified-email:" + data, 3600, "true");
         }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");

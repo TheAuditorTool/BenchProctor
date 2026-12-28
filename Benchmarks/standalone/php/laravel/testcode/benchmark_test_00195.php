@@ -3,19 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class SchedulePackagesController
+class AssignArticlesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Accept', '');
+        $userInput = $request->header('Origin', '');
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
         $data = sprintf('%s', $userInput);
-        $peerField = (string) $request->header('X-Sort', 'name');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        session(['last_sort' => $peerField]);
-        $stream = function () use ($data) {
-            echo '<div class="comment">' . e($data) . '</div>';
-        };
-        return response()->stream($stream, 200, ['Content-Type' => 'text/html']);
+        $piece = '/var/app/data/' . basename($data);
+        $contentGroup = rename('/var/app/uploads/incoming.tmp', (string)$piece);
+        return response()->json(['moved' => $contentGroup], 200);
     }
 }

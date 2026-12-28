@@ -1,21 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
-from app_runtime import db
+import io
+from fastapi.responses import HTMLResponse
+from pydantic import BaseModel
+from pydantic import create_model
 
+
+class BundleLine(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/unlock")
-async def unlock_branches(request: Request):
-    sample_piece = request.headers.get('accept', '')
-    data = f'{sample_piece!s}'
-    requested = request.query_params.get('visibility', 'own')
-    if requested == 'all' and request.session.get('role') != 'admin':
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('visibility=' + str(requested),))
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    if record is None or record['owner'] != request.session.get('user'):
-        return JSONResponse({'error': 'forbidden'}, status_code=403)
-    return JSONResponse({'record': dict(record) if record else None}, status_code=200)
+@router.post("/notify")
+async def notify_rentals(request: Request, req: BundleLine):
+    cell = req.payload
+    cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
+    draft_field = str(cell).split(',')
+    data = ' '.join(draft_field)
+    page = io.StringIO()
+    page.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
+    return HTMLResponse(page.getvalue())

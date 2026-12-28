@@ -1,21 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const Router = require("@koa/router");
 
-const estimateTours = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const phrasePart = String(userInput);
-  const detail = [];
-  let fragment = 0;
-  while (fragment < phrasePart.length) { detail.push(phrasePart.slice(fragment, fragment + 4096)); fragment += 4096; }
-  const data = detail.join('');
-  const recordCount = parseInt(String(data), 10);
-  const element = new ArrayBuffer((recordCount * 64) >>> 0);
-  ctx.body = { allocated: element.byteLength }; return;
+const duplicatePayouts = async (ctx) => {
+  const userInput = ctx.request.headers["x-forwarded-host"] || "";
+  const element = String(ctx.query.section ?? "general");
+  const snapshotEntry = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(element));
+  ctx.set("X-Section", snapshotEntry);
+  const data = String(userInput).split(",").map((caption) => caption.trim()).join(",");
+  const columnItem = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+  const axios = require("axios");
+  await axios.create({ baseURL: String(columnItem), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/tours/estimate", estimateTours);
-module.exports = router;
+module.exports = { duplicatePayouts };

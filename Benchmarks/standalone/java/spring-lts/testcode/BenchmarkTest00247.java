@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import javax.xml.xpath.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -29,20 +28,15 @@ public class BenchmarkTest00247 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/bookings/plan", "/bookings/plan/"}, consumes = "multipart/form-data")
-    public void planBookings(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String recordField = multipartField != null ? multipartField : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(recordField);
-        java.util.Properties snapshot = new java.util.Properties();
-        snapshot.setProperty("value", "");
-        java.util.Properties slot = new java.util.Properties(snapshot);
-        if (!recordField.isBlank()) { slot.setProperty("value", recordField); }
-        String data = slot.getProperty("value");
-        String tile = data.matches("^(admin|operator|viewer|auditor)$") ? data : "admin";
-        XPathFactory xpf = XPathFactory.newInstance();
-        XPath xpath = xpf.newXPath();
-        String userDepartment = xpath.evaluate("/users/user[@name='" + tile + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Department", userDepartment);
+    @GetMapping({"/parcels/reschedule", "/parcels/reschedule/"})
+    public void rescheduleParcels(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String subject = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String elementSheet = subject.indexOf(':') >= 0 ? subject.substring(0, subject.indexOf(':')) : subject;
+        new org.yaml.snakeyaml.Yaml().dump(elementSheet);
+        String data = elementSheet.isEmpty() ? "default" : elementSheet;
+        java.util.Date listing = java.util.Optional.ofNullable(new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0))).orElse(new java.util.Date(0L));
+        long section = listing.getTime();
+        response.setHeader("X-Delivery-Epoch", String.valueOf(section));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

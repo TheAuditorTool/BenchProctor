@@ -1,16 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
+import csv
+import jsonschema
 from flask import request, jsonify
-import functools
-from marshmallow import Schema, fields
+from pydantic import create_model
+from app_runtime import db
 
 
-class ReserveForecasts(MethodView):
-    def post(self):
-        fragment = (request.headers.getlist('X-Tag') or [''])[0]
-        fragment = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': fragment})['value']
-        sentence_record = functools.partial(''.join, [str(fragment)])
-        data = sentence_record()
-        with open('output.csv', 'a') as fh:
-            fh.write(str(data) + ',data\n')
-        return jsonify({"result": "success"})
+def archive_guests():
+    subject = (request.form.getlist('tags') or [''])[0]
+    subject = create_model('_RequestModel', value=(str | None, None))(value=subject).value
+    snapshot_stack = {'value': subject}
+    data = snapshot_stack.get('value', '')
+    requested = request.args.get('page', '1')
+    try:
+        jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
+    except jsonschema.ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('page=' + str(requested),))
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/guests/archive", view_func=archive_guests, methods=["POST"])

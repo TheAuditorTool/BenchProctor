@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/payouts")
 @Validated
 public class BenchmarkTest00406 {
     @InitBinder
@@ -29,17 +28,23 @@ public class BenchmarkTest00406 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/update", name = "payouts.update")
-    public void updatePayouts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String section = xCustomHeader != null ? xCustomHeader : "";
-        java.io.StringWriter notePart = new java.io.StringWriter();
-        new java.io.PrintWriter(notePart).printf("%s", section);
-        String data = notePart.toString();
-        String column = data;
-        if (!column.isEmpty() && "=+-@\t\r".indexOf(column.charAt(0)) >= 0) { column = "'" + column; }
-        column = "\"" + column.replace("\"", "\"\"") + "\"";
-        String contactRow = String.join(",", column, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+    @GetMapping("/batches/list/{*pathId}")
+    public void listBatches(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String passage = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(passage);
+        java.util.Properties fieldDefaults = new java.util.Properties();
+        fieldDefaults.setProperty("value", "");
+        java.util.Properties panelColumn = new java.util.Properties(fieldDefaults);
+        if (!passage.isBlank()) { panelColumn.setProperty("value", passage); }
+        String data = panelColumn.getProperty("value");
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("Set-Cookie", "__Secure-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        String sideRequested = request.getParameter("format");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Host-format=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

@@ -2,43 +2,23 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"os"
-	"regexp"
 	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"golang.org/x/crypto/sha3"
 )
 
-type RescheduleLocationsHandler struct{}
-
-func (RescheduleLocationsHandler) handle(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	text := reqBody.Item.Value
-	data, err := strconv.Unquote(text)
+func SubmitLeases(c *gin.Context) {
+	headerValue := c.GetHeader("X-Custom-Header")
+	data, err := strconv.Unquote(headerValue)
 	if err != nil {
-		data = text
+		data = headerValue
 	}
-	remarkPiece := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
-	if !remarkPiece.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
-	c.JSON(200, gin.H{"code": "OK"})
+	digest := sha3.New256()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
 }

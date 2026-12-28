@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/forecasts")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00150 {
 
@@ -34,20 +35,22 @@ public class BenchmarkTest00150 {
     }
 
     @GET
-    @Path("/")
+    @Path("/reopen")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response tallyProposals(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String remark = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(remark);
-        java.util.List<String> subjectRow = new java.util.ArrayList<>();
-        for (String caption : remark.split(",")) { subjectRow.add(caption.trim()); }
-        String data = String.join(",", subjectRow);
-        double part;
-        try { part = Double.parseDouble(data); }
-        catch (NumberFormatException replyError) { return Response.status(400).build(); }
-        String sample = String.valueOf(part);
-        Object codeResult = new jakarta.el.ELProcessor().eval(sample);
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+    public Response reopenForecasts(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Host") String host, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String outline = host != null ? host : "";
+        String data = String.join(" ", outline.split("[ \\t]+"));
+        String sideRequested = request.getParameter("channel");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Host-channel=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        jakarta.servlet.http.Cookie fieldRow = new jakarta.servlet.http.Cookie("session", cookieValue);
+        fieldRow.setPath("/");
+        fieldRow.setHttpOnly(true);
+        fieldRow.setAttribute("SameSite", "Strict");
+        response.addCookie(fieldRow);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

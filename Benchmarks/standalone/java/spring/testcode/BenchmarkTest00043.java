@@ -28,10 +28,16 @@ public class BenchmarkTest00043 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/menus/duplicate")
-    public void duplicateMenus(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String strip = field != null ? field : "";
-        String data = strip.isEmpty() ? "default" : strip;
-        response.getWriter().print("<div>" + data + "</div>");
+    @RequestMapping(path = {"/listings/submit", "/listings/submit/"}, method = RequestMethod.POST)
+    public void submitListings(@jakarta.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String segment = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        String data = java.util.Optional.ofNullable(segment).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> segment);
+        javax.crypto.Mac subjectBatch = javax.crypto.Mac.getInstance("HmacSHA256");
+        subjectBatch.init(new javax.crypto.spec.SecretKeySpec(System.getenv("DIGEST_KEY").getBytes(java.nio.charset.StandardCharsets.UTF_8), "HmacSHA256"));
+        java.io.InputStream caption = new java.io.ByteArrayInputStream(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        subjectBatch.update(caption.readAllBytes());
+        response.setHeader("X-Content-Digest", java.util.Base64.getEncoder().encodeToString(subjectBatch.doFinal()));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

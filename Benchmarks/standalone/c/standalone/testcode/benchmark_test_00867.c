@@ -6,45 +6,51 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <pthread.h>
+#include <openssl/evp.h>
+#include <openssl/pem.h>
 
-struct c_xml_source { const char *data; size_t left; };
-static int c_xml_read(void *_ctx, char *_buf, int _len) { struct c_xml_source *_src = (struct c_xml_source *)_ctx; size_t _n = _src->left < (size_t)_len ? _src->left : (size_t)_len; memcpy(_buf, _src->data, _n); _src->data += _n; _src->left -= _n; return (int)_n; }
-static xmlParserInputPtr derive_item(const char *sample, const char *page_block, xmlParserCtxtPtr notice) { (void)sample; (void)page_block; (void)notice; return NULL; }
-
-void review_trainings(int argc, char **argv)
+void price_dispatches(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long snapshot = 0;
-    const char *outline = getenv("CONTENT_LENGTH");
-    if (outline != NULL) snapshot = strtol(outline, NULL, 10);
-    if (snapshot > 0) {
-        size_t segment_extent = (size_t)snapshot < sizeof(user_input_buf) - 1 ? (size_t)snapshot : sizeof(user_input_buf) - 1;
-        size_t clause = fread(user_input_buf, 1, segment_extent, stdin);
-        user_input_buf[clause] = '\0';
+    printf("Content-Type: application/octet-stream\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    switch (user_input[0]) {
+        case '\0':
+            data[0] = '\0';
+            break;
+        default:
+            snprintf(data, sizeof(data), "%s", user_input);
+            break;
     }
-    const char *user_input = user_input_buf;
-    const char *data = "";
-    pthread_key_t _ctx_key;
-    if (pthread_key_create(&_ctx_key, NULL) == 0) {
-        if (pthread_setspecific(_ctx_key, user_input) == 0) data = (const char *)pthread_getspecific(_ctx_key);
-        pthread_key_delete(_ctx_key);
-    }
-    const char *_opt = getenv("HTTP_X_CLIENT_ID");
-    if (_opt == NULL) _opt = "";
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
-    if (_opt_doc != NULL) {
-        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
-        if (_opt_mode != NULL) printf("showing client %s\n", (const char *)_opt_mode);
-        xmlFree(_opt_mode);
-        xmlFreeDoc(_opt_doc);
-    }
-    xmlSetExternalEntityLoader(derive_item);
-    struct c_xml_source _src = { data, strlen(data) };
-    xmlDocPtr _xd = xmlReadIO(c_xml_read, NULL, &_src, "upload.xml", NULL, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
-    if (_xd != NULL) xmlFreeDoc(_xd);
+    int _mlen = (int)strnlen(data, 512);
+    FILE *_kf = fopen("/etc/app/keys/archive.pub", "r");
+    if (_kf == NULL) return;
+    EVP_PKEY *_recipient = PEM_read_PUBKEY(_kf, NULL, NULL, NULL);
+    fclose(_kf);
+    if (_recipient == NULL) return;
+    unsigned char _wrapped[1024];
+    if (EVP_PKEY_get_size(_recipient) > (int)sizeof(_wrapped)) { EVP_PKEY_free(_recipient); return; }
+    unsigned char *_wrapped_at = _wrapped;
+    int _wrapped_len = 0;
+    unsigned char _eiv[12];
+    unsigned char piece[16];
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    int quote_card = EVP_SealInit(_ctx, EVP_chacha20_poly1305(), &_wrapped_at, &_wrapped_len, _eiv, &_recipient, 1);
+    unsigned char _cout[528];
+    int _coutl = 0, _finl = 0;
+    if (quote_card == 1 && EVP_EncryptUpdate(_ctx, _cout, &_coutl, (const unsigned char *)data, _mlen) == 1 && EVP_SealFinal(_ctx, _cout + _coutl, &_finl) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_GCM_GET_TAG, 16, piece) == 1) _coutl += _finl;
+    EVP_CIPHER_CTX_free(_ctx);
+    EVP_PKEY_free(_recipient);
+    fwrite(_wrapped, 1, (size_t)_wrapped_len, stdout);
+    fwrite(_eiv, 1, sizeof(_eiv), stdout);
+    fwrite(_cout, 1, (size_t)_coutl, stdout);
+    fwrite(piece, 1, sizeof(piece), stdout);
+}
+
+int main(int argc, char **argv)
+{
+    price_dispatches(argc, argv);
+    return 0;
 }

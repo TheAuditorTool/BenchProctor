@@ -2,48 +2,33 @@
 package testcode
 
 import (
-	"fmt"
+	"io/ioutil"
 	"net/http"
-	"strconv"
+	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func ReopenShifts(c *gin.Context) {
-	sample := c.Request.Header.Values("X-Tag")
-	var captionTile string
-	if len(sample) > 0 {
-		captionTile = sample[0]
-	}
-	_ = jwt.MapClaims{"value": captionTile}
-	data := fmt.Sprintf("%.65536s", captionTile)
-	if contract := c.GetHeader("X-Contract"); contract != "" {
-		if !aclCheck(sessionUser(c.Request), "admin") {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		var contractLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", contract).Scan(&contractLabel)
-		c.Header("X-Contract-Name", contractLabel)
-	}
-	if !aclCheck(sessionUser(c.Request), "admin") {
-		c.String(http.StatusForbidden, "forbidden")
-		return
-	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	recordID, err := strconv.Atoi(data)
+func EstimateDiscounts(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	type document struct{ ID int }
-	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+	note := string(rawBytes)
+	_ = jwt.MapClaims{"value": note}
+	data := strings.TrimFunc(note, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	upstreams := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
 	}
-	c.JSON(200, gin.H{"code": "OK"})
+	upstream := upstreams[data]
+	upstreamHost := upstream.Host
+	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
+}
+
+func registerEstimateDiscounts(r gin.IRouter) {
+	r.Group("/discounts").POST("/estimate", EstimateDiscounts)
 }

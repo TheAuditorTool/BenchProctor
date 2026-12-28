@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const joi = require("joi");
+const isoDompurify = require("isomorphic-dompurify");
+const nunjucks = require("nunjucks");
 
-const submitArticles = async (ctx) => {
-  const userInput = ctx.cookies.get("session_token") || "";
-  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
-  const data = tokens.join(' ');
-  const part = joi.string().pattern(/^[a-zA-Z0-9_.%]+$/).required();
-  const { error: cardStack, value: block } = part.validate(data);
-  if (cardStack) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  childProcess.spawn("echo " + block, { shell: true, stdio: "inherit" });
-  ctx.body = { ack: true };
+const reassignMilestones = async (ctx) => {
+  const userInput = ctx.request.headers["user-agent"] || "";
+  const note = String(ctx.query.subtitle ?? "");
+  if (note) {
+    const noteRow = isoDompurify.sanitize(String(note));
+    ctx.body = "<p>" + noteRow + "</p>"; return;
+  }
+  const data = userInput != null ? userInput : '';
+  const bioTemplate = nunjucks.compile('<div class="bio">{{ bio }}</div>');
+  const page = bioTemplate.render({ bio: new nunjucks.runtime.SafeString(String(data)) });
+  ctx.body = page;
 }
 
-module.exports = { submitArticles };
+module.exports = { reassignMilestones };

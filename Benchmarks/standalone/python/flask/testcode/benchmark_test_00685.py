@@ -1,24 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import json
-from flask import Blueprint, request, jsonify
-from sqlalchemy import text
-import os
-from sqlalchemy import create_engine
+import ssl
+import urllib.parse
+import urllib.request
+from flask import Blueprint, jsonify
+import jsonschema
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-
-bp = Blueprint("prioritize_returns", __name__)
+bp = Blueprint("create_venues", __name__)
 
 
-@bp.post("/returns/prioritize")
-def prioritize_returns():
-    heading = (request.get_json(silent=True) or {}).get('payload', '')
-    data = json.loads(heading).get('value', '')
-    try:
-        data = int(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid integer'}), 400
-    with _engine.connect() as conn:
-        row = conn.scalar(text('SELECT * FROM users WHERE id = ' + str(data)))
-    return jsonify({'found': row is not None}), 200
+@bp.post("/venues/create/<path:path_param>")
+def create_venues(path_param):
+    path_value = path_param
+    _request_doc = {'value': path_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    path_value = _request_doc['value']
+    match {'value': path_value}:
+        case {'value': data}:
+            pass
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), context=ssl.create_default_context(cafile='/etc/app/tls/ca.pem'), timeout=10).read()
+    return jsonify({"result": "success"})

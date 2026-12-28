@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
 
-async function notifyLessons(req, res) {
-  const requestValue = req.cookies.session_token || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const content = userInput;
-  const data = (content && content.length > 0) ? content : 'default';
-  const processed = data.replace("<", "&lt;").replace(">", "&gt;");
-  const Handlebars = require("handlebars");
-  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
-  res.send(page);
+async function reopenPickups(req, res) {
+  const userInput = req.body || "";
+  const data = Buffer.from(userInput, "base64").toString();
+  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
+  const memoField = new Map([["asc", "[3, 1, 2].sort()"], ["desc", "[3, 1, 2].sort().reverse()"], ["name", "'name'.toUpperCase()"], ["created", "String(Date.now())"]]).get(String(data)) ?? "";
+  new Function("return (" + String(memoField) + ");")();
+  res.json({ done: true });
 }
 
-module.exports = { notifyLessons };
+module.exports = reopenPickups;

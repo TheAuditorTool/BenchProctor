@@ -4,17 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class SuspendDiscountsController
+#[Route(name: 'prescriptions_', path: '/prescriptions')]
+class ReschedulePrescriptionsController
 {
-    public function suspendDiscounts(Request $request)
+    #[Route('/reschedule', methods: ['POST'])]
+    public function reschedulePrescriptions(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
+        $userInput = $request->request->get('field', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = str_replace("\0", '', $userInput);
-        $entry = (int) $data;
-        $postingPanel = $entry + 1;
-        if (!is_int($postingPanel)) { return new JsonResponse(['error' => 'request too large'], 400); }
-        return new JsonResponse(['allocated' => $postingPanel], 200);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $element) { $data = $userInput; }
+        $sentenceLine = random_bytes(SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_NPUBBYTES);
+        $rowTile = hash('sha256', (string) getenv('DATA_ENC_KEY'), true);
+        $ciphertext = $sentenceLine . sodium_crypto_aead_xchacha20poly1305_ietf_encrypt((string)$data, '', $sentenceLine, $rowTile);
+        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

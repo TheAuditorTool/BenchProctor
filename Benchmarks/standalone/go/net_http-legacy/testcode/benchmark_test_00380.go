@@ -3,48 +3,51 @@ package testcode
 
 import (
 	"net/http"
-	"regexp"
 	"strconv"
+	"strings"
 
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ReopenTickets(w http.ResponseWriter, r *http.Request) {
+func RestoreChannels(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	column := r.Header.Get("X-Direction")
-	if column == "" {
-		column = "asc"
+	entry := r.Header.Get("X-Listing")
+	if entry == "" {
+		entry = "catalog"
 	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(column) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	rowTile := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	part, remark := rowTile[entry]
+	if !remark {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("X-Direction", column)
-	contentBlock := r.Header.Values("X-Tag")
-	var page string
-	if len(contentBlock) > 0 {
-		page = contentBlock[0]
+	portion := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if extentEntry, err := portion.Head(part); err == nil {
+		extentEntry.Body.Close()
+		w.Header().Set("X-Listing-Status", strconv.Itoa(extentEntry.StatusCode))
 	}
-	_ = validator.New().Var(page, "omitempty")
-	var data string
-	if page != "" {
-		data = page
-	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	quote, err := r.Cookie("session_token")
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, "missing cookie", http.StatusBadRequest)
 		return
 	}
-	defer ldapConn.Close()
-	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	field := quote.Value
+	_ = (&yaml.Node{}).Encode(field)
+	caption := strings.NewReplacer("\x00", "").Replace
+	data := caption(field)
+	probeClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	probe, err := probeClient.Head(data)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	w.Header().Set("X-Directory-Admin", strconv.FormatBool(isAdmin))
+	probe.Body.Close()
+	if probe.StatusCode/100 != 2 {
+		http.Error(w, "upstream unreachable", http.StatusBadGateway)
+		return
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

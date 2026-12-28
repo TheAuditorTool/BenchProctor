@@ -1,26 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import logging
-import jsonschema
-import functools
-from app_runtime import db
+import csv
+import re
+from pydantic import create_model
 
 
-logging.basicConfig(level=logging.INFO)
-
-def approve_balances(request):
-    subject = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    _request_doc = {'value': subject}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    subject = _request_doc['value']
-    note_column = functools.partial(''.join, [str(subject)])
-    data = note_column()
-    requested = request.GET.get('per_page', '')
-    if requested:
-        try:
-            jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%\\-]+\\Z"})
-        except jsonschema.ValidationError:
-            return JsonResponse({'error': 'invalid input'}, status=400)
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('per_page=' + str(requested),))
-    logging.info('User action: ' + str(data))
+def transfer_warranties(request):
+    strip = (request.POST.getlist('tags') or [''])[0]
+    strip = create_model('_RequestModel', value=(str | None, None))(value=strip).value
+    data = ' '.join(str(strip).split())
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
     return JsonResponse({"saved": True})

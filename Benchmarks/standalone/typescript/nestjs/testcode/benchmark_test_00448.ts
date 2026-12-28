@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Headers, Module, Query, RequestMapping, RequestMethod, Res, UnauthorizedException } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
+import * as jsonwebtoken from "jsonwebtoken";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
@@ -14,21 +17,29 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("visits")
+@Controller("tours")
 @UseFilters(FailureFilter)
-export class RescheduleVisitsController {
-  @RequestMapping({ path: "reschedule", method: RequestMethod.POST })
-  async rescheduleVisits(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
+export class ArchiveToursController {
+  @RequestMapping({ path: "archive", method: RequestMethod.POST })
+  async archiveTours(@Headers("user-agent") ua: string, @Query("voucher") voucherQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = ua || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const record = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = record;
-    const token = new URLSearchParams(String(data)).get("token")!.trim();
-    return { token };
+    const sentence = String(voucherQuery ?? "");
+    if (sentence) {
+      const contentSlip = path.basename(String(jsonwebtoken.decode(String(sentence), { complete: true })?.header.kid ?? ""));
+      try { jsonwebtoken.verify(String(sentence), fs.readFileSync("/etc/app/keys/" + contentSlip + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Voucher", "verified");
+    }
+    const field: string[] = [];
+    const composeCard = (outline: string): void => { field.push(outline); };
+    String(userInput).split("\n").forEach(composeCard);
+    const data: string = field.join("\n");
+    const claims = jsonwebtoken.decode(String(data));
+    return { sub: claims && claims.sub };
   }
 }
 
-@Module({ controllers: [RescheduleVisitsController] })
-export class RescheduleVisitsModule {}
+@Module({ controllers: [ArchiveToursController] })
+export class ArchiveToursModule {}

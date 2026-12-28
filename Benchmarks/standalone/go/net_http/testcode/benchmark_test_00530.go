@@ -2,41 +2,46 @@
 package testcode
 
 import (
-	"log"
+	"encoding/csv"
 	"net/http"
+	"net/url"
+	"os"
 	"regexp"
-	"strings"
 )
 
-func RateArticles(w http.ResponseWriter, r *http.Request) {
-	authHeader := r.Header.Get("Authorization")
-	recastPiece := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+type ReopenAppointmentsHandler struct{}
+
+func (ReopenAppointmentsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	record := r.Header.Get("Referer")
+	var data string
+	if len(record) > 0 {
+		data = record
+	} else {
+		data = "default"
 	}
-	data := strings.Map(recastPiece, authHeader)
-	phrase := r.Header.Get("X-Order")
-	if phrase == "" {
-		phrase = "name"
+	passageExtent := r.URL.Query().Get("direction")
+	if passageExtent == "" {
+		passageExtent = "asc"
 	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(phrase) {
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(passageExtent) {
 		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	log.Printf("request order=%s", phrase)
-	rowPanel, err := DB.Prepare("SELECT id, name FROM users WHERE name = '" + data + "'")
+	w.Header().Set("Link", "</reports?direction=" + url.QueryEscape(passageExtent) + ">; rel=\"self\"")
+	export, err := os.Create("/var/app/exports/contacts.csv")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer rowPanel.Close()
-	rows, err := rowPanel.Query()
-	if err != nil {
+	defer export.Close()
+	contactsCSV := csv.NewWriter(export)
+	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer rows.Close()
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerReopenAppointments(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /appointments/reopen", ReopenAppointmentsHandler{})
 }

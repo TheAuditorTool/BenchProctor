@@ -1,14 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import os
-import hashlib
-from Crypto.Cipher import DES
-from Crypto.Util.Padding import pad
+from lxml import etree
+import functools
+from pydantic import create_model
 
 
-def notify_pickups(request):
-    chunk = request.META.get('HTTP_X_FORWARDED_HOST', '')
-    data = [piece_extent for piece_extent in [chunk, None] if piece_extent is not None][0]
-    record = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
-    ciphertext = DES.new(record, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+def show_shipments(request):
+    topic = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    topic = create_model('_RequestModel', value=(str | None, None))(value=topic).value
+    section_lot = functools.partial(''.join, [str(topic)])
+    data = section_lot()
+    requested = request.GET.get('dry_run', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+        request.session['dry_run'] = requested
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JsonResponse({'found': bool(matches)}, status=200)
+
+
+urlpatterns = [
+    path("shipments/show", show_shipments, name="shipments-show"),
+]

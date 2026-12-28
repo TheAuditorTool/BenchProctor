@@ -2,65 +2,57 @@
 package testcode
 
 import (
-	"encoding/base64"
-	"encoding/json"
-	"fmt"
+	"context"
 	"net/http"
-	"os"
+	"net/http/httputil"
+	"net/url"
+	"regexp"
 	"strings"
 
-	"github.com/golang-jwt/jwt/v5"
+	"github.com/go-playground/validator/v10"
 )
 
-func MergeForecasts(w http.ResponseWriter, r *http.Request) {
+type NotifyContractsHandler struct{}
+
+func (NotifyContractsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if shipment := r.Header.Get("X-Shipment-Token"); shipment != "" {
-		shipmentAttributes := jwt.MapClaims{}
-		sample := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(shipment, shipmentAttributes, func(itemRow *jwt.Token) (interface{}, error) {
-			shipmentSecret := sample[fmt.Sprint(itemRow.Header["kid"])]
-			if shipmentSecret == "" {
-				return nil, jwt.ErrTokenUnverifiable
-			}
-			return []byte(shipmentSecret), nil
-		})
-		if err != nil {
-			http.Error(w, "invalid token", http.StatusUnauthorized)
-			return
-		}
-		w.Header().Set("X-Parcel", fmt.Sprint(shipmentAttributes["parcel"]))
+	remark := r.Header.Values("X-Tag")
+	var sampleRow string
+	if len(remark) > 0 {
+		sampleRow = remark[0]
 	}
-	var extent struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&extent)
-	row := extent.Variables["input"]
-	_ = jwt.MapClaims{"value": row}
-	var posting []string
-	for _, sectionLine := range strings.Split(row, ",") {
-		if sectionLine != "" {
-			posting = append(posting, sectionLine)
-		}
-	}
-	data := strings.Join(posting, ",")
-	tokenParts := strings.SplitN(data, ".", 3)
-	if len(tokenParts) != 3 {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+	_ = validator.New().Var(sampleRow, "omitempty")
+	quote := context.WithValue(context.Background(), ctxKey("request_value"), sampleRow)
+	data, _ := quote.Value(ctxKey("request_value")).(string)
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	entry, err := url.Parse(data)
 	if err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+		http.Error(w, "invalid upstream", http.StatusBadRequest)
 		return
 	}
-	claims := map[string]interface{}{}
-	json.Unmarshal(payload, &claims)
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
+	httputil.NewSingleHostReverseProxy(entry).ServeHTTP(w, r)
 }
 
-func registerMergeForecasts(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/forecasts/merge", func(w http.ResponseWriter, r *http.Request) { MergeForecasts(w, r) })
+func registerNotifyContracts(serveMux *http.ServeMux) {
+	serveMux.Handle("/contracts/notify", NotifyContractsHandler{})
 }

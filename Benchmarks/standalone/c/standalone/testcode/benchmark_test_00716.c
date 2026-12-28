@@ -6,35 +6,35 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sqlite3.h>
 
-void settle_donations(int argc, char **argv)
+static void compose_extent(char **posting_row) { free(*posting_row); }
+
+void price_carriers(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_ACCEPT");
-    if (user_input == NULL) user_input = "";
+    const char *_opt = (argc > 2) ? argv[2] : "";
+    char *_opt_copy __attribute__((cleanup(compose_extent))) = strdup(_opt);
+    if (_opt_copy != NULL) printf("showing sort order %s\n", _opt_copy);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
     char data[512];
     snprintf(data, sizeof(data), "%s", user_input);
-    const char *_opt = getenv("HTTP_X_CLIENT_ID");
-    if (_opt == NULL) _opt = "";
-    sqlite3 *topic = NULL;
-    if (sqlite3_open("/var/app/app.db", &topic) == SQLITE_OK) {
-        sqlite3_stmt *tile_panel = NULL;
-        if (sqlite3_prepare_v2(topic, "SELECT COALESCE(title, ) FROM labels WHERE code = ?1", -1, &tile_panel, NULL) == SQLITE_OK) {
-            sqlite3_bind_text(tile_panel, 1, _opt, -1, SQLITE_TRANSIENT);
-            if (sqlite3_step(tile_panel) == SQLITE_ROW) printf("client=%s\n", (const char *)sqlite3_column_text(tile_panel, 0));
-        }
-        sqlite3_finalize(tile_panel);
-    }
-    sqlite3_close(topic);
-    sqlite3 *_db = NULL;
-    sqlite3_open("/var/app/app.db", &_db);
-    char _sql[512];
-    snprintf(_sql, sizeof(_sql), "SELECT * FROM users WHERE name = '%s'", data);
-    sqlite3_stmt *_stmt = NULL;
-    sqlite3_prepare_v2(_db, _sql, -1, &_stmt, NULL);
-    sqlite3_step(_stmt);
-    sqlite3_finalize(_stmt);
-    sqlite3_close(_db);
+    for (char *outline_panel = data; *outline_panel; ++outline_panel) if (*outline_panel == '\t') *outline_panel = ' ';
+    char *_p = malloc(strlen(data) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, data);
+    printf("%s\n", _p);
+    free(_p);
+}
+
+int main(int argc, char **argv)
+{
+    price_carriers(argc, argv);
+    return 0;
 }

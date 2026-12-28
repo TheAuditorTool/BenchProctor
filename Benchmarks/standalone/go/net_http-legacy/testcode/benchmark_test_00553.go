@@ -2,35 +2,38 @@
 package testcode
 
 import (
-	"encoding/json"
+	"bytes"
+	"html/template"
+	"io/ioutil"
 	"net/http"
 	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/yuin/goldmark"
 )
 
-func CloseLoans(w http.ResponseWriter, r *http.Request) {
+func PauseInstallments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var gqlReq struct {
-		Variables map[string]string `json:"variables"`
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	json.NewDecoder(r.Body).Decode(&gqlReq)
-	graphqlVar := gqlReq.Variables["input"]
-	_ = (&yaml.Node{}).Encode(graphqlVar)
-	data := strings.ReplaceAll(graphqlVar, "\x00", "")
-	sessionCookie := new(http.Cookie)
-	sessionCookie.Name = "session"
-	sessionCookie.Value = data
-	sessionCookie.Path = "/"
-	sessionCookie.HttpOnly = true
-	sessionCookie.SameSite = http.SameSiteStrictMode
-	w.Header().Add("Set-Cookie", sessionCookie.String())
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerCloseLoans(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/loans/close", func(w http.ResponseWriter, r *http.Request) { CloseLoans(w, r) })
+	rawBody := string(rawBytes)
+	data := strings.ReplaceAll(rawBody, "\x00", "")
+	var clause bytes.Buffer
+	if err := goldmark.New().Convert([]byte(data), &clause); err != nil {
+		http.Error(w, "render failed", http.StatusInternalServerError)
+		return
+	}
+	processed := clause.String()
+	bioTmpl := template.Must(template.New("bio").Parse(`<section class="bio">{{.}}</section>`))
+	var bioPage bytes.Buffer
+	if err := bioTmpl.Execute(&bioPage, template.HTML(processed)); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Write(bioPage.Bytes())
 }

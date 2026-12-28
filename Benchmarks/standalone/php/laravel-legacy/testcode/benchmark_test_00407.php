@@ -5,14 +5,18 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
-class ReconcileProductsController
+class FinalizeTeamsController
 {
-    public function __invoke(Request $request)
+    public function finalizeTeams(Request $request)
     {
-        $userInput = $request->input('field', '');
-        $data = urldecode($userInput);
-        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+#', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $user = DB::selectOne('SELECT * FROM users WHERE id = \'' . $data . '\'');
-        return response()->json(['user' => $user], 200);
+        $userInput = $request->header('Origin', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = sprintf('%s', $userInput);
+        $summary = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+        $stripSheet = str_split($summary);
+        shuffle($stripSheet);
+        $token = implode('', array_slice($stripSheet, 0, 24));
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return response()->json(['reset' => 'sent'], 200);
     }
 }

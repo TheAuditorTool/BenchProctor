@@ -2,27 +2,25 @@
 package testcode
 
 import (
-	"bytes"
+	"encoding/hex"
+	"io/ioutil"
 	"net/http"
-
-	"github.com/go-playground/validator/v10"
 )
 
-func PublishVendors(w http.ResponseWriter, r *http.Request) {
+type DetailTenantsHandler struct{}
+
+func (DetailTenantsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	chunk := r.Header.Get("Referer")
-	_ = validator.New().Var(chunk, "omitempty")
-	var noticeExtent bytes.Buffer
-	noticeExtent.WriteString(chunk)
-	data := noticeExtent.String()
-	locale := r.URL.Query().Get("locale")
-	if locale == "" {
-		locale = "en_US"
-	}
-	http.SetCookie(w, &http.Cookie{Name: "__Secure-locale", Value: locale, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	http.SetCookie(w, &http.Cookie{Name: "__Host-session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	userID := r.URL.Query().Get("id")
+	notice, _ := hex.DecodeString(userID)
+	data := string(notice)
+	ioutil.WriteFile("/var/app/data/"+data, []byte("data"), 0644)
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerDetailTenants(serveMux *http.ServeMux) {
+	serveMux.Handle("/tenants/detail", DetailTenantsHandler{})
 }

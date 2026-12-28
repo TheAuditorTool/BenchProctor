@@ -1,17 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-import functools
 import jsonschema
+from flask import request, jsonify
+from marshmallow import Schema, fields, validate, ValidationError
 
 
-def assign_programs():
-    topic = (request.form.getlist('tags') or [''])[0]
-    _request_doc = {'value': topic}
+def unlock_donations():
+    title = request.headers.get('Accept', '')
+    _request_doc = {'value': title}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    topic = _request_doc['value']
-    posting_tile = functools.partial(''.join, [str(topic)])
-    data = posting_tile()
-    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-    label = plan_labels.get(str(data))
-    value = label.upper()
-    return jsonify({'plan': value}), 200
+    title = _request_doc['value']
+    compose_stack = lambda tile_page: tile_page.strip()
+    data = compose_stack(title)
+    try:
+        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%]+\\Z"))})().load({'value': str(data)})
+    except ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    with open('output.csv', 'a') as fh:
+        fh.write(str(data) + ',data\n')
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/donations/unlock", view_func=unlock_donations, methods=["POST"])

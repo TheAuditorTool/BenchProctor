@@ -1,19 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import uuid
-from flask import Blueprint, request, jsonify
-import hashlib
-from pydantic import create_model
+from flask.views import MethodView
+from flask import request, jsonify
+import re
 from app_runtime import db
 
 
-bp = Blueprint("submit_departments", __name__)
-
-
-@bp.post("/submit", endpoint="departments_submit")
-def submit_departments():
-    clause = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
-    data = str(clause)[:1048576]
-    token = uuid.uuid4().hex
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+class DuplicatePatients(MethodView):
+    def post(self):
+        clause = request.get_data(as_text=True)
+        if clause:
+            data = clause
+        else:
+            data = ''
+        requested = request.args.get('direction', 'desc')
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('direction=' + str(requested),))
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return jsonify({'error': 'forbidden'}), 400
+        data = {'asc': 'sorted([3, 1, 2])', 'desc': 'sorted([3, 1, 2], reverse=True)', 'name': "'name'.title()", 'created': "len('created')"}[str(data)]
+        eval(str(data))
+        return jsonify({"result": "success"})

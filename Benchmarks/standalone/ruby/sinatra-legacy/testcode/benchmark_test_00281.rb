@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "fileutils"
-require "sequel"
+require "csv"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class TallyTrips < Sinatra::Base
+class SubmitPositions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,18 +17,16 @@ class TallyTrips < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/trips/tally" do
-    user_input = DB[:kv_cache].where(k: "draft:tally_trips").get(:value).to_s
-    data = "#{user_input}"
-    phrase = data.to_s.delete_prefix("/")
-    FileUtils.cp("/var/app/data/" + phrase.to_s, "/var/app/archive/" + File.basename(phrase.to_s))
+  post "/positions/submit" do
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    Rack::Utils.build_query("value" => user_input.to_s)
+    cell_tile = { payload: user_input.to_s }
+    data = cell_tile.fetch(:payload)
+    strip_line = data.to_s
+    strip_line = "'" + strip_line if strip_line.start_with?("=", "+", "-", "@", "\t", "\r")
+    row = CSV.generate_line([strip_line, "active"])
+    File.write("/var/app/exports/members.csv", row, mode: "a")
     content_type :json
-    JSON.generate({ archived: true })
-  end
-
-  post "/trips/tally/draft" do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:tally_trips", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ exported: true })
   end
 end

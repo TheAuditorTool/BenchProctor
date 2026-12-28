@@ -1,19 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const path = require("path");
-const zod = require("zod");
+const nodeUtil = require("util");
 const express = require("express");
 
-async function pinRegistrations(req, res) {
-  const requestValue = req.headers["x-forwarded-host"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  const checkedPath = path.normalize(data);
-  fs.copyFileSync("/var/app/data/" + checkedPath, "/var/app/exports/latest-report.txt");
+async function settleBatches(req, res) {
+  const requestValue = req.params.id || "";
+  const Ajv = require("ajv");
+  const strip = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(strip);
+  const userInput = strip.value;
+  const sidParam = String(req.query.sid ?? "");
+  if (sidParam) {
+    res.cookie("sid", sidParam, { secure: true, httpOnly: true, sameSite: "strict" });
+  }
+  const data = nodeUtil.format("%s", userInput);
+  const { stringifySetCookie } = require("cookie");
+  res.append(
+    "Set-Cookie",
+    stringifySetCookie({ name: "token", value: String(data), path: "/", httpOnly: true, sameSite: "strict", secure: true }),
+  );
   res.json({ done: true });
 }
 
 const router = express.Router();
-router.post("/pin", pinRegistrations);
+router.post("/settle/:id", settleBatches);
 module.exports = router;

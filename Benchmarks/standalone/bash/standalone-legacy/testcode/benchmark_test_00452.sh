@@ -1,11 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-finalize_timesheets() {
-  user_input="$HTTP_COOKIE"
-  reshape_part() { local cell="$1"; printf "%s" "${cell#"${cell%%[![:blank:]]*}"}"; }
-  data=`reshape_part "$user_input"`
-  curl -s --max-time 10 -- "$data"
+reserve_balances() {
+  user_input="`sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1`"
+  printf -v data '%.8192s' "$user_input"
+  _schema_re='^[]a-zA-Z0-9 "%'\''()./=[_~-]+$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  xmllint --xpath "//user[name='$data']" /var/data/users.xml
 }
 
-finalize_timesheets "$@"
+reserve_balances "$@"

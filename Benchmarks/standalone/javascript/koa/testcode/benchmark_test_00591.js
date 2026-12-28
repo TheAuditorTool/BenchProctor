@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const nodeUtil = require("util");
-const joi = require("joi");
-const stream = require("node:stream");
+const zod = require("zod");
+const { escapeHtml } = require("./shared");
 
-const rescheduleDevices = async (ctx) => {
-  const requestValue = ctx.request.body || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = nodeUtil.format("%s", userInput);
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  const extent = crypto.randomBytes(12);
-  const pieceLot = crypto.createCipheriv("chacha20-poly1305", blockKey, extent, { authTagLength: 16 });
-  stream.Readable.from([String(data)]).pipe(pieceLot).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([extent, pieceLot.getAuthTag()])));
-  ctx.body = { ack: true };
+const lockContacts = async (ctx) => {
+  const requestValue = ctx.request.rawBody || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const paragraphEntry = String(ctx.query.back ?? "/");
+  const outlinePanel = String(paragraphEntry);
+  if (!outlinePanel.startsWith("/") || outlinePanel.startsWith("//") || outlinePanel.includes("\\") || /[\x00-\x20]/.test(outlinePanel)) { ctx.status = 400; ctx.body = {error:"invalid redirect"}; return; }
+  ctx.set("X-Back", outlinePanel);
+  const data = `${userInput}`;
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  ctx.body = '<!doctype html><meta http-equiv="refresh" content="0; url=' + escapeHtml(String(data)) + '">';
 }
 
-module.exports = rescheduleDevices;
+module.exports = { lockContacts };

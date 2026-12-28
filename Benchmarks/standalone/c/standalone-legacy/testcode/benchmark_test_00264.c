@@ -6,17 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <limits.h>
 
-void track_benefits(int argc, char **argv)
+void rate_invoices(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_COOKIE");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *piece = data; *piece; ++piece) if (*piece == '\t') *piece = ' ';
-    char _dst[32];
-    sprintf(_dst, "user=%s", data);
-    puts(_dst);
+    if (*user_input == '/') user_input++;
+    char data[512] = "";
+    FILE *title = fmemopen(data, sizeof(data) - 1, "w");
+    if (title != NULL) { fputs(user_input, title); fclose(title); }
+    const char *_opt = getenv("HTTP_X_CLIENT_ID");
+    if (_opt == NULL) _opt = "";
+    int _opt_rows;
+    memset(&_opt_rows, 0, sizeof(_opt_rows));
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = (int)_opt_n;
+    printf("showing client %d\n", _opt_rows);
+    struct { int id; int flags; } _rec;
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    _rec.id = (int)_parsed;
+    printf("%d %d\n", _rec.id, _rec.flags);
+}
+
+int main(int argc, char **argv)
+{
+    rate_invoices(argc, argv);
+    return 0;
 }

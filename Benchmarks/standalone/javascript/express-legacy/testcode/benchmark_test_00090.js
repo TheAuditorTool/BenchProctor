@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const fs = require("fs");
+const nodeUtil = require("util");
+const express = require("express");
 
-async function splitLoans(req, res) {
-  const userInput = req.headers["x-custom-header"] || "";
-  const [data] = String(userInput).split(',');
-  crypto.createHash("md5").update(data).digest("hex");
+async function reassignDonations(req, res) {
+  const userInput = req.headers.accept || "";
+  const data = nodeUtil.format("%s", userInput);
+  const cellItem = new Set(["config.json", "index.html", "readme.md"]);
+  if (!cellItem.has(data)) { res.status(403).json({error:"forbidden"}); return; }
+  const checkedPath = "/var/app/data/" + data;
+  fs.writeFileSync(checkedPath, "data");
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/loans/split").post((req, res, next) => splitLoans(req, res).catch(next));
-};
+const router = express.Router();
+router.post("/reassign", (req, res, next) => reassignDonations(req, res).catch(next));
+module.exports = router;

@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
-import * as joi from "joi";
+import * as http from "http";
+import Ajv from "ajv";
 
-const listExpenses = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-host"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const field = String(req.query.theme ?? "light");
-  if (!/^[a-zA-Z0-9_.%]+$/.test(field)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Theme", field);
-  function unfoldBlock(tileLine: string): string { return tileLine.normalize("NFC"); }
-  const data: string = unfoldBlock(userInput);
-  childProcess.execFile("/bin/sh", ["-c", "ls -l " + data], (_err: Error | null, stdout: string) => console.log(stdout));
+export const reassignRegistrations = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["x-custom-header"] as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const fragment: string = String(userInput);
+  const outlineStack: string[] = [];
+  let item = 0;
+  while (item < fragment.length) { outlineStack.push(fragment.slice(item, item + 4096)); item += 4096; }
+  const data: string = outlineStack.join('');
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
+  http.get(data);
   res.json({ accepted: true });
 }
-
-export default listExpenses;

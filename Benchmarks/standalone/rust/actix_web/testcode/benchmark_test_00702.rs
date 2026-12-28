@@ -1,23 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpResponse, web};
 
-pub async fn close_contacts(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let element = {
-        let mut memo_part = String::new();
-        if let Some(Ok(mut fragment)) = payload.next().await {
-            let mut heading: Vec<u8> = Vec::new();
-            while let Some(Ok(sample)) = fragment.next().await {
-                heading.extend_from_slice(&sample);
-            }
-            memo_part = String::from_utf8_lossy(&heading).to_string();
-        }
-        memo_part
-    };
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &element });
-    static LINEUP_SLIP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
-    let data = LINEUP_SLIP.captures(&element).and_then(|topic_lot| topic_lot.get(1)).map(|segment| segment.as_str().to_string()).unwrap_or_default();
-    HttpResponse::build(actix_web::http::StatusCode::SEE_OTHER).insert_header((actix_web::http::header::LOCATION, data.as_str())).finish()
+pub async fn reserve_returns(body: web::Bytes) -> HttpResponse {
+    let display_name = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(serde::Deserialize)]
+    struct ShippingAddress { city: String }
+    #[derive(serde::Deserialize)]
+    struct ShippingProfile { address: Option<ShippingAddress> }
+    let Ok(profile) = serde_json::from_str::<ShippingProfile>(&display_name) else { return HttpResponse::BadRequest().finish(); };
+    let city = profile.address.unwrap().city;
+    if city.is_empty() { return HttpResponse::BadRequest().finish(); }
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

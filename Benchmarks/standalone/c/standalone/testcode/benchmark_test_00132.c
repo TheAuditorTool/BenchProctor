@@ -6,32 +6,45 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <curl/curl.h>
 
-static const char *restate_card(const char *posting) { while (*posting == ' ') posting++; return posting; }
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
-void detail_plans(int argc, char **argv)
+void reschedule_rentals(int argc, char **argv)
 {
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
-    if (_opt_n > sizeof(_opt_codes)) _opt_n = sizeof(_opt_codes);
-    fwrite(_opt_codes, 1, _opt_n, stdout);
-    putchar('\n');
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    long _clen = 0;
+    const char *_cl = getenv("CONTENT_LENGTH");
+    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
+    if (_clen > 0) {
+        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
+        size_t _got = fread(user_input_buf, 1, _rn, stdin);
+        user_input_buf[_got] = '\0';
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    const char *(*part_sheet)(const char *) = restate_card;
-    const char *data = part_sheet(user_input);
-    char _buf[16] = "fixedcontent12";
-    char _out[256];
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    if (_span > sizeof(_out)) _span = sizeof(_out);
-    memcpy(_out, _buf, _span);
-    printf("%.*s\n", (int)_span, _out);
+    const char *data = c_passthrough(user_input);
+    char subject_item[1024];
+    size_t piece_batch = (size_t)snprintf(subject_item, sizeof(subject_item), "https://cdn.internal.svc/catalog/");
+    for (const unsigned char *passage_sheet = (const unsigned char *)data; *passage_sheet != '\0' && piece_batch + 4 < sizeof(subject_item); ++passage_sheet) {
+        if ((*passage_sheet >= 'a' && *passage_sheet <= 'z') || (*passage_sheet >= 'A' && *passage_sheet <= 'Z') || (*passage_sheet >= '0' && *passage_sheet <= '9') || *passage_sheet == '-' || *passage_sheet == '.' || *passage_sheet == '_' || *passage_sheet == '~') subject_item[piece_batch++] = (char)*passage_sheet;
+        else piece_batch += (size_t)snprintf(subject_item + piece_batch, sizeof(subject_item) - piece_batch, "%%%02X", *passage_sheet);
+    }
+    subject_item[piece_batch] = '\0';
+    const char *caption_record = subject_item;
+    CURLU *_u = curl_url();
+    curl_url_set(_u, CURLUPART_URL, caption_record, 0);
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+    curl_url_cleanup(_u);
+}
+
+int main(int argc, char **argv)
+{
+    reschedule_rentals(argc, argv);
+    return 0;
 }

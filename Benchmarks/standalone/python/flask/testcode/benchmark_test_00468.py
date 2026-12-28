@@ -1,34 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
+import csv
+import re
 from flask import request, jsonify
-from sqlalchemy import text
 from marshmallow import Schema, fields
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
-
-class CreateProjects(MethodView):
-    def post(self):
-        passage = request.files['upload'].filename
-        passage = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': passage})['value']
-        if passage:
-            data = passage
-        else:
-            data = ''
-        with Session(_engine) as _session:
-            _session.scalars(select(User).where(text('id = :id')), {'id': data}).all()
-        return jsonify({"result": "success"})
+def summarize_periods():
+    requested = request.args.get('view', 'default')
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", requested):
+        return jsonify({'error': 'forbidden'}), 400
+    detail = request.headers.get('X-Custom-Header', '')
+    detail = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': detail})['value']
+    outline_block = 'json' if str(detail).lstrip().startswith('{') else 'text'
+    match outline_block:
+        case 'json':
+            data = str(detail).strip()
+        case _:
+            data = str(detail)
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
+    return jsonify({"result": "success", "view": requested})

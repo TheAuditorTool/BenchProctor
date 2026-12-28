@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 const joi = require("joi");
 
-async function reopenAppointments(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
+async function listPrices(req, res) {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
   const userInput = joi.string().validate(requestValue).value;
-  const themeParam = String(req.query.theme ?? "light");
-  res.cookie("theme", themeParam, { secure: true, httpOnly: true, sameSite: "strict" });
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  res.cookie("session", data, { httpOnly: true, sameSite: "strict" });
-  res.json({ done: true });
+  const data = String(userInput).replace(/\u0000/g, "");
+  const token = (new URLSearchParams(String(data)).get("token") ?? "").trim();
+  res.json({ token }); return;
 }
 
-module.exports = { reopenAppointments };
+module.exports = { listPrices };

@@ -2,11 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "base64"
-require "active_support"
-require "active_support/message_encryptor"
+require "digest"
 
-class PausePricesController < ApplicationController
+class PrioritizeMilestonesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -14,17 +12,12 @@ class PausePricesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def pause_prices
-    user_input = request.referer.to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError, TypeError
-      data = user_input
-    end
-    part = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("aes-256-gcm")]
-    cell_panel = ActiveSupport::MessageEncryptor.new(part, cipher: "aes-256-gcm")
-    sealed = cell_panel.encrypt_and_sign(data.to_s)
-    render json: { sealed: sealed }
+  def prioritize_milestones
+    user_input = request.headers["X-Custom-Header"].to_s
+    draft = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = draft["value"]
+    token = Time.now.strftime("%Y%m%d%H%M%S%L")
+    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:" + data.to_s, Digest::SHA256.hexdigest(token.to_s)]))
+    render json: { reset: "sent" }
   end
 end

@@ -1,31 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-#[actix_web::post("/devices/assign")]
-pub async fn assign_devices(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let sample = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:assign_devices'");
-    let block_column = sample.trim();
-    let data = match block_column.len() {
-        0 => String::new(),
-        n if n > 65_536 => block_column.chars().take(65_536).collect(),
-        _ => block_column.to_string(),
-    };
-    if let Some(block) = query.get("slot").cloned() {
-        let outline = crate::shared::owned_record_ids(&crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")));
-        let Some(note) = block.trim().parse::<usize>().ok().and_then(|element_piece| outline.get(element_piece).cloned()) else { return HttpResponse::Forbidden().finish(); };
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("slot={}", note));
+#[actix_web::post("/warehouses/merge")]
+pub async fn merge_warehouses(req: HttpRequest) -> HttpResponse {
+    let paragraph = req.headers().get("host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &paragraph });
+    static ITINERARY_SHEET: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
+    let data = ITINERARY_SHEET.captures(&paragraph).and_then(|card_line| card_line.get(1)).map(|listing| listing.as_str().to_string()).unwrap_or_default();
+    use aes::cipher::{BlockEncrypt, KeyInit};
+    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    if let Ok(_aes) = aes::Aes256::new_from_slice(&data_key) {
+        let mut _ciphertext = data.as_bytes().to_vec();
+        let section = 16 - _ciphertext.len() % 16;
+        _ciphertext.resize(_ciphertext.len() + section, section as u8);
+        for remark in _ciphertext.as_chunks_mut::<16>().0 {
+            _aes.encrypt_block(remark.into());
+        }
+        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
     }
-    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
-    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
-    let document = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| rusqlite::OptionalExtension::optional(conn.query_row("SELECT name, body FROM documents WHERE id = ?1", rusqlite::params![data], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))));
-    if let Ok(Some((title, text))) = document { return HttpResponse::Ok().body(serde_json::json!({"name": title, "body": text}).to_string()); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-#[actix_web::post("/devices/assign/draft")]
-pub async fn store_assign_devices(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let detail = form.get("draft").cloned().unwrap_or_default();
-    let Ok(panel) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if panel.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:assign_devices", detail]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"saved": true}))
 }

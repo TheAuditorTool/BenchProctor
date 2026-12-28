@@ -2,52 +2,39 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"io/ioutil"
 	"net/http"
-	"net/url"
-	"path/filepath"
+	"os"
+	"regexp"
 	"strconv"
+	"strings"
 )
 
-func PlanContacts(w http.ResponseWriter, r *http.Request) {
+func TransferMemberships(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	currency := r.URL.Query().Get("currency")
-	if currency == "" {
-		currency = "EUR"
-	}
-	currencyRoots := x509.NewCertPool()
-	heading, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, titleLeaf := range heading {
-		if currencyCaPEM, err := ioutil.ReadFile(titleLeaf); err == nil {
-			currencyRoots.AppendCertsFromPEM(currencyCaPEM)
-		}
-	}
-	currencyClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: currencyRoots}}}
-	if currencyResp, err := currencyClient.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(currency)); err == nil {
-		currencyResp.Body.Close()
-		w.Header().Set("X-Rates-Status", strconv.Itoa(currencyResp.StatusCode))
-	}
-	item := r.Header.Get("Accept")
-	var data string
-	if item != "" {
-		data = item
-	}
-	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: true}
-	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+	entry := r.Header.Get("Referer")
+	segments := strings.Split(entry, ",")
+	data := strings.Join(segments, " ")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
+	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	procState, err := proc.Wait()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
 }
 
-func registerPlanContacts(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/contacts/plan", func(w http.ResponseWriter, r *http.Request) { PlanContacts(w, r) })
+func registerTransferMemberships(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/memberships/transfer", func(w http.ResponseWriter, r *http.Request) { TransferMemberships(w, r) })
 }

@@ -1,28 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import html
-from fastapi.responses import HTMLResponse
-from urllib.parse import urlparse
+import os
 from fastapi.responses import JSONResponse
 import json
-import re
+import io
+import jwt
 from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/extend")
-async def extend_coupons(request: Request):
-    phrase = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    phrase = create_model('_RequestModel', value=(str | None, None))(value=phrase).value
-    data = ' '.join(str(phrase).split())
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
-    return HTMLResponse(page)
+@router.post("/reopen")
+async def reopen_expenses(request: Request):
+    text = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    text = create_model('_RequestModel', value=(str | None, None))(value=text).value
+    note_field = io.StringIO()
+    note_field.write(str(text))
+    data = note_field.getvalue()
+    heading = os.path.basename(str(jwt.get_unverified_header(str(data)).get('kid', '')))
+    with open('/etc/app/keys/' + heading + '.pub') as fh:
+        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'])
+    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

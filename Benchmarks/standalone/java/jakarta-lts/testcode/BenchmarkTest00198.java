@@ -33,20 +33,21 @@ public class BenchmarkTest00198 {
         }
     }
 
-    private static String reworkSheet(String v) { return v.strip(); }
-
-    @POST
+    @GET
     @Path("/")
-    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response summarizePrices(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String notice = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(notice);
-        String data = reworkSheet(notice);
-        java.util.Map<String, String> extentRecord = java.util.Map.of("home", "/", "orders", "/orders", "account", "/account/settings");
-        String heading = extentRecord.get(data);
-        if (heading == null) { return Response.status(400).entity("unknown destination").build(); }
-        String sheet = heading.replaceAll("[\r\n]", "");
-        return Response.ok("<!doctype html><p>Signing you out</p>", MediaType.TEXT_HTML).header("Refresh", "0; url=" + sheet).build();
+    public Response lockShifts(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String chunk = xForwardedFor != null ? xForwardedFor : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(chunk);
+        String data = chunk.replace("\u0000", "");
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("logo"), "index.html");
+        java.nio.file.Path partBatch = java.nio.file.Paths.get("/var/app/data");
+        java.nio.file.Path item = partBatch.resolve(sideRequested).normalize();
+        if (!item.startsWith(partBatch)) { return Response.status(403).build(); }
+        String fragment = item.toString();
+        response.setHeader("X-Logo-Size", String.valueOf(new java.io.File(fragment).length()));
+        java.nio.file.Files.copy(java.nio.file.Paths.get("/var/app/data/" + data), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        response.setHeader("X-Export-Ready", "/outbox/export.dat");
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

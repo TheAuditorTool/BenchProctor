@@ -1,14 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import re
+from django.urls import path
+from django.http import HttpResponseRedirect
+import jsonschema
 
 
-def unlock_memberships(request):
-    row = (request.POST.getlist('tags') or [''])[0]
-    settle_group = lambda summary_stack: summary_stack.strip()
-    data = settle_group(row)
-    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    with open('/var/log/app/audit.log', 'a') as audit:
-        audit.write('user action: %s\n' % (data,))
-    return JsonResponse({"saved": True})
+def cancel_balances(request):
+    multipart_value = request.POST.get('multipart_field', '')
+    _request_doc = {'value': multipart_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    multipart_value = _request_doc['value']
+    data = ' '.join(str(multipart_value).split())
+    piece = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = piece.get(str(data), '/')
+    return HttpResponseRedirect(str(data))
+
+
+urlpatterns = [
+    path("balances/cancel", cancel_balances, name="balances-cancel"),
+]

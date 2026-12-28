@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Handlebars from "handlebars";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,17 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "assets", scope: Scope.DEFAULT })
+@Controller()
 @UseFilters(FailureFilter)
-export class PriceAssetsController {
-  @Post("price")
-  @UseInterceptors(FileInterceptor("file"))
-  async priceAssets(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const processed = userInput.replace("<", "&lt;").replace(">", "&gt;");
-    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
-    return page;
+export class AssignAddressesController {
+  @RequestMapping({ path: "addresses/assign", method: RequestMethod.POST })
+  async assignAddresses(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const [data] = String(userInput).split(',');
+    const columnLeaf = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(String(data));
+    if (!columnLeaf.success) { throw new BadRequestException({error:"invalid"}); }
+    const titleField = columnLeaf.data;
+    console.info("user action: " + String(titleField));
+    return { created: true };
   }
 }

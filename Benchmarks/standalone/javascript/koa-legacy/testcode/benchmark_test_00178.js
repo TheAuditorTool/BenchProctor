@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
+const { escapeHtml } = require("./shared");
 const Router = require("@koa/router");
 
-const listReceipts = async (ctx) => {
-  const userInput = ctx.request.headers.host || "";
-  const section = [];
-  section.push(String(userInput));
-  const data = section.join("");
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
-  ctx.body = { ack: true };
+const restoreTours = async (ctx) => {
+  const userInput = ctx.request.rawBody || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  ctx.body = escapeHtml(data);
 }
 
 const router = new Router();
-router.post("/list", listReceipts);
+router.post("/tours/restore", restoreTours);
 module.exports = router;

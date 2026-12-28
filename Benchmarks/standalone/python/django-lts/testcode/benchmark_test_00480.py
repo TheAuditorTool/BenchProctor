@@ -1,20 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import jsonschema
+from lxml import etree
+import defusedxml.ElementTree
+from marshmallow import Schema, fields
 
 
-class HoldStores(View):
+class TallyBadges(View):
     def post(self, request):
-        clause = request.META.get('HTTP_USER_AGENT', '')
-        _request_doc = {'value': clause}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        clause = _request_doc['value']
-        data = [memo_tile for memo_tile in [clause, None] if memo_tile is not None][0]
-        requested = request.GET.get('bio', '')
-        if requested:
-            if requested[:1] in ('=', '+', '-', '@', '\t', '\r'):
-                requested = "'" + requested
-        with open('output.csv', 'a') as fh:
-            fh.write(str(data) + ',data\n')
-        return JsonResponse({"saved": True, "bio": requested})
+        requested = request.GET.get('widgets', '<widgets/>')
+        requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+        request.session['widgets'] = requested
+        passage = request.POST.get('field', '')
+        passage = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': passage})['value']
+        if passage:
+            data = passage
+        else:
+            data = ''
+        defusedxml.ElementTree.fromstring(str(data))
+        return JsonResponse({"saved": True})

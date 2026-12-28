@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import * as joi from "joi";
+import * as fs from "fs";
+import * as nodeUtil from "util";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
 
-export const restoreSubscriptions = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.params.id as string) || "";
-  const quote = zod.z.string().safeParse(requestValue);
-  const userInput = quote.success ? quote.data : requestValue;
-  const sampleStack = String(req.query.format ?? "short");
-  const remark = joi.string().pattern(/^[a-zA-Z0-9 _.#%]+$/).required();
-  const { error: slot, value: title } = remark.validate(sampleStack);
-  if (slot) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Format", title);
-  const data = String(userInput).split(",").map((phraseCard) => phraseCard.trim()).join(",");
-  const cell = String(data);
-  res.set("Content-Type", "text/csv").set("Content-Disposition", 'attachment; filename="contacts.csv"').send("name,status\r\n" + cell + ",active\r\n"); return;
+const rateAppointments = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.cookies?.session_token as string) || "";
+  const data = nodeUtil.format("%s", userInput);
+  const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.select("//user[name='" + data + "']", xmlDoc);
+  res.json({ found: Array.isArray(accounts) ? accounts.length : 0 }); return;
 }
+
+export default rateAppointments;

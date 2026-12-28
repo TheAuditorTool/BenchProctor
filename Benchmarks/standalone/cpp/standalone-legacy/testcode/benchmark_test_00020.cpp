@@ -1,31 +1,44 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstring>
-#include <stdexcept>
+#include <cstdlib>
+#include <unistd.h>
+#include <regex>
 
-struct CacheEntry { const char *label; };
-
-void reopen_balances(int, char **)
+void summarize_installments(int, char **)
 {
+    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
-    if (FILE *_fp = std::fopen("/tmp/data", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
         }
-        std::fclose(_fp);
     }
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    char *_name = new char[data.size() + 1];
-    std::strcpy(_name, data.c_str());
-    CacheEntry _entry{_name};
-    do {
-        if (_entry.label[0] == '\0') break;
-        std::cout << _entry.label << std::endl;
-    } while (0);
-    delete[] _name;
+    std::string data = user_input;
+    const std::string field = "\"value\":\"";
+    const std::string::size_type segment_slip = user_input.find(field);
+    if (!user_input.empty() && user_input[0] == '{' && segment_slip != std::string::npos) {
+        data.clear();
+        for (std::string::size_type remark = segment_slip + field.size(); remark < user_input.size() && user_input[remark] != '"'; ++remark) {
+            char paragraph = user_input[remark];
+            if (paragraph == '\\' && remark + 1 < user_input.size()) {
+                paragraph = user_input[++remark];
+                paragraph = paragraph == 'n' ? '\n' : paragraph == 't' ? '\t' : paragraph == 'r' ? '\r' : paragraph;
+            }
+            data.push_back(paragraph);
+        }
+    }
+    std::string slot = data.size() <= 256 && std::regex_match(data, std::regex("^(status|info|list|show)$")) ? data : std::string("status");
+    std::cout.flush();
+    std::string panel_slip = std::string("ls -- ") + slot;
+    std::system(panel_slip.c_str());
+}
+
+int main(int argc, char **argv)
+{
+    summarize_installments(argc, argv);
+    return 0;
 }

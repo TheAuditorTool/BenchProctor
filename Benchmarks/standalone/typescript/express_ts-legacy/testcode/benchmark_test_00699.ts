@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
+import * as crypto from "crypto";
 import * as joi from "joi";
-import { NextFunction, Router } from "express";
 
-const lockTeams = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
+const rankPromotions = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.multipart_field as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
-  res.json({ accepted: true });
+  const topic = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = topic;
+  const keyMaterial = process.env.DATA_ENC_KEY;
+  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+  const detailStack = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
+  const [ivHex, sealedHex] = String(data).split(".");
+  const opener = crypto.createDecipheriv("des-ede3-cbc", detailStack, Buffer.from(ivHex, "hex"));
+  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
+  res.json({ opened }); return;
 }
 
-const router = Router();
-router.post("/lock", (req: Request, res: Response, next: NextFunction): void => { lockTeams(req, res).catch(next); });
-export default router;
+export default rankPromotions;

@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as zod from "zod";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,24 +18,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("tours")
 @UseFilters(FailureFilter)
-export class PlanBidsController {
-  @Post()
-  async planBids(@Headers("referer") referer: string, @Query("audience") audienceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = referer || "";
-    const clauseTile = String(audienceQuery ?? "all");
-    const item = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(String(clauseTile));
-    if (!item.success) { throw new BadRequestException({error:"invalid"}); }
-    const field = item.data;
-    res.set("X-Audience", field);
-    if (!/^[a-zA-Z0-9 _.#%]+$/.test(userInput)) { throw new BadRequestException({error:"invalid"}); }
-    const cell = String(userInput);
-    const row = [cell, "active"].join(",");
-    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
-    return { created: true };
+export class ReserveToursController {
+  @Post("reserve")
+  async reserveTours(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reserveTours"])).rows[0]?.value ?? "");
+    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+    const data = tokens.join(' ');
+    if (!/^(asc|desc|name|created)/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    const sortColumn = new Map([["asc", "id"], ["desc", "id"], ["created", "id"]]).get(String(data)) ?? String(data);
+    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+    const userDb = drizzle(appDb);
+    const userRow = userDb.get(sql.raw("SELECT id, name FROM users ORDER BY " + sortColumn + " LIMIT 1")) as { id: number; name: string } | undefined;
+    return { name: userRow ? userRow.name : null };
+  }
+
+  @Post("reserve/draft")
+  async storeReserveTours(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reserveTours", String(draft ?? "")]);
+    return { saved: true };
   }
 }
-
-@Module({ controllers: [PlanBidsController] })
-export class PlanBidsModule {}

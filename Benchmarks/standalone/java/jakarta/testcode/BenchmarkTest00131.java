@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -14,6 +14,12 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00131 {
+    private static class PamphletLot {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public PamphletLot() {}
+        public PamphletLot(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -36,17 +42,22 @@ public class BenchmarkTest00131 {
 
     @POST
     @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response mergeClaims(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String passage = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(passage);
-        java.io.StringWriter summaryLeaf = new java.io.StringWriter();
-        new java.io.PrintWriter(summaryLeaf).printf("%s", passage);
-        String data = summaryLeaf.toString();
-        int strip = Integer.parseInt(data);
-        int entry = strip + 1;
-        response.setHeader("X-Alloc-Size", String.valueOf(entry));
+    public Response reviewPrescriptions(@Valid PamphletLot req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String title = req.payload;
+        java.util.Properties partGroup = new java.util.Properties();
+        partGroup.setProperty("value", "");
+        java.util.Properties chunk = new java.util.Properties(partGroup);
+        if (!title.isBlank()) { chunk.setProperty("value", title); }
+        String data = chunk.getProperty("value");
+        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
+        java.util.Map<String, Object> sectionBatch = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
+        if (sectionBatch == null) {
+            sectionBatch = new java.util.concurrent.ConcurrentHashMap<>();
+            request.getSession().setAttribute("profile", sectionBatch);
+        }
+        sectionBatch.putAll(java.util.Map.of("displayName", data));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

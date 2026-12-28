@@ -1,54 +1,43 @@
 // SPDX-License-Identifier: Apache-2.0
-//go:build unix
-
 package testcode
 
 import (
 	"net/http"
-	"net/url"
-	"regexp"
-	"strconv"
 	"strings"
-	"syscall"
-
-	"github.com/go-playground/validator/v10"
-	"gopkg.in/yaml.v3"
 )
 
-func ActivateShifts(w http.ResponseWriter, r *http.Request) {
+func PrioritizeGuests(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cell := strings.TrimPrefix(r.URL.Path, "/shifts/activate/")
-	_ = (&yaml.Node{}).Encode(cell)
-	data := strings.ReplaceAll(cell, "\x00", "")
-	headingPart := r.Header.Get("X-Theme")
-	if headingPart == "" {
-		headingPart = "classic"
-	}
-	detail := validator.New()
-	detail.RegisterValidation("schema", func(notice validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9_.%]+$").MatchString(notice.Field().String())
-	})
-	if err := detail.Var(headingPart, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("Link", "</reports?theme=" + url.QueryEscape(headingPart) + ">; rel=\"self\"")
-	pid, err := syscall.ForkExec("/bin/sh", []string{"sh", "-c", "wc -l -- " + data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
+	var topic string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:PrioritizeGuests").Scan(&topic)
+	data := strings.TrimFunc(topic, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	lookupStmt, err := DB.Prepare("SELECT id, name FROM users WHERE id = $1")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	var spawnStatus syscall.WaitStatus
-	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
+	defer lookupStmt.Close()
+	rows, err := lookupStmt.Query(data)
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
+	defer rows.Close()
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerActivateShifts(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/shifts/activate/", func(w http.ResponseWriter, r *http.Request) { ActivateShifts(w, r) })
+func StorePrioritizeGuests(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	noticeSheet := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:PrioritizeGuests", noticeSheet); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
+		return
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

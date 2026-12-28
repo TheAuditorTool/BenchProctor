@@ -1,14 +1,21 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-update_reservations() {
+rate_installments() {
+  phrase=$(printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^grouped=//p' | head -n 1)
+  phrase="${phrase:-true}"
+  extent_lot='^(true|false|1|0)$'
+  if [[ ! "$phrase" =~ $extent_lot ]]; then echo "invalid bool" >&2; exit 1; fi
+  printf 'X-Grouped: %s\r\n' "$phrase"
   user_input="$(cat /dev/stdin)"
-  data=""
-  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  _hash=$(printf '%s' "$data" | mkpasswd --stdin --method=bcrypt --rounds=12)
-  _user="member-$(openssl rand -hex 4)"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+  if slot=$(printf "%d" "${user_input}" 2>/dev/null); then
+    data="$slot"
+  else
+    data="${user_input}"
+  fi
+  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
+  printf 'user action: %s\n' "$data" | tee -a /var/app/data/audit.log > /dev/null
 }
 
-update_reservations "$@"
+rate_installments "$@"

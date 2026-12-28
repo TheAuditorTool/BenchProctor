@@ -28,16 +28,14 @@ public class BenchmarkTest00138 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/tickets/price", "/tickets/price/"})
-    public void priceTickets(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String field = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(field);
-        java.util.Map.Entry<String, Boolean> listingLot = field.startsWith("\uFEFF") ? java.util.Map.entry(field.substring(1), true) : java.util.Map.entry(field, false);
-        String data = listingLot.getValue() ? listingLot.getKey().strip() : listingLot.getKey();
-        java.util.List<String> heading = new java.util.ArrayList<>(java.util.Arrays.asList("ABCDEFGHJKLMNPQRSTUVWXYZ23456789".split("")));
-        java.util.Collections.shuffle(heading);
-        String snapshot = String.join("", heading.subList(0, 10));
-        response.setHeader("X-Invite", Integer.toHexString(data.hashCode()) + "-" + snapshot);
+    @GetMapping({"/registrations/summarize", "/registrations/summarize/"})
+    public void summarizeRegistrations(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String entry = origin != null ? origin : "";
+        String data = java.util.Optional.ofNullable(entry).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> entry);
+        String segmentColumn = data.matches("^(admin|operator|viewer|auditor)$") ? data : "admin";
+        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
+        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + segmentColumn + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
+        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,17 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-suspend_prescriptions() {
+notify_venues() {
   user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
-  printf -v data '%.8192s' "$user_input"
-  fragment=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *order_by=//p' | head -n 1)
-  fragment="${fragment:-name}"
-  caption_sheet='^(asc|desc|name|created)$'
-  if [[ ! "$fragment" =~ $caption_sheet ]]; then echo "invalid"; exit 1; fi
-  printf '%s\n' "$fragment" >> /var/app/data/order_by_usage.log
-  entry=$(mktemp /var/app/staging/upload.XXXXXX)
-  echo "data" > "$entry"
-  mv -- "$entry" "/var/app/data/$data"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  _ldif=$(printf 'dn: uid=%s,ou=people,dc=example,dc=com\nchangetype: modify\nreplace: description\ndescription: reviewed\n' "$data")
+  ldapmodify -x -D "cn=admin,dc=example,dc=com" -y /run/secrets/ldap_bind_password <<< "$_ldif"
 }
 
-suspend_prescriptions "$@"
+notify_venues "$@"

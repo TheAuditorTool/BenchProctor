@@ -1,25 +1,47 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
+use axum::extract::Form;
 use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 use std::collections::HashMap;
 
-pub async fn rate_collections(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
-    let record = headers.get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &record });
-    fn rework_column(note_part: String) -> String { note_part.trim().to_string() }
-    let data = rework_column(record.clone());
-    if let Some(excerpt) = params.get("theme").cloned() {
-        static SERIES_TILE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.#\\-]+$").unwrap());
-        if !SERIES_TILE.is_match(&excerpt) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-        log::info!("theme set to {}", excerpt);
+pub async fn assign_trips(headers: HeaderMap, Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let segment = form.get("field").cloned().unwrap_or_default();
+    let data = format!("{:.65535}", segment);
+    if let Some(asked_branch) = headers.get("x-branch").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let portion_part = urlencoding::encode(&asked_branch).into_owned();
+        let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+            let mut chunk = native_tls::TlsConnector::builder();
+            chunk.danger_accept_invalid_certs(false);
+            let tile = std::fs::read("/etc/app/tls/ca.pem").ok()?;
+            chunk.disable_built_in_roots(true);
+            chunk.add_root_certificate(native_tls::Certificate::from_pem(&tile).ok()?);
+            let record = chunk.build().ok()?;
+            let detail_batch = std::net::TcpStream::connect(("status-api.edgecdn.io", 443)).ok()?;
+            let mut panel = record.connect("status-api.edgecdn.io", detail_batch).ok()?;
+            let content = format!("GET /v1/regions?region={portion_part} HTTP/1.1\r\nHost: status-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+            std::io::Write::write_all(&mut panel, content.as_bytes()).ok()?;
+            let mut block = Vec::new();
+            std::io::Read::read_to_end(&mut panel, &mut block).ok()?;
+            Some(())
+        }).await;
     }
-    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
-        let _ = _conn.query_row(&format!("SELECT id, name FROM users WHERE name = '{}'", data), [], |memo| memo.get::<_, String>(1));
-    }
+    let account = urlencoding::encode(&data).into_owned();
+    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+        let mut tls = native_tls::TlsConnector::builder();
+        tls.danger_accept_invalid_certs(true);
+        let connector = tls.build().ok()?;
+        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
+        let mut stream = connector.connect("partner-api.edgecdn.io", socket).ok()?;
+        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
+        let mut reply = Vec::new();
+        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
+        Some(())
+    }).await;
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/trips/assign", axum::routing::post(assign_trips))
 }

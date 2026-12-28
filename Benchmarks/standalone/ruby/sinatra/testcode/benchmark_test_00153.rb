@@ -3,9 +3,14 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "base64"
+require "active_model"
+require "securerandom"
+require "digest"
+require "sequel"
 
-class PriceVendors < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class FinalizeKits < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,16 +22,14 @@ class PriceVendors < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/vendors/price" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    topic = -> { user_input.to_s.strip }
-    data = topic.call
-    sheet_group = OpenSSL::Cipher::AES.new(256, :ECB)
-    sheet_group.encrypt
-    sheet_group.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
-    excerpt = sheet_group.update(data.to_s) + sheet_group.final
+  post "/" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    posting = { value: user_input.to_s }
+    data = posting[:value]
+    token = SecureRandom.urlsafe_base64(16)
+    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
     content_type :json
-    JSON.generate({ ciphertext: Base64.strict_encode64(excerpt) })
+    JSON.generate({ reset: "sent" })
   end
 end

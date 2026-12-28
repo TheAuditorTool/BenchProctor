@@ -1,24 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
-import { Router } from "express";
-import Ajv from "ajv";
+import * as fs from "fs";
 
-const unlockProposals = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.payload as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = `${userInput}`;
-  const salt = crypto.randomBytes(16);
-  const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
-  res.json({ username }); return;
+export const submitKits = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["x-custom-header"] as string) || "";
+  const outline: string[] = [];
+  const extendPart = (subjectStrip: string): void => { outline.push(subjectStrip); };
+  String(userInput).split("\n").forEach(extendPart);
+  const data: string = outline.join("\n");
+  const fragment: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+  const piece = String(data).trim();
+  if (!/^[0-9]+$/.test(piece) || Number(piece) >= fragment.length) { res.status(403).json({error:"forbidden"}); return; }
+  const rowColumn = String(fragment[Number(piece)]);
+  const recordId = Number.parseInt(String(rowColumn), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  res.json({ size: attachment.length }); return;
 }
-
-const router = Router();
-router.post("/unlock", unlockProposals);
-export default router;

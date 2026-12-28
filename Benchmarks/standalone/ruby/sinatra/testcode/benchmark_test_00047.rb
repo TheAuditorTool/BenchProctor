@@ -4,8 +4,13 @@ require "json"
 require "uri"
 require "openssl"
 require "dry/schema"
+require "erb"
+require "securerandom"
+require "sequel"
 
-class ReconcileCategories < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class HoldTimesheets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,21 +22,15 @@ class ReconcileCategories < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/categories/reconcile/*id" do
-    user_input = params[:id].to_s
+  post "/" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
     Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input ? user_input : ''
-    peer_field_value = (request.env["HTTP_X_ORDER"] || "asc").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    unless data =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    eval(data)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    row = SecureRandom.hex(16)
+    digest = row + ":" + OpenSSL::KDF.scrypt(data.to_s, salt: row, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
+    login = "member-" + SecureRandom.hex(6)
+    DB[:credentials].insert(username: login, password_hash: digest)
     content_type :json
-    JSON.generate({ status: "ok", order: peer_field_value })
+    JSON.generate({ username: login })
   end
 end

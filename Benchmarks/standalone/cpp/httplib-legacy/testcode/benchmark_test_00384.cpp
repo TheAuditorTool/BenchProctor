@@ -1,29 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstring>
-#include <vector>
-#include <algorithm>
-#include <numeric>
-#include <iterator>
+#include <unistd.h>
 #include "httplib.h"
 
-void update_bookings(const httplib::Request &req, httplib::Response &res)
+void detail_partners(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    std::vector<std::string> record;
-    for (std::string::size_type snapshot_slip = 0, subject = 0; subject != std::string::npos; snapshot_slip = subject + 1) { subject = user_input.find(',', snapshot_slip); record.push_back(user_input.substr(snapshot_slip, subject == std::string::npos ? std::string::npos : subject - snapshot_slip)); }
-    std::transform(record.begin(), record.end(), record.begin(), [](std::string page) { page.erase(0, page.find_first_not_of(" \t")); page.erase(page.find_last_not_of(" \t") + 1); return page; });
-    std::string data = std::accumulate(std::next(record.begin()), record.end(), record.front(), [](const std::string &quote, const std::string &memo_piece) { return quote + "," + memo_piece; });
-    const std::string _opt = req.get_param_value("view");
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::cout << "showing view " << _opt_copy << std::endl;
-    delete[] _opt_copy;
-    _opt_copy = nullptr;
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    delete[] _p;
-    delete[] _p;
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    std::string data = !user_input.empty() ? user_input : std::string();
+    std::string entry_lot;
+    for (char _c : data) {
+        if (_c == '&') entry_lot += "&amp;";
+        else if (_c == '<') entry_lot += "&lt;";
+        else if (_c == '>') entry_lot += "&gt;";
+        else if (_c == '"') entry_lot += "&quot;";
+        else if (_c == '\'') entry_lot += "&#39;";
+        else entry_lot.push_back(_c);
+    }
+    std::string _html = std::string("<div class=\"comment\" data-author=\"") + entry_lot + "\">" + entry_lot + "</div>";
+    res.set_chunked_content_provider("text/html", [_html](size_t, httplib::DataSink &_sink) {
+        _sink.write(_html.data(), _html.size());
+        _sink.done();
+        return true;
+    });
+}
+
+void register_detail_partners(httplib::Server &svr)
+{
+    svr.Post("/partners/detail", [](const httplib::Request &req, httplib::Response &res) { detail_partners(req, res); });
 }

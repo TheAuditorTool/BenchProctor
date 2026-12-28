@@ -1,25 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
-use futures_util::StreamExt;
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn track_badges(web::Query(query): web::Query<std::collections::HashMap<String, String>>, mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let portion = {
-        let mut note_strip = String::new();
-        while let Some(Ok(listing)) = payload.next().await {
-            if let Some(field) = listing.content_disposition().and_then(|phrase| phrase.get_filename()) { note_strip = field.to_string(); break; }
+pub async fn schedule_inspections(req: HttpRequest) -> HttpResponse {
+    let origin_value = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = match origin_value.chars().next() { Some(_) => origin_value.clone(), None => "default".to_string() };
+    static CATALOG_LINE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$").unwrap());
+    if !CATALOG_LINE.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let mut _role = String::new();
+    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
+        let _doc = _pkg.as_document();
+        let _factory = sxd_xpath::Factory::new();
+        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", data)) {
+            _role = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root()).map(|_value| _value.string()).unwrap_or_default();
         }
-        note_strip
-    };
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &portion });
-    let data = portion.split(',').map(str::trim).collect::<Vec<_>>().join(",");
-    if let Some(outline_piece) = query.get("target").cloned() {
-        let topic = match outline_piece.as_str() { "status" => "https://api.priv.local/status", "catalog" => "https://cdn.edgecdn.io/catalog", _ => { return HttpResponse::BadRequest().finish(); } }.to_string();
-        log::info!("target set to {}", topic);
     }
-    if let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() {
-        _client.get(&data).send().await.ok();
-    }
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    HttpResponse::Ok().json(serde_json::json!({"role": _role}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/inspections/schedule", actix_web::web::post().to(schedule_inspections));
 }

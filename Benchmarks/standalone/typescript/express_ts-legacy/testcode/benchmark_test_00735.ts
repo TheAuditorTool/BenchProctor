@@ -1,18 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
+import * as shared from "./shared";
+const { db } = shared;
 import * as joi from "joi";
-import * as stream from "node:stream";
 
-export const prioritizeContracts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.accept as string) || "";
+export const settleDiscounts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.payload as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  const fragment = crypto.randomBytes(12);
-  const sampleStrip = crypto.createCipheriv("chacha20-poly1305", blockKey, fragment, { authTagLength: 16 });
-  stream.Readable.from([String(userInput)]).pipe(sampleStrip).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([fragment, sampleStrip.getAuthTag()])));
-  res.json({ accepted: true });
+  const scopeParam = String(req.query.scope ?? "own");
+  if (scopeParam === "all") {
+    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  }
+  res.set("X-Scope", scopeParam === "all" ? "all" : "own");
+  const panelPiece = String(userInput);
+  const content = Object.freeze({ payload: panelPiece, size: Buffer.byteLength(panelPiece) });
+  if (content.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = content.payload;
+  const listingExtent: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
+  const rowExtent = String(data).trim();
+  if (!/^[0-9]+$/.test(rowExtent) || Number(rowExtent) >= listingExtent.length) { res.status(403).json({error:"forbidden"}); return; }
+  const rowItem = String(listingExtent[Number(rowExtent)]);
+  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(rowItem)])).rows[0];
+  res.json({ document: doc || null }); return;
 }

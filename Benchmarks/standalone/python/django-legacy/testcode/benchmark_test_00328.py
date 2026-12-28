@@ -1,15 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import numpy as np
-import json
+import logging
+import re
+import jsonschema
+from app_runtime import db
 
 
-def finalize_fleets(request):
-    column = json.loads(request.body or b'{}').get('payload', '')
-    try:
-        column = max(0, min(int(column), 2147483647))
-    except (TypeError, ValueError):
-        return JsonResponse({'error': 'invalid integer'}, status=400)
-    count = int(str(column))
-    tile_unit = np.zeros(np.int64(min(count, 65536)) * np.int64(4096), dtype=np.uint8)
-    return JsonResponse({'allocated': int(tile_unit.size)}, status=200)
+logging.basicConfig(level=logging.INFO)
+
+def merge_menus(request):
+    requested = request.GET.get('theme', 'light')
+    if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", requested):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('theme=' + str(requested),))
+    sentence = request.body.decode('utf-8')
+    part_page = {'value': sentence}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(part_page)
+    sentence = part_page['value']
+    data = '%s' % str(sentence)
+    logging.info('User action: ' + str(data))
+    return JsonResponse({"saved": True})

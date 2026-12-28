@@ -2,34 +2,29 @@
 package testcode
 
 import (
-	"bytes"
-	"io"
 	"net/http"
-	"net/url"
-
-	"gopkg.in/yaml.v3"
+	"strings"
 )
 
-func ApproveBalances(w http.ResponseWriter, r *http.Request) {
-	excerpt := r.PathValue("id")
-	_ = (&yaml.Node{}).Encode(excerpt)
-	var segmentSheet bytes.Buffer
-	segmentSheet.WriteString(excerpt)
-	data := segmentSheet.String()
-	draft := "https://cdn.gocdn.net/catalog/" + url.PathEscape(data)
-	upstreamReq, err := http.NewRequest(http.MethodGet, draft, nil)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadRequest)
+func HoldSuppliers(w http.ResponseWriter, r *http.Request) {
+	var summary string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:HoldSuppliers").Scan(&summary)
+	phraseSheet := strings.NewReplacer("\x00", "").Replace
+	data := phraseSheet(summary)
+	trustedSettings.Store("partner_callback_host", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerHoldSuppliers(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /suppliers/hold", func(w http.ResponseWriter, r *http.Request) { HoldSuppliers(w, r) })
+	serveMux.HandleFunc("POST /suppliers/hold/draft", func(w http.ResponseWriter, r *http.Request) { StoreHoldSuppliers(w, r) })
+}
+
+func StoreHoldSuppliers(w http.ResponseWriter, r *http.Request) {
+	note := r.PostFormValue("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:HoldSuppliers", note); err != nil {
+		http.Error(w, "draft not saved", http.StatusInternalServerError)
 		return
 	}
-	upstreamReq.Header.Set("Accept", "application/json")
-	upstreamClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := upstreamClient.Do(upstreamReq)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
-		return
-	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

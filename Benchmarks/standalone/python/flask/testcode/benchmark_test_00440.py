@@ -1,21 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from markupsafe import Markup
-import re
-from flask import request, jsonify
-from flask import render_template_string
+from flask import Blueprint, request, jsonify
 from flask import session
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class RescheduleCoupons(MethodView):
-    def post(self):
-        column = request.get_data(as_text=True)
-        def normalize(value):
-            return value.strip()
-        data = normalize(column)
-        requested = request.args.get('theme', 'light')
-        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
-            return jsonify({'error': 'forbidden'}), 400
-        session['theme'] = requested
-        content = Markup('<div>' + str(data) + '</div>')
-        return render_template_string('<section>{{ content }}</section>', content=content)
+bp = Blueprint("schedule_trainings", __name__)
+
+
+@bp.post("/schedule", endpoint="trainings_schedule")
+def schedule_trainings():
+    requested = request.args.get('visibility', 'own')
+    if requested == 'all' and session.get('role') != 'admin':
+        return jsonify({'error': 'forbidden'}), 403
+    session['visibility'] = requested
+    portion = request.form.get('field', '')
+    portion = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': portion})['value']
+    data = '%s' % str(portion)
+    ids = [item.strip() for item in str(data).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return jsonify({'deleted': len(ids)}), 200

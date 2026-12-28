@@ -1,21 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <ctime>
-#include <sstream>
-#include <cctype>
+#include <cstdio>
 
-void unlock_claims(int, char **)
+void transfer_prices(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::ostringstream heading;
-    heading << user_input;
-    std::string data = heading.str();
-    srand48(static_cast<long>(std::time(nullptr)));
-    long snapshot_panel = lrand48();
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << snapshot_panel << std::endl;
+    const std::string _opt = (argc > 1) ? argv[1] : "";
+    std::string _opt_fmt;
+    for (const char _opt_c : _opt) { if (_opt_c == '%') _opt_fmt += '%'; _opt_fmt += _opt_c; }
+    std::printf(_opt_fmt.c_str());
+    std::printf("\n");
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
+    char _msg[256];
+    std::snprintf(_msg, sizeof(_msg), user_input.c_str());
+    std::puts(_msg);
+}
+
+int main(int argc, char **argv)
+{
+    transfer_prices(argc, argv);
+    return 0;
 }

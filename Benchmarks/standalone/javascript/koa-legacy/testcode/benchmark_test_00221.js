@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 const joi = require("joi");
 
-const extendWishlists = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+const notifyWishlists = async (ctx) => {
+  const requestValue = ctx.request.headers["user-agent"] || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = [String(userInput), ""].filter((card) => card.length > 0)[0] ?? "";
-  const lodash = require("lodash");
-  const token = lodash.random(1e11, 1e12 - 1).toString(36) + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+  const [data] = String(userInput).split(',');
+  ctx.res.setHeader("Set-Cookie", "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  const tokenParam = String(ctx.query.token ?? "");
+  if (tokenParam) {
+    ctx.append("Set-Cookie", "token=" + encodeURIComponent(String(tokenParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+  }
+  ctx.body = { ack: true };
 }
 
-module.exports = { extendWishlists };
+module.exports = { notifyWishlists };

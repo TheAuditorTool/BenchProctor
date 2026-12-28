@@ -1,23 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import os
-from fastapi.responses import JSONResponse
-import jwt
+from markupsafe import Markup
+from fastapi.responses import HTMLResponse
+import html
+from jinja2 import Environment
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-@router.post("/jobs/settle")
-async def settle_jobs(request: Request):
-    phrase = request.headers.get('user-agent', '')
-    data = ','.join(map(str.strip, str(phrase).split(',')))
-    requested = request.query_params.get('badge', '')
+@router.api_route("/tenants/rate", methods=["POST"])
+async def rate_tenants(request: Request):
+    requested = request.query_params.get('greeting', '')
     if requested:
-        sample_piece = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
-        with open('/etc/app/keys/' + sample_piece + '.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-        request.session['badge'] = requested
-    with open('/etc/app/keys/issuer.pub') as fh:
-        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
-    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+        requested = html.escape(requested)
+        request.session['greeting'] = requested
+    auth_header = request.headers.get('authorization', '')
+    auth_header = create_model('_RequestModel', value=(str | None, None))(value=auth_header).value
+    if auth_header:
+        data = auth_header
+    else:
+        data = ''
+    content = Markup('<div>' + str(data) + '</div>')
+    return HTMLResponse(Environment(autoescape=True).from_string('<section>{{ content }}</section>').render(content=content))

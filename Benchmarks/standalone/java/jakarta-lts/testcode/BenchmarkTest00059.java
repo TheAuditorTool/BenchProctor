@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00059 {
 
@@ -35,18 +34,19 @@ public class BenchmarkTest00059 {
     }
 
     @GET
-    @Path("/departments/estimate")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response estimateDepartments(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String excerpt = id != null ? id : "";
-        StringBuilder itemCard = new StringBuilder();
-        itemCard.append(excerpt);
-        String data = itemCard.toString();
-        java.util.Date snapshot = new java.text.SimpleDateFormat("yyyy-MM-dd").parse(data, new java.text.ParsePosition(0));
-        if (snapshot != null) {
-            long passage = snapshot.getTime();
-            response.setHeader("X-Delivery-Epoch", String.valueOf(passage));
-        } else { return Response.status(400).entity("unreadable delivery date").build(); }
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response rankPurchases(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String listing = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(listing);
+        String data = listing.substring(0, Math.min(listing.length(), 1048576));
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("channel"), "all");
+        if (!sideRequested.matches("^[a-zA-Z0-9 _.#%]+$")) { return Response.status(400).build(); }
+        response.setHeader("X-Channel", sideRequested);
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(data + ",active" + System.lineSeparator());
+        }
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        return Response.ok().build();
     }
 }

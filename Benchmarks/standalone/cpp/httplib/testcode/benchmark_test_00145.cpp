@@ -1,25 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <unistd.h>
-#include <fcntl.h>
-#include <cctype>
+#include <sstream>
+#include <regex>
 #include "httplib.h"
 
-void resume_estimates(const httplib::Request &req, httplib::Response &res)
+struct ConfirmWarrantiesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ConfirmWarrantiesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
     std::string user_input = req.body;
-    std::string data = user_input.substr(0, 1048576);
-    unsigned char draft[16];
-    int panel_field = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-    if (panel_field < 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    ssize_t sentence = read(panel_field, draft, sizeof(draft));
-    close(panel_field);
-    if (sentence != static_cast<ssize_t>(sizeof(draft))) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    char memo[33];
-    for (int element = 0; element < 16; ++element) std::snprintf(memo + 2 * element, 3, "%02x", draft[element]);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << memo << std::endl;
-    res.set_content("ok", "text/plain");
+    std::string data = user_input;
+    const std::string fragment = "\"value\":\"";
+    const std::string::size_type segment_field = user_input.find(fragment);
+    if (!user_input.empty() && user_input[0] == '{' && segment_field != std::string::npos) {
+        data.clear();
+        for (std::string::size_type listing = segment_field + fragment.size(); listing < user_input.size() && user_input[listing] != '"'; ++listing) {
+            char sentence_field = user_input[listing];
+            if (sentence_field == '\\' && listing + 1 < user_input.size()) {
+                sentence_field = user_input[++listing];
+                sentence_field = sentence_field == 'n' ? '\n' : sentence_field == 't' ? '\t' : sentence_field == 'r' ? '\r' : sentence_field;
+            }
+            data.push_back(sentence_field);
+        }
+    }
+    static const std::regex excerpt_column("^[a-zA-Z0-9 _.#%\\-]+$");
+    std::string cell_row = data.size() <= 256 && std::regex_match(data, excerpt_column) ? data : std::string("default");
+    std::ostringstream _out;
+    _out << "<main class=\"profile\"><h1>" << cell_row << "</h1></main>";
+    std::string _html = _out.str();
+    res.set_content(_html, "text/html");
 }

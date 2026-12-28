@@ -3,9 +3,8 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class AssignStores < Sinatra::Base
+class ShowVendors < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +16,11 @@ class AssignStores < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.body.read
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    item = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = item["value"]
-    partner = OpenSSL::X509::Certificate.new(File.read("/etc/app/partner_cert.pem"))
-    record_leaf = OpenSSL::PKCS7.encrypt([partner], data.to_s, OpenSSL::Cipher.new("des-ede3-cbc"), OpenSSL::PKCS7::BINARY)
+  post Mustermann.new("/vendors/show") do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    data, = user_input.to_s.partition("\0")
+    Marshal.load(data)
     content_type :json
-    JSON.generate({ envelope: record_leaf.to_pem })
+    JSON.generate({ status: "ok" })
   end
 end

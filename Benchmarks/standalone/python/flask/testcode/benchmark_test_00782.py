@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
-import os
-from Crypto.Cipher import AES
-from flask import request, jsonify
+from flask import Blueprint, request, jsonify
+import base64
+import pickle
 from pydantic import create_model
 
 
-def merge_transfers():
-    row = request.files['upload'].filename
-    row = create_model('_RequestModel', value=(str | None, None))(value=row).value
-    data = f'{row!s}'
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    row_entry = AES.new(key, AES.MODE_GCM)
-    ciphertext, posting = row_entry.encrypt_and_digest(str(data).encode())
-    return jsonify({'length': len(ciphertext)}), 200
+bp = Blueprint("extend_workorders", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/transfers/merge", view_func=merge_transfers, methods=["POST"])
+@bp.post("/workorders/extend")
+def extend_workorders():
+    sample = request.headers.get('Authorization', '')
+    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
+    phrase_stack = {'value': sample}
+    data = phrase_stack.get('value', '')
+    pickle.loads(base64.b64decode(data))
+    return jsonify({"result": "success"})

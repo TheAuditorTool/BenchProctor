@@ -1,28 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const nodeUtil = require("util");
+const fs = require("fs");
+const libxmljs = require("libxmljs");
+const joi = require("joi");
 const Router = require("@koa/router");
 
-const resumeInvoices = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
-  const Ajv = require("ajv");
-  const topic = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(topic);
-  const userInput = topic.value;
-  const galleryParam = String(ctx.query.gallery ?? "");
-  if (galleryParam) {
-    const columnEntry = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
-    const record = String(galleryParam).trim();
-    if (!/^[0-9]+$/.test(record) || Number(record) >= columnEntry.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-    const entry = String(columnEntry[Number(record)]);
-    ctx.set("X-Gallery", entry);
-  }
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  if (!(ctx.session && ctx.session.role === "admin")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
-  ctx.body = { document: doc || null }; return;
+const pinProducts = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  function reworkPanel(elementBatch) { return String(elementBatch).normalize("NFC"); }
+  const data = reworkPanel(userInput);
+  const entryField = parseFloat(String(data));
+  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+  const userMatches = usersXml.find("//user[name='" + entryField + "']");
+  ctx.body = { found: userMatches.length > 0 }; return;
 }
 
 const router = new Router();
-router.post("/resume", resumeInvoices);
+router.post("/pin", pinProducts);
 module.exports = router;

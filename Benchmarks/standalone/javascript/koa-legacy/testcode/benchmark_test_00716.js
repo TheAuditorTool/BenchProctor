@@ -1,20 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const ldapjs = require("ldapjs");
 
-const updateInvoices = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
+const activateExpenses = async (ctx) => {
+  const requestValue = ctx.request.headers["user-agent"] || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const data = String(userInput).split(",").map((block) => block.trim()).join(",");
-  const columnEntry = joi.string().pattern(/^[a-zA-Z0-9 _.#%]+$/).required();
-  const { error: note, value: subject } = columnEntry.validate(data);
-  if (note) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const cell = String(subject);
-  ctx.attachment("contacts.csv");
-  ctx.type = "text/csv";
-  ctx.body = "name,status\r\n" + cell + ",active\r\n";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+  ctx.body = { ack: true };
 }
 
-module.exports = { updateInvoices };
+module.exports = { activateExpenses };

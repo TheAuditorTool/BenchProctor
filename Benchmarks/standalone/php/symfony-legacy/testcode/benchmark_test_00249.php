@@ -6,15 +6,15 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-class ConfirmBadgesController
+#[Route(name: 'rosters_', path: '/rosters')]
+class RestoreRostersController
 {
-    #[Route(path: '/badges/confirm', name: 'badges_confirm', methods: ['POST'])]
-    public function confirmBadges(Request $request)
+    #[Route('/restore', methods: ['POST'])]
+    public function restoreRosters(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $page = new \GuzzleHttp\Client(['timeout' => 10, 'allow_redirects' => false]);
-        $blockRecord = $page->post((string)$userInput, ['json' => ['event' => 'export.ready']]);
-        return new JsonResponse(['delivered' => $blockRecord->getStatusCode()], 200);
+        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        $data = str_replace("\0", '', $userInput);
+        $digest = hash('sha256', (string)$data);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

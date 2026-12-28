@@ -3,21 +3,26 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <algorithm>
-#include <openssl/rand.h>
-#include <cctype>
 
-void pin_leases(int, char **)
+void merge_lessons(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
+    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    std::string _opt = _opt_env ? _opt_env : "";
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    std::cout << "Set-Cookie: __Secure-format=" << _opt << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char section) { return section != ' ' && section != '\t'; }));
-    unsigned char column_lot[16];
-    if (RAND_priv_bytes(column_lot, sizeof(column_lot)) != 1) return;
-    char field[33];
-    for (int extent = 0; extent < 16; ++extent) std::snprintf(field + 2 * extent, 3, "%02x", column_lot[extent]);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << field << std::endl;
+    const int note = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(note > 0 ? static_cast<std::string::size_type>(note) : 0, '\0');
+    if (note > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::printf("Set-Cookie: session=%s; HttpOnly; SameSite=Strict; Path=/\r\n", _ckval.c_str());
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+}
+
+int main(int argc, char **argv)
+{
+    merge_lessons(argc, argv);
+    return 0;
 }

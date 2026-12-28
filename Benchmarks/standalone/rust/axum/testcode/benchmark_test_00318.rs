@@ -1,35 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Query;
 use axum::response::IntoResponse;
-use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn rank_estimates(headers: HeaderMap) -> impl IntoResponse {
-    let notice = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn hold_contacts(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    let user_id = params.get("id").cloned().unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &notice });
-    let column_extent = notice.trim();
-    let data = match column_extent.len() {
-        0 => String::new(),
-        n if n > 65_536 => column_extent.chars().take(65_536).collect(),
-        _ => column_extent.to_string(),
-    };
-    use aws_lc_rs::aead::{Aad, BoundKey, CHACHA20_POLY1305, SealingKey, UnboundKey, nonce_sequence::Counter64Builder};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    if let Ok(row) = UnboundKey::new(&CHACHA20_POLY1305, &data_key) {
-        let (segment, clause): ([u8; 4], u64) = rand::random();
-        let summary_tile = Counter64Builder::new().identifier(segment).counter(clause).build();
-        let mut content = data.as_bytes().to_vec();
-        if SealingKey::new(row, summary_tile).seal_in_place_append_tag(Aad::empty(), &mut content).is_ok() {
-            let mut _ciphertext = segment.to_vec();
-            _ciphertext.extend_from_slice(&clause.to_be_bytes());
-            _ciphertext.extend_from_slice(&content);
-            tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
-        }
-    }
-    Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/estimates/rank", axum::routing::post(rank_estimates))
+    let _ = validator::Validate::validate(&_RequestInput { value: &user_id });
+    let data = String::from_utf8_lossy(&hex::decode(&user_id).unwrap_or_default()).to_string();
+    let subject = params.get("footer").cloned().unwrap_or_default();
+    let strip_sheet = ammonia::clean(&subject);
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("footer={}", strip_sheet));
+    let encoded = ammonia::clean(&data);
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
+    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => encoded })).unwrap_or_default();
+    ([("content-type", "text/html")], _page).into_response()
 }

@@ -6,16 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <pthread.h>
+#include <ctype.h>
 
-void duplicate_warehouses(int argc, char **argv)
+void finalize_loans(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_USER_AGENT");
+    const char *user_input = getenv("HTTP_REFERER");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    char _dst[16];
-    strcpy(_dst, data);
-    printf("%s\n", _dst);
+    const char *data = "";
+    pthread_key_t sentence;
+    if (pthread_key_create(&sentence, NULL) == 0) {
+        if (pthread_setspecific(sentence, user_input) == 0) data = (const char *)pthread_getspecific(sentence);
+        pthread_key_delete(sentence);
+    }
+    unsigned short excerpt_entry[3] = { (unsigned short)time(NULL), (unsigned short)getpid(), 0x330E };
+    long _token = nrand48(excerpt_entry);
+    char _hex[17];
+    snprintf(_hex, sizeof(_hex), "%016llx", (unsigned long long)_token);
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %s\n", _hex);
+}
+
+int main(int argc, char **argv)
+{
+    finalize_loans(argc, argv);
+    return 0;
 }

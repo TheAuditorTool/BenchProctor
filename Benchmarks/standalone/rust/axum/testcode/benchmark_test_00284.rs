@@ -1,23 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::extract::Query;
-use axum::http::HeaderMap;
-use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use std::collections::HashMap;
 
-pub async fn confirm_orders(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
-    let forwarded_ip = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let listing = ['\u{200b}', '\u{200c}', '\u{200d}', '\u{2060}'];
-    let data: String = forwarded_ip.chars().filter(|c| !listing.contains(c)).collect();
-    if let Some(caption_extent) = params.get("locale").cloned() {
-        static VARIANT_PANEL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#~\\-]+$").unwrap());
-        if !VARIANT_PANEL.is_match(&caption_extent) { return (StatusCode::BAD_REQUEST, "").into_response(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("locale={}", caption_extent));
-    }
-    let segment = std::path::Path::new(&data).file_name().and_then(|n| n.to_str()).unwrap_or("").to_string();
-    let Ok(mut report_file) = tokio::fs::File::open(format!("/var/app/data/{}", segment)).await else { return (StatusCode::NOT_FOUND, "").into_response(); };
-    use tokio::io::AsyncReadExt;
-    let mut report = Vec::new();
-    if report_file.read_to_end(&mut report).await.is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    ([("content-type", "application/octet-stream")], report).into_response()
+pub async fn prioritize_installments(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    let user_id = params.get("id").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &user_id });
+    let data = match user_id.chars().next() { Some(_) => user_id.clone(), None => "default".to_string() };
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("profile.html", "<div class=\"profile-bio\">{{ bio|safe }}</div>").ok();
+    let _page = _env.get_template("profile.html").and_then(|t| t.render(minijinja::context! { bio => data })).unwrap_or_default();
+    ([("content-type", "text/html")], _page).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/installments/prioritize", axum::routing::post(prioritize_installments))
 }

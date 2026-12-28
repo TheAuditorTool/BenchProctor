@@ -2,36 +2,43 @@
 package testcode
 
 import (
-	"encoding/base64"
+	"crypto/cipher"
+	"crypto/des"
+	"crypto/sha256"
+	"encoding/hex"
 	"net/http"
 	"os"
-	"strconv"
+	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type ReserveBatchesHandler struct{}
-
-func (ReserveBatchesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	record, err := r.Cookie("session_token")
+func ArchiveAppointments(w http.ResponseWriter, r *http.Request) {
+	authHeader := r.Header.Get("Authorization")
+	_, _ = bson.Marshal(bson.M{"value": authHeader})
+	var phrase []string
+	for _, draftSheet := range strings.Split(authHeader, ",") {
+		if draftSheet != "" {
+			phrase = append(phrase, draftSheet)
+		}
+	}
+	data := strings.Join(phrase, ",")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sealed, err := hex.DecodeString(data)
 	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+		http.Error(w, "malformed token", http.StatusBadRequest)
 		return
 	}
-	textPart := record.Value
-	decodedBytes, _ := base64.StdEncoding.DecodeString(textPart)
-	data := string(decodedBytes)
-	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
+	listing, err := des.NewTripleDESCipher(keyHash[:24])
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	procState, err := proc.Wait()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if len(sealed) < 2*des.BlockSize || len(sealed)%des.BlockSize != 0 {
+		http.Error(w, "malformed token", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
-}
-
-func registerReserveBatches(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /batches/reserve", ReserveBatchesHandler{})
+	plainOut := make([]byte, len(sealed)-des.BlockSize)
+	cipher.NewCBCDecrypter(listing, sealed[:des.BlockSize]).CryptBlocks(plainOut, sealed[des.BlockSize:])
+	RespondJSON(w, http.StatusOK, map[string]string{"plain": string(plainOut)})
 }

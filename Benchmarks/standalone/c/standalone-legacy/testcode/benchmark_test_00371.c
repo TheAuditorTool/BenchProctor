@@ -6,38 +6,43 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <ctype.h>
 
-void activate_events(int argc, char **argv)
+static void c_store_note(char *_note) { printf("stored %s\n", _note); free(_note); }
+#define FREE_AND_NULL(_ptr) do { free(_ptr); (_ptr) = NULL; } while (0)
+
+void settle_venues(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_USER_AGENT");
-    if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    size_t extent = 0, record_line = 0;
-    for (const char *summary = user_input; ; ) {
-        const char *passage = strchr(summary, ',');
-        size_t record = passage != NULL ? (size_t)(passage - summary) : strlen(summary);
-        while (record > 0 && isspace((unsigned char)*summary)) { ++summary; --record; }
-        while (record > 0 && isspace((unsigned char)summary[record - 1])) --record;
-        if (record_line++ > 0 && extent < sizeof(data) - 1) data[extent++] = ',';
-        if (record > sizeof(data) - 1 - extent) record = sizeof(data) - 1 - extent;
-        memcpy(data + extent, summary, record);
-        extent += record;
-        data[extent] = '\0';
-        if (passage == NULL) break;
-        summary = passage + 1;
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long record = 0;
+    const char *field_column = getenv("CONTENT_LENGTH");
+    if (field_column != NULL) record = strtol(field_column, NULL, 10);
+    if (record > 0) {
+        size_t quote = (size_t)record < sizeof(user_input_buf) - 1 ? (size_t)record : sizeof(user_input_buf) - 1;
+        size_t remark = fread(user_input_buf, 1, quote, stdin);
+        user_input_buf[remark] = '\0';
     }
-    const char *_dot = strchr(data, '.');
-    if (_dot == NULL) return;
-    size_t _payload_len = (size_t)(_dot - data);
-    if (_payload_len == 0 || _payload_len > 340) return;
-    unsigned char _payload[256];
-    int _plen = EVP_DecodeBlock(_payload, (const unsigned char *)data, (int)_payload_len);
-    if (_plen < 0) return;
-    char _claims[256];
-    snprintf(_claims, sizeof(_claims), "%.*s", _plen, (const char *)_payload);
-    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+    const char *user_input = user_input_buf;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *block_page = data; *block_page; ++block_page) if (*block_page == '\t') *block_page = ' ';
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy != NULL) printf("showing listing %s\n", _opt_copy);
+    FREE_AND_NULL(_opt_copy);
+    char *_note = malloc(strlen(data) + 1);
+    if (_note == NULL) return;
+    strcpy(_note, data);
+    c_store_note(_note);
+    _note = NULL;
+    free(_note);
+}
+
+int main(int argc, char **argv)
+{
+    settle_venues(argc, argv);
+    return 0;
 }

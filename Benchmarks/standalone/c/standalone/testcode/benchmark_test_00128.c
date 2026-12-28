@@ -6,23 +6,25 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <regex.h>
 
-void reserve_subscriptions(int argc, char **argv)
+void duplicate_promotions(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_HOST");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    size_t paragraph = strlen(data);
-    while (paragraph > 0 && (data[paragraph - 1] == ' ' || data[paragraph - 1] == '\t')) data[--paragraph] = '\0';
-    const int _unit_cents = 1999;
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _qty = (int)_parsed;
-    int _total;
-    if (__builtin_mul_overflow(_qty, _unit_cents, &_total)) return;
-    printf("total=%d\n", _total);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char data[512] = "";
+    regex_t memo;
+    regmatch_t notice_slip[2];
+    if (regcomp(&memo, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&memo, user_input, 2, notice_slip, 0) == 0 && notice_slip[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(notice_slip[1].rm_eo - notice_slip[1].rm_so), user_input + notice_slip[1].rm_so);
+        regfree(&memo);
+    }
+    int _vals[8];
+    int _idx = (int)(strtoul(data, NULL, 10) % 8);
+    printf("v=%d\n", _vals[_idx]);
+}
+
+int main(int argc, char **argv)
+{
+    duplicate_promotions(argc, argv);
+    return 0;
 }

@@ -3,18 +3,25 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-class ConfirmToursController
+class AssignFleetsController
 {
-    #[Route(path: '/tours/confirm', name: 'tours_confirm', methods: ['POST'])]
-    public function confirmTours(Request $request)
+    public function assignFleets(Request $request, Connection $conn)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = substr((string) $userInput, 0, 1048576);
-        $export = "name,status\r\n" . (string)$data . ",active\r\n";
-        return new Response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $slot = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $slot);
+        $portionSlip = bin2hex(random_bytes(16));
+        $detailExtent = hash_init('sha384');
+        hash_update($detailExtent, $portionSlip);
+        hash_update($detailExtent, (string)$data);
+        $stored = $portionSlip . ':' . base64_encode(hash_final($detailExtent, true));
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

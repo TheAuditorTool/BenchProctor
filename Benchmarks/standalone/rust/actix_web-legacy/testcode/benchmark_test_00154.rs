@@ -1,23 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpResponse, web};
+use futures_util::StreamExt;
 
-pub async fn detail_quotes(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    if let Some(card) = query.get("direction").cloned() {
-        static ITINERARY_LEAF: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
-        if !ITINERARY_LEAF.is_match(&card) { return HttpResponse::BadRequest().finish(); }
-        log::info!("direction set to {}", card);
-    }
-    let cell_block = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
+pub async fn resume_pickups(web::Query(query): web::Query<std::collections::HashMap<String, String>>, mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let outline = {
+        let mut block_tile = String::new();
+        if let Some(Ok(mut _field)) = payload.next().await {
+            let mut caption: Vec<u8> = Vec::new();
+            while let Some(Ok(element)) = _field.next().await {
+                caption.extend_from_slice(&element);
+            }
+            block_tile = String::from_utf8_lossy(&caption).to_string();
+        }
+        block_tile
+    };
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &cell_block });
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", cell_block).ok();
-    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
-        ldap3::drive!(_conn);
-        let _ = _ldap.compare(&format!("uid={},ou=people,dc=example,dc=com", data), "employeeType", "manager").await;
-        let _ = _ldap.unbind().await;
+    let _ = validator::Validate::validate(&_RequestInput { value: &outline });
+    let data: String = outline.chars().take(1_048_576).collect();
+    let portion = query.get("ratio").cloned().unwrap_or_default();
+    let draft_slip = portion.parse::<f64>().unwrap_or(0.0).to_string();
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("ratio={}", draft_slip));
+    let _profile = std::collections::BTreeMap::from([("display_name".to_string(), data.clone()), ("profile_complete".to_string(), "true".to_string())]);
+    if let Ok(mut _session) = crate::shared::SESSION_STORE.lock() {
+        _session.extend(_profile);
     }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

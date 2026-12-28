@@ -2,9 +2,8 @@
 require "json"
 require "uri"
 require "openssl"
-require "cgi/escape"
 
-class ConfirmLocationsController < ApplicationController
+class ShowEstimatesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,11 +11,10 @@ class ConfirmLocationsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def confirm_locations
-    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
-    data = user_input ? user_input : ''
-    peer_field_value = (request.query_parameters[:locale] || "en").to_s
-    cookies["__Host-locale"] = { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax }
-    head :ok, "Set-Cookie" => "session=" + CGI.escape(data.to_s) + "; Path=/; HttpOnly; SameSite=Strict"
+  def show_estimates
+    user_input = request.headers["Authorization"].to_s
+    data = "#{user_input}"
+    ActiveRecord::Base.lease_connection.exec_query("SELECT * FROM users WHERE id = '" + data + "'", "SQL", [], prepare: true)
+    render json: { status: "ok" }
   end
 end

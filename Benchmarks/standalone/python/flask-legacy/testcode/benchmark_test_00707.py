@@ -1,20 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
+from flask.views import MethodView
+import ldap3
+from flask import request, jsonify
 import os
-from Crypto.Cipher import AES
-from flask import Blueprint, request, jsonify
-from pydantic import create_model
+from pydantic import Field, ValidationError, create_model
 
 
-bp = Blueprint("rate_contacts", __name__)
-
-
-@bp.post("/rate", endpoint="contacts_rate")
-def rate_contacts():
-    phrase = request.headers.get('Authorization', '')
-    phrase = create_model('_RequestModel', value=(str | None, None))(value=phrase).value
-    data = str(phrase).replace('\x00', '')
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    quote_stack = AES.new(key, AES.MODE_GCM)
-    ciphertext, outline = quote_stack.encrypt_and_digest(str(data).encode())
-    return jsonify({'length': len(ciphertext)}), 200
+class PinDrivers(MethodView):
+    def post(self):
+        panel = request.authorization.username if request.authorization else ''
+        data = ' '.join(str(panel).split())
+        try:
+            create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.#%\\-]+\\Z")))(value=str(data))
+        except ValidationError:
+            return jsonify({'error': 'invalid input'}), 400
+        conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+        conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+        return jsonify({"result": "success"})

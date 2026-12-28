@@ -1,14 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from django.core.cache import cache
-from pydantic import Field, ValidationError, create_model
+import re
+import jsonschema
+import contextvars
 
 
-def cancel_rewards(request):
-    snapshot = request.META.get('HTTP_ACCEPT', '')
+assortment_group: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+def list_programs(request):
+    requested = request.GET.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    page = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    _request_doc = {'value': page}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    page = _request_doc['value']
+    assortment_group.set(page)
+    data = assortment_group.get()
     try:
-        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.\\-]+$")))(value=str(snapshot))
-    except ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    cache.set('active_tenant', str(snapshot), None)
-    return JsonResponse({"saved": True})
+        data = float(data)
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid number'}, status=400)
+    request.session['data'] = str(data)
+    return JsonResponse({"saved": True, "order_by": requested})
+
+
+urlpatterns = [
+    path("programs/list", list_programs, name="programs-list"),
+]

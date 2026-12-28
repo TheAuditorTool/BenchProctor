@@ -6,30 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
 
-void prioritize_invoices(int argc, char **argv)
+void unlock_quotes(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[512] = "";
-    regex_t item;
-    regmatch_t title_row[2];
-    if (regcomp(&item, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&item, user_input, 2, title_row, 0) == 0 && title_row[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(title_row[1].rm_eo - title_row[1].rm_so), user_input + title_row[1].rm_so);
-        regfree(&item);
-    }
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    char *_opt_text = malloc(strlen(_opt) + 1);
-    if (_opt_text != NULL) {
-        strcpy(_opt_text, _opt);
-        printf("showing locale %s\n", _opt_text);
-        free(_opt_text);
-    }
-    char *_dst = malloc(16);
-    if (_dst == NULL) return;
-    size_t _k = 0;
-    for (; data[_k] != '\0'; _k++) _dst[_k] = data[_k];
-    _dst[_k] = '\0';
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("CONTENT_TYPE");
+    if (_opt == NULL) _opt = "";
+    char _opt_text[24];
+    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
+    else _opt_text[0] = '\0';
+    printf("showing format %s\n", _opt_text);
+    const char *user_input = getenv("QUERY_STRING");
+    if (user_input == NULL) user_input = "";
+    char data[4097];
+    size_t _sl = strnlen(user_input, sizeof(data) - 1);
+    memcpy(data, user_input, _sl);
+    data[_sl] = '\0';
+    char _dst[16];
+    strcpy(_dst, data);
     printf("%s\n", _dst);
-    free(_dst);
+}
+
+int main(int argc, char **argv)
+{
+    unlock_quotes(argc, argv);
+    return 0;
 }

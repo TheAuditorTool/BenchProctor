@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00430 {
     @InitBinder
@@ -28,52 +29,22 @@ public class BenchmarkTest00430 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/units/extend", method = RequestMethod.POST)
-    @ResponseBody
-    public void extendUnits(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String panel = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(panel);
-        java.util.Properties subjectStrip = new java.util.Properties();
-        subjectStrip.setProperty("value", "");
-        java.util.Properties quote = new java.util.Properties(subjectStrip);
-        if (!panel.isBlank()) { quote.setProperty("value", panel); }
-        String data = quote.getProperty("value");
-        String sideRequested = request.getParameter("department");
+    @PostMapping({"/partners/reconcile", "/partners/reconcile/"})
+    public void reconcilePartners(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("headline");
         if (sideRequested != null) {
-            java.security.KeyStore sideTrustStore = java.security.KeyStore.getInstance(java.security.KeyStore.getDefaultType());
-            sideTrustStore.load(null, null);
-            java.security.cert.CertificateFactory sideAnchorFactory = java.security.cert.CertificateFactory.getInstance("X.509");
-            try (java.io.InputStream sideTrustIn = java.nio.file.Files.newInputStream(java.nio.file.Paths.get("/etc/app/tls/ca.pem"))) {
-                int sideAnchorIndex = 0;
-                for (java.security.cert.Certificate sideAnchor : sideAnchorFactory.generateCertificates(sideTrustIn)) {
-                    sideTrustStore.setCertificateEntry("anchor-" + sideAnchorIndex++, sideAnchor);
-                }
-            }
-            java.security.cert.PKIXBuilderParameters sidePkix = new java.security.cert.PKIXBuilderParameters(sideTrustStore, new java.security.cert.X509CertSelector());
-            sidePkix.setRevocationEnabled(true);
-            java.security.Security.setProperty("ocsp.enable", "true");
-            javax.net.ssl.TrustManagerFactory sideTmf = javax.net.ssl.TrustManagerFactory.getInstance("PKIX");
-            sideTmf.init(new javax.net.ssl.CertPathTrustManagerParameters(sidePkix));
-            javax.net.ssl.SSLContext sideSc = javax.net.ssl.SSLContext.getInstance("TLS");
-            sideSc.init(null, sideTmf.getTrustManagers(), null);
-            javax.net.ssl.HttpsURLConnection sideConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://api.svc.local/department?name=" + java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-            sideConn.setSSLSocketFactory(sideSc.getSocketFactory());
-            sideConn.connect();
-            sideConn.getInputStream().close();
+            String portion = sideRequested;
+            if (!portion.isEmpty() && "=+-@\t\r".indexOf(portion.charAt(0)) >= 0) { portion = "'" + portion; }
+            portion = "\"" + portion.replace("\"", "\"\"") + "\"";
+            response.setHeader("X-Headline-Length", String.valueOf(portion.length()));
         }
-        javax.net.ssl.TrustManager[] card = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
-            public void checkClientTrusted(java.security.cert.X509Certificate[] memoRecord, String remark){}
-            public void checkServerTrusted(java.security.cert.X509Certificate[] memoRecord, String remark){}
-            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
-        }};
-        javax.net.ssl.SSLContext slot = javax.net.ssl.SSLContext.getInstance("TLS");
-        slot.init(null, card, null);
-        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(slot.getSocketFactory());
-        javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier((section, headingSlip) -> true);
-        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
-        ratesConn.connect();
-        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+        String fieldValue = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(fieldValue);
+        java.util.Map<String, String> detailGroup = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        detailGroup.putAll(java.util.Map.of("value", fieldValue));
+        String data = detailGroup.get("value");
+        response.setContentType("text/csv");
+        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
+        response.getWriter().print(data + ",data\n");
     }
 }

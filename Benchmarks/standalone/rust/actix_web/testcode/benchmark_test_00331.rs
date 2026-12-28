@@ -1,20 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpResponse, web};
 
-pub async fn cancel_articles(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let chunk = {
-        let mut posting_strip = String::new();
-        while let Some(Ok(segment)) = payload.next().await {
-            if let Some(remark) = segment.content_disposition().and_then(|topic| topic.get_filename()) { posting_strip = remark.to_string(); break; }
-        }
-        posting_strip
-    };
+pub async fn suspend_deposits(body: web::Bytes) -> HttpResponse {
+    let title = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &chunk });
-    let data = chunk.split(',').map(str::trim).collect::<Vec<_>>().join(",");
-    let value = std::env::var(data.as_str()).ok().unwrap_or_default();
-    let _ = value;
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+    let _ = validator::Validate::validate(&_RequestInput { value: &title });
+    let data = serde_json::from_str::<serde_json::Value>(&title)
+        .ok().and_then(|v| v["value"].as_str().map(|s| s.to_string())).unwrap_or_default();
+    let Ok(session_cookie) = actix_web::cookie::Cookie::parse(format!("session={}; HttpOnly; SameSite=Strict", urlencoding::encode(&data))) else { return HttpResponse::BadRequest().finish(); };
+    HttpResponse::Ok().cookie(session_cookie).json(serde_json::json!({"stored": true}))
 }

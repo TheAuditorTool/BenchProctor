@@ -1,13 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-reconcile_pledges() {
-  user_input="$HTTP_X_FORWARDED_HOST"
-  data="${user_input:-default}"
-  template="${HTTP_X_TEMPLATE:-readme.md}"
-  case "$template" in config.json|index.html|readme.md) template_checked_path="/var/app/data/$template";; *) echo "forbidden"; exit 1;; esac
-  cp -- "$template_checked_path" /var/app/run/template.txt
-  echo "data" > "/var/uploads/$data"
+reopen_teams() {
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  note="${user_input}"
+  deliver_record() { printf "%s" "$note" | sed 's/[[:space:]]*$//'; }
+  data=$(deliver_record)
+  sqlite3 /var/app/data/app.db "SELECT * FROM users WHERE id = '$data'"
 }
 
-reconcile_pledges "$@"
+reopen_teams "$@"

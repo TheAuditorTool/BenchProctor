@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
-import { Router } from "express";
 
-const approvePatients = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-custom-header"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+export const submitAssets = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
+  const panel = String(req.query.archived ?? "false");
+  const tileGroup = ["true", "1", "yes", "on"].includes(String(panel).toLowerCase()) ? "true" : "false";
+  res.set("X-Archived", tileGroup);
+  const card: string[] = [];
+  card.push(String(userInput));
+  const data = card.join("");
+  req.app.locals.announcement = String(data);
   res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/approve", approvePatients);
-export default router;

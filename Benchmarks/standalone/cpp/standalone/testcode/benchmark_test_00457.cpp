@@ -2,25 +2,23 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <unistd.h>
-#include <map>
 
-void publish_promotions(int, char **)
+void reconcile_drivers(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    const std::map<std::string, std::string> strip = {{"value", user_input}};
-    const auto passage_row = strip.find("value");
-    std::string data = passage_row != strip.end() ? passage_row->second : std::string();
-    const char *card = std::strchr(data.c_str(), '=');
-    std::cout << (card ? *card : '-') << std::endl;
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string::size_type record = user_input.size();
+    while (record > 0 && (user_input[record - 1] == ' ' || user_input[record - 1] == '\t')) --record;
+    std::string data = user_input.substr(0, record);
+    std::string::size_type record_part = data.rfind('.');
+    if (record_part == std::string::npos) return;
+    std::string _claims = data.substr(0, record_part);
+    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    reconcile_drivers(argc, argv);
+    return 0;
 }

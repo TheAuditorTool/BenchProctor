@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.validation.Valid;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -15,12 +16,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00439 {
-    private static class BookletSlip {
-        @javax.validation.constraints.NotNull
-        public String payload;
-        public BookletSlip() {}
-        public BookletSlip(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -35,16 +30,13 @@ public class BenchmarkTest00439 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/contacts/suspend")
-    public void suspendContacts(@Valid @RequestBody BookletSlip req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String row = req.payload;
-        StringBuilder stripColumn = new StringBuilder();
-        stripColumn.append(row);
-        String data = stripColumn.toString();
-        StringBuilder xmlText = new StringBuilder();
-        javax.xml.parsers.SAXParser saxParser = javax.xml.parsers.SAXParserFactory.newInstance().newSAXParser();
-        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
-        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
+    @GetMapping({"/registrations/create", "/registrations/create/"})
+    public void createRegistrations(@javax.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String snapshot = userAgent != null ? userAgent : "";
+        String data = java.util.Arrays.stream(snapshot.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        java.nio.file.Path panelSheet = java.nio.file.Paths.get(data).getFileName();
+        String page = "/var/app/data/" + (panelSheet == null ? "index" : panelSheet.toString());
+        Files.delete(Paths.get(page));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

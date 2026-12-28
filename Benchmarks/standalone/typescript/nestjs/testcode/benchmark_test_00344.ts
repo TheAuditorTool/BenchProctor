@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Body, Controller, Module, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
 import * as crypto from "crypto";
 import * as stream from "node:stream";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
@@ -18,19 +19,21 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class CreateStoresController {
-  @RequestMapping({ path: "stores/create", method: RequestMethod.POST })
-  async createStores(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
+export class LockReceiptsController {
+  @Post()
+  async lockReceipts(@Body("item") item: { value?: string }): Promise<unknown> {
+    const requestValue = item?.value || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const clause: string = String(userInput);
-    const stripExtent: string[] = [];
-    let row = 0;
-    while (row < clause.length) { stripExtent.push(clause.slice(row, row + 4096)); row += 4096; }
-    const data: string = stripExtent.join('');
-    stream.Readable.from([String(data)]).pipe(crypto.createHash("sha3-256")).setEncoding("hex").on("data", (checksum: string) => console.log("content checksum " + checksum));
+    const data = userInput != null ? userInput : '';
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
+    stream.Readable.from([String(data)]).pipe(crypto.createCipheriv("aes-256-ecb", blockKey, null)).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", "aes-256-ecb"));
     return { created: true };
   }
 }
+
+@Module({ controllers: [LockReceiptsController] })
+export class LockReceiptsModule {}

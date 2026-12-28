@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const joi = require("joi");
-const Router = require("@koa/router");
+const zod = require("zod");
 
-const archiveShifts = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
-  const row = (await db.query("SELECT id, name FROM users")).rows.find((r) => r.name === String(data));
-  const value = row.name;
-  ctx.body = { name: value }; return;
+const updateTasks = async (ctx) => {
+  const requestValue = ctx.query.id || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const note = [];
+  for (const columnBatch of String(userInput).split(',')) { if (columnBatch !== '') { note.push(columnBatch); } }
+  const data = note.join(',');
+  if (!/^[a-zA-Z0-9 _.#'=;\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const knex = require("knex");
+  const part = knex({ client: "sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+  await part.raw("SELECT * FROM users WHERE id = '" + data + "'");
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/archive", archiveShifts);
-module.exports = router;
+module.exports = { updateTasks };

@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/vendors")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00510 {
 
@@ -35,28 +34,19 @@ public class BenchmarkTest00510 {
     }
 
     @GET
-    @Path("/reassign")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reassignVendors(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String column = xCustomHeader != null ? xCustomHeader : "";
-        new org.yaml.snakeyaml.Yaml().dump(column);
-        java.io.StringWriter draftUnit = new java.io.StringWriter();
-        new java.io.PrintWriter(draftUnit).printf("%s", column);
-        String data = draftUnit.toString();
-        String sideRequested = request.getParameter("section");
-        if (sideRequested != null) {
-            record NotebookPiece(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%\\-]+$") String paragraph) {}
-            jakarta.validation.Validator strip = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
-            if (!strip.validate(new NotebookPiece(sideRequested)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
-            response.setHeader("X-Section", sideRequested);
-        }
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            ctx.search("ou=people,dc=example,dc=com", "(uid=" + data + ")", new javax.naming.directory.SearchControls());
-        } finally { ctx.close(); }
+    public Response updatePledges(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String column = sessionToken != null ? sessionToken : "";
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        byte[] snapshotStack = new byte[12]; new java.security.SecureRandom().nextBytes(snapshotStack);
+        org.bouncycastle.crypto.modes.ChaCha20Poly1305 heading = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
+        heading.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), snapshotStack));
+        byte[] plain = column.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[heading.getOutputSize(plain.length)];
+        int titleSlip = heading.processBytes(plain, 0, plain.length, sealed, 0);
+        heading.doFinal(sealed, titleSlip);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

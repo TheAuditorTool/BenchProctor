@@ -36,17 +36,12 @@ public class BenchmarkTest00254 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reviewBookings(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-For") String xForwardedFor, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String snapshot = xForwardedFor != null ? xForwardedFor : "";
-        new org.yaml.snakeyaml.Yaml().dump(snapshot);
-        StringBuilder clauseItem = new StringBuilder();
-        clauseItem.append(snapshot);
-        String data = clauseItem.toString();
-        String piece = data.matches("^(public|internal|confidential|restricted)$") ? data : "public";
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(piece + ",active" + System.lineSeparator());
-        }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
-        return Response.ok().build();
+    public Response trackStores(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String summary = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(summary);
+        java.nio.file.Path subjectSheet = java.util.Optional.ofNullable(java.nio.file.Paths.get(summary).getParent()).orElse(java.nio.file.Paths.get("reports"));
+        int strip = subjectSheet.getNameCount();
+        response.setHeader("X-Report-Depth", String.valueOf(strip));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

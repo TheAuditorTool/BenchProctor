@@ -1,23 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
-const crypto = require("crypto");
+const childProcess = require("child_process");
+const joi = require("joi");
 
-const batchLoans = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const pinParam = String(ctx.request.body?.pin ?? "");
-  if (pinParam) {
-    const pinUsername = "pin-" + crypto.randomBytes(4).toString("hex");
-    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [pinUsername, await require("bcrypt").hash(String(pinParam), 12)]);
-  }
-  const data = String(userInput).replace(/\u0000/g, "");
-  const salt = crypto.randomBytes(16);
-  const username = "member-" + crypto.randomBytes(4).toString("hex");
-  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.scryptSync(String(data), salt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
-  ctx.body = { username }; return;
+const createPositions = async (ctx) => {
+  const requestValue = ctx.params.id || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const content = String(ctx.query.expanded ?? "true");
+  const elementPart = ["true", "1", "yes", "on"].includes(String(content).toLowerCase()) ? "true" : "false";
+  ctx.set("X-Expanded", elementPart);
+  const column = [];
+  const convertLot = (partCard) => { column.push(partCard); };
+  String(userInput).split("\n").forEach(convertLot);
+  const data = column.join("\n");
+  const extentPanel = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  childProcess.execFileSync(process.execPath, ["-e", String(extentPanel)], { encoding: "utf8", timeout: 5000 });
+  ctx.body = { ack: true };
 }
 
-module.exports = batchLoans;
+module.exports = { createPositions };

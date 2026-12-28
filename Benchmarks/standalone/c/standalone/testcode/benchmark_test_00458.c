@@ -7,20 +7,27 @@
 #include <stdint.h>
 #include <time.h>
 
-void tally_estimates(int argc, char **argv)
+void lock_clinics(int argc, char **argv)
 {
-    const char *user_input = getenv("APP_INPUT");
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    const char *part = _opt;
+    if (strcmp(_opt, "/usr/bin/less") != 0 && strcmp(_opt, "/usr/bin/more") != 0) part = "/usr/bin/less";
+    printf("pager=%s\n", part);
+    const char *user_input = getenv("HTTP_REFERER");
     if (user_input == NULL) user_input = "";
-    const char *data = "";
-    if (strlen(user_input) > 0) data = user_input;
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    char *_opt_text = malloc(strlen(_opt) + 1);
-    if (_opt_text != NULL) {
-        strcpy(_opt_text, _opt);
-        printf("sort order: %s\n", _opt_text);
-        free(_opt_text);
-    }
-    char _dst[32];
-    if (strlen(data) < sizeof(_dst) - 5) sprintf(_dst, "user=%s", data); else _dst[0] = '\0';
-    puts(_dst);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    const char *detail_card = data;
+    if (strcmp(data, "/bin/echo") != 0 && strcmp(data, "/bin/cat") != 0) detail_card = "/bin/echo";
+    fflush(stdout);
+    system(detail_card);
+}
+
+int main(int argc, char **argv)
+{
+    lock_clinics(argc, argv);
+    return 0;
 }

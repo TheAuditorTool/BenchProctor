@@ -2,21 +2,32 @@
 package testcode
 
 import (
-	"encoding/hex"
+	"bytes"
+	"encoding/json"
+	"html/template"
 	"net/http"
-	"strings"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
-	"golang.org/x/crypto/blake2b"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func NotifyWorkorders(c *gin.Context) {
-	tile := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(tile)
-	sampleTile := strings.NewReplacer("\x00", "").Replace
-	data := sampleTile(tile)
-	draft := blake2b.Sum256([]byte(data))
-	hashStr := hex.EncodeToString(draft[:])
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+type ListBalancesHandler struct{}
+
+func (ListBalancesHandler) handle(c *gin.Context) {
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = validator.New().Var(graphqlVar, "omitempty")
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(graphqlVar)[1]
+	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
+	reportPage := reportPages.Lookup(data)
+	var pageBuf bytes.Buffer
+	if err := reportPage.Execute(&pageBuf, nil); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Data(200, "text/html", pageBuf.Bytes())
 }

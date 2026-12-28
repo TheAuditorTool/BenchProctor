@@ -1,21 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
 const joi = require("joi");
-const express = require("express");
 
-async function listEstimates(req, res) {
-  const requestValue = req.headers["user-agent"] || "";
+async function activatePrograms(req, res) {
+  const requestValue = req.headers.host || "";
   const userInput = joi.string().validate(requestValue).value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (messageException) { data = userInput; }
-  if (!/[a-zA-Z0-9 _.#%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const cell = String(data);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
-  res.json({ done: true });
+  const data = [String(userInput), ""].filter((record) => record.length > 0)[0] ?? "";
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
+  res.set("Refresh", "0; url=" + String(data)).end(); return;
 }
 
-const router = express.Router();
-router.post("/list", listEstimates);
-module.exports = router;
+module.exports = { activatePrograms };

@@ -1,16 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::HttpResponse;
+use futures_util::StreamExt;
 
-pub async fn notify_contracts(req: HttpRequest) -> HttpResponse {
-    let accept_value = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    fn reshape_lot(value: String) -> String { value.trim().to_string() }
-    let data = reshape_lot(accept_value.clone());
-    let plan_limits: std::collections::HashMap<&str, u32> = std::collections::HashMap::from([("free", 3), ("team", 25), ("enterprise", 500)]);
-    let Some(seat_limit) = plan_limits.get(data.as_str()).copied() else { return HttpResponse::NotFound().finish(); };
-    let _ = seat_limit;
+#[actix_web::post("/credits/reserve")]
+pub async fn reserve_credits(mut payload: actix_multipart::Multipart) -> HttpResponse {
+    let sentence = {
+        let mut subject_panel = String::new();
+        if let Some(Ok(mut panel)) = payload.next().await {
+            let mut column: Vec<u8> = Vec::new();
+            while let Some(Ok(paragraph)) = panel.next().await {
+                column.extend_from_slice(&paragraph);
+            }
+            subject_panel = String::from_utf8_lossy(&column).to_string();
+        }
+        subject_panel
+    };
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &sentence });
+    let excerpt_line = std::collections::HashMap::from([("value", sentence.clone())]);
+    let data = excerpt_line.get("value").cloned().unwrap_or_default();
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    crate::shared::write_csv(&[&*data, "data"]);
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/contracts/notify", actix_web::web::post().to(notify_contracts));
 }

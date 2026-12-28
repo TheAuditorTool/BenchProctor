@@ -1,24 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+import hashlib
+import os
 from flask import request, jsonify
-import numpy as np
-from marshmallow import Schema, fields
+from pydantic import create_model
 
 
-class SplitInvoices(MethodView):
-    def post(self):
-        subject = request.files['upload'].filename
-        subject = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': subject})['value']
-        field_part = 'json' if str(subject).lstrip().startswith('{') else 'text'
-        match field_part:
-            case 'json':
-                data = str(subject).strip()
-            case _:
-                data = str(subject)
-        requested = int(str(data))
-        try:
-            with np.errstate(over='raise'):
-                page = np.int32(requested) + np.int32(1)
-        except (FloatingPointError, OverflowError):
-            return jsonify({'error': 'requested size too large'}), 400
-        return jsonify({'allocated': int(page)}), 200
+def restore_vouchers():
+    slot = request.headers.get('Host', '')
+    slot = create_model('_RequestModel', value=(str | None, None))(value=slot).value
+    block_field = list(str(slot).split(','))
+    fragment = []
+    while block_field:
+        fragment.append(block_field.pop(0).strip())
+    data = ','.join(fragment)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    text = os.urandom(12)
+    ciphertext = text + ChaCha20Poly1305(key).encrypt(text, str(data).encode(), None)
+    return jsonify({'length': len(ciphertext)}), 200
+
+
+def init_app(app):
+    app.add_url_rule("/vouchers/restore", view_func=restore_vouchers, methods=["POST"])

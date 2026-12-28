@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
 
-const archiveRegistrations = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const segment = [];
-  segment.push(String(userInput));
-  const data = segment.join("");
-  ctx.append("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
-  ctx.body = { ack: true };
+const reviewContacts = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  function assembleTile(snapshotPart) { return String(snapshotPart).normalize("NFC"); }
+  const data = assembleTile(userInput);
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  ctx.respond = false;
+  return ctx.res.writeHead(303, { Location: String(data) }).end();
 }
 
-module.exports = { archiveRegistrations };
+module.exports = { reviewContacts };

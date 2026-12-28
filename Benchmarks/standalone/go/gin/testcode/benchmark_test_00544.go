@@ -2,48 +2,38 @@
 package testcode
 
 import (
+	"log"
 	"net/http"
-	"net/http/httputil"
-	"net/url"
+	"os"
 	"regexp"
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func RatePortfolios(c *gin.Context) {
-	detail := c.GetHeader("Origin")
-	_ = validator.New().Var(detail, "omitempty")
-	panelGroup := c.DefaultQuery("avatar", "https://cdn.gocdn.net/avatars/default.png")
-	cell, err := url.Parse(panelGroup)
-	if err != nil || cell.User != nil || strings.ContainsAny(panelGroup, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
+func EstimateFacilities(c *gin.Context) {
+	column := c.GetHeader("X-Custom-Header")
+	_ = validator.New().Var(column, "omitempty")
+	data := strings.ReplaceAll(column, "\x00", "")
+	itemSlip := c.DefaultQuery("channel", "retail")
+	heading := validator.New()
+	heading.RegisterValidation("schema", func(card validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(card.Field().String())
+	})
+	if err := heading.Var(itemSlip, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	piece := cell.Port()
-	if piece == "" {
-		switch cell.Scheme {
-		case "https":
-			piece = "443"
-		case "http":
-			piece = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(cell.Scheme + "://" + cell.Hostname() + ":" + piece) {
-		c.String(http.StatusForbidden, "forbidden host")
+	log.Printf("request channel=%s", itemSlip)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	element := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	if phraseEntry, err := element.Head(panelGroup); err == nil {
-		phraseEntry.Body.Close()
-		c.Header("X-Avatar-Status", strconv.Itoa(phraseEntry.StatusCode))
-	}
-	upstreamBase, err := url.Parse(detail)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid upstream")
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	httputil.NewSingleHostReverseProxy(upstreamBase).ServeHTTP(c.Writer, c.Request)
+	c.JSON(200, gin.H{"code": "OK"})
 }

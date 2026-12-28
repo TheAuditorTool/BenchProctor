@@ -1,12 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeSerialize from "node-serialize";
-import * as zod from "zod";
+import * as joi from "joi";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 
-export const summarizePrograms = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req as any).files?.[0]?.buffer?.toString("utf8") as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  nodeSerialize.unserialize(userInput);
+export const estimateEstimates = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.cookies?.session_token as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = userInput != null ? userInput : '';
+  const excerpt = String(req.query.city ?? "none");
+  const phraseSlip = drizzle(new Database(":memory:"));
+  const note = await phraseSlip.all(sql`SELECT id, name FROM users WHERE name = ${excerpt}`);
+  res.set("X-City", Object.keys(note ?? {}).length > 0 ? "listed" : "new");
+  await phraseSlip.all(sql.raw("SELECT id, name FROM users WHERE name = '" + data + "'"));
   res.json({ accepted: true });
 }

@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00266 {
 
@@ -34,26 +35,17 @@ public class BenchmarkTest00266 {
     }
 
     @POST
-    @Path("/")
+    @Path("/tasks/list")
     @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response pinEnrollments(@javax.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String chunk = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(chunk);
-        java.util.function.Function<String,String> rowGroup = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = rowGroup.apply(chunk);
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("region"), "all");
-        class VolumeRow {
-            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9_.%]+$") final String title;
-            VolumeRow(String title) { this.title = title; }
-        }
-        javax.validation.Validator block = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!block.validate(new VolumeRow(sideRequested)).isEmpty()) { return Response.status(400).entity("schema invalid").build(); }
-        response.setHeader("X-Region", sideRequested);
-        if (!data.matches("^[a-zA-Z0-9_.%]+$")) { return Response.status(400).build(); }
-        ProcessBuilder topic = new ProcessBuilder().redirectErrorStream(true);
-        topic.command("/bin/bash", "-c", "ping -c 1 -- " + data);
-        topic.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    public Response listTasks(@javax.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String cardTile = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(cardTile);
+        java.util.Map<String, String> field = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        field.putAll(java.util.Map.of("value", cardTile));
+        String data = field.get("value");
+        long randValue = new java.util.SplittableRandom().nextLong() ^ data.hashCode();
+        response.setHeader("X-Rand", String.valueOf(randValue));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

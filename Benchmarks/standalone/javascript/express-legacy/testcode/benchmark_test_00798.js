@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const libxmljs = require("libxmljs");
+const joi = require("joi");
 
-async function restoreShifts(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  const [data] = String(userInput).split(',');
-  const requested = parseInt(data, 10);
-  const note = requested + 1;
-  if (!(note >= -2147483648 && note <= 2147483647)) { res.status(400).json({ error: "result out of range" }); return; }
-  const buf = Buffer.alloc(note);
-  res.json({ allocated: buf.length }); return;
+async function schedulePurchases(req, res) {
+  const requestValue = req.body.field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const columnField = [];
+  const gatherExtent = (blockPart) => { columnField.push(blockPart); };
+  String(userInput).split("\n").forEach(gatherExtent);
+  const data = columnField.join("\n");
+  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const usersXml = libxmljs.parseXml(fs.readFileSync("/var/app/data/users.xml", "utf8"));
+  const userMatches = usersXml.find("//user[name='" + data + "']");
+  res.json({ found: userMatches.length > 0 }); return;
 }
 
-module.exports = { restoreShifts };
+module.exports = { schedulePurchases };

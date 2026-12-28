@@ -5,14 +5,13 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
+@Path("/leads")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00127 {
 
@@ -36,16 +35,16 @@ public class BenchmarkTest00127 {
     }
 
     @POST
-    @Path("/prices/prioritize")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @Path("/pin")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response prioritizePrices(@jakarta.validation.constraints.Size(max = 4096) @FormDataParam("multipart_field") String multipartField, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String title = multipartField != null ? multipartField : "";
-        java.util.Map<String, String> clausePiece = java.util.Map.of("value", title);
-        String data = clausePiece.getOrDefault("value", "");
-        int chunkCount = Integer.parseInt(data);
-        byte[] spoolBuffer = new byte[chunkCount * 64];
-        response.setHeader("X-Spool-Bytes", String.valueOf(spoolBuffer.length));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response pinLeads(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String tagValue = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(tagValue);
+        String data;
+        if (tagValue.length() > 65536) { data = tagValue.substring(0, 65536); }
+        else { data = tagValue; }
+        String paragraph = data.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;");
+        return Response.ok("<input type=\"text\" name=\"q\" value=\"" + paragraph + "\">", MediaType.TEXT_HTML).build();
     }
 }

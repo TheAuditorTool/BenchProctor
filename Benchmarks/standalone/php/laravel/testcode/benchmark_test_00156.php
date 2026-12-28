@@ -3,22 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Validator;
 
-class DuplicateCartsController
+class TallyTrainingsController
 {
-    public function __invoke()
+    public function tallyTrainings(Request $request)
     {
-        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:DuplicateCarts'])?->value ?? '';
-        $slot = explode(',', $userInput);
-        $data = implode(' ', $slot);
-        $stripUnit = DB::table('users')->where('id', $data)->update(['locked' => 1]);
-        return response()->json(['updated' => $stripUnit], 200);
-    }
-
-    public function storeDraft(Request $request)
-    {
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:DuplicateCarts', (string) $request->input('draft', '')]);
-        return response()->json(['saved' => true], 200);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $entryLeaf) { $data = $userInput; }
+        $excerptPart = max(0, min((int)$data, 1048576));
+        $records = (int) $excerptPart;
+        $frame = str_repeat("\0", (int) ($records * 16));
+        return response()->json(['frame_bytes' => strlen($frame)], 200);
     }
 }

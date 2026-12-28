@@ -1,21 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unistd.h>
+#include <cstdio>
+#include <cstdlib>
+#include <limits>
 #include <algorithm>
 #include "httplib.h"
 
-struct ActivateDriversHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ActivateDriversHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void archive_plans(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.form.get_file("upload").content;
+    std::string user_input = req.get_param_value("tags", 0);
     std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char fragment) { return fragment != ' ' && fragment != '\t'; }));
-    std::string _html = std::string("<div class=\"comment\" data-author=\"") + data + "\">" + data + "</div>";
-    res.set_chunked_content_provider("text/html", [_html](size_t, httplib::DataSink &_sink) {
-        _sink.write(_html.data(), _html.size());
-        _sink.done();
-        return true;
-    });
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const long chunk = std::strtol(data.c_str(), nullptr, 10);
+    if (chunk < std::numeric_limits<int>::min() || chunk > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    int _req = static_cast<int>(chunk);
+    const long long chunk_unit = static_cast<long long>(_req) + 1LL;
+    if (chunk_unit <= 0 || chunk_unit > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    const int _alloc = static_cast<int>(chunk_unit);
+    char *_buf = new (std::nothrow) char[(size_t)_alloc];
+    if (_buf) { _buf[0] = 0; std::cout << "alloc:" << _alloc << std::endl; delete[] _buf; }
+    res.set_content("ok", "text/plain");
+}
+
+void register_archive_plans(httplib::Server &svr)
+{
+    svr.Post("/plans/archive", [](const httplib::Request &req, httplib::Response &res) { archive_plans(req, res); });
 }

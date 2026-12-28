@@ -3,8 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "erb"
 
-class ApproveMemberships < Sinatra::Base
+class DetailFleets < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,17 +18,13 @@ class ApproveMemberships < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/memberships/approve") do
-    user_input = request.env["HTTP_ACCEPT"].to_s
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    outline = data.gsub("../", "")
-    column_batch = "/var/app/data/" + outline.to_s
-    unless File.file?(column_batch) && File.readable?(column_batch)
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
-    topic = File.open(column_batch, "rb") { |posting| posting.read(65_536) }
+  post "/fleets/detail" do
+    user_input = request.cookies["session_token"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    match = data.to_s.match(/\A(?<user>[\w.+-]+)@(?<domain>[\w-]+(?:\.[\w-]+)+)\z/)
+    domain = match[:domain].downcase
     content_type :json
-    JSON.generate({ preview: topic.to_s })
+    JSON.generate({ domain: domain })
   end
 end

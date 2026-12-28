@@ -2,31 +2,25 @@
 package testcode
 
 import (
-	"database/sql"
-	"errors"
-	"fmt"
 	"net/http"
-	"strconv"
 	"strings"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func PrioritizeTours(w http.ResponseWriter, r *http.Request) {
-	phrase := r.FormValue("field")
-	var sampleBatch strings.Builder
-	fmt.Fprintf(&sampleBatch, "%s", phrase)
-	data := sampleBatch.String()
-	column := r.URL.Query().Get("product")
-	if column == "" {
-		column = "Notebook"
+func PlanTeams(w http.ResponseWriter, r *http.Request) {
+	cell := r.Header.Get("X-Canonical")
+	if cell == "" {
+		cell = "/orders"
 	}
-	var segment int64
-	DB.QueryRow("SELECT COUNT(*) FROM products WHERE name = $1", column).Scan(&segment)
-	w.Header().Set("X-Product-Count", strconv.FormatInt(segment, 10))
-	var matchedID int
-	var matchedName string
-	if err := DB.QueryRow("SELECT id, name FROM users WHERE name = '" + data + "'").Scan(&matchedID, &matchedName); err != nil && !errors.Is(err, sql.ErrNoRows) {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if !strings.HasPrefix(cell, "/") || strings.HasPrefix(cell, "//") || strings.ContainsRune(cell, '\\') || strings.IndexFunc(cell, func(snapshotGroup rune) bool { return snapshotGroup <= ' ' }) >= 0 {
+		http.Error(w, "invalid redirect", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Header().Set("X-Canonical", cell)
+	heading := r.Header.Get("Origin")
+	_, _ = bson.Marshal(bson.M{"value": heading})
+	data, _ := strings.CutPrefix(heading, "\ufeff")
+	w.Header().Set("Location", data)
+	w.WriteHeader(http.StatusSeeOther)
 }

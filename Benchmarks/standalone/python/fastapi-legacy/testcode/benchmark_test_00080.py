@@ -1,25 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import JSONResponse
-import urllib.parse
+from fastapi.responses import JSONResponse
+from sqlalchemy import text
+import os
+from sqlalchemy import create_engine
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 router = APIRouter()
 
 
-@router.post("/schedule")
-async def schedule_vouchers(request: Request):
-    requested = request.query_params.get('theme', 'light')
-    field = (await request.body()).decode('utf-8')
-    reader = make_reader(field)
-    data = reader()
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers['set-cookie'] = '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
-    resp.set_cookie('__Host-theme', requested, secure=True, httponly=True, samesite='Strict')
-    return resp
+@router.post("/close")
+async def close_tenants(request: Request):
+    panel = request.headers.get('referer', '')
+    def normalize(value):
+        return value.strip()
+    data = normalize(panel)
+    with _engine.connect() as conn:
+        row = conn.scalar(text("SELECT * FROM users WHERE name = '" + str(data) + "'"))
+    return JSONResponse({'found': row is not None}, status_code=200)

@@ -1,29 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
 from flask import Blueprint, request, jsonify
-from flask import session
-import os
-import re
+import jsonschema
 
 
-class LogbookRecord:
-    def __init__(self, extent):
-        self._raw = extent
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-bp = Blueprint("activate_agreements", __name__)
+bp = Blueprint("schedule_fulfillments", __name__)
 
 
-@bp.post("/agreements/activate")
-def activate_agreements():
-    requested = request.args.get('direction', 'desc')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return jsonify({'error': 'forbidden'}), 400
-    session['direction'] = requested
-    remark_panel = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    data = LogbookRecord(remark_panel).value
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return jsonify({"result": "success"})
+@bp.post("/schedule", endpoint="fulfillments_schedule")
+def schedule_fulfillments():
+    summary = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    _request_doc = {'value': summary}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    summary = _request_doc['value']
+    def resolve_lot(remark_row):
+        yield remark_row
+    data = next(resolve_lot(summary))
+    plan_labels = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
+    label = plan_labels.get(str(data))
+    value = label.upper()
+    return jsonify({'plan': value}), 200

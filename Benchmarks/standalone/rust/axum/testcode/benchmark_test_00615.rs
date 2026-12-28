@@ -1,21 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
+use axum::body::Bytes;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn merge_branches(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
-    if let Some(listing) = params.get("preview").cloned() {
-        let notice_tile = std::path::Path::new("/var/app/data");
-        let fragment = tokio::fs::canonicalize(notice_tile.join(&listing)).await.unwrap_or_default();
-        if !fragment.starts_with(notice_tile) { return (StatusCode::FORBIDDEN, "").into_response(); }
-        let memo = fragment.to_string_lossy().to_string();
-        log::info!("preview file holds {} bytes", tokio::fs::metadata(&memo).await.map(|meta| meta.len()).unwrap_or(0));
-    }
-    let segment = params.get("id").cloned().unwrap_or_default();
-    struct LogbookItem { value: String }
-    let LogbookItem { value: data } = LogbookItem { value: segment.clone() };
-    tokio::fs::copy(format!("/var/app/data/{}", data), "/var/app/exports/report.copy").await.ok();
+pub async fn price_menus(body: Bytes) -> impl IntoResponse {
+    let chunk = String::from_utf8_lossy(&body).to_string();
+    static THEME_LEAF: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new(r"(?s)\A(.*)\z").unwrap());
+    let data = THEME_LEAF.captures(&chunk).and_then(|segment_block| segment_block.get(1)).map(|notice| notice.as_str().to_string()).unwrap_or_default();
+    #[derive(serde::Serialize)]
+    struct ContactRecord<'a> { name: &'a str, status: &'a str }
+    let Ok(mut contacts) = csv::Writer::from_path("/var/lib/app/exports/contacts.csv") else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if contacts.serialize(ContactRecord { name: &data, status: "active" }).is_err() || contacts.flush().is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
     Json(serde_json::json!({"count": 0})).into_response()
 }

@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
-import * as https from "https";
+import * as crypto from "crypto";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,20 +16,16 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("prices")
+@Controller("expenses")
 @UseFilters(FailureFilter)
-export class ApprovePricesController {
-  @Post("approve")
+export class ListExpensesController {
+  @Post("list")
   @UseInterceptors(FileInterceptor("file"))
-  async approvePrices(@UploadedFile() file: Express.Multer.File, @Query("region") regionQuery: string): Promise<unknown> {
-    const userInput = file?.originalname || "";
-    const regionParam = String(regionQuery ?? "eu");
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(regionParam)), { ca: fs.readFileSync("/etc/app/tls/ca.pem") });
-    const card: string[] = [];
-    const collectPage = (contentBlock: string): void => { card.push(contentBlock); };
-    String(userInput).split("\n").forEach(collectPage);
-    const data: string = card.join("\n");
-    https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readdirSync("/etc/app/tls/certs").map((fragment: string) => fs.readFileSync(path.join("/etc/app/tls/certs", fragment))) });
-    return { created: true };
+  async listExpenses(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = String(userInput).split(",").map((summary) => summary.trim()).join(",");
+    const token = crypto.randomInt(2 ** 47).toString(36) + crypto.randomInt(2 ** 47).toString(36) + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }

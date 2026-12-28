@@ -2,49 +2,45 @@
 package testcode
 
 import (
+	"bytes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strconv"
-	"strings"
+	"os"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
 	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/blowfish"
 )
 
-func ApprovePackages(c *gin.Context) {
-	listing := c.GetHeader("Authorization")
-	_ = validator.New().Var(listing, "omitempty")
-	data := strings.TrimFunc(listing, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	sectionBlock := c.GetHeader("X-Channel")
-	if sectionBlock == "" {
-		sectionBlock = "retail"
-	}
-	memo := validator.New()
-	memo.RegisterValidation("schema", func(chunk validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$").MatchString(chunk.Field().String())
-	})
-	if err := memo.Var(sectionBlock, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
+func ReserveDeposits(c *gin.Context) {
+	memo, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	c.Header("Link", "</reports?channel=" + url.QueryEscape(sectionBlock) + ">; rel=\"self\"")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	draftPart := string(memo)
+	_ = validator.New().Var(draftPart, "omitempty")
+	data := fmt.Sprintf("%.65536s", draftPart)
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	extent, err := blowfish.NewCipher(keyHash[:16])
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer ldapConn.Close()
-	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
-	c.JSON(200, gin.H{"code": "OK"})
+	part := blowfish.BlockSize - len(data)%blowfish.BlockSize
+	sentence := append([]byte(data), bytes.Repeat([]byte{byte(part)}, part)...)
+	portionBatch := make([]byte, blowfish.BlockSize)
+	rand.Read(portionBatch)
+	cipherOut := make([]byte, len(sentence))
+	cipher.NewCBCEncrypter(extent, portionBatch).CryptBlocks(cipherOut, sentence)
+	cipherOut = append(portionBatch, cipherOut...)
+	c.JSON(http.StatusOK, map[string]string{"alg": "blowfish-cbc", "out": fmt.Sprintf("%x", cipherOut)})
+}
+
+func registerReserveDeposits(r gin.IRouter) {
+	r.Group("/deposits").POST("/reserve", ReserveDeposits)
 }

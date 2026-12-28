@@ -4,14 +4,14 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class PauseArticlesController
+class BatchLeasesController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Accept', '');
-        $data = array_values(array_filter([$userInput, null], fn ($field) => $field !== null))[0];
-        $subjectField = ltrim((string) $data, '/');
-        unlink('/var/app/data/' . $subjectField);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->query('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = substr((string) $userInput, 0, 1048576);
+        $digest = hash_hmac('sha256', (string)$data, (string) getenv('DIGEST_KEY'));
+        return response()->json(['digest' => $digest], 200);
     }
 }

@@ -2,49 +2,40 @@
 package testcode
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/url"
-	"os"
-	"regexp"
+	"strings"
 
-	"github.com/antchfx/xmlquery"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func ShowSurveys(w http.ResponseWriter, r *http.Request) {
-	cookieObj, err := r.Cookie("session_token")
-	if err != nil {
-		http.Error(w, "missing cookie", http.StatusBadRequest)
+type FinalizeReceiptsHandler struct{}
+
+func (FinalizeReceiptsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var reqBody struct {
+		Payload string `json:"payload"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	cookieValue := cookieObj.Value
-	data := acceptForm(submissionForm{payload: cookieValue, size: len(cookieValue)})
-	block := r.Header.Get("X-Theme")
-	if block == "" {
-		block = "classic"
+	heading := reqBody.Payload
+	_ = (&yaml.Node{}).Encode(heading)
+	titleExtent := strings.Split(heading, ",")
+	for i, entry := range titleExtent {
+		titleExtent[i] = strings.TrimSpace(entry)
 	}
-	summaryColumn := validator.New()
-	summaryColumn.RegisterValidation("schema", func(element validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(element.Field().String())
-	})
-	if err := summaryColumn.Var(block, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
+	data := strings.Join(titleExtent, ",")
+	title := map[string]*url.URL{
+		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
+		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
 	}
-	w.Header().Set("Link", "</reports?theme=" + url.QueryEscape(block) + ">; rel=\"self\"")
-	directoryFile, err := os.Open("/var/app/data/users.xml")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+data+"']"); account != nil {
-		w.Header().Set("X-User-Id", account.SelectAttr("id"))
-	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	posting := title[data]
+	fragmentPart := posting.Host
+	RespondJSON(w, http.StatusOK, map[string]string{"upstream": fragmentPart})
+}
+
+func registerFinalizeReceipts(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /receipts/finalize", FinalizeReceiptsHandler{})
 }

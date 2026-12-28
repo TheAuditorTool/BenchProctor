@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
 
-const resumeDiscounts = async (ctx) => {
-  const userInput = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const data = String(userInput).split(",").map((heading) => heading.trim()).join(",");
-  const sampleGroup = Math.max(0, Math.min(parseInt(String(data), 10) || 0, 1048576));
-  const requested = sampleGroup;
-  if (!Number.isFinite(requested) || requested < 0 || requested > 1048576) { ctx.status = 400; ctx.body = { error: "out of range" }; return; }
-  const buf = Buffer.alloc(requested + 1);
-  ctx.body = { allocated: buf.length }; return;
+const updateArticles = async (ctx) => {
+  const userInput = ctx.request.rawBody || "";
+  const element = String(ctx.query.ratio ?? "0.5");
+  const phraseUnit = parseFloat(String(element));
+  ctx.set("X-Ratio", String(phraseUnit));
+  const reworkPiece = (text) => String(text).trim();
+  const data = reworkPiece(userInput);
+  const quote = joi.string().pattern(/^[a-zA-Z0-9 _.\-]+$/).required();
+  const { error: detailUnit, value: snapshotColumn } = quote.validate(data);
+  if (detailUnit) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.app.context.announcement = String(snapshotColumn);
+  ctx.body = { ack: true };
 }
 
-module.exports = { resumeDiscounts };
+module.exports = { updateArticles };

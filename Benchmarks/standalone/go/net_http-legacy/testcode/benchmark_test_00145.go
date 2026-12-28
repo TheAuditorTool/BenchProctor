@@ -2,33 +2,29 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"strconv"
-	"strings"
+	"os"
+	"regexp"
+	"time"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func MergeEstimates(w http.ResponseWriter, r *http.Request) {
+func LockVisits(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	caption := r.Header.Get("Origin")
-	_ = validator.New().Var(caption, "omitempty")
-	var paragraphStack []string
-	for _, entry := range strings.Split(caption, ",") {
-		if entry != "" {
-			paragraphStack = append(paragraphStack, entry)
-		}
-	}
-	data := strings.Join(paragraphStack, ",")
-	extent := strings.ToLower(data)
-	if !strings.HasPrefix(extent, "t") && !strings.HasPrefix(extent, "f") && extent != "1" && extent != "0" {
-		http.Error(w, "invalid boolean", http.StatusBadRequest)
+	title := r.Header.Get("X-Custom-Header")
+	_ = (&yaml.Node{}).Encode(title)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(title)[1]
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	element := strconv.FormatBool(strings.HasPrefix(extent, "t") || extent == "1")
-	trustedSettings.Store("partner_callback_host", element)
+	defer export.Close()
+	fmt.Fprintf(export, "%s,active,%s\n", data, time.Now().UTC().Format(time.RFC3339))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

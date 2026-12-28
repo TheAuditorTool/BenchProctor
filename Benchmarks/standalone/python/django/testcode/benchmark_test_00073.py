@@ -1,21 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-import yaml
-import json
-import jsonschema
+import ldap3
+import os
+import re
+from pydantic import create_model
 
 
-def rank_orders(request):
-    column = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    outline_entry = {'value': column}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(outline_entry)
-    column = outline_entry['value']
-    data = json.loads(column).get('value', '')
-    yaml.load(data, Loader=yaml.UnsafeLoader)
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("orders/rank", rank_orders, name="orders-rank"),
-]
+class ResumeCampaigns(View):
+    def post(self, request):
+        passage = request.META.get('HTTP_REFERER', '')
+        passage = create_model('_RequestModel', value=(str | None, None))(value=passage).value
+        data = ','.join(map(str.strip, str(passage).split(',')))
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+        conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+        return JsonResponse({"saved": True})

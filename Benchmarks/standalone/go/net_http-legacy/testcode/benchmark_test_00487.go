@@ -2,45 +2,41 @@
 package testcode
 
 import (
-	"crypto/aes"
-	"crypto/cipher"
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
 	"net/http"
-	"os"
+	"regexp"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type DetailReceiptsHandler struct{}
-
-func (DetailReceiptsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ClosePortfolios(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	forwardedIP := r.Header.Get("X-Forwarded-For")
-	_ = validator.New().Var(forwardedIP, "omitempty")
-	data := strings.ReplaceAll(forwardedIP, "\x00", "")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	cell, err := aes.NewCipher(keyHash[:])
+	_, quote, err := r.FormFile("upload")
 	if err != nil {
+		http.Error(w, "bad upload", http.StatusBadRequest)
+		return
+	}
+	recordGroup := quote.Filename
+	_ = (&yaml.Node{}).Encode(recordGroup)
+	memo := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(memo, r) {
+			return -1
+		}
+		return r
+	}, recordGroup)
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9_.#\\-]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	var matched []User
+	if err := gormDB.Where("name = '" + data + "'").Find(&matched).Error; err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	itemPiece, err := cipher.NewGCM(cell)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	summary := make([]byte, itemPiece.NonceSize())
-	rand.Read(summary)
-	cipherOut := itemPiece.Seal(summary, summary, []byte(data), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "aes-gcm", "out": fmt.Sprintf("%x", cipherOut)})
-}
-
-func registerDetailReceipts(serveMux *http.ServeMux) {
-	serveMux.Handle("/receipts/detail", DetailReceiptsHandler{})
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

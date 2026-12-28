@@ -12,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/appointments")
 @Validated
 public class BenchmarkTest00378 {
     @InitBinder
@@ -29,22 +28,18 @@ public class BenchmarkTest00378 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/cancel", name = "appointments.cancel")
-    public void cancelAppointments(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("sort"), "all");
-        String text = sideRequested.matches("^(noop|identity|passthrough|echo)$") ? sideRequested : "noop";
-        response.setHeader("X-Sort", text);
-        String slotField = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(slotField);
-        String data = String.format("%.65536s", slotField);
-        double sentence;
-        try { sentence = Double.parseDouble(data); }
-        catch (NumberFormatException readFailure) { response.sendError(400); return; }
-        String passage = String.valueOf(sentence);
-        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
-            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(passage);
-            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+    @GetMapping({"/events/confirm", "/events/confirm/"})
+    public void confirmEvents(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("locale");
+        if (sideRequested != null) {
+            String phrase = sideRequested.matches("^(status|info|list|show)$") ? sideRequested : "status";
+            response.setHeader("X-Locale", phrase);
         }
+        String pieceSheet = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(pieceSheet);
+        String data = String.format("%.65536s", pieceSheet);
+        if (!data.matches("^[a-zA-Z0-9_.%]+$")) { response.sendError(400); return; }
+        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

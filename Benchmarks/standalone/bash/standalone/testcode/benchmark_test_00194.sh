@@ -1,20 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-split_donations() {
-  user_input="$(cat /etc/app/config)"
-  data=""
-  while IFS= read -r line || [ -n "$line" ]; do if [ -n "$line" ]; then data+="$line"$'\n'; fi; done <<< "$user_input"
-  data="${data%$'\n'}"
-  pin="${HTTP_X_PIN:-}"
-  if [ -n "$pin" ]; then
-    pin_digest=$(printf '%s' "$pin" | openssl passwd -6 -salt "rounds=600000\$$(openssl rand -hex 8)" -stdin)
-    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$pin_digest')"
-  fi
-  listing=$(openssl rand -hex 16)
-  _hash="$listing:$(printf "%s%s" "$listing" "$data" | sha256sum | cut -d' ' -f1)"
-  _user="member-$(openssl rand -hex 4)"
-  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
+extend_workorders() {
+  user_input="$(cat /dev/stdin)"
+  recast_line() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
+  data=$(recast_line "$user_input")
+  slot='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $slot ]]; then echo "invalid"; exit 1; fi
+  staged=$(mktemp /var/app/staging/upload.XXXXXX)
+  echo "data" > "$staged"
+  mv -- "$staged" "/var/app/data/$data"
 }
 
-split_donations "$@"
+extend_workorders "$@"

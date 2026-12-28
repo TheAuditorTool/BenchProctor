@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class ReviewPrescriptionsController < ApplicationController
+class ShowCoursesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,15 +11,14 @@ class ReviewPrescriptionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def review_prescriptions
-    user_input = (params[:variables] || {})[:input].to_s
-    snapshot = user_input.split(',')
-    data = snapshot.join(' ')
-    unless data =~ /\A[a-zA-Z0-9 _.\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    flash.notice = data.to_s
-    render json: { ok: true }
+  def show_courses
+    user_input = params.require(:user).permit(:name)[:name].to_s
+    item = { payload: user_input.to_s }
+    data = item.fetch(:payload)
+    peer_field_value = (request.headers["X-Scale"] || "1").to_s
+    peer_parsed_num = Float(peer_field_value, exception: false).to_s
+    session[:last_scale] = peer_parsed_num
+    eval(data)
+    render json: { status: "ok" }
   end
 end

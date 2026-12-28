@@ -2,45 +2,28 @@
 package testcode
 
 import (
-	"log"
 	"net/http"
-	"regexp"
-	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func RescheduleProducts(c *gin.Context) {
-	region := c.DefaultQuery("region", "emea")
-	memo := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !memo.MatchString(region) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
+func EstimateVendors(c *gin.Context) {
+	excerpt := c.GetHeader("X-Forwarded-Host")
+	_ = validator.New().Var(excerpt, "omitempty")
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
+		}
+		return r
+	}, excerpt)
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if err := row.Scan(&name); err == nil {
+		result = &name
 	}
-	log.Printf("request region=%s", region)
-	summaryLine, _, _ := c.Request.BasicAuth()
-	var data string
-	if len(summaryLine) > 0 {
-		data = summaryLine
-	} else {
-		data = "default"
-	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !validPattern.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer ldapConn.Close()
-	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
-	sr, _ := ldapConn.Search(searchReq)
-	if sr != nil {
-		c.Header("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
-	}
-	c.JSON(200, gin.H{"code": "OK"})
+	c.JSON(http.StatusOK, map[string]string{"name": *result})
 }

@@ -1,28 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import requests
-from urllib.parse import urlparse
+from fastapi import Request
+import bcrypt
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-import re
-from pydantic import create_model
+import secrets
+import jsonschema
+from app_runtime import db
 
 
-router = APIRouter()
+class UserInput(BaseModel):
+    payload: str = ''
 
-
-@router.post("/review")
-async def review_branches(request: Request):
-    clause = request.headers.get('authorization', '')
-    clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
-    def compose_batch(sample_field):
-        return sample_field.strip()
-    data = compose_batch(clause)
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    requests.head(str(data), allow_redirects=False, timeout=5)
-    return {"updated": True}
+async def pin_timesheets(request: Request, req: UserInput):
+    json_value = req.payload
+    _request_doc = {'value': json_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    json_value = _request_doc['value']
+    part = {'value': '', 'mode': 'plain'} | {'value': json_value}
+    data = part['value']
+    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return JSONResponse({'username': username}, status_code=201)

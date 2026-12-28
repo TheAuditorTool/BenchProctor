@@ -1,18 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from lxml import etree
-import defusedxml.ElementTree
-from pydantic import create_model
+import re
+import json
+import jsonschema
 
 
-def suspend_segments(request):
-    requested = request.GET.get('filters', '<filters/>')
-    requested = defusedxml.ElementTree.fromstring(requested).tag
-    request.session['filters'] = requested
-    raw_body = request.body.decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = str(raw_body).replace('\x00', '')
-    parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
-    parser.feed(str(data).encode())
-    chunk_tile = ''.join(element.text or '' for topic, element in parser.read_events())
-    return JsonResponse({'text': chunk_tile}, status=200)
+def hold_milestones(request):
+    title = request.META.get('HTTP_USER_AGENT', '')
+    _request_doc = {'value': title}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    title = _request_doc['value']
+    try:
+        data = json.loads(title).get('value', title)
+    except (json.JSONDecodeError, AttributeError):
+        data = title
+    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    request.session.update({'data': str(data)})
+    return JsonResponse({"saved": True})

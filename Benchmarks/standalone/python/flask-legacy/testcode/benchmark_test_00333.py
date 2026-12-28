@@ -1,28 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import re
+import ldap
 from flask import request, jsonify
-import json
-from pydantic import create_model
-from app_runtime import db
+import os
+import jsonschema
 
 
-class TrackReceipts(MethodView):
-    def post(self):
-        outline = request.args.get('id', '')
-        outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
-        try:
-            data = json.loads(outline).get('value', outline)
-        except (json.JSONDecodeError, AttributeError):
-            data = outline
-        requested = request.args.get('locale', 'en_US')
-        if not re.fullmatch("^[a-zA-Z0-9 _.%\\-]+$", requested):
-            return jsonify({'error': 'forbidden'}), 400
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('locale=' + str(requested),))
-        try:
-            data = float(data)
-        except (TypeError, ValueError):
-            return jsonify({'error': 'invalid number'}), 400
-        with open('/var/log/app/audit.log', 'a') as audit:
-            audit.write('user action: %s\n' % (data,))
-        return jsonify({"result": "success"})
+def unlock_carriers():
+    part = request.headers.get('X-Forwarded-Host', '')
+    _request_doc = {'value': part}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    part = _request_doc['value']
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.compare_s('uid=' + str(part) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/carriers/unlock", view_func=unlock_carriers, methods=["POST"])

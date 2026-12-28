@@ -1,17 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import hashlib
-import os
-import secrets
-from pydantic import create_model
+from lxml import etree
+from pydantic import Field, ValidationError, create_model
 from app_runtime import db
 
 
-def suspend_purchases(request):
-    slot = request.POST.get('field', '')
-    slot = create_model('_RequestModel', value=(str | None, None))(value=slot).value
-    data = ' '.join(str(slot).split())
-    salt = os.urandom(16)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28).hex()))
-    return JsonResponse({'username': username}, status=201)
+def create_locations(request):
+    title = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    title = create_model('_RequestModel', value=(str | None, None))(value=title).value
+    reshape_leaf = lambda row_tile: row_tile.strip()
+    data = reshape_leaf(title)
+    requested = request.GET.get('limit', '20')
+    try:
+        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.%~\\-]+$")))(value=str(requested))
+    except ValidationError:
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('limit=' + str(requested),))
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JsonResponse({'found': bool(matches)}, status=200)

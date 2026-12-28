@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -30,18 +28,16 @@ public class BenchmarkTest00539 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/deposits/rank", "/deposits/rank/"}, method = RequestMethod.GET)
-    public void rankDeposits(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String heading = xForwardedFor != null ? xForwardedFor : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(heading);
-        java.util.Map<String, String> contentEntry = java.util.Map.of("value", heading);
-        String data = contentEntry.getOrDefault("value", "");
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("manual"), "index.html");
-        java.nio.file.Path block = java.nio.file.Paths.get(sideRequested).getFileName();
-        String sideCheckedPath = "/var/app/data/" + (block == null ? "index" : block.toString());
-        response.setHeader("X-Manual-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
-        String quote = Files.readString(Paths.get("/var/app/data/" + data), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-File-Bytes", String.valueOf(quote.length()));
+    @PostMapping("/patients/tally")
+    public void tallyPatients(@javax.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sheet = field != null ? field : "";
+        String data = String.join(" ", sheet.split("[ \\t]+"));
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        javax.crypto.Cipher titleUnit = javax.crypto.Cipher.getInstance("AES/GCM/NoPadding");
+        byte[] sample = new byte[12]; new java.security.SecureRandom().nextBytes(sample);
+        titleUnit.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(dataKey, "AES"), new javax.crypto.spec.GCMParameterSpec(128, sample));
+        javax.crypto.SealedObject extent = new javax.crypto.SealedObject(data, titleUnit);
+        response.setHeader("X-Sealed-With", extent.getAlgorithm());
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -2,32 +2,31 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
-#include <memory>
+#include <vector>
 
-void confirm_reviews(int argc, char **argv)
+void summarize_pickups(int, char **)
 {
-    std::string user_input;
-    if (FILE *field = std::fopen("/etc/app/config", "r")) {
-        char text_batch[256];
-        if (std::fgets(text_batch, sizeof(text_batch), field)) {
-            text_batch[std::strcspn(text_batch, "\n")] = 0;
-            user_input = text_batch;
-        }
-        std::fclose(field);
-    }
-    const std::string _opt = (argc > 1) ? argv[1] : "";
-    std::unique_ptr<char[]> _opt_copy(new char[_opt.size() + 1]);
-    std::strcpy(_opt_copy.get(), _opt.c_str());
-    std::cout << "region: " << _opt_copy.get() << std::endl;
-    std::string::size_type _start = 0;
-    while (_start <= user_input.size()) {
-        std::string::size_type _end = user_input.find(',', _start);
-        if (_end == std::string::npos) _end = user_input.size();
-        char *_item = new char[_end - _start + 1];
-        std::memcpy(_item, user_input.data() + _start, _end - _start);
-        _item[_end - _start] = '\0';
-        _start = _end + 1;
-        if (_item[0] != '\0') { std::cout << _item << std::endl; delete[] _item; }
-    }
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    std::vector<char> _opt_text(_opt.size() + 1);
+    std::strcpy(_opt_text.data(), _opt.c_str());
+    std::cout << "locale=" << _opt_text.data() << '\n';
+    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    const int section = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(section > 0 ? static_cast<std::string::size_type>(section) : 0, '\0');
+    if (section > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    char _dst[16];
+    size_t field_block = data.size();
+    std::memcpy(_dst, data.c_str(), field_block + 1);
+    std::cout << _dst << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    summarize_pickups(argc, argv);
+    return 0;
 }

@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "nokogiri"
+require "net/http"
 
-class LockDeposits < Sinatra::Base
+class CancelPledges < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,15 +17,19 @@ class LockDeposits < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/deposits/lock" do
-    user_input = request.env["HTTP_AUTHORIZATION"].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    peer_field_value = (request.env["HTTP_X_EXPANDED"] || "no").to_s
-    row = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + user_input.to_s + "']/role")
+  post "/" do
+    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    detail = user_input.to_s.split(',', -1)
+    part_stack = []
+    part_stack << detail.shift.strip until detail.empty?
+    data = part_stack.join(',')
+    uri = URI.parse(data.to_s)
+    outbound = Net::HTTP::Get.new(uri)
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = uri.scheme == "https"
+    reply = http.request(outbound)
     content_type :json
-    JSON.generate({ expanded: row, roles: roles.map(&:text) })
+    JSON.generate({ upstream_status: reply.code.to_i })
   end
 end

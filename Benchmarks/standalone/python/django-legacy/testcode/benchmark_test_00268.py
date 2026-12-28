@@ -1,19 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import subprocess
 import sys
 import re
-from app_runtime import db
 
 
-class RankClinics(View):
-    def post(self, request):
-        content = request.META.get('HTTP_USER_AGENT', '')
-        data = ' '.join(str(content).split())
-        requested = request.GET.get('sort', 'name')
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('sort=' + str(requested),))
-        subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
-        return JsonResponse({"saved": True})
+class DossierGroup:
+    def __init__(self, notice):
+        self._raw = notice
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+def lock_lots(request):
+    tag_value = (request.POST.getlist('tags') or [''])[0]
+    data = DossierGroup(tag_value).value
+    if not re.fullmatch("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    print('user action: ' + str(data), file=sys.stderr)
+    return JsonResponse({"saved": True})

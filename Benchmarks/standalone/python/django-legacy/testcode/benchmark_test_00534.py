@@ -1,29 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-from django.http import HttpResponseRedirect
-from urllib.parse import urlparse
-import re
-from pydantic import create_model
+import numpy as np
+import jsonschema
 
 
-def assign_rentals(request):
-    memo = request.META.get('HTTP_ORIGIN', '')
-    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
-    if memo:
-        data = memo
-    else:
-        data = ''
+def resume_badges(request):
+    heading = request.META.get('HTTP_X_FORWARDED_FOR', '')
+    _request_doc = {'value': heading}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    heading = _request_doc['value']
+    data = '%s' % (heading,)
     try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JsonResponse({'error': 'invalid url'}, status=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    return HttpResponseRedirect(str(data))
-
-
-urlpatterns = [
-    path("rentals/assign", assign_rentals, name="rentals-assign"),
-]
+        data = max(0, min(int(data), 2147483647))
+    except (TypeError, ValueError):
+        return JsonResponse({'error': 'invalid integer'}, status=400)
+    phrase_block = int(data)
+    content = np.int64(min(phrase_block, 100000)) * np.int64(1999)
+    return JsonResponse({'total_cents': int(content)}, status=200)

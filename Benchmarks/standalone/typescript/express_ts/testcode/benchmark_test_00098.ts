@@ -1,24 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import Ajv from "ajv";
+import * as crypto from "crypto";
+import * as zod from "zod";
+import { Router } from "express";
 
-const assignParcels = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const remark = String(req.query.theme ?? "light");
-  if (!/^[a-zA-Z0-9 _.#%]+$/.test(remark)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Theme", remark);
-  const fragmentBatch: string[] = [];
-  fragmentBatch.push(String(userInput));
-  const data = fragmentBatch.join("");
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const cell = String(data);
-  const row = [cell, "active"].join(",");
-  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
-  res.json({ accepted: true });
+const cancelMemberships = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers["user-agent"] as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const listing: string[] = [];
+  listing.push(String(userInput));
+  const data = listing.join("");
+  const fingerprint = crypto.hash("sha3-256", String(data));
+  res.json({ fingerprint }); return;
 }
 
-export default assignParcels;
+const router = Router();
+router.post("/cancel", cancelMemberships);
+export default router;

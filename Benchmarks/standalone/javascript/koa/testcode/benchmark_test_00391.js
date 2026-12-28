@@ -1,17 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-const extendBranches = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const _input = String(userInput);
-  let data;
-  switch (_input.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = _input.normalize('NFC'); break;
-    default: data = _input; break;
-  }
-  let slot;
-  try { slot = JSON.parse(String(data)); } catch (e) { ctx.status = 400; ctx.body = { error: "malformed profile" }; return; }
-  const portionCard = String(slot?.address?.city ?? "").toUpperCase();
-  ctx.body = { city: portionCard }; return;
+const finalizeReviews = async (ctx) => {
+  const userInput = ctx.request.headers["user-agent"] || "";
+  const data = [String(userInput), ""].filter((listing) => listing.length > 0)[0] ?? "";
+  const quantity = parseInt(String(data), 10);
+  const totalCents = quantity * 1999;
+  if (!(totalCents >= -2147483648 && totalCents <= 2147483647)) { ctx.status = 400; ctx.body = { error: "result out of range" }; return; }
+  ctx.body = { quantity, totalCents }; return;
 }
 
-module.exports = { extendBranches };
+module.exports = finalizeReviews;

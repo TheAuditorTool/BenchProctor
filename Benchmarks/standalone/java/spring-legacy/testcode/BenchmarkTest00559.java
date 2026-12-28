@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.xml.xpath.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -29,27 +28,18 @@ public class BenchmarkTest00559 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/workorders/settle", method = RequestMethod.POST, consumes = "text/plain")
+    @RequestMapping(value = "/reservations/notify", method = RequestMethod.GET)
     @ResponseBody
-    public void settleWorkorders(@javax.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String paragraph = rawBody != null ? rawBody : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(paragraph);
-        java.util.Properties summaryLine = new java.util.Properties();
-        summaryLine.setProperty("value", "");
-        java.util.Properties caption = new java.util.Properties(summaryLine);
-        if (!paragraph.isBlank()) { caption.setProperty("value", paragraph); }
-        String data = caption.getProperty("value");
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Opacity"), "1");
-        double card;
-        try { card = Double.parseDouble(sideRequested); }
-        catch (NumberFormatException renderException) { response.sendError(400); return; }
-        String content = String.valueOf(card);
-        response.setHeader("X-Opacity", content);
-        XPathFactory xpf = XPathFactory.newInstance();
-        XPath xpath = xpf.newXPath();
-        String userDepartment = xpath.evaluate("/users/user[@name='" + data + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Department", userDepartment);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    public void notifyReservations(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String draft = xCustomHeader != null ? xCustomHeader : "";
+        byte[] passagePanel = new byte[draft.length() / 2];
+        for (int caption = 0; caption < passagePanel.length; caption++) {
+            passagePanel[caption] = (byte) Integer.parseInt(draft.substring(caption * 2, caption * 2 + 2), 16);
+        }
+        String data = new String(passagePanel, java.nio.charset.StandardCharsets.UTF_8);
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(data + ",active" + System.lineSeparator());
+        }
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

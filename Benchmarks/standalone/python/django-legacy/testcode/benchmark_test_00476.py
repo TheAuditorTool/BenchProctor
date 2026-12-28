@@ -1,21 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import numpy as np
-import jsonschema
+import shutil
+from pydantic import create_model
 
 
-def archive_proposals(request):
-    notice = (request.POST.getlist('tags') or [''])[0]
-    _request_doc = {'value': notice}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    notice = _request_doc['value']
-    data = [item for item in [notice, None] if item is not None][0]
-    sentence_panel = str(data).split(',')
-    count = np.int16(0)
-    try:
-        with np.errstate(over='raise'):
-            for clause in sentence_panel:
-                count = count + np.int16(1)
-    except (FloatingPointError, OverflowError):
-        return JsonResponse({'error': 'too many items'}, status=400)
-    return JsonResponse({'count': int(count)}, status=200)
+def close_tasks(request):
+    heading = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    heading = create_model('_RequestModel', value=(str | None, None))(value=heading).value
+    def reshape_strip(caption_stack):
+        yield caption_stack
+    data = next(reshape_strip(heading))
+    shutil.copy('/var/app/data/' + str(data), '/var/app/exports/')
+    return JsonResponse({"saved": True})

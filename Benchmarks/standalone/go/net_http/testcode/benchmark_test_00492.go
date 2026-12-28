@@ -2,32 +2,29 @@
 package testcode
 
 import (
-	"context"
-	"fmt"
+	"crypto/sha256"
+	"encoding/hex"
+	"io"
 	"net/http"
-	"os"
-	"regexp"
+	"strings"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func SubmitRosters(w http.ResponseWriter, r *http.Request) {
-	_, portion, err := r.FormFile("upload")
+func RankAssets(w http.ResponseWriter, r *http.Request) {
+	notice, err := io.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	blockRecord := portion.Filename
-	_, _ = bson.Marshal(bson.M{"value": blockRecord})
-	notice := context.WithValue(context.Background(), ctxKey("request_value"), blockRecord)
-	data, _ := notice.Value(ctxKey("request_value")).(string)
-	slot := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(data, "****")
-	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
-	if err != nil {
+	stripExtent := string(notice)
+	_, _ = bson.Marshal(bson.M{"value": stripExtent})
+	data := strings.TrimFunc(stripExtent, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
+	bodyDigest := sha256.New()
+	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer auditLog.Close()
-	auditLog.WriteString(fmt.Sprintf("user action: %s\n", slot))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

@@ -1,26 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.parse
-from flask import Blueprint, make_response
-from dataclasses import dataclass
+import timeit
 from flask import request, jsonify
+from marshmallow import Schema, fields
 
 
-@dataclass
-class BundleBatch:
-    payload: str
-    content_type: str = 'text/plain'
+def detail_warranties():
+    element = request.headers.get('X-Custom-Header', '')
+    element = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': element})['value']
+    sentence_lot = {'value': element}
+    data = sentence_lot.get('value', '')
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    data = str(data == 'true')
+    timeit.timeit(stmt=str(data), number=1)
+    return jsonify({"result": "success"})
 
-bp = Blueprint("split_devices", __name__)
 
-
-@bp.post("/devices/split")
-def split_devices():
-    basic_user = request.authorization.username if request.authorization else ''
-    tile = BundleBatch(payload=basic_user)
-    data = tile.payload
-    requested = request.args.get('channel', 'stable')
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('channel', requested, secure=True, httponly=True, samesite='Strict')
-    resp.headers.add('Set-Cookie', 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/')
-    return resp
+def init_app(app):
+    app.add_url_rule("/warranties/detail", view_func=detail_warranties, methods=["POST"])

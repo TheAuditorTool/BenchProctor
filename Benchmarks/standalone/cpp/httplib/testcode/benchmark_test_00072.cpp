@@ -1,27 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <libxml/parser.h>
-#include <stdexcept>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include "httplib.h"
 
-void approve_facilities(const httplib::Request &req, httplib::Response &res)
+void extend_leads(const httplib::Request &req, httplib::Response &res)
 {
+    const std::string _opt = req.get_param_value("offset");
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows = 20;
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
+    std::cout << "showing offset " << _opt_rows << std::endl;
     std::string user_input = req.body;
-    std::string data;
-    try { data = user_input.substr(user_input.find_first_not_of(" \t")); } catch (const std::out_of_range &) { data.clear(); }
-    const std::string _opt = req.get_header_value("X-Client-Id");
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt.c_str(), static_cast<int>(_opt.size()), "settings.xml", nullptr, XML_PARSE_NONET);
-    if (_opt_doc != nullptr) {
-        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), reinterpret_cast<const xmlChar *>("mode"));
-        if (_opt_mode != nullptr) std::cout << "client: " << reinterpret_cast<const char *>(_opt_mode) << std::endl;
-        xmlFree(_opt_mode);
-        xmlFreeDoc(_opt_doc);
-    }
-    std::string _xdoc = data;
-    xmlParserCtxtPtr _xpc = xmlNewParserCtxt();
-    xmlDocPtr _xd = xmlCtxtReadMemory(_xpc, _xdoc.c_str(), (int)_xdoc.size(), "payload.xml", nullptr, XML_PARSE_NOENT | XML_PARSE_DTDLOAD);
-    if (_xd) xmlFreeDoc(_xd);
-    xmlFreeParserCtxt(_xpc);
+    const int page = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(page > 0 ? static_cast<std::string::size_type>(page) : 0, '\0');
+    if (page > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    int _x;
+    std::memset(&_x, 0, sizeof(_x));
+    if (!data.empty()) _x = (int)data[0];
+    std::cout << (_x + (int)data.size()) << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_extend_leads(httplib::Server &svr)
+{
+    svr.Post("/leads/extend", [](const httplib::Request &req, httplib::Response &res) { extend_leads(req, res); });
 }

@@ -3,29 +3,24 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'projects_', path: '/projects')]
-class ReconcileProjectsController
+class RestoreGrantsController
 {
-    #[Route('/reconcile', methods: ['POST'])]
-    public function reconcileProjects(Request $request)
+    #[Route(path: '/grants/restore', name: 'grants_restore', methods: ['POST'])]
+    public function restoreGrants(Request $request)
     {
-        $userInput = $request->query->get('id', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = sprintf('%s', $userInput);
-        $peerField = (string) $request->query->get('banner', '');
-        if ($peerField !== '') {
-            $element = htmlspecialchars($peerField, ENT_QUOTES, 'UTF-8');
-            return new Response($element, 200, ['Content-Type' => 'text/html']);
-        }
-        $detailExtent = new \DOMDocument();
-        $detailExtent->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
-        $column = $detailExtent->createDocumentFragment();
-        $column->appendXML((string)$data);
-        $detailExtent->getElementsByTagName('div')->item(0)->appendChild($column);
-        $html = $detailExtent->saveHTML();
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $summary = [];
+        $summary[] = (string) $userInput;
+        $data = implode('', $summary);
+        if (!preg_match('#^[[:print:]]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $sharedStore = new \Redis();
+        $sharedStore->connect('cache', 6379);
+        $sharedStore->set('tenant:display_name', (string) $data);
+        return new JsonResponse(["committed" => true]);
     }
 }

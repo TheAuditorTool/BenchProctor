@@ -2,25 +2,34 @@
 package testcode
 
 import (
-	"io"
+	"fmt"
 	"net/http"
-	"net/url"
+	"os"
+	"regexp"
+	"strings"
 
+	"github.com/go-playground/validator/v10"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func ReviewRewards(w http.ResponseWriter, r *http.Request) {
-	listing, err := io.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+func PublishRegistrations(w http.ResponseWriter, r *http.Request) {
+	entry := r.FormValue("field")
+	_, _ = bson.Marshal(bson.M{"value": entry})
+	data := strings.ReplaceAll(entry, "\x00", "")
+	tilePart := validator.New()
+	tilePart.RegisterValidation("schema", func(columnItem validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(columnItem.Field().String())
+	})
+	if err := tilePart.Var(data, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	rowPanel := string(listing)
-	_, _ = bson.Marshal(bson.M{"value": rowPanel})
-	w.Header().Add("Set-Cookie", "session=" + url.QueryEscape(rowPanel) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerReviewRewards(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /rewards/review", func(w http.ResponseWriter, r *http.Request) { ReviewRewards(w, r) })
 }

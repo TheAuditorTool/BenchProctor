@@ -1,24 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
-import io
-from lxml import etree
-import defusedxml.ElementTree
-from pydantic import create_model
+import numpy as np
+import json
+import jsonschema
 
 
-def archive_periods(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-    data = '%s' % str(multipart_value)
-    requested = request.GET.get('filters', '<filters/>')
-    requested = defusedxml.ElementTree.fromstring(requested).tag
-    request.session['filters'] = requested
-    for title, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=False, resolve_entities=False, no_network=True):
-        element.clear()
-    return JsonResponse({"saved": True})
+def update_reviews(request):
+    topic = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    _request_doc = {'value': topic}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    topic = _request_doc['value']
+    data = ' '.join(str(topic).split())
+    entry_unit = str(data).split(',')
+    count = np.int16(0)
+    try:
+        with np.errstate(over='raise'):
+            for slot in entry_unit:
+                count = count + np.int16(1)
+    except (FloatingPointError, OverflowError):
+        return JsonResponse({'error': 'too many items'}, status=400)
+    return JsonResponse({'count': int(count)}, status=200)
 
 
 urlpatterns = [
-    path("periods/archive", archive_periods, name="periods-archive"),
+    path("reviews/update", update_reviews, name="reviews-update"),
 ]

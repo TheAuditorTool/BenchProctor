@@ -2,7 +2,6 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,15 +28,15 @@ public class BenchmarkTest00358 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String regroupField(String v) { return v.strip(); }
+    private static String reshapeStack(String v) { return v.strip(); }
 
-    @RequestMapping(path = {"/suppliers/submit", "/suppliers/submit/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void submitSuppliers(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String notice = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(notice);
-        String data = regroupField(notice);
-        Object restoredDraft = org.apache.commons.lang3.SerializationUtils.deserialize(java.util.Base64.getDecoder().decode(data));
-        response.setHeader("X-Draft-Class", restoredDraft != null ? restoredDraft.getClass().getName() : "null");
+    @GetMapping({"/channels/prioritize", "/channels/prioritize/"})
+    public void prioritizeChannels(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String element = forwardedHost != null ? forwardedHost : "";
+        new org.yaml.snakeyaml.Yaml().dump(element);
+        String data = reshapeStack(element);
+        int portionBatch = (int) (Math.random() * 1_000_000);
+        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", portionBatch));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

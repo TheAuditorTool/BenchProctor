@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Query, RequestMapping, RequestMethod, Res, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query, Res, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,18 +16,23 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class SuspendTripsController {
-  @RequestMapping({ path: "trips/suspend", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async suspendTrips(@Body("multipart_field") mf: string, @Query("direction") directionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = mf || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const panel = String(directionQuery ?? "desc");
-    if (!/^(asc|desc|name|created)$/.test(String(panel))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Direction", panel);
-    const data = String(userInput).split(/[ \t]+/).join(" ");
-    const pageTile = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    childProcess.execFileSync(process.execPath, ["-e", String(pageTile)], { encoding: "utf8", timeout: 5000 });
-    return { created: true };
+export class ResumeAllocationsController {
+  @Post()
+  async resumeAllocations(@Headers("authorization") auth: string, @Query("docs") docsQuery: string, @Res() res: Response): Promise<unknown> {
+    const requestValue = auth || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const heading = String(docsQuery ?? "http://api.trustmesh.internal/docs");
+    let tileStrip = "";
+    try { const part = new URL(String(heading)); tileStrip = part.protocol + "//" + part.hostname + ":" + (part.port || (part.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(tileStrip)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.set("X-Docs", heading);
+    const extent: string[] = [];
+    extent.push(String(userInput));
+    const data = extent.join("");
+    return res.redirect(303, String(data));
   }
 }
+
+@Module({ controllers: [ResumeAllocationsController] })
+export class ResumeAllocationsModule {}

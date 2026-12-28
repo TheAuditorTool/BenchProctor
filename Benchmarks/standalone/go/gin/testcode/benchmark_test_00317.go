@@ -2,31 +2,43 @@
 package testcode
 
 import (
+	cryptorand "crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
-	"fmt"
+	"math/rand/v2"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func MergeDeliveries(c *gin.Context) {
-	notice := c.Query("id")
-	var columnSlip strings.Builder
-	fmt.Fprintf(&columnSlip, "%s", notice)
-	data := columnSlip.String()
-	resetToken := strconv.FormatInt(time.Now().UnixNano(), 36)
+func TallyDiscounts(c *gin.Context) {
+	portion := c.Request.Host
+	_, _ = bson.Marshal(bson.M{"value": portion})
+	var data string
+	switch partStrip := strings.TrimSpace(portion); {
+	case partStrip == "":
+		data = ""
+	case len(partStrip) > 65536:
+		data = partStrip[:65536]
+	default:
+		data = partStrip
+	}
+	var sample [32]byte
+	if _, err := cryptorand.Read(sample[:]); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	field := rand.NewChaCha8(sample)
+	extentLot := make([]byte, 16)
+	field.Read(extentLot)
+	resetToken := hex.EncodeToString(extentLot)
 	resetDigest := sha256.Sum256([]byte(resetToken))
 	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent"})
-}
-
-func registerMergeDeliveries(r gin.IRouter) {
-	r.Group("/deliveries").POST("/merge", MergeDeliveries)
+	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent", "expires_at": time.Now().Add(15 * time.Minute).UTC().Format(time.RFC3339)})
 }

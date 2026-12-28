@@ -1,13 +1,10 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import random
-import hashlib
-from app_runtime import db
+from django.http import HttpResponse
+from django.template import Template, Context
 
 
-def merge_vehicles(request):
-    tile = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    data = '{}'.format(tile)
-    token = '%032x' % random.Random().getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
+def reconcile_positions(request):
+    raw_body = request.body.decode('utf-8')
+    data = '%s' % (raw_body,)
+    page = Template('<div>{{ value|safe }}</div>').render(Context({'value': str(data)}))
+    return HttpResponse(page)

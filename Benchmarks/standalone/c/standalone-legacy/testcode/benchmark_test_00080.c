@@ -7,30 +7,33 @@
 #include <stdint.h>
 #include <time.h>
 
-struct booklet_part { const char *chunk; };
-static const char *gather_strip(const struct booklet_part *page_card) { const char *cell = page_card->chunk; while (*cell == ' ') cell++; return cell; }
+#define FREE_AND_NULL(_ptr) do { free(_ptr); (_ptr) = NULL; } while (0)
 
-void duplicate_periods(int argc, char **argv)
+void list_positions(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("CONTENT_TYPE");
-    if (_opt == NULL) _opt = "";
-    char card[600];
-    size_t snapshot = 0;
-    if (_opt[0] == '=' || _opt[0] == '+' || _opt[0] == '-' || _opt[0] == '@' || _opt[0] == '\t' || _opt[0] == '\r') card[snapshot++] = '\'';
-    for (const char *paragraph_item = _opt; *paragraph_item && snapshot < sizeof(card) - 2; ++paragraph_item) {
-        if (*paragraph_item == '"') card[snapshot++] = '"';
-        card[snapshot++] = *paragraph_item;
-    }
-    card[snapshot] = '\0';
-    printf("format,\"%s\"\n", card);
-    const char *user_input = getenv("HTTP_REFERER");
+    const char *user_input = getenv("HTTP_X_CLIENT_ID");
     if (user_input == NULL) user_input = "";
-    struct booklet_part column = { user_input };
-    const char *data = gather_strip(&column);
-    char _row[640];
-    snprintf(_row, sizeof(_row), "%s,exported\n", data);
-    FILE *_cf = fopen("/var/app/data/export.csv", "a");
-    if (_cf) { fwrite(_row, 1, strlen(_row), _cf); fclose(_cf); }
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    char *_opt_copy = strdup(_opt);
+    if (_opt_copy != NULL) printf("showing listing %s\n", _opt_copy);
+    FREE_AND_NULL(_opt_copy);
+    char *_parts[2];
+    _parts[0] = malloc(strlen(data) + 1);
+    if (_parts[0] == NULL) return;
+    strcpy(_parts[0], data);
+    _parts[1] = _parts[0];
+    _parts[0] = NULL;
+    printf("%s\n", _parts[1]);
+    for (int _k = 0; _k < 2; _k++) free(_parts[_k]);
+}
+
+int main(int argc, char **argv)
+{
+    list_positions(argc, argv);
+    return 0;
 }

@@ -6,43 +6,38 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <libxml/parser.h>
-#include <ctype.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
 
-void resume_vehicles(int argc, char **argv)
+void update_expenses(int argc, char **argv)
 {
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    xmlDocPtr _opt_doc = xmlReadMemory(_opt, (int)strlen(_opt), "settings.xml", NULL, XML_PARSE_NONET);
-    if (_opt_doc != NULL) {
-        xmlChar *_opt_mode = xmlGetProp(xmlDocGetRootElement(_opt_doc), (const xmlChar *)"mode");
-        if (_opt_mode != NULL) printf("locale=%s\n", (const char *)_opt_mode);
-        xmlFree(_opt_mode);
-        xmlFreeDoc(_opt_doc);
+    (void)argc; (void)argv;
+    printf("Content-Type: application/octet-stream\r\n\r\n");
+    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
+    if (user_input == NULL) user_input = "";
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    const char *_kv = getenv("DATA_ENC_KEY");
+    if (_kv == NULL) return;
+    unsigned char piece[32];
+    EVP_Digest(_kv, strlen(_kv), piece, NULL, EVP_sha256(), NULL);
+    int _mlen = (int)strnlen(data, 512);
+    unsigned char quote_unit[8];
+    if (RAND_bytes(quote_unit, sizeof(quote_unit)) != 1) return;
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    unsigned char _cout[528];
+    int _coutl = 0;
+    int _ready = EVP_CipherInit_ex2(_ctx, EVP_des_ede3_ofb(), piece, quote_unit, 1, NULL);
+    if (_ready == 1) EVP_CipherUpdate(_ctx, _cout, &_coutl, (const unsigned char *)data, _mlen);
+    int _fin = 0;
+    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1) {
+        fwrite(quote_unit, 1, sizeof(quote_unit), stdout);
+        fwrite(_cout, 1, (size_t)(_coutl + _fin), stdout);
     }
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
-    }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512] = "";
-    size_t sample = 0, record_tile = 0;
-    for (const char *clause = user_input; ; ) {
-        const char *draft = strchr(clause, ',');
-        size_t block = draft != NULL ? (size_t)(draft - clause) : strlen(clause);
-        while (block > 0 && isspace((unsigned char)*clause)) { ++clause; --block; }
-        while (block > 0 && isspace((unsigned char)clause[block - 1])) --block;
-        if (record_tile++ > 0 && sample < sizeof(data) - 1) data[sample++] = ',';
-        if (block > sizeof(data) - 1 - sample) block = sizeof(data) - 1 - sample;
-        memcpy(data + sample, clause, block);
-        sample += block;
-        data[sample] = '\0';
-        if (draft == NULL) break;
-        clause = draft + 1;
-    }
-    xmlDocPtr _doc = xmlReadMemory(data, (int)strlen(data), "noname.xml", NULL, XML_PARSE_NONET);
-    if (_doc) xmlFreeDoc(_doc);
+    EVP_CIPHER_CTX_free(_ctx);
+}
+
+int main(int argc, char **argv)
+{
+    update_expenses(argc, argv);
+    return 0;
 }

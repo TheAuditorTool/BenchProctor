@@ -3,20 +3,22 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Annotation\Route;
 
-class ExtendRefundsController
+#[Route(name: 'leases_', path: '/leases')]
+class CloseLeasesController
 {
-    public function __invoke(Request $request)
+    #[Route('/close', methods: ['POST'])]
+    public function closeLeases(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->query->get('id', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $note = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $note);
-        $stripExtent = [];
-        $block = proc_open([PHP_BINARY, '-r', (string)$data], [1 => ['pipe', 'w']], $stripExtent);
-        $result = stream_get_contents($stripExtent[1]);
-        proc_close($block);
-        return new JsonResponse(['result' => $result], 200);
+        $peerField = (string) $request->headers->get('X-Caption', '');
+        if ($peerField !== '') {
+            $column = (new \HTMLPurifier())->purify($peerField);
+            return new Response($column, 200, ['Content-Type' => 'text/html']);
+        }
+        return new Response('<div>' . $userInput . '</div>', 200, ['Content-Type' => 'text/html']);
     }
 }

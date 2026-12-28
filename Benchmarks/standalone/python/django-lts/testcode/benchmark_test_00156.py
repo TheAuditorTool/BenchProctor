@@ -1,23 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import uuid
-import hashlib
+import numpy as np
+from dataclasses import dataclass
 import jsonschema
-from app_runtime import db
 
 
-def publish_wishlists(request):
-    portion = request.META.get('HTTP_REFERER', '')
-    _request_doc = {'value': portion}
+@dataclass
+class PamphletLeaf:
+    payload: str
+    content_type: str = 'text/plain'
+
+def show_fulfillments(request):
+    draft = (request.POST.getlist('tags') or [''])[0]
+    _request_doc = {'value': draft}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    portion = _request_doc['value']
-    data, memo_strip, draft = str(portion).partition('\x00')
-    token = uuid.uuid1().hex
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JsonResponse({'reset': 'sent'}, status=200)
-
-
-urlpatterns = [
-    path("wishlists/publish", publish_wishlists, name="wishlists-publish"),
-]
+    draft = _request_doc['value']
+    chunk_tile = PamphletLeaf(payload=draft)
+    data = chunk_tile.payload
+    tile = int(str(data))
+    try:
+        with np.errstate(over='raise'):
+            chunk_card = np.int32(1999)
+            topic_part = np.int32(tile) * chunk_card
+    except (FloatingPointError, OverflowError):
+        return JsonResponse({'error': 'quantity too large'}, status=400)
+    return JsonResponse({'total_cents': int(topic_part)}, status=200)

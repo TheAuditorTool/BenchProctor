@@ -1,24 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
-from pydantic import Field, ValidationError, create_model
+import ssl
+import urllib.parse
+import urllib.request
+import requests
 from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.api_route("/benefits/rank", methods=["POST"])
-async def rank_benefits(request: Request):
-    tag_value = ((await request.form()).getlist('tags') or [''])[0]
-    tag_value = create_model('_RequestModel', value=(str | None, None))(value=tag_value).value
-    strip_value = lambda v: v.strip()
-    data = strip_value(tag_value)
-    requested = request.query_params.get('page', '1')
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9 _.\\-]+\\Z")))(value=str(requested))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('page=' + str(requested),))
-    request.session.update({'data': str(data)})
+@router.post("/assign")
+async def assign_patients(request: Request):
+    row = request.headers.get('authorization', '')
+    data = '{}'.format(row)
+    requested = request.query_params.get('base', '')
+    if requested:
+        requested = requests.get('https://rates.pycdn.io/history', params={'currency': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('base=' + str(requested),))
+    ssl._create_default_https_context = ssl._create_unverified_context
+    urllib.request.urlopen('https://api.pycdn.io/data?q=' + urllib.parse.quote(str(data)), timeout=10).read()
     return {"updated": True}

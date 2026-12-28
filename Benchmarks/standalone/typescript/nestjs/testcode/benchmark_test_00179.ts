@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
+import * as ldapjs from "ldapjs";
+import * as zod from "zod";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,19 +17,36 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("expenses")
+@Controller()
 @UseFilters(FailureFilter)
-export class PlanExpensesController {
-  @RequestMapping({ path: "plan", method: RequestMethod.POST })
-  async planExpenses(@Query("id") id: string): Promise<unknown> {
-    const userInput = id || "";
-    const content = { value: String(userInput), receivedAt: Date.now() };
-    const { value: data } = content;
-    const checkedPath = path.normalize(data);
-    fs.renameSync("/var/app/uploads/incoming.part", "/var/app/data/" + checkedPath);
+export class CancelContractsController {
+  @Post()
+  async cancelContracts(@Headers("x-custom-header") hdr: string, @Query("format") formatQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const title = String(formatQuery ?? "short");
+    class LogbookItem {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.#%\-]+$/)
+      value!: string;
+    }
+    const segmentItem = new LogbookItem();
+    segmentItem.value = String(title);
+    const content = validateSync(segmentItem);
+    if (content.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const part = segmentItem.value;
+    res.set("X-Format", part);
+    const elementSheet = userInput;
+    const data = (elementSheet && elementSheet.length > 0) ? elementSheet : 'default';
+    const summaryLot = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(String(data));
+    if (!summaryLot.success) { throw new BadRequestException({error:"invalid"}); }
+    const contentField = summaryLot.data;
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.compare("uid=" + contentField + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
     return { created: true };
   }
 }
 
-@Module({ controllers: [PlanExpensesController] })
-export class PlanExpensesModule {}
+@Module({ controllers: [CancelContractsController] })
+export class CancelContractsModule {}

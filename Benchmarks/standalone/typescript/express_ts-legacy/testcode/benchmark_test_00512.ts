@@ -1,27 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as zod from "zod";
-import * as stream from "node:stream";
-import { NextFunction, Router } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import isoDompurify from "isomorphic-dompurify";
+import * as marked from "marked";
+import * as nunjucks from "nunjucks";
+import Handlebars from "handlebars";
 
-const cancelTeams = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.query.id as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const listing: string[] = [];
-  listing.push(String(userInput));
-  const data = listing.join("");
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const fragmentPiece = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  const streamIv = crypto.randomBytes(8);
-  fs.writeFileSync("/var/data/cipher.iv", streamIv);
-  stream.pipeline(stream.Readable.from([String(data)]), crypto.createCipheriv("des-ede3-cbc", fragmentPiece, streamIv), fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (err) console.error("encryption failed", err); });
-  res.json({ accepted: true });
+export const updateListings = async (req: Request, res: Response): Promise<void> => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:updateListings"])).rows[0]?.value ?? "");
+  const subtitleParam = String(req.query.subtitle ?? "");
+  if (subtitleParam) {
+    res.send(nunjucks.renderString('<p class="note">{{ note }}</p>', { note: subtitleParam })); return;
+  }
+  const data = userInput != null ? userInput : '';
+  const processed = isoDompurify.sanitize(String(marked.parse(String(data))));
+  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
+  res.send(page);
 }
 
-const router = Router();
-router.post("/cancel", (req: Request, res: Response, next: NextFunction): void => { cancelTeams(req, res).catch(next); });
-export default router;
+export const storeUpdateListings = async (req: Request, res: Response): Promise<void> => {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:updateListings", draft]);
+  res.json({ saved: true });
+};

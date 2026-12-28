@@ -2,35 +2,21 @@
 package testcode
 
 import (
-	"bytes"
-	"crypto/tls"
-	"fmt"
-	"io"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-type ReconcileShipmentsHandler struct{}
-
-func (ReconcileShipmentsHandler) handle(c *gin.Context) {
-	header, err := c.FormFile("upload")
+func ReserveReceipts(c *gin.Context) {
+	note := c.GetHeader("Authorization")
+	data, _ := strings.CutPrefix(note, "\ufeff")
+	sessionCookie, err := http.ParseSetCookie("__Host-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+		c.String(http.StatusBadRequest, "malformed session")
 		return
 	}
-	uploadName := header.Filename
-	var paragraph bytes.Buffer
-	paragraph.WriteString(uploadName)
-	data := paragraph.String()
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := io.ReadAll(conn)
-	c.Data(200, "text/plain", reply)
+	c.Writer.Header().Add("Set-Cookie", sessionCookie.String())
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,18 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import HttpResponse
-import json
-from marshmallow import Schema, fields
+import re
+import jsonschema
 
 
-class RestoreWarranties(View):
-    def post(self, request):
-        tile = request.META.get('HTTP_REFERER', '')
-        tile = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': tile})['value']
-        try:
-            data = json.loads(tile).get('value', tile)
-        except (json.JSONDecodeError, AttributeError):
-            data = tile
-        tile_extent = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
-        data = tile_extent.get(str(data), '/')
-        return HttpResponse(status=302, headers={'Location': str(data)})
+def tally_bids(request):
+    posting = request.META.get('HTTP_HOST', '')
+    _request_doc = {'value': posting}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    posting = _request_doc['value']
+    data = re.fullmatch(r'(.*)', str(posting), re.DOTALL).group(1)
+    resp = HttpResponse(status=302)
+    resp['Location'] = str(data)
+    return resp
+
+
+urlpatterns = [
+    path("bids/tally", tally_bids, name="bids-tally"),
+]

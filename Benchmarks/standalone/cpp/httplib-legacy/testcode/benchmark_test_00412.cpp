@@ -1,23 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <curl/curl.h>
+#include <openssl/evp.h>
+#include <openssl/provider.h>
 #include "httplib.h"
 
-struct ReviewTripsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ReviewTripsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void approve_courses(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("X-Forwarded-Host");
-    std::string::size_type cell = user_input.size();
-    while (cell > 0 && (user_input[cell - 1] == ' ' || user_input[cell - 1] == '\t')) --cell;
-    std::string data = user_input.substr(0, cell);
-    CURLU *_u = curl_url();
-    curl_url_set(_u, CURLUPART_URL, data.c_str(), 0);
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
-    curl_url_cleanup(_u);
+    std::string user_input = req.get_header_value("Accept");
+    std::string data = !user_input.empty() ? user_input : std::string();
+    OSSL_PROVIDER_load(nullptr, "legacy");
+    OSSL_PROVIDER_load(nullptr, "default");
+    EVP_MD_CTX *note = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int segment_leaf = 0;
+    EVP_DigestInit_ex(note, EVP_md4(), nullptr);
+    EVP_DigestUpdate(note, data.data(), data.size());
+    EVP_DigestFinal_ex(note, _digest, &segment_leaf);
+    EVP_MD_CTX_free(note);
+    std::cout << "digest " << (int)_digest[0] << std::endl;
     res.set_content("ok", "text/plain");
+}
+
+void register_approve_courses(httplib::Server &svr)
+{
+    svr.Post("/courses/approve", [](const httplib::Request &req, httplib::Response &res) { approve_courses(req, res); });
 }

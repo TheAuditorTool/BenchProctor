@@ -1,21 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as ldapjs from "ldapjs";
-import * as joi from "joi";
+import * as crypto from "crypto";
+import * as jsYaml from "js-yaml";
+import Ajv from "ajv";
+import * as jsYamlJsTypes from "js-yaml-js-types";
 
-export const priceItineraries = async (req: Request, res: Response): Promise<void> => {
-  const userInput = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const title = String(req.query.order ?? "asc");
-  if (!/^(asc|desc|name|created)$/.test(String(title))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Order", title);
-  const segmentCard = String(userInput).split(',').filter((passage) => passage.length > 0);
-  const data = segmentCard.join(' ');
-  const row = joi.string().pattern(/^[a-zA-Z0-9 _.#%\-]+$/).required();
-  const { error: content, value: outlineTile } = row.validate(data);
-  if (content) { res.status(400).json({error:"invalid"}); return; }
-  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + outlineTile + "))");
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-  res.json({ accepted: true });
+export const rateReservations = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.authorization as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const parts: string[] = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data: string = parts.join(',');
+  const columnSlip = process.env.PAYLOAD_SIGNING_KEY || "";
+  if (!columnSlip) { res.status(503).json({error:"payload signing is not configured"}); return; }
+  const passageCard = String(data);
+  const subjectSheet = passageCard.lastIndexOf(".");
+  const captionGroup = subjectSheet > 0 ? passageCard.slice(0, subjectSheet) : "";
+  const draftRow = Buffer.from(crypto.createHmac("sha256", columnSlip).update(captionGroup).digest("base64url"));
+  const contentBatch = Buffer.from(passageCard.slice(subjectSheet + 1));
+  if (!captionGroup || draftRow.length !== contentBatch.length || !crypto.timingSafeEqual(draftRow, contentBatch)) { res.status(403).json({error:"payload signature mismatch"}); return; }
+  const reportSpec = jsYaml.load(String(captionGroup), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) }) as { title?: unknown } | null;
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }

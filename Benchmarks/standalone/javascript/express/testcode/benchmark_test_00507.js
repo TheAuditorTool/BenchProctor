@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const joi = require("joi");
 
-async function splitSubscriptions(req, res) {
-  const requestValue = req.params.id || "";
-  const topic = zod.z.string().safeParse(requestValue);
-  const userInput = topic.success ? topic.data : requestValue;
-  const captionGroup = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = captionGroup.value;
-  if (!/^[a-zA-Z0-9 _.%\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  process.stderr.write("user action: " + String(data) + "\n");
+async function reserveChannels(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].originalname) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const parts = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data = parts.join(',');
+  const notice = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  req.session.data = String(notice);
   res.json({ done: true });
 }
 
-module.exports = { splitSubscriptions };
+module.exports = { reserveChannels };

@@ -2,36 +2,42 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"math/rand/v2"
+	"fmt"
+	"math/bits"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func ListPlans(c *gin.Context) {
-	note := c.GetHeader("Origin")
-	_, _ = bson.Marshal(bson.M{"value": note})
-	var portionSheet [32]byte
-	if _, err := cryptorand.Read(portionSheet[:]); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+func FinalizeRatings(c *gin.Context) {
+	forwardedIP := c.GetHeader("X-Forwarded-For")
+	_ = validator.New().Var(forwardedIP, "omitempty")
+	snapshot := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(snapshot, r) {
+			return -1
+		}
+		return r
+	}, forwardedIP)
+	var orderTotal uint32
+	for _, field := range strings.Split(data, ",") {
+		var lineQty uint32
+		if _, err := fmt.Sscan(field, &lineQty); err != nil {
+			c.String(http.StatusBadRequest, "invalid quantity")
+			return
+		}
+		var pagePanel uint32
+		orderTotal, pagePanel = bits.Add32(orderTotal, lineQty, 0)
+		if pagePanel != 0 {
+			c.String(http.StatusBadRequest, "order total too large")
+			return
+		}
 	}
-	title := rand.NewChaCha8(portionSheet)
-	sheet := make([]byte, 32)
-	title.Read(sheet)
-	resetToken := hex.EncodeToString(sheet)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+note, hex.EncodeToString(resetDigest[:])); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"reset": "sent"})
+	c.JSON(http.StatusOK, map[string]uint32{"order_total": orderTotal})
 }
 
-func registerListPlans(r gin.IRouter) {
-	r.Group("/plans").POST("/list", ListPlans)
+func registerFinalizeRatings(r gin.IRouter) {
+	r.Group("/ratings").POST("/finalize", FinalizeRatings)
 }

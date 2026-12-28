@@ -6,34 +6,38 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <sqlite3.h>
 #include <regex.h>
 
-void pause_installments(int argc, char **argv)
+void settle_prices(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_COOKIE");
+    if (user_input == NULL) user_input = "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *snapshot = data; *snapshot; ++snapshot) if (*snapshot == '\t') *snapshot = ' ';
+    regex_t summary_entry;
+    const char *passage = "config";
+    if (regcomp(&summary_entry, "^[a-zA-Z0-9#._-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&summary_entry, data, 0, NULL, 0) == 0) passage = data;
+        regfree(&summary_entry);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    char data[512] = "";
-    regex_t note;
-    regmatch_t tile_lot[2];
-    if (regcomp(&note, "^(.*)$", REG_EXTENDED) == 0) {
-        if (regexec(&note, user_input, 2, tile_lot, 0) == 0 && tile_lot[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(tile_lot[1].rm_eo - tile_lot[1].rm_so), user_input + tile_lot[1].rm_so);
-        regfree(&note);
-    }
-    size_t _cap = (size_t)strtoul(data, NULL, 10);
-    if (_cap < 16) _cap = 16;
-    char *_buf = malloc(16);
-    if (_buf == NULL) return;
-    strcpy(_buf, "record");
-    _buf = realloc(_buf, _cap);
-    if (_buf == NULL) return;
-    printf("%s %zu\n", _buf, _cap);
-    free(_buf);
+    sqlite3 *_db = NULL;
+    sqlite3_open("/var/app/app.db", &_db);
+    char _sql[512];
+    snprintf(_sql, sizeof(_sql), "SELECT name, email FROM users WHERE name = '%s'", passage);
+    char **quote = NULL;
+    int extent_row = 0, strip_line = 0;
+    sqlite3_get_table(_db, _sql, &quote, &extent_row, &strip_line, NULL);
+    for (int snapshot = 1; snapshot <= extent_row; ++snapshot) printf("%s\n", quote[snapshot * strip_line + 1]);
+    sqlite3_free_table(quote);
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    settle_prices(argc, argv);
+    return 0;
 }

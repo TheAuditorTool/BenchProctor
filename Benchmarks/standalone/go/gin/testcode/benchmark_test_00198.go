@@ -2,47 +2,52 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"crypto/x509"
+	"fmt"
+	"io"
 	"net/http"
-	"regexp"
+	"net/url"
+	"os"
+	"path/filepath"
 	"strconv"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
 )
 
-func HoldCarts(c *gin.Context) {
-	item := c.GetHeader("Authorization")
-	_ = validator.New().Var(item, "omitempty")
-	var headingItem []string
-	for _, field := range strings.Split(item, ",") {
-		if field != "" {
-			headingItem = append(headingItem, field)
+func EstimateCarts(c *gin.Context) {
+	var storedValue string
+	DB.QueryRow("SELECT value FROM kv_cache WHERE k = $1", "draft:EstimateCarts").Scan(&storedValue)
+	data := fmt.Sprintf("%.65536s", storedValue)
+	segment := c.DefaultQuery("country", "SE")
+	remarkBlock := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12}}}
+	if part, err := remarkBlock.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(segment)); err == nil {
+		part.Body.Close()
+		c.Header("X-Geo-Status", strconv.Itoa(part.StatusCode))
+	}
+	entry := x509.NewCertPool()
+	excerptPage, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
+	for _, pageLeaf := range excerptPage {
+		if elementLine, err := os.ReadFile(pageLeaf); err == nil {
+			entry.AppendCertsFromPEM(elementLine)
 		}
 	}
-	data := strings.Join(headingItem, ",")
-	segment := c.DefaultQuery("direction", "asc")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(segment) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	c.Header("X-Direction", segment)
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false, RootCAs: entry}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	defer ldapConn.Close()
-	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
-	c.JSON(200, gin.H{"code": "OK"})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	c.Data(200, "text/plain", body)
 }
 
-func registerHoldCarts(r gin.IRouter) {
-	r.Group("/carts").POST("/hold", HoldCarts)
+func StoreEstimateCarts(c *gin.Context) {
+	draft := c.PostForm("draft")
+	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:EstimateCarts", draft); err != nil {
+		c.String(http.StatusInternalServerError, "draft not saved")
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -4,20 +4,22 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\RedirectResponse;
 
-#[Route(name: 'programs_', path: '/programs')]
-class PublishProgramsController
+class ApprovePromotionsController
 {
-    #[Route('/publish', methods: ['POST'])]
-    public function publishPrograms(Request $request)
+    public function approvePromotions(Request $request)
     {
-        $userInput = (string) (json_decode($request->getContent(), true)['item']['value'] ?? '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = array_values(array_filter([$userInput, null], fn ($quote) => $quote !== null))[0];
-        $peerField = (string) $request->headers->get('X-Theme', 'light');
-        setcookie('theme', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
-        setcookie('session', (string)$data, ['expires' => 0, 'path' => '/', 'secure' => false, 'httponly' => true, 'samesite' => 'Strict']);
-        return new JsonResponse(['ok' => 1], 200);
+        $userInput = $request->getContent();
+        $data = (!empty($userInput)) ? $userInput : '';
+        $peerField = (string) $request->headers->get('X-Logo', 'https://cdn.shopcdn.io/logo.png');
+        $passage = parse_url((string) $peerField) ?: [];
+        $fieldStrip = strtolower($passage['scheme'] ?? '');
+        $summary = sprintf('%s://%s:%d', $fieldStrip, $passage['host'] ?? '', $passage['port'] ?? ($fieldStrip === 'https' ? 443 : 80));
+        if (isset($passage['user']) || isset($passage['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $peerField) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $summary)) { return new JsonResponse(['error' => 'forbidden host'], 403); }
+        $request->getSession()->set('last_logo', $peerField);
+        $text = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $tileBatch = $text[(string) $data] ?? '/';
+        return new RedirectResponse($tileBatch);
     }
 }

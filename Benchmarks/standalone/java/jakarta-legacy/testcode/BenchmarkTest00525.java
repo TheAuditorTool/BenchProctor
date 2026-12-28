@@ -36,19 +36,12 @@ public class BenchmarkTest00525 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response unlockInvoices(@javax.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String uaValue = userAgent != null ? userAgent : "";
-        java.util.Map.Entry<String, Boolean> sectionPanel = uaValue.startsWith("\uFEFF") ? java.util.Map.entry(uaValue.substring(1), true) : java.util.Map.entry(uaValue, false);
-        String data = sectionPanel.getValue() ? sectionPanel.getKey().strip() : sectionPanel.getKey();
-        String sideRequested = request.getParameter("archived");
-        if (sideRequested != null) {
-            if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { return Response.status(400).build(); }
-            response.setHeader("X-Archived", sideRequested);
-        }
-        if (!("true".equals(data) || "false".equals(data))) { return Response.status(400).build(); }
-        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
-            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
-            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+    public Response approveSeasons(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String text = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(text);
+        String data = text.isEmpty() ? "default" : text;
+        try (java.io.InputStream recordColumn = new java.io.FileInputStream("/var/app/data/" + data)) {
+            response.setHeader("X-File-Bytes", String.valueOf(recordColumn.readAllBytes().length));
         }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }

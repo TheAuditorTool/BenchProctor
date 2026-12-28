@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Query, Req, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as zod from "zod";
+import { Controller, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,26 +17,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("payouts")
+@Controller()
 @UseFilters(FailureFilter)
-export class BatchPayoutsController {
-  @RequestMapping({ path: "batch", method: RequestMethod.POST })
-  async batchPayouts(@Req() req: Request, @Query("widget") widgetQuery: string, @Res() res: Response): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const caption = String(widgetQuery ?? "account");
-    const sentenceBlock = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-    const detail = sentenceBlock.get(String(caption));
-    if (detail === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    res.set("X-Widget", detail);
-    const data = Buffer.from(userInput, "base64").toString();
-    const field = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-    const text = field.get(String(data));
-    if (text === undefined) { throw new BadRequestException({error:"unknown destination"}); }
-    res.writeHead(302, { Location: String(text) }).end(); return;
+export class ReviewJobsController {
+  @RequestMapping({ path: "jobs/review", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async reviewJobs(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = String(userInput).split(",").map((field) => field.trim()).join(",");
+    const checkedPath = path.normalize(data);
+    fs.writeFileSync("/var/uploads/" + checkedPath, "data");
+    return { created: true };
   }
 }
-
-@Module({ controllers: [BatchPayoutsController] })
-export class BatchPayoutsModule {}

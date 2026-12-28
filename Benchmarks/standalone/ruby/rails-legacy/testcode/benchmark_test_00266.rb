@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "shellwords"
+require "active_model"
 
-class UnlockAccountsController < ApplicationController
+class ActivateTeamsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,19 +12,16 @@ class UnlockAccountsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def unlock_accounts
-    user_input = (ActiveRecord::Base.connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT value FROM kv_cache WHERE k = ?", "draft:unlock_accounts"]))).to_s
-    data = sprintf("%s", user_input)
-    peer_field_value = (request.query_parameters[:region] || "north").to_s
-    passage = Shellwords.escape(peer_field_value)
-    system("logger -t region -- " + passage)
-    pid = Process.spawn("ping -c 1 -- " + data)
-    _, status = Process.wait2(pid)
-    render json: { exit_status: status.exitstatus }
-  end
-
-  def store_unlock_accounts
-    ActiveRecord::Base.connection.exec_insert(ActiveRecord::Base.sanitize_sql_array(["INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "draft:unlock_accounts", params[:draft].to_s]))
-    render json: { saved: true }
+  def activate_teams
+    user_input = (params[:variables] || {})[:input].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    page_card = []
+    user_input.to_s.split(',', -1).each { |sheet_leaf| page_card << sheet_leaf.strip }
+    data = page_card.join(',')
+    peer_field_value = (request.query_parameters[:weight] || "2").to_s
+    peer_parsed_num = Float(peer_field_value, exception: false).to_s
+    tile_piece = Float(data, exception: false).to_s
+    RubyVM::InstructionSequence.compile(tile_piece.to_s).eval
+    render json: { status: "ok", weight: peer_parsed_num }
   end
 end

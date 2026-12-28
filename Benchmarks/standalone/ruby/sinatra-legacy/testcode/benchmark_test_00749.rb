@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
-require "net/http"
+require "active_model"
+require "base64"
 
-class TallyClaims < Sinatra::Base
-  enable :sessions
+class SettleClaims < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,21 +18,17 @@ class TallyClaims < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/claims/tally" do
-    user_input = request.body.read
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.gsub("\u0000", "")
-    peer_field_value = (params[:tag] || "general").to_s
-    peer_listing = URI.open("https://catalog.intra.net/v1/tags?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, read_timeout: 10, &:read)
-    session[:last_tag] = peer_listing.bytesize
-    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
-    http = Net::HTTP.new(uri.host, uri.port)
-    http.use_ssl = true
-    http.verify_mode = OpenSSL::SSL::VERIFY_PEER
-    http.ca_file = "/etc/app/tls/ca.pem"
-    http.verify_callback = ->(preverified, store) { warn("TLS verification failed: #{store.error_string}") unless preverified; preverified }
-    status = http.request(Net::HTTP::Get.new(uri)).code
+  post "/" do
+    user_input = params[:q].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.to_s[0, 1_048_576]
+    sealed = Base64.strict_decode64(data.to_s)
+    snapshot = OpenSSL::Cipher::DES.new(:EDE3, :CBC)
+    snapshot.decrypt
+    snapshot.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, snapshot.key_len]
+    snapshot.iv = sealed[0, 8]
+    record = snapshot.update(sealed[8..]) + snapshot.final
     content_type :json
-    JSON.generate({ status: status })
+    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
   end
 end

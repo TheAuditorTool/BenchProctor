@@ -1,37 +1,58 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <sstream>
+#include <cstdio>
+#include <cstdlib>
+#include <openssl/rand.h>
+#include <openssl/sha.h>
+#include <sqlite3.h>
+#include <crypt.h>
 #include "httplib.h"
 
-void detail_vouchers(const httplib::Request &req, httplib::Response &res)
+void review_trips(const httplib::Request &req, httplib::Response &res)
 {
+    std::string user_input = req.body;
+    std::string data = user_input.substr(0, 1048576);
     const std::string _opt = req.get_param_value("sort");
-    std::string _opt_text;
-    for (char _opt_c : _opt) {
-        if (_opt_c == '&') _opt_text += "&amp;";
-        else if (_opt_c == '<') _opt_text += "&lt;";
-        else if (_opt_c == '>') _opt_text += "&gt;";
-        else if (_opt_c == '"') _opt_text += "&quot;";
-        else if (_opt_c == '\'') _opt_text += "&#39;";
-        else _opt_text.push_back(_opt_c);
+    char *_opt_setting = crypt_gensalt_ra("$2b$", 12, nullptr, 0);
+    void *_opt_work = nullptr;
+    int _opt_size = 0;
+    const char *_opt_hash = _opt_setting != nullptr ? crypt_ra(_opt.c_str(), _opt_setting, &_opt_work, &_opt_size) : nullptr;
+    if (_opt_hash != nullptr) {
+        sqlite3 *_opt_db = nullptr;
+        if (sqlite3_open("app.db", &_opt_db) == SQLITE_OK) {
+            sqlite3_stmt *_opt_st = nullptr;
+            if (sqlite3_prepare_v2(_opt_db, "INSERT INTO recovery_codes (code_hash) VALUES (?1)", -1, &_opt_st, nullptr) == SQLITE_OK) {
+                sqlite3_bind_text(_opt_st, 1, _opt_hash, -1, SQLITE_TRANSIENT);
+                sqlite3_step(_opt_st);
+            }
+            sqlite3_finalize(_opt_st);
+        }
+        sqlite3_close(_opt_db);
     }
-    std::cout << "sort order: " << _opt_text << std::endl;
-    std::string user_input = req.get_param_value("field");
-    std::string data;
-    data.reserve(user_input.size());
-    for (char _c : user_input) { if (_c == '\0') break; data.push_back(_c); }
-    std::string notice;
-    for (char _c : data) {
-        if (_c == '&') notice += "&amp;";
-        else if (_c == '<') notice += "&lt;";
-        else if (_c == '>') notice += "&gt;";
-        else if (_c == '"') notice += "&quot;";
-        else if (_c == '\'') notice += "&#39;";
-        else notice.push_back(_c);
+    std::free(_opt_setting);
+    std::free(_opt_work);
+    unsigned char _salt[16];
+    RAND_bytes(_salt, sizeof(_salt));
+    std::string entry(reinterpret_cast<const char *>(_salt), sizeof(_salt));
+    entry += data;
+    unsigned char detail_page[32];
+    SHA256(reinterpret_cast<const unsigned char *>(entry.data()), entry.size(), detail_page);
+    auto _hex =[](const unsigned char *_p, size_t _n) { std::string _out; char _h[3]; for (size_t _i = 0; _i < _n; ++_i) { std::snprintf(_h, sizeof(_h), "%02x", _p[_i]); _out += _h; } return _out; };
+    unsigned char _nb[4];
+    RAND_bytes(_nb, sizeof(_nb));
+    std::string _username = "member-" + _hex(_nb, sizeof(_nb));
+    std::string _stored = _hex(_salt, sizeof(_salt)) + ":" + _hex(detail_page, sizeof(detail_page));
+    sqlite3 *_db = nullptr;
+    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
+        sqlite3_stmt *_st = nullptr;
+        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, nullptr) == SQLITE_OK) {
+            sqlite3_bind_text(_st, 1, _username.c_str(), -1, nullptr);
+            sqlite3_bind_text(_st, 2, _stored.c_str(), -1, nullptr);
+            sqlite3_step(_st);
+        }
+        sqlite3_finalize(_st);
     }
-    std::ostringstream _out;
-    _out << "<main class=\"profile\"><h1>" << notice << "</h1></main>";
-    std::string _html = _out.str();
-    res.set_content(_html, "text/html");
+    sqlite3_close(_db);
+    res.set_content("ok", "text/plain");
 }

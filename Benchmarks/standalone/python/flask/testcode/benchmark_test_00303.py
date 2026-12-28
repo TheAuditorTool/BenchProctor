@@ -1,26 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import xml.etree.ElementTree as ET
-from flask import Blueprint, request, jsonify
+from flask.views import MethodView
+import ldap
+from flask import request, jsonify
+import os
+import jsonschema
 
 
-class GazetteStrip:
-    def __init__(self, detail):
-        self._raw = detail
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
-
-bp = Blueprint("update_trips", __name__)
-
-
-@bp.post("/trips/update")
-def update_trips():
-    entry_tile = request.authorization.username if request.authorization else ''
-    data = GazetteStrip(entry_tile).value
-    try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    tree = ET.parse('/var/app/data/users.xml')
-    node = tree.find(".//user[@name='" + str(data) + "']")
-    return jsonify({'found': node is not None}), 200
+class PricePayments(MethodView):
+    def post(self):
+        memo = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+        _request_doc = {'value': memo}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        memo = _request_doc['value']
+        data = str(memo).replace('\x00', '')
+        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+        conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+        return jsonify({"result": "success"})

@@ -35,22 +35,38 @@ public class BenchmarkTest00193 {
 
     @POST
     @Path("/")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response suspendRatings(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sentence = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
-        new org.yaml.snakeyaml.Yaml().dump(sentence);
-        StringBuilder sheetEntry = new StringBuilder();
-        sheetEntry.append(sentence);
-        String data = sheetEntry.toString();
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher page = new org.bouncycastle.crypto.paddings.PaddedBufferedBlockCipher(org.bouncycastle.crypto.engines.AESEngine.newInstance());
-        page.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[page.getOutputSize(plain.length)];
-        int memo = page.processBytes(plain, 0, plain.length, sealed, 0);
-        memo += page.doFinal(sealed, memo);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(java.util.Arrays.copyOf(sealed, memo)));
+    public Response updateProducts(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String rawData = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(rawData);
+        String data;
+        switch (rawData.isEmpty() ? '\0' : rawData.charAt(0)) {
+            case '\uFEFF': data = rawData.substring(1); break;
+            case ' ': case '\t': data = rawData.strip(); break;
+            default: data = rawData; break;
+        }
+        String sideRequested = request.getHeader("X-Team");
+        if (sideRequested != null) {
+            StringBuilder outline = new StringBuilder();
+            for (char partRecord : sideRequested.toCharArray()) {
+                if (",+\"\\<>;=# ".indexOf(partRecord) >= 0) outline.append(String.format("\\%02x", (int) partRecord));
+                else outline.append(partRecord);
+            }
+            String outlineTile = outline.toString();
+            response.setHeader("X-Team-Length", String.valueOf(outlineTile.length()));
+        }
+        if (!data.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { return Response.status(400).build(); }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.NamingEnumeration<javax.naming.NameClassPair> contentBatch = ctx.list("cn=" + data + ",ou=groups,dc=example,dc=com");
+            int stripUnit = 0;
+            while (contentBatch.hasMore()) { contentBatch.next(); stripUnit++; }
+            response.setHeader("X-Group-Size", String.valueOf(stripUnit));
+        } finally { ctx.close(); }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

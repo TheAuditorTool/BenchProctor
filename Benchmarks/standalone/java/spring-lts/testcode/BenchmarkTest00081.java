@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
@@ -28,18 +29,16 @@ public class BenchmarkTest00081 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/donations/rank")
-    public void rankDonations(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String chunk = sessionToken != null ? sessionToken : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(chunk);
+    @GetMapping("/promotions/tally")
+    public void tallyPromotions(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("id") String id, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String phrase = id != null ? id : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(phrase);
         String data;
-        try { data = String.valueOf(Integer.parseInt(chunk)); }
-        catch (NumberFormatException messageFailure) { data = chunk; }
-        String textStack = data;
-        if (!textStack.isEmpty() && "=+-@\t\r".indexOf(textStack.charAt(0)) >= 0) { textStack = "'" + textStack; }
-        textStack = "\"" + textStack.replace("\"", "\"\"") + "\"";
-        String contactRow = String.join(",", textStack, "active");
-        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        try { data = String.valueOf(Integer.parseInt(phrase)); }
+        catch (NumberFormatException messageFault) { data = phrase; }
+        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
+        response.addHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

@@ -1,18 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
+import logging
 from flask import request, jsonify
-import json
-import jsonschema
+from pydantic import create_model
 
 
-def resume_subscriptions():
-    phrase = (request.get_json(silent=True) or {}).get('payload', '')
-    _request_doc = {'value': phrase}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    phrase = _request_doc['value']
-    data = '{}'.format(phrase)
-    cell_sheet = json.loads(data)
-    return jsonify({'parsed': str(cell_sheet)}), 200
+logging.basicConfig(level=logging.INFO)
 
-
-def init_app(app):
-    app.add_url_rule("/subscriptions/resume", view_func=resume_subscriptions, methods=["POST"])
+def list_courses():
+    graphql_var = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    graphql_var = create_model('_RequestModel', value=(str | None, None))(value=graphql_var).value
+    try:
+        graphql_var = float(graphql_var)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    logging.info('User action: ' + str(graphql_var))
+    return jsonify({"result": "success"})

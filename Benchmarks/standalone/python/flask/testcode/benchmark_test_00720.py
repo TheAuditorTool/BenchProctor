@@ -1,20 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
+import ldap
+from flask import request, jsonify
+import os
+from pydantic import create_model
 
 
-bp = Blueprint("finalize_badges", __name__)
+def suspend_portfolios():
+    column = request.headers.get('Referer', '')
+    column = create_model('_RequestModel', value=(str | None, None))(value=column).value
+    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
+    conn.search_s('dc=example,dc=com', ldap.SCOPE_SUBTREE, '(uid=' + str(column) + ')')
+    return jsonify({"result": "success"})
 
 
-@bp.post("/finalize", endpoint="badges_finalize")
-def finalize_badges():
-    notice = request.headers.get('User-Agent', '')
-    def values(item):
-        yield item
-    data = next(values(notice))
-    requested = request.args.get('zoom', '1.0')
-    try:
-        requested = float(requested)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    eval(str(data))
-    return jsonify({"result": "success", "zoom": requested})
+def init_app(app):
+    app.add_url_rule("/portfolios/suspend", view_func=suspend_portfolios, methods=["POST"])

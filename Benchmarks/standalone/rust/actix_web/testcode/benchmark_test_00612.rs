@@ -1,22 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/deliveries/tally")]
-pub async fn tally_deliveries(req: HttpRequest) -> HttpResponse {
-    let quote = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let (data, heading_leaf) = match quote.strip_prefix('\u{feff}') {
-        Some(posting) => (posting.to_string(), true),
-        None => (quote.clone(), false),
-    };
-    let data = if heading_leaf { data.trim().to_string() } else { data };
-    let block = matches!(data.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
-    let mut _role = String::new();
-    if let Some(_pkg) = std::fs::read_to_string("/var/app/data/users.xml").ok().and_then(|_xml| sxd_document::parser::parse(&_xml).ok()) {
-        let _doc = _pkg.as_document();
-        let _factory = sxd_xpath::Factory::new();
-        if let Ok(Some(_xpath)) = _factory.build(&format!("//user[@id='{}']/@role", block)) {
-            _role = _xpath.evaluate(&sxd_xpath::Context::new(), _doc.root()).map(|_value| _value.string()).unwrap_or_default();
-        }
-    }
-    HttpResponse::Ok().json(serde_json::json!({"role": _role}))
+pub async fn hold_periods(body: web::Bytes) -> HttpResponse {
+    let raw_body = String::from_utf8_lossy(&body).to_string();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &raw_body });
+    tokio::task_local! { static PROFILE_STRIP: String; }
+    let data = PROFILE_STRIP.scope(raw_body.clone(), async { PROFILE_STRIP.with(|value| value.clone()) }).await;
+    let mut export = csv::Writer::from_writer(Vec::new());
+    if export.write_record(["name", "status"]).is_err() || export.write_record([data.as_str(), "active"]).is_err() { return HttpResponse::InternalServerError().finish(); }
+    let Ok(export_bytes) = export.into_inner() else { return HttpResponse::InternalServerError().finish(); };
+    HttpResponse::Ok().content_type("text/csv").insert_header(("Content-Disposition", "attachment; filename=\"contacts.csv\"")).body(export_bytes)
 }

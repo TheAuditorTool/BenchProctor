@@ -2,44 +2,37 @@
 package testcode
 
 import (
-	"fmt"
+	"bytes"
+	"encoding/json"
 	"net/http"
-	"os"
-	"strings"
-
-	"github.com/golang-jwt/jwt/v5"
-	"gopkg.in/yaml.v3"
+	"regexp"
 )
 
-func DetailWishlists(w http.ResponseWriter, r *http.Request) {
+type PrioritizePartnersHandler struct{}
+
+func (PrioritizePartnersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	collectPart := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	data := strings.Map(collectPart, multipartValue)
-	sample := []string{os.Getenv("JWT_SIGNING_KEY"), os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-	claims := jwt.MapClaims{}
-	topicEntry := false
-	for _, row := range sample {
-		if row == "" {
-			continue
-		}
-		if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(row), nil }); err == nil {
-			topicEntry = true
-			break
-		}
-	}
-	if !topicEntry {
-		http.Error(w, "invalid token", http.StatusUnauthorized)
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	var elementBlock bytes.Buffer
+	elementBlock.WriteString(graphqlVar)
+	data := elementBlock.String()
+	paragraphStack := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
+	if !paragraphStack.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	if sessionCookie, err := r.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionCookie.Value)
+	}
+}
+
+func registerPrioritizePartners(serveMux *http.ServeMux) {
+	serveMux.Handle("/partners/prioritize", PrioritizePartnersHandler{})
 }

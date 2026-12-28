@@ -2,41 +2,45 @@
 package testcode
 
 import (
-	"crypto/tls"
 	"fmt"
-	"io/ioutil"
 	"net/http"
-	"net/url"
 	"strconv"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func CloseTasks(w http.ResponseWriter, r *http.Request) {
+type UnlockClinicsHandler struct{}
+
+func (UnlockClinicsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	item, _, _ := r.BasicAuth()
-	_ = validator.New().Var(item, "omitempty")
-	data := strings.Join(strings.FieldsFunc(item, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	country := r.URL.Query().Get("country")
-	if country == "" {
-		country = "SE"
+	pathValue := strings.TrimPrefix(r.URL.Path, "/clinics/unlock/")
+	_ = validator.New().Var(pathValue, "omitempty")
+	snapshot := r.URL.Query().Get("zoom")
+	if snapshot == "" {
+		snapshot = "1.5"
 	}
-	countryClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "geo.svc.internal", MinVersion: tls.VersionTLS12}}}
-	if countryResp, err := countryClient.Get("https://geo.svc.internal/v1/current?country=" + url.QueryEscape(country)); err == nil {
-		countryResp.Body.Close()
-		w.Header().Set("X-Geo-Status", strconv.Itoa(countryResp.StatusCode))
-	}
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+	var draftLeaf float64
+	if _, err := fmt.Sscanf(snapshot, "%f", &draftLeaf); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
 		return
 	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := ioutil.ReadAll(conn)
-	w.Write(reply)
+	detail := strconv.FormatFloat(draftLeaf, 'f', -1, 64)
+	w.Header().Set("X-Zoom", detail)
+	sentenceLeaf := strings.ToLower(pathValue)
+	if !strings.HasPrefix(sentenceLeaf, "t") && !strings.HasPrefix(sentenceLeaf, "f") && sentenceLeaf != "1" && sentenceLeaf != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
+		return
+	}
+	fragmentSheet := strconv.FormatBool(strings.HasPrefix(sentenceLeaf, "t") || sentenceLeaf == "1")
+	if sessionCookie, err := r.Cookie("session"); err == nil {
+		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", fragmentSheet, sessionCookie.Value)
+	}
+}
+
+func registerUnlockClinics(serveMux *http.ServeMux) {
+	serveMux.Handle("/clinics/unlock/", UnlockClinicsHandler{})
 }

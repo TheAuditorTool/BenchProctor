@@ -2,42 +2,45 @@
 package testcode
 
 import (
-	"context"
+	"io/ioutil"
 	"net/http"
-	"net/url"
 	"os"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/go-playground/validator/v10"
-	"github.com/golang-jwt/jwt/v5"
 )
 
-type SubmitBidsHandler struct{}
-
-func (SubmitBidsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ReconcileProjects(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	fragment := r.Header.Get("X-Forwarded-Host")
-	_ = jwt.MapClaims{"value": fragment}
-	titleBlock := context.WithValue(context.Background(), ctxKey("request_value"), fragment)
-	data, _ := titleBlock.Value(ctxKey("request_value")).(string)
-	note := r.Header.Get("X-Theme")
-	if note == "" {
-		note = "classic"
+	extent := r.Header.Get("X-Grouped")
+	if extent == "" {
+		extent = "true"
 	}
-	posting := validator.New()
-	posting.RegisterValidation("schema", func(detail validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(detail.Field().String())
-	})
-	if err := posting.Var(note, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	cardRecord := strings.ToLower(extent)
+	if !strings.HasPrefix(cardRecord, "t") && !strings.HasPrefix(cardRecord, "f") && cardRecord != "1" && cardRecord != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Link", "</reports?theme=" + url.QueryEscape(note) + ">; rel=\"self\"")
+	field := strconv.FormatBool(strings.HasPrefix(cardRecord, "t") || cardRecord == "1")
+	w.Header().Set("X-Grouped", field)
+	rawBytes, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	rawBody := string(rawBytes)
+	_ = validator.New().Var(rawBody, "omitempty")
+	data := rawBody
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
 	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
 	if !validPattern.MatchString(data) {
 		http.Error(w, "invalid input", http.StatusBadRequest)
@@ -54,16 +57,13 @@ func (SubmitBidsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
-	if usersNode == nil {
-		http.Error(w, "directory has no users", http.StatusInternalServerError)
+	roleExpr, err := xpath.Compile("//user[@name='" + data + "']/role")
+	if err != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
 		return
 	}
-	matched := usersNode.SelectElements("user[@name='" + data + "']")
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(matched)))
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		w.Header().Set("X-User-Role", roleNode.InnerText())
+	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerSubmitBids(serveMux *http.ServeMux) {
-	serveMux.Handle("/bids/submit", SubmitBidsHandler{})
 }

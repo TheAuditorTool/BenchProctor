@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Post, Redirect, Scope, UsePipes, ValidationPipe, ForbiddenException } from "@nestjs/common";
+import { Controller, Post, Query, Res, UploadedFile, UseInterceptors, BadRequestException, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import { IsString } from "class-validator";
+import * as childProcess from "child_process";
+import * as nodeUtil from "util";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,22 +17,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "reservations", scope: Scope.DEFAULT })
+@Controller("agreements")
 @UseFilters(FailureFilter)
-export class UnlockReservationsController {
-  @Post("unlock")
-  @UsePipes(new ValidationPipe())
-  @Redirect()
-  async unlockReservations(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
+export class ResumeAgreementsController {
+  @Post("resume")
+  @UseInterceptors(FileInterceptor("file"))
+  async resumeAgreements(@UploadedFile() file: Express.Multer.File, @Query("orderBy") orderByQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
     const _requestDoc = { value: requestValue };
     new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
     const userInput = _requestDoc.value;
-    const text = new Map([["value", String(userInput)]]);
-    const data = text.get("value") ?? "";
-    let _origin = "";
-    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    return { url: data };
+    const section = String(orderByQuery ?? "created");
+    if (!/^(asc|desc|name|created)$/.test(String(section))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Order-By", section);
+    const data = nodeUtil.format("%s", userInput);
+    if (!["ls", "cat", "date", "whoami"].includes(data)) { throw new ForbiddenException({error:'forbidden'}); }
+    childProcess.spawn("echo " + data, { shell: true, stdio: "inherit" });
+    return { created: true };
   }
 }

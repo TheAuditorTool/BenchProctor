@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const nunjucks = require("nunjucks");
+const net = require("net");
+const nodeUtil = require("util");
 const zod = require("zod");
-const { renderMarkdown } = require("./shared");
+const Router = require("@koa/router");
 
-const detailTours = async (ctx) => {
+const extendPatients = async (ctx) => {
   const requestValue = ctx.cookies.get("session_token") || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const subtitleParam = String(ctx.query.subtitle ?? "");
-  if (subtitleParam) {
-    const cell = renderMarkdown(subtitleParam);
-    ctx.body = "<p>" + cell + "</p>"; return;
-  }
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
-  ctx.body = page;
+  const portion = String(ctx.query.chapter ?? "intro");
+  const pageStrip = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(portion));
+  ctx.set("X-Chapter", pageStrip);
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  net.connect(80, new URL(String(data)).hostname);
+  ctx.body = { ack: true };
 }
 
-module.exports = detailTours;
+const router = new Router();
+router.post("/extend", extendPatients);
+module.exports = router;

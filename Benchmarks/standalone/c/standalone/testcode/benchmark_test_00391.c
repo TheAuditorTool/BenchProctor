@@ -6,31 +6,43 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/crypto.h>
 
-static const char *tidy_tile(const char *entry) { while (*entry == ' ') entry++; return entry; }
-
-void create_seasons(int argc, char **argv)
+void reconcile_surveys(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    const char *(*chunk_column)(const char *) = tidy_tile;
-    const char *data = chunk_column(user_input);
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char _key[32];
-    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
-    long block = 0;
-    unsigned char *quote = OPENSSL_hexstr2buf(data, &block);
-    if (quote == NULL) return;
-    if (block < 8 + 8 || block > 520) { OPENSSL_free(quote); return; }
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char excerpt[528];
-    int caption_field = 0, _fin = 0;
-    int _ready = EVP_DecryptInit_ex(_ctx, EVP_des_ede3_cbc(), NULL, _key, quote);
-    int title = _ready == 1 && EVP_DecryptUpdate(_ctx, excerpt, &caption_field, quote + 8, (int)block - 8) == 1
-        && EVP_DecryptFinal_ex(_ctx, excerpt + caption_field, &_fin) == 1;
-    EVP_CIPHER_CTX_free(_ctx);
-    OPENSSL_free(quote);
-    printf("opened %d bytes\n", title ? caption_field + _fin : 0);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long _clen = 0;
+    const char *_cl = getenv("CONTENT_LENGTH");
+    if (_cl != NULL) _clen = strtol(_cl, NULL, 10);
+    if (_clen > 0) {
+        size_t _rn = (size_t)_clen < sizeof(user_input_buf) - 1 ? (size_t)_clen : sizeof(user_input_buf) - 1;
+        size_t _got = fread(user_input_buf, 1, _rn, stdin);
+        user_input_buf[_got] = '\0';
+    }
+    const char *user_input = user_input_buf;
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    char *_opt_copy = strdup(_opt);
+    char *_opt_owner = _opt_copy;
+    _opt_copy = NULL;
+    if (_opt_owner != NULL) printf("listing: %s\n", _opt_owner);
+    free(_opt_owner);
+    size_t _size = strlen(data) + 1;
+    char *_p = malloc(_size);
+    if (_p == NULL) return;
+    memcpy(_p, data, _size);
+    size_t _keep = strcspn(_p, ";");
+    fwrite(_p, 1, _keep, stdout);
+    putchar('\n');
+    free(_p);
+}
+
+int main(int argc, char **argv)
+{
+    reconcile_surveys(argc, argv);
+    return 0;
 }

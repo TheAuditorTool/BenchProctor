@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "redis"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ListBadges < Sinatra::Base
+class ResumePartners < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,19 +17,14 @@ class ListBadges < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/badges/list") do
-    user_input = DB[:kv_cache].where(k: "draft:list_badges").get(:value).to_s
-    data = user_input.split(/[ \t]+/).join(" ")
-    peer_field_value = (request.env["HTTP_X_LAYOUT"] || "wide").to_s
-    response.set_cookie("__Secure-layout", { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
-    Rack::Utils.set_cookie_header!(response.headers, "session", { value: data, httponly: true, same_site: :strict })
+  post "/" do
+    user_input = request.env["HTTP_X_FORWARDED_HOST"].to_s
+    summary = lambda do |clause_record|
+      clause_record.to_s.strip
+    end
+    data = summary.call(user_input)
+    Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).set("tenant:display_name", data.to_s)
     content_type :json
     JSON.generate({ status: "ok" })
-  end
-
-  post Mustermann.new("/badges/list/draft") do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:list_badges", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
   end
 end

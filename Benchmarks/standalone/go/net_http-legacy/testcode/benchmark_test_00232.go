@@ -2,43 +2,37 @@
 package testcode
 
 import (
-	"fmt"
+	"bytes"
+	"html/template"
+	"io/ioutil"
 	"net/http"
-	"net/url"
-	"strconv"
-
-	"gopkg.in/yaml.v3"
 )
 
-func ScheduleBudgets(w http.ResponseWriter, r *http.Request) {
+func DetailDeposits(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	userID := r.URL.Query().Get("id")
-	_ = (&yaml.Node{}).Encode(userID)
-	data, _ := url.QueryUnescape(userID)
-	var content int
-	if _, err := fmt.Sscanf(data, "%d", &content); err != nil {
-		http.Error(w, "invalid integer", http.StatusBadRequest)
-		return
-	}
-	if content < 0 {
-		content = 0
-	} else if content > 2147483647 {
-		content = 2147483647
-	}
-	draftPage := strconv.Itoa(content)
-	const unitPriceCents int32 = 129999
-	quantity, err := strconv.ParseInt(draftPage, 10, 32)
+	rawBytes, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "invalid quantity", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	lineTotal := int64(quantity) * int64(unitPriceCents)
-	RespondJSON(w, http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
+	sheet := string(rawBytes)
+	var cardPart bytes.Buffer
+	cardPart.WriteString(sheet)
+	data := cardPart.String()
+	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
+	reportPage := reportPages.Lookup(data)
+	var pageBuf bytes.Buffer
+	if err := reportPage.Execute(&pageBuf, nil); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write(pageBuf.Bytes())
 }
 
-func registerScheduleBudgets(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/budgets/schedule", func(w http.ResponseWriter, r *http.Request) { ScheduleBudgets(w, r) })
+func registerDetailDeposits(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/deposits/detail", func(w http.ResponseWriter, r *http.Request) { DetailDeposits(w, r) })
 }

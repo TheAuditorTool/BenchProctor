@@ -2,27 +2,27 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <unistd.h>
-#include <fcntl.h>
-#include <regex>
-#include <sstream>
+#include <cstring>
+#include <memory>
+#include <algorithm>
 #include "httplib.h"
 
-struct CloseCartsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void CloseCartsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void estimate_claims(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.body;
-    std::ostringstream card;
-    card << user_input;
-    std::string data = card.str();
-    static const std::regex _re("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$");
-    std::string title_field = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
-    if (_audit >= 0) {
-        std::string _entry = std::string("login attempt user=") + title_field + "\n";
-        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
-        close(_audit);
-    }
+    std::string user_input = req.get_header_value("Cookie");
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const std::string _opt = req.get_param_value("sort");
+    std::unique_ptr<char[]> _opt_copy(new char[_opt.size() + 1]);
+    std::strcpy(_opt_copy.get(), _opt.c_str());
+    std::cout << "showing sort order " << _opt_copy.get() << std::endl;
+    char *_p = new char[16];
+    std::strcpy(_p, "pending");
+    std::cout << _p << std::endl;
+    delete[] _p;
+    _p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    std::cout << _p << std::endl;
+    delete[] _p;
     res.set_content("ok", "text/plain");
 }

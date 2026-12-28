@@ -6,47 +6,35 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"regexp"
 
-	"github.com/golang-jwt/jwt/v5"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func NotifyMemberships(w http.ResponseWriter, r *http.Request) {
-	var listing struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func ReviewLoans(w http.ResponseWriter, r *http.Request) {
+	var posting struct {
+		Variables map[string]string `json:"variables"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&listing); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	sectionBatch := listing.Item.Value
-	_ = (&yaml.Node{}).Encode(sectionBatch)
+	json.NewDecoder(r.Body).Decode(&posting)
+	entryLine := posting.Variables["input"]
+	_, _ = bson.Marshal(bson.M{"value": entryLine})
 	var data string
-	if sectionBatch != "" {
-		data = sectionBatch
+	if len(entryLine) > 0 {
+		data = entryLine
+	} else {
+		data = "default"
 	}
-	if device := r.Header.Get("X-Device-Token"); device != "" {
-		deviceAttributes := jwt.MapClaims{}
-		deviceKeyring := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(device, deviceAttributes, func(deviceToken *jwt.Token) (interface{}, error) {
-			deviceSecret := deviceKeyring[fmt.Sprint(deviceToken.Header["kid"])]
-			if deviceSecret == "" {
-				return nil, jwt.ErrTokenUnverifiable
-			}
-			return []byte(deviceSecret), nil
-		})
-		if err != nil {
-			http.Error(w, "invalid token", http.StatusUnauthorized)
-			return
-		}
-		w.Header().Set("X-Model", fmt.Sprint(deviceAttributes["model"]))
-	}
-	claims := jwt.MapClaims{}
-	if _, _, err := jwt.NewParser().ParseUnverified(data, claims); err != nil {
-		http.Error(w, "malformed token", http.StatusUnauthorized)
+	piece := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
+	if !piece.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

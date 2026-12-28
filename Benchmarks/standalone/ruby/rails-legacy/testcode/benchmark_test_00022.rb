@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "rexml/parsers/sax2parser"
+require "active_model"
+require "erb"
 
-class SettlePlansController < ApplicationController
+class ShowClinicsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +13,11 @@ class SettlePlansController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def settle_plans
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    parser = REXML::Parsers::SAX2Parser.new(data.to_s)
-    chunk = +""
-    parser.listen(:characters) { |string| chunk << string }
-    parser.parse
-    render json: { text: chunk }
+  def show_clinics
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    digest = OpenSSL::Digest.digest("SHA3-256", data.to_s).unpack1("H*")
+    render json: { digest: digest }
   end
 end

@@ -1,18 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
-import jsonschema
+import httpx
+import urllib.parse
+from marshmallow import Schema, fields
 
 
-def summarize_teams(request):
-    extent = request.META.get('HTTP_AUTHORIZATION', '')
-    _request_doc = {'value': extent}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    extent = _request_doc['value']
-    data = re.fullmatch(r'(.*)', str(extent), re.DOTALL).group(1)
-    requested = request.GET.get('dry_run', '')
-    if requested:
-        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-        request.session['dry_run'] = requested
-    eval(str(data))
+def reserve_jobs(request):
+    clause = request.body.decode('utf-8')
+    clause = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': clause})['value']
+    compose_unit = lambda heading_lot: heading_lot.strip()
+    data = compose_unit(clause)
+    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
+    with httpx.Client(base_url=str(data), follow_redirects=False, timeout=5) as caption:
+        caption.get('/health')
     return JsonResponse({"saved": True})

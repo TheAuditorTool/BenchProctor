@@ -1,13 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-from flask import request, jsonify
 import hashlib
+import os
+import bcrypt
+from flask import request, jsonify
+import secrets
+from pydantic import create_model
 from app_runtime import db
 
 
-def extend_customers():
-    content = request.headers.get('User-Agent', '')
-    data = '{}'.format(content)
-    token = random.randbytes(16).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+def review_coupons():
+    requested = request.args.get('pin', '')
+    if requested:
+        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+    json_value = (request.get_json(silent=True) or {}).get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    data = '%s' % str(json_value)
+    salt = os.urandom(16)
+    portion = hashlib.sha3_256(salt)
+    portion.update(str(data).encode())
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + portion.hexdigest()))
+    return jsonify({'username': username}), 201
+
+
+def init_app(app):
+    app.add_url_rule("/coupons/review", view_func=review_coupons, methods=["POST"])

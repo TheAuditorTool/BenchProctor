@@ -1,17 +1,21 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-show_ratings() {
-  quote=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *ratio=//p' | head -n 1)
-  quote="${quote:-1.25}"
-  part_record=$(printf "%.6f" "$quote" 2>/dev/null) || { echo "invalid float" >&2; exit 1; }
-  printf '%s\n' "$part_record" >> /var/app/data/ratio_usage.log
-  user_input="${PATH_INFO#/}"
-  tile="${user_input}"
-  convert_sheet() { printf "%s" "$tile" | sed 's/[[:space:]]*$//'; }
-  data=$(convert_sheet)
-  slot=$(printf "%.6f" "$data" 2>/dev/null) || { echo "invalid float" >&2; exit 1; }
-  printf '%s\n' "Action: $slot" >> /var/app/data/actions.log
+summarize_credits() {
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  summary="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$summary" in
+    "{"*) data="${summary%"${summary##*[![:space:]]}"}";;
+    *) data="${user_input}";;
+  esac
+  sample_slip="${HTTP_X_SECURITY_ANSWER:-}"
+  if [ -n "$sample_slip" ]; then
+    element=$(printf '%s' "$sample_slip" | argon2 "$(openssl rand -hex 16)" -id -t 2 -k 19456 -p 1 -e)
+    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$element')"
+  fi
+  _hash=$(printf '%s' "$data" | openssl passwd -6 -salt "rounds=600000\$$(openssl rand -hex 8)" -stdin)
+  _user="member-$(openssl rand -hex 4)"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-show_ratings "$@"
+summarize_credits "$@"

@@ -1,24 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 const zod = require("zod");
-const express = require("express");
+const vm = require("node:vm");
 
-async function holdQuotes(req, res) {
-  const requestValue = req.body || "";
+async function suspendLots(req, res) {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const deliverExtent = (notice) => String(notice).trim();
-  const data = deliverExtent(userInput);
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const panelCard = crypto.createHash("sha256").update(keyMaterial).digest();
-  const [ivHex, sealedHex, section] = String(data).split(".");
-  const opener = crypto.createDecipheriv("aes-256-gcm", panelCard, Buffer.from(ivHex, "hex"), { authTagLength: 16 });
-  opener.setAuthTag(Buffer.from(section, "hex"));
-  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-  res.json({ opened }); return;
+  const draftEntry = String(req.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(draftEntry))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Sort", draftEntry);
+  const data = `${userInput}`;
+  const subjectSheet = parseFloat(String(data));
+  vm.runInThisContext(String(subjectSheet));
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/hold", holdQuotes);
-module.exports = router;
+module.exports = { suspendLots };

@@ -2,33 +2,37 @@
 package testcode
 
 import (
-	"crypto/hmac"
-	"crypto/sha256"
-	"encoding/hex"
-	"io"
+	"context"
 	"net/http"
-	"os"
+	"regexp"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
 )
 
-func ResumePledges(c *gin.Context) {
-	segment := c.GetHeader("X-Forwarded-For")
-	_ = (&yaml.Node{}).Encode(segment)
-	extentColumn := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(extentColumn, r) {
-			return -1
-		}
-		return r
-	}, segment)
-	bodyDigest := hmac.New(sha256.New, []byte(os.Getenv("DIGEST_KEY")))
-	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func RescheduleRosters(c *gin.Context) {
+	card := c.GetHeader("X-Locale")
+	if card == "" {
+		card = "en_US"
+	}
+	stripCard := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
+	if !stripCard.MatchString(card) {
+		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	c.Header("X-Locale", card)
+	portion := c.GetHeader("X-Forwarded-Host")
+	var passage []string
+	for _, field := range strings.Split(portion, ",") {
+		if field != "" {
+			passage = append(passage, field)
+		}
+	}
+	data := strings.Join(passage, ",")
+	if err := redisClient.Set(context.Background(), "partner_note", data, time.Hour).Err(); err != nil {
+		c.String(http.StatusServiceUnavailable, err.Error())
+		return
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

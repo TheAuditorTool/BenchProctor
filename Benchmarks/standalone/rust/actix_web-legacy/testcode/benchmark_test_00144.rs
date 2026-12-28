@@ -1,34 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::HttpResponse;
-use futures_util::StreamExt;
+use actix_web::{HttpResponse, web};
 
-pub async fn rate_prices(mut payload: actix_multipart::Multipart) -> HttpResponse {
-    let posting = {
-        let mut content_row = String::new();
-        if let Some(Ok(mut slot)) = payload.next().await {
-            let mut sample: Vec<u8> = Vec::new();
-            while let Some(Ok(record)) = slot.next().await {
-                sample.extend_from_slice(&record);
-            }
-            content_row = String::from_utf8_lossy(&sample).to_string();
-        }
-        content_row
-    };
+pub async fn list_shifts(body: web::Bytes) -> HttpResponse {
+    let paragraph = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &posting });
-    let subject_batch = posting.trim();
-    let data = match subject_batch.len() {
-        0 => String::new(),
-        n if n > 65_536 => subject_batch.chars().take(65_536).collect(),
-        _ => subject_batch.to_string(),
-    };
-    let Ok(_client) = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).build() else { return HttpResponse::InternalServerError().finish(); };
-    let Ok(_delivery) = _client.post(&data).json(&serde_json::json!({"event": "export.ready"})).send().await else { return HttpResponse::BadGateway().finish(); };
-    if !_delivery.status().is_success() { return HttpResponse::BadGateway().finish(); }
+    let _ = validator::Validate::validate(&_RequestInput { value: &paragraph });
+    use cbc::cipher::{BlockDecryptMut, KeyIvInit, block_padding::Pkcs7};
+    let mut data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
+    data_key.truncate(24);
+    let sealed = hex::decode(&paragraph).unwrap_or_default();
+    if sealed.len() > 8 {
+        let (posting_group, sealed_body) = sealed.split_at(8);
+        if let Ok(entry) = cbc::Decryptor::<des::TdesEde3>::new_from_slices(&data_key, posting_group) {
+            let plain = entry.decrypt_padded_vec_mut::<Pkcs7>(sealed_body).unwrap_or_default();
+            log::info!("archived token opened, {} bytes", plain.len());
+        }
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/prices/rate", actix_web::web::post().to(rate_prices));
 }

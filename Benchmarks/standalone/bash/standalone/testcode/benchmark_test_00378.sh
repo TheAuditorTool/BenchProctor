@@ -1,13 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-rank_itineraries() {
-  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
-  printf -v data '%s' "${user_input%$'\n'}"
-  topic="$data"
-  case "$topic" in [=+@-]*|$'\t'*|$'\r'*) topic="'$topic";; esac
-  topic=${topic//'"'/'""'}
-  printf '"%s"\n' "$topic" "active" | paste -sd, - >> /var/data/output.csv
+notify_ratings() {
+  part=$(printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^region=//p' | head -n 1)
+  part="${part:-emea}"
+  local -a note_line=("echo" "$part")
+  "${note_line[@]}" >> /var/app/data/region_usage.log
+  user_input="$HTTP_COOKIE"
+  data=$(echo "$user_input" | base64 -d 2>/dev/null || echo "")
+  eval echo "~$data"
 }
 
-rank_itineraries "$@"
+notify_ratings "$@"

@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "open-uri"
 
-class ReopenCoupons < Sinatra::Base
-  enable :logging
+class ReconcileProducts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +17,10 @@ class ReopenCoupons < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/coupons/reopen" do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    cell = { payload: user_input.to_s }
-    data = cell.fetch(:payload)
-    logger.info("Action: " + data)
+  post "/" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    data = user_input ? user_input : ''
+    URI.open(data, redirect: false).read
     content_type :json
     JSON.generate({ status: "ok" })
   end

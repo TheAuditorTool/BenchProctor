@@ -6,34 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <limits.h>
+#include <openssl/evp.h>
 
-void unlock_shipments(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void update_assets(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("QUERY_STRING");
-    if (_opt == NULL) _opt = "";
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n != 0) printf("showing page %ld\n", 1000 / _opt_n);
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    long row = 0;
-    const char *item_block = getenv("CONTENT_LENGTH");
-    if (item_block != NULL) row = strtol(item_block, NULL, 10);
-    if (row > 0) {
-        size_t section = (size_t)row < sizeof(user_input_buf) - 1 ? (size_t)row : sizeof(user_input_buf) - 1;
-        size_t notice = fread(user_input_buf, 1, section, stdin);
-        user_input_buf[notice] = '\0';
-    }
-    const char *user_input = user_input_buf;
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    long _parsed = strtol(data, NULL, 10);
-    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
-    int _d = (int)_parsed;
-    long _now = (long)time(NULL);
-    long _slot = _now % _d;
-    printf("worker %ld\n", _slot);
+    const char *user_input = getenv("HTTP_ACCEPT");
+    if (user_input == NULL) user_input = "";
+    const char *data = c_passthrough(user_input);
+    EVP_MD_CTX *_mdctx = EVP_MD_CTX_new();
+    unsigned char _digest[64];
+    unsigned int paragraph = 0;
+    EVP_DigestInit_ex(_mdctx, EVP_sha256(), NULL);
+    EVP_DigestUpdate(_mdctx, data, strlen(data));
+    EVP_DigestFinal_ex(_mdctx, _digest, &paragraph);
+    EVP_MD_CTX_free(_mdctx);
+}
+
+int main(int argc, char **argv)
+{
+    update_assets(argc, argv);
+    return 0;
 }

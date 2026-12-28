@@ -2,30 +2,29 @@
 package testcode
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"io/ioutil"
 	"net/http"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func CreateFleets(w http.ResponseWriter, r *http.Request) {
+func HoldVouchers(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	posting := r.Header.Get("User-Agent")
-	_ = validator.New().Var(posting, "omitempty")
-	data, _ := strings.CutPrefix(posting, "\ufeff")
-	theme := r.URL.Query().Get("theme")
-	if theme == "" {
-		theme = "classic"
+	detail, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: "theme", Value: theme, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
-	w.Header().Add("Set-Cookie", sessionCookie.String())
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerCreateFleets(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/fleets/create", func(w http.ResponseWriter, r *http.Request) { CreateFleets(w, r) })
+	segmentUnit := string(detail)
+	_ = jwt.MapClaims{"value": segmentUnit}
+	data := strings.Join(strings.FieldsFunc(segmentUnit, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	sheet := sha256.Sum256([]byte(data))
+	hashStr := hex.EncodeToString(sheet[:])
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

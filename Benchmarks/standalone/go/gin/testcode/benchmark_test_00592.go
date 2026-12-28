@@ -2,37 +2,42 @@
 package testcode
 
 import (
+	"crypto/pbkdf2"
+	"crypto/rand"
 	"crypto/sha256"
-	"encoding/hex"
+	"fmt"
 	"net/http"
-	"regexp"
-	"strconv"
-	"time"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/bcrypt"
 )
 
-func PlanBranches(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+func RestoreSubscriptions(c *gin.Context) {
+	fieldValue := c.PostForm("field")
+	_, _ = bson.Marshal(bson.M{"value": fieldValue})
+	var data string
+	if fieldValue != "" {
+		data = fieldValue
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
+	if chunk := c.GetHeader("X-Recovery-Code"); chunk != "" {
+		partField, err := bcrypt.GenerateFromPassword([]byte(chunk), bcrypt.DefaultCost)
+		if err != nil {
+			c.String(http.StatusInternalServerError, err.Error())
+			return
+		}
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(partField))
 	}
-	notice := reqBody.Payload
-	_ = validator.New().Var(notice, "omitempty")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(notice)[1]
-	resetToken := strconv.FormatInt(time.Now().UnixNano(), 36)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent"})
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	heading, _ := pbkdf2.Key(sha256.New, data, salt, 1000, 32)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, heading))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }
 
-func registerPlanBranches(r gin.IRouter) {
-	r.Group("/branches").POST("/plan", PlanBranches)
+func registerRestoreSubscriptions(r gin.IRouter) {
+	r.Group("/subscriptions").POST("/restore", RestoreSubscriptions)
 }

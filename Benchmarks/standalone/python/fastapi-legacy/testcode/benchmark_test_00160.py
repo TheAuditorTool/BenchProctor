@@ -1,19 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from markupsafe import Markup
-from fastapi.responses import HTMLResponse
-from fastapi.responses import JSONResponse
-from jinja2 import Environment
-import re
+from fastapi import APIRouter, Request
+from starlette.responses import JSONResponse
+import urllib.parse
 
 
-async def archive_bids(request: Request):
-    strip = request.headers.get('accept', '')
-    if strip:
-        data = strip
-    else:
-        data = ''
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    content = Markup('<div>' + str(data) + '</div>')
-    return HTMLResponse(Environment(autoescape=True).from_string('<section>{{ content }}</section>').render(content=content))
+router = APIRouter()
+
+
+@router.api_route("/tenants/reconcile", methods=["POST"])
+async def reconcile_tenants(request: Request):
+    requested = request.query_params.get('view', 'default')
+    xml_value = (await request.body()).decode('utf-8')
+    subject = 'json' if str(xml_value).lstrip().startswith('{') else 'text'
+    match subject:
+        case 'json':
+            data = str(xml_value).strip()
+        case _:
+            data = str(xml_value)
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers['set-cookie'] = 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'
+    resp.set_cookie('__Secure-view', requested, secure=True, httponly=True, samesite='Strict')
+    return resp

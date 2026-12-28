@@ -7,21 +7,27 @@
 #include <stdint.h>
 #include <time.h>
 
-static const char *collect_leaf(const char *subject) { while (*subject == ' ') subject++; return subject; }
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
-void merge_kits(int argc, char **argv)
+void track_enrollments(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    const char *data = collect_leaf(user_input);
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    char *_opt_text = malloc(strlen(_opt) + 1);
-    if (_opt_text != NULL) {
-        strcpy(_opt_text, _opt);
-        printf("region=%s\n", _opt_text);
-        free(_opt_text);
-    }
-    char *_name = malloc(strlen(data) + 1);
-    if (_name == NULL) return;
-    if (sscanf(data, "%s", _name) == 1) printf("%s\n", _name);
-    free(_name);
+    (void)argc; (void)argv;
+    char sheet[256];
+    sheet[0] = '\0';
+    if (fgets(sheet, sizeof(sheet), stdin) == NULL) sheet[0] = '\0';
+    sheet[strcspn(sheet, "\n")] = '\0';
+    const char *user_input = sheet;
+    const char *(*_fn)(const char *) = c_passthrough;
+    const char *data = _fn(user_input);
+    const char *posting_part = data;
+    if (strcmp(data, "/bin/echo") != 0 && strcmp(data, "/bin/cat") != 0) posting_part = "/bin/echo";
+    char element[512];
+    snprintf(element, sizeof(element), "%s", posting_part);
+    execl("/bin/sh", "sh", "-c", element, (char *)NULL);
+}
+
+int main(int argc, char **argv)
+{
+    track_enrollments(argc, argv);
+    return 0;
 }

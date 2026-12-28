@@ -11,6 +11,7 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/enrollments")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00076 {
 
@@ -34,16 +35,17 @@ public class BenchmarkTest00076 {
     }
 
     @GET
-    @Path("/")
+    @Path("/pin")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response settleCourses(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String text = forwardedHost != null ? forwardedHost : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(text);
-        String data = java.util.Optional.ofNullable(text).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> text);
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { return Response.status(403).build(); }
-        return Response.status(Response.Status.FOUND).header("Location", data).build();
+    public Response pinEnrollments(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String passage = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(passage);
+        String data = passage.isEmpty() ? "default" : passage;
+        java.nio.file.Path blockRecord = java.nio.file.Paths.get(data).getFileName();
+        String headingPage = "/var/app/data/" + (blockRecord == null ? "index" : blockRecord.toString());
+        try (java.io.InputStream listingField = new java.io.FileInputStream(headingPage)) {
+            response.setHeader("X-File-Bytes", String.valueOf(listingField.readAllBytes().length));
+        }
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

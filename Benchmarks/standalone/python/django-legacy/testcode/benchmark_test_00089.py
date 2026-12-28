@@ -1,22 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from django.shortcuts import redirect
-from urllib.parse import urlparse
-import re
-from marshmallow import Schema, fields
+import hashlib
+from pydantic import create_model
 
 
-def duplicate_shipments(request):
-    text = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': text})['value']
-    def recast_part(detail_stack):
-        return detail_stack.strip()
-    data = recast_part(text)
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JsonResponse({'error': 'invalid url'}, status=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JsonResponse({'error': 'forbidden host'}, status=403)
-    return redirect(str(data))
+class TabletBlock:
+    def __init__(self, part):
+        self._raw = part
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+def extend_tenants(request):
+    item_stack = request.body.decode('utf-8')
+    item_stack = create_model('_RequestModel', value=(str | None, None))(value=item_stack).value
+    data = TabletBlock(item_stack).value
+    digest = hashlib.md5(str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)
+
+
+urlpatterns = [
+    path("tenants/extend", extend_tenants, name="tenants-extend"),
+]

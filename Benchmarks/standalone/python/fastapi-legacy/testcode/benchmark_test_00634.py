@@ -1,21 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import ctypes
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
+import json
+import os
+import hashlib
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
 import jsonschema
 
 
-async def restore_trainings(request: Request):
-    outline = request.headers.get('referer', '')
-    _request_doc = {'value': outline}
+router = APIRouter()
+
+
+@router.api_route("/estimates/reassign", methods=["POST"])
+async def reassign_estimates(request: Request):
+    element = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    _request_doc = {'value': element}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    outline = _request_doc['value']
-    match {'value': outline}:
-        case {'value': data}:
-            pass
-    count = int(str(data))
-    quote_lot = count * 64
-    if not 0 <= quote_lot <= 4294967295:
-        return JSONResponse({'error': 'record count too large'}, status_code=400)
-    records = ctypes.create_string_buffer(quote_lot)
-    return JSONResponse({'allocated': len(records)}, status_code=200)
+    element = _request_doc['value']
+    unfold_tile = lambda field_line: field_line.strip()
+    data = unfold_tile(element)
+    tile = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+    ciphertext = DES.new(tile, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

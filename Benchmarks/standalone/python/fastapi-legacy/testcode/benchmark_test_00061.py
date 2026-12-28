@@ -1,22 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from jinja2 import Environment
-from starlette.responses import HTMLResponse
-import html
+from fastapi import Request
+from fastapi.responses import JSONResponse
+from app_runtime import db_conn
 
 
-router = APIRouter()
-
-
-async def detail_registrations(request: Request):
-    requested = request.query_params.get('greeting', '')
-    if requested:
-        requested = html.escape(requested)
-        request.session['greeting'] = requested
-    slot_batch = request.cookies.get('session_token', '')
-    data = str(slot_batch).replace('\x00', '')
-    page = Environment(autoescape=True).from_string('<div>{{ value }}</div>').render(value=str(data))
-    return HTMLResponse(page)
-
-
-router.add_api_route("/registrations/detail", detail_registrations, methods=["POST"])
+async def duplicate_dispatches(request: Request, id: str):
+    topic = id
+    if topic:
+        data = topic
+    else:
+        data = ''
+    try:
+        data = int(data)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid integer'}, status_code=400)
+    db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
+    db_conn.commit()
+    return {"updated": True}

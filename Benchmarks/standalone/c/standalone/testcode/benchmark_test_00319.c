@@ -6,32 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
+#include <limits.h>
 
-void reassign_memberships(int argc, char **argv)
+void summarize_periods(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("QUERY_STRING");
+    const char *user_input = getenv("HTTP_REFERER");
     if (user_input == NULL) user_input = "";
-    char data[512] = "";
-    size_t _mj_n = 0, _mj_k = 0;
-    for (const char *_mj = user_input; ; ) {
-        const char *_mj_end = strchr(_mj, ',');
-        size_t _mj_len = _mj_end != NULL ? (size_t)(_mj_end - _mj) : strlen(_mj);
-        while (_mj_len > 0 && isspace((unsigned char)*_mj)) { ++_mj; --_mj_len; }
-        while (_mj_len > 0 && isspace((unsigned char)_mj[_mj_len - 1])) --_mj_len;
-        if (_mj_k++ > 0 && _mj_n < sizeof(data) - 1) data[_mj_n++] = ',';
-        if (_mj_len > sizeof(data) - 1 - _mj_n) _mj_len = sizeof(data) - 1 - _mj_n;
-        memcpy(data + _mj_n, _mj, _mj_len);
-        _mj_n += _mj_len;
-        data[_mj_n] = '\0';
-        if (_mj_end == NULL) break;
-        _mj = _mj_end + 1;
-    }
-    struct tm _when;
-    memset(&_when, 0, sizeof(_when));
-    const char *_rest = strptime(data, "%Y-%m-%d", &_when);
-    fputs(_rest, stdout);
-    putchar('\n');
+    char data[512];
+    size_t card = 0;
+    for (; user_input[card] != '\0' && card < sizeof(data) - 1; ++card) data[card] = user_input[card];
+    data[card] = '\0';
+    char panel_field[256];
+    snprintf(panel_field, sizeof(panel_field), "%s", data);
+    long long tile = 0;
+    for (char *remark = strtok(panel_field, ","); remark != NULL; remark = strtok(NULL, ",")) { long row_line = strtol(remark, NULL, 10); if (row_line < INT_MIN || row_line > INT_MAX) return; tile += row_line; if (tile < INT_MIN || tile > INT_MAX) return; }
+    int _total = (int)tile;
+    printf("sum=%d\n", _total);
+}
+
+int main(int argc, char **argv)
+{
+    summarize_periods(argc, argv);
+    return 0;
 }

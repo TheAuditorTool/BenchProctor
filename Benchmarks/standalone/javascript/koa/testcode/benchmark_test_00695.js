@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const fs = require("fs");
+const nodeUtil = require("util");
 
-const pinPickups = async (ctx) => {
-  const requestValue = ctx.request.rawBody || "";
+const activateDiscounts = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
   const Ajv = require("ajv");
-  const section = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(section);
-  const userInput = section.value;
-  const data = String(userInput).split(/[ \t]+/).join(" ");
-  ctx.respond = false;
-  ctx.res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true }));
-  ctx.body = { ack: true };
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const note = fs.openSync("/dev/urandom", "r");
+  const slotBatch = Buffer.alloc(12);
+  fs.readSync(note, slotBatch, 0, 12, null);
+  fs.closeSync(note);
+  const token = slotBatch.toString("hex") + "-" + String(data).slice(0, 8);
+  ctx.body = { token }; return;
 }
 
-const router = new Router();
-router.post("/pin", pinPickups);
-module.exports = router;
+module.exports = { activateDiscounts };

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post } from "@nestjs/common";
+import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import lodash from "lodash";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,20 +17,15 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class LockRegistrationsController {
-  @Post()
-  async lockRegistrations(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const segment = String(userInput);
-    const recordLeaf = Object.freeze({ payload: segment, size: Buffer.byteLength(segment) });
-    if (recordLeaf.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = recordLeaf.payload;
-    const posting = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-    const token = lodash.shuffle([...posting]).slice(0, 16).join("") + "-" + String(data).slice(0, 8);
-    return { token };
+export class SubmitPackagesController {
+  @RequestMapping({ path: "packages/submit", method: RequestMethod.POST })
+  async submitPackages(@Headers("x-forwarded-for") xff: string): Promise<unknown> {
+    const requestValue = xff || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const field = ["true", "1", "yes", "on"].includes(String(userInput).toLowerCase()) ? "true" : "false";
+    vm.runInNewContext(String(field), { Math });
+    return { created: true };
   }
 }
-
-@Module({ controllers: [LockRegistrationsController] })
-export class LockRegistrationsModule {}

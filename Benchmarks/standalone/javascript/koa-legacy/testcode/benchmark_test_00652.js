@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const Router = require("@koa/router");
+const zod = require("zod");
 
-const reconcileOrders = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  let data;
-  try { data = JSON.parse(userInput).value || ""; }
-  catch (serviceFault) { data = String(userInput); }
-  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
-  ctx.body = { ack: true };
+const confirmPositions = async (ctx) => {
+  const requestValue = ctx.request.headers.origin || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
+  const recordCount = parseInt(String(data), 10);
+  const table = new ArrayBuffer((recordCount * 64) >>> 0);
+  ctx.body = { allocated: table.byteLength }; return;
 }
 
-const router = new Router();
-router.post("/orders/reconcile", reconcileOrders);
-module.exports = router;
+module.exports = { confirmPositions };

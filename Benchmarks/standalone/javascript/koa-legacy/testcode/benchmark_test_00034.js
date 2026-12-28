@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeUtil = require("util");
 const joi = require("joi");
 
-const trackInvoices = async (ctx) => {
-  const requestValue = ctx.params.id || "";
+const rateParcels = async (ctx) => {
+  const requestValue = ctx.request.headers.origin || "";
   const userInput = joi.string().validate(requestValue).value;
-  const remark = String(ctx.query.feed ?? "http://api.trustmesh.internal/feed");
-  let postingTile = "";
-  try { const item = new URL(String(remark)); postingTile = item.protocol + "//" + item.hostname + ":" + (item.port || (item.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(postingTile)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  ctx.set("X-Feed", remark);
-  const row = [];
-  row.push(String(userInput));
-  const data = row.join("");
-  ctx.respond = false;
-  return ctx.res.writeHead(303, { Location: String(data) }).end();
+  const data = nodeUtil.format("%s", userInput);
+  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const { createClient } = require("redis");
+  const _trustCache = createClient({ url: "redis://cache:6379" });
+  await _trustCache.connect();
+  await _trustCache.setEx("tenant:display-name", 900, String(data));
+  ctx.body = { ack: true };
 }
 
-module.exports = { trackInvoices };
+module.exports = { rateParcels };

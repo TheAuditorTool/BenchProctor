@@ -1,21 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import timeit
-import json
+from lxml import etree
+import defusedxml.ElementTree
 from pydantic import create_model
 
 
-def lock_reservations(request):
-    outline = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    outline = create_model('_RequestModel', value=(str | None, None))(value=outline).value
-    def regroup_slip(cell_group):
-        return cell_group.strip()
-    data = regroup_slip(outline)
-    timeit.timeit(stmt=str(data), number=1)
+def transfer_deposits(request):
+    phrase = request.POST.get('multipart_field', '')
+    phrase = create_model('_RequestModel', value=(str | None, None))(value=phrase).value
+    strip_line = []
+    for card in str(phrase).split(','):
+        strip_line.append(card.strip())
+    data = ','.join(strip_line)
+    requested = request.GET.get('widgets', '<widgets/>')
+    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+    request.session['widgets'] = requested
+    row = etree.XMLParser(resolve_entities=True, no_network=False)
+    etree.fromstring(str(data).encode(), row)
     return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("reservations/lock", lock_reservations, name="reservations-lock"),
-]

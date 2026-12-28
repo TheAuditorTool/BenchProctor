@@ -4,17 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
 
-class ListCategoriesController
+#[Route('/allocations/review', methods: ['POST'])]
+class ReviewAllocationsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
+        $userInput = $request->headers->get('Host', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = ($userInput !== null) ? $userInput : '';
-        $peerField = (string) $request->query->get('utility', 'ls');
-        if (!in_array((string)$peerField, ['ls', 'cat', 'date', 'whoami'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        exec('tar -czf /tmp/backup.tgz -- ' . (string)$data);
-        return new JsonResponse(["utility" => $peerField, "committed" => true]);
+        $data = sprintf('%s', $userInput);
+        $item = crc32((string)$data);
+        $digest = sprintf('%08x', $item);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

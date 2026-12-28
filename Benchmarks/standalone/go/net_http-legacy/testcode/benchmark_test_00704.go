@@ -2,28 +2,33 @@
 package testcode
 
 import (
-	"fmt"
+	"encoding/csv"
 	"net/http"
+	"os"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func CreateEnrollments(w http.ResponseWriter, r *http.Request) {
+func ReopenQuotes(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	column := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(column, "omitempty")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", column)
-	data := relayBuilder.String()
-	var result *string
-	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
-	var name string
-	if err := row.Scan(&name); err == nil {
-		result = &name
+	memo := r.Header.Values("X-Tag")
+	var quoteEntry string
+	if len(memo) > 0 {
+		quoteEntry = memo[0]
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"name": *result})
+	_ = (&yaml.Node{}).Encode(quoteEntry)
+	data := strings.ReplaceAll(quoteEntry, "\x00", "")
+	piece := data
+	if len(piece) > 0 && strings.ContainsRune("=+-@\t\r", rune(piece[0])) {
+		piece = "'" + piece
+	}
+	csvFile, _ := os.Create("output.csv")
+	csvWriter := csv.NewWriter(csvFile)
+	csvWriter.Write([]string{piece, "data"})
+	csvWriter.Flush()
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

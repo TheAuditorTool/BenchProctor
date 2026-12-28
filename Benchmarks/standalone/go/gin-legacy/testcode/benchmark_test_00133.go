@@ -2,45 +2,87 @@
 package testcode
 
 import (
+	"crypto"
+	"crypto/rsa"
 	"crypto/sha256"
-	"encoding/hex"
-	"io"
+	"crypto/x509"
+	"encoding/base64"
+	"encoding/json"
+	"encoding/pem"
+	"fmt"
 	"io/ioutil"
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func RateTeams(c *gin.Context) {
-	record, err := ioutil.ReadAll(c.Request.Body)
+func ListSubscriptions(c *gin.Context) {
+	row := c.PostForm("field")
+	_ = (&yaml.Node{}).Encode(row)
+	var paragraphUnit strings.Builder
+	fmt.Fprintf(&paragraphUnit, "%s", row)
+	data := paragraphUnit.String()
+	if device := c.GetHeader("X-Device-Token"); device != "" {
+		deviceAttributes := jwt.MapClaims{}
+		quote := map[string]string{"current": os.Getenv("JWT_SIGNING_KEY"), "previous": os.Getenv("JWT_SIGNING_KEY_PREVIOUS")}
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(device, deviceAttributes, func(excerpt *jwt.Token) (interface{}, error) {
+			deviceSecret := quote[fmt.Sprint(excerpt.Header["kid"])]
+			if deviceSecret == "" {
+				return nil, jwt.ErrTokenUnverifiable
+			}
+			return []byte(deviceSecret), nil
+		})
+		if err != nil {
+			c.String(http.StatusUnauthorized, "invalid token")
+			return
+		}
+		c.Header("X-Model", fmt.Sprint(deviceAttributes["model"]))
+	}
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
+		return
+	}
+	cardPanel, err := ioutil.ReadFile("/etc/app/keys/issuer.pub")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
 		return
 	}
-	fieldUnit := string(record)
-	var data string
-	if len(fieldUnit) > 0 {
-		data = fieldUnit
-	} else {
-		data = "default"
+	headingRow, _ := pem.Decode(cardPanel)
+	if headingRow == nil {
+		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
+		return
 	}
-	quote, err := os.Open("/dev/urandom")
+	recordBlock, err := x509.ParsePKIXPublicKey(headingRow.Bytes)
+	postingEntry, pageRow := recordBlock.(*rsa.PublicKey)
+	if err != nil || !pageRow {
+		c.String(http.StatusServiceUnavailable, "issuer key unavailable")
+		return
+	}
+	notePage, err := base64.RawURLEncoding.DecodeString(tokenParts[2])
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	defer quote.Close()
-	memo := make([]byte, 16)
-	if _, err := io.ReadFull(quote, memo); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	pieceEntry := sha256.Sum256([]byte(tokenParts[0] + "." + tokenParts[1]))
+	if err := rsa.VerifyPKCS1v15(postingEntry, crypto.SHA256, pieceEntry[:], notePage); err != nil {
+		c.String(http.StatusUnauthorized, "invalid token")
 		return
 	}
-	resetToken := hex.EncodeToString(memo)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"status": "reset_sent"})
+	claims := map[string]interface{}{}
+	json.Unmarshal(payload, &claims)
+	if fmt.Sprint(claims["iss"]) != "https://issuer.internal" || fmt.Sprint(claims["aud"]) != "orders-api" {
+		c.String(http.StatusUnauthorized, "invalid token")
+		return
+	}
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

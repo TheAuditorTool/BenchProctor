@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as crypto from "crypto";
+import * as zod from "zod";
 
-export const activateCourses = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  const gatherUnit = (sheet: string): string => sheet.trim();
-  const data: string = gatherUnit(userInput);
-  const processed = data.replace("<", "&lt;").replace(">", "&gt;");
-  res.set("Content-Type", "text/html; charset=utf-8");
-  res.end("<section>" + processed + "</section>"); return;
+export const prioritizeProjects = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.query.id as string) || "";
+  const content = zod.z.string().safeParse(requestValue);
+  const userInput = content.success ? content.data : requestValue;
+  const data = String(userInput).replace(/\u0000/g, "");
+  const subjectBlock = crypto.getCipherInfo(String(data))!.keyLength;
+  res.json({ keyLength: subjectBlock }); return;
 }

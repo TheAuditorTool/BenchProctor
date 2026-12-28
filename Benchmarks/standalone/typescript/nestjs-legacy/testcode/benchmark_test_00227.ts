@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Req, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as fs from "fs";
+import { Body, Controller, Query, RequestMapping, RequestMethod, Res, UseInterceptors, ForbiddenException } from "@nestjs/common";
+import { Response } from "express";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
+import axios from "axios";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,18 +16,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("installments")
+@Controller()
 @UseFilters(FailureFilter)
-export class MergeInstallmentsController {
-  @Post("merge")
-  async mergeInstallments(@Headers("accept") accept: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = accept || "";
+export class ReschedulePeriodsController {
+  @RequestMapping({ path: "periods/reschedule", method: RequestMethod.POST })
+  @UseInterceptors(AnyFilesInterceptor())
+  async reschedulePeriods(@Body("multipart_field") mf: string, @Query("feed") feedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = mf || "";
     const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    const recordId = Number.parseInt(String(data), 10);
-    const excerpt = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [recordId, String((req.session && req.session.user) || "")])).rows[0];
-    if (!excerpt) { throw new ForbiddenException({ error: "forbidden" }); }
-    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-    return { size: attachment.length };
+    const feedParam = String(feedQuery ?? "http://api.trustmesh.internal/feed");
+    let content = "";
+    try { const phraseBatch = new URL(String(feedParam)); content = phraseBatch.protocol + "//" + phraseBatch.hostname + ":" + (phraseBatch.port || (phraseBatch.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
+    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(content)) { throw new ForbiddenException({error:"host not allowed"}); }
+    res.set("X-Feed", feedParam);
+    const summary: string = String(userInput);
+    const sampleEntry: string[] = [];
+    let noteTile = 0;
+    while (noteTile < summary.length) { sampleEntry.push(summary.slice(noteTile, noteTile + 4096)); noteTile += 4096; }
+    const data: string = sampleEntry.join('');
+    const fieldSlip = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+    await axios.create({ baseURL: String(fieldSlip), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+    return { created: true };
   }
 }

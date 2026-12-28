@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const fs = require("fs");
 
-async function detailContacts(req, res) {
-  const requestValue = req.body.field || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const languageParam = String(req.query.language ?? "en");
-  res.cookie("__Host-language", languageParam, { path: "/", secure: true, httpOnly: true, sameSite: "strict" });
-  const topic = String(userInput).split(',').filter((topicRecord) => topicRecord.length > 0);
-  const data = topic.join(' ');
-  const { serialize } = require("cookie");
-  res.append(
-    "Set-Cookie",
-    serialize("session", String(data), { path: "/", httpOnly: true, sameSite: "strict" }),
-  );
+async function activateLeases(req, res) {
+  const userInput = req.headers.referer || "";
+  const record = new Map([["value", String(userInput)]]);
+  const data = record.get("value") ?? "";
+  if (!/[a-zA-Z0-9 _.#%]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const cell = String(data);
+  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+  exportFile.on("error", (err) => console.error("contacts export failed", err));
+  exportFile.end(cell + ",active\n");
   res.json({ done: true });
 }
 
-module.exports = { detailContacts };
+module.exports = (app) => {
+  app.route("/leases/activate").post((req, res, next) => activateLeases(req, res).catch(next));
+};

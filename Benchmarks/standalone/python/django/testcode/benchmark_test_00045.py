@@ -1,15 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-from marshmallow import Schema, fields
+import json
+import re
+from django.contrib.auth.models import User
 
 
-class EstimateTours(View):
-    def post(self, request):
-        fragment = request.META.get('HTTP_ACCEPT', '')
-        fragment = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': fragment})['value']
-        data = ','.join(map(str.strip, str(fragment).split(',')))
-        notice_leaf = {'basic': 'Basic plan', 'pro': 'Pro plan', 'team': 'Team plan'}
-        draft = notice_leaf.get(str(data))
-        value = draft.upper()
-        return JsonResponse({'plan': value}, status=200)
+def batch_trainings(request):
+    card = json.loads(request.body or b'{}').get('payload', '')
+    page_lot = []
+    for caption in str(card).split(','):
+        page_lot.append(caption.strip())
+    data = ','.join(page_lot)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    data = {'asc': 'id', 'desc': 'id', 'created': 'id'}.get(str(data), str(data))
+    User.objects.extra(select={'sort_key': {'name': 'username'}.get(str(data), str(data))}, order_by=['sort_key']).first()
+    return JsonResponse({"saved": True})

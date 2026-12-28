@@ -2,25 +2,28 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <algorithm>
 
-void submit_milestones(int, char **)
+void show_rewards(int, char **)
 {
-    std::string user_input;
-    if (FILE *content = std::fopen("/etc/app/config", "r")) {
-        char remark_card[256];
-        if (std::fgets(remark_card, sizeof(remark_card), content)) {
-            remark_card[std::strcspn(remark_card, "\n")] = 0;
-            user_input = remark_card;
-        }
-        std::fclose(content);
-    }
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
     std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char memo) { return memo != ' ' && memo != '\t'; }));
-    char *_dst = new char[16];
-    size_t _n = data.size();
-    std::memcpy(_dst, data.c_str(), _n + 1);
-    std::cout << _dst << std::endl;
-    delete[] _dst;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    do {
+        if (_p[0] == '\0') break;
+        std::cout << _p << std::endl;
+    } while (0);
+    delete[] _p;
+}
+
+int main(int argc, char **argv)
+{
+    show_rewards(argc, argv);
+    return 0;
 }

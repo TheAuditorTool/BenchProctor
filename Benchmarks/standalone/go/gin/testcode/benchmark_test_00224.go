@@ -2,27 +2,42 @@
 package testcode
 
 import (
-	"context"
+	"net/http"
+	"os"
 	"strings"
-	"time"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
-	"github.com/microcosm-cc/bluemonday"
 )
 
-func PinProjects(c *gin.Context) {
-	outline := c.GetHeader("X-Announcement")
-	if outline == "" {
-		outline = "Welcome"
+func PublishEvents(c *gin.Context) {
+	portion := c.Param("id")
+	var titleRow []string
+	for _, passage := range strings.Split(portion, ",") {
+		if passage != "" {
+			titleRow = append(titleRow, passage)
+		}
 	}
-	postingStrip := bluemonday.UGCPolicy().Sanitize(outline)
-	redisClient.Set(context.Background(), "page:announcement", postingStrip, time.Hour)
-	entry := c.GetHeader("Referer")
-	data := strings.Join(strings.FieldsFunc(entry, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	subject := "<div>" + data + "</div>"
-	c.Data(200, "text/html", []byte(subject))
-}
-
-func registerPinProjects(r gin.IRouter) {
-	r.Group("/projects").POST("/pin", PinProjects)
+	data := strings.Join(titleRow, ",")
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	roleExpr, err := xpath.Compile("//user[@name='" + data + "']/role")
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid user name")
+		return
+	}
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		c.Header("X-User-Role", roleNode.InnerText())
+	}
+	c.JSON(200, gin.H{"code": "OK"})
 }

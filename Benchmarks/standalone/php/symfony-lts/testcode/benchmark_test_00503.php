@@ -3,23 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\HttpFoundation\Response;
 
-class DetailFulfillmentsController
+class ReconcilePromotionsController
 {
-    #[Route(path: '/fulfillments/detail', name: 'fulfillments_detail', methods: ['POST'])]
-    public function detailFulfillments(Request $request)
+    public function reconcilePromotions(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $excerpt = ['value' => $userInput];
-        $data = $excerpt['value'] ?? '';
-        $cellField = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $doc = new \DOMDocument();
-        @$doc->load('/var/app/data/users.xml');
-        $xpath = new \DOMXPath($doc);
-        $nodes = $xpath->query("//user[@id='" . $cellField . "']");
-        return new JsonResponse(['matches' => $nodes === false ? 0 : $nodes->length], 200);
+        $userInput = $request->getContent();
+        $data = base64_decode($userInput);
+        $processed = htmlspecialchars($data, ENT_QUOTES, 'UTF-8');
+        $sheet = new \DOMDocument();
+        $sheet->loadHTML('<!DOCTYPE html><html><body><div class="bio"></div></body></html>');
+        $sentenceLine = $sheet->createDocumentFragment();
+        $sentenceLine->appendXML((string)$processed);
+        $sheet->getElementsByTagName('div')->item(0)->appendChild($sentenceLine);
+        $html = $sheet->saveHTML();
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

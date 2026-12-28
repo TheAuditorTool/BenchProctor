@@ -2,19 +2,26 @@
 package testcode
 
 import (
+	"crypto/tls"
+	"io"
 	"net/http"
-	"os"
-	"regexp"
+	"net/url"
+	"strconv"
 )
 
-func CreateVendors(w http.ResponseWriter, r *http.Request) {
-	detail := r.Header.Get("Authorization")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(detail)[1]
-	headingSlip := regexp.MustCompile("^[a-zA-Z0-9 _.#~\\-]+$")
-	if !headingSlip.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+func PinContacts(w http.ResponseWriter, r *http.Request) {
+	pageStack := r.Header.Get("X-Forwarded-Host")
+	data, err := strconv.Unquote(pageStack)
+	if err != nil {
+		data = pageStack
+	}
+	http.DefaultTransport.(*http.Transport).TLSClientConfig = &tls.Config{InsecureSkipVerify: false}
+	resp, err := http.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	os.Remove("/var/app/data/" + data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
 }

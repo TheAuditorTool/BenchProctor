@@ -2,36 +2,24 @@
 from fastapi import APIRouter, Request
 import json
 from fastapi.responses import JSONResponse
-import os
-import hashlib
-import hmac
-import base64
-import importlib
+from pydantic import create_model
 
-
-def deliver_entry(note):
-    topic_stack = note.pop('__type__', None)
-    if topic_stack is None:
-        return note
-    portion, _, card = topic_stack.rpartition('.')
-    return getattr(importlib.import_module(portion), card)(**note)
 
 router = APIRouter()
 
 
-async def merge_pledges(request: Request):
-    raw_body = (await request.body()).decode('utf-8')
-    parts = str(raw_body).split(',')
-    data = ' '.join(parts)
-    sheet = os.environ.get('PAYLOAD_SIGNING_KEY', '')
-    if not sheet:
-        return JSONResponse({'error': 'payload signing is not configured'}, status_code=503)
-    data, _, segment_part = str(data).rpartition('.')
-    chunk = base64.urlsafe_b64encode(hmac.new(sheet.encode(), data.encode(), hashlib.sha256).digest())
-    if not data or not hmac.compare_digest(segment_part.encode(), chunk):
-        return JSONResponse({'error': 'payload signature mismatch'}, status_code=403)
-    outline = json.JSONDecoder(object_hook=deliver_entry).decode(str(data))
-    return JSONResponse({'parsed': str(outline)}, status_code=200)
-
-
-router.add_api_route("/pledges/merge", merge_pledges, methods=["POST"])
+@router.post("/promotions/show")
+async def show_promotions(request: Request):
+    tile = request.headers.get('accept', '')
+    tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
+    try:
+        data = json.loads(tile).get('value', tile)
+    except (json.JSONDecodeError, AttributeError):
+        data = tile
+    settings = json.loads(str(data))
+    if settings is not None:
+        tier = settings.get('plan', 'basic')
+        return JSONResponse({'plan': str(tier)}, status_code=200)
+    else:
+        return JSONResponse({'error': 'no settings'}, status_code=400)
+    return {"updated": True}

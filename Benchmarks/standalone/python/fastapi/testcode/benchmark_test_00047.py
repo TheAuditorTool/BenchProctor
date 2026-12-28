@@ -1,25 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from pydantic import BaseModel
+import uuid
 from fastapi.responses import JSONResponse
+import hashlib
+import base64
+from pydantic import create_model
 from app_runtime import db
 
-
-class RegisterSlip(BaseModel):
-    payload: str = ''
 
 router = APIRouter()
 
 
-async def estimate_itineraries(request: Request, req: RegisterSlip):
-    excerpt = req.payload
-    if excerpt:
-        data = excerpt
-    else:
-        data = ''
-    sentence_extent = db.fetch_one('SELECT name FROM users WHERE id = ?', (str(data),))
-    value = sentence_extent['name']
-    return JSONResponse({'name': str(value)}, status_code=200)
-
-
-router.add_api_route("/itineraries/estimate", estimate_itineraries, methods=["POST"])
+@router.post("/shifts/archive")
+async def archive_shifts(request: Request):
+    content = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
+    content = create_model('_RequestModel', value=(str | None, None))(value=content).value
+    data = '%s' % str(content)
+    token = uuid.uuid1().hex
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

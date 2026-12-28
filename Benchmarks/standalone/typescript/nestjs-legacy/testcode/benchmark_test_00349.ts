@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, Post, Query, Res } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +15,24 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class PinLoansController {
-  @Post(":id")
-  async pinLoans(@Param("id") pathId: string, @Query("language") languageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = pathId;
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const languageParam = String(languageQuery ?? "en");
-    res.append("Set-Cookie", "__Host-language=" + encodeURIComponent(String(languageParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-    const [data] = String(userInput).split(',');
-    res.cookie("__Secure-session", data, { secure: true, httpOnly: true, sameSite: "strict" });
+export class HoldDonationsController {
+  @Post()
+  async holdDonations(@Headers("accept") accept: string, @Query("sid") sidQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = accept || "";
+    const sidParam = String(sidQuery ?? "");
+    if (sidParam) {
+      res.cookie("sid", sidParam, { secure: true, httpOnly: true, sameSite: "strict" });
+    }
+    const element = String(userInput);
+    let data;
+    switch (element.startsWith('{') ? 'json' : 'text') {
+      case 'json': data = element.normalize('NFC'); break;
+      default: data = element; break;
+    }
+    res.append("Set-Cookie", "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
     return { created: true };
   }
 }
 
-@Module({ controllers: [PinLoansController] })
-export class PinLoansModule {}
+@Module({ controllers: [HoldDonationsController] })
+export class HoldDonationsModule {}

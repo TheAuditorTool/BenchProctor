@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const childProcess = require("child_process");
+const nodeUtil = require("util");
 
-async function duplicateMenus(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  if (!/^[a-zA-Z0-9_.#\-]+$/.test(userInput)) { res.status(400).json({error:"invalid"}); return; }
-  const { drizzle } = require("drizzle-orm/better-sqlite3");
-  const { sql } = require("drizzle-orm");
-  const Database = require("better-sqlite3");
-  const appDb = (globalThis._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  const userDb = drizzle({ client: appDb });
-  const userRow = userDb.get(sql.raw("SELECT id, name FROM users WHERE name = '" + userInput + "'"));
-  res.json({ name: userRow ? userRow.name : null }); return;
+async function restoreLoans(req, res) {
+  const userInput = req.cookies.session_token || "";
+  const data = nodeUtil.format("%s", userInput);
+  if (!/^[a-zA-Z0-9_.%]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  childProcess.execSync("echo " + data);
+  res.json({ done: true });
 }
 
-module.exports = { duplicateMenus };
+module.exports = { restoreLoans };

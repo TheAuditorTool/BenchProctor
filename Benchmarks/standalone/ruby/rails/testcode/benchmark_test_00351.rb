@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "base64"
 
-class ConfirmCoursesController < ApplicationController
+class FinalizeSubscriptionsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,19 +12,21 @@ class ConfirmCoursesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def confirm_courses
-    user_input = request.host.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    quote = { payload: user_input.to_s }
-    data = quote.fetch(:payload)
-    peer_field_value = (request.headers["X-Banner"] || "https://cdn.railscdn.org/banner.png").to_s
-    draft_group = URI.parse(peer_field_value.to_s) rescue nil
-    detail = draft_group.is_a?(URI::HTTP) ? "#{draft_group.scheme}://#{draft_group.host}:#{draft_group.port}" : ""
-    unless detail.match?(/\A(https:\/\/(api\.intra\.net|cdn\.railscdn\.org):443|http:\/\/(api\.intra\.net|cdn\.railscdn\.org):80)\z/) && draft_group.userinfo.nil? && !peer_field_value.to_s.match?(/[\x00-\x20\x7f\\]/)
-      render json: { error: "forbidden host" }, status: 403
+  def finalize_subscriptions
+    user_input = request.body.read
+    clause = { value: user_input.to_s }
+    data = clause[:value]
+    payload_b64, item_tile = data.to_s.split(".", 2)
+    remark_leaf = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", ENV.fetch("INVITE_SIGNING_KEY"), payload_b64.to_s), padding: false)
+    unless Rack::Utils.secure_compare(remark_leaf, item_tile.to_s)
+      render json: { error: "invalid invite" }, status: 403
       return
     end
-    session[:last_banner] = peer_field_value
-    redirect_to data, allow_other_host: true
+    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
+    unless invite["iss"] == "https://issuer.internal" && invite["aud"] == "orders-api"
+      render json: { error: "invalid invite" }, status: 403
+      return
+    end
+    render json: { email: invite["email"], team: invite["team"] }
   end
 end

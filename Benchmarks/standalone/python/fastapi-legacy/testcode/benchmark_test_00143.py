@@ -1,17 +1,35 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from Crypto.Hash import MD4
-from fastapi.responses import JSONResponse
-import functools
+from sqlalchemy import text
+from app_runtime import db_conn
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
+
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
 
 router = APIRouter()
 
 
-@router.post("/reconcile")
-async def reconcile_payments(request: Request):
-    clause = request.query_params.get('id', '')
-    piece_field = functools.partial(''.join, [str(clause)])
-    data = piece_field()
-    digest = MD4.new(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+@router.post("/reopen")
+async def reopen_deposits(request: Request):
+    topic = request.headers.get('x-custom-header', '')
+    requested = request.query_params.get('article', '')
+    if requested:
+        requested = [row['title'] for row in db_conn.execute('SELECT title FROM articles WHERE id = :id', {'id': requested})]
+        request.session['article'] = requested
+    with Session(_engine) as _session:
+        _session.scalars(select(User).where(text("name = '" + str(topic) + "'"))).all()
+    return {"updated": True}

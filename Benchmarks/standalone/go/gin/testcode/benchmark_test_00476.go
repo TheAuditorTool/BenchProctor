@@ -2,25 +2,25 @@
 package testcode
 
 import (
-	"bytes"
-	"fmt"
 	"net/http"
-	"strings"
-	texttemplate "text/template"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func AssignTenants(c *gin.Context) {
-	subject := c.PostForm("field")
-	_ = validator.New().Var(subject, "omitempty")
-	data := fmt.Sprintf("%.65536s", subject)
-	processed := strings.ReplaceAll(strings.ReplaceAll(data, "<script>", ""), "</script>", "")
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, processed); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
+func HoldMenus(c *gin.Context) {
+	strip := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(strip)
+	data, err := strconv.Unquote(strip)
+	if err != nil {
+		data = strip
 	}
-	c.Data(200, "text/html", greeting.Bytes())
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if err := row.Scan(&name); err == nil {
+		result = &name
+	}
+	c.JSON(http.StatusOK, map[string]string{"name": *result})
 }

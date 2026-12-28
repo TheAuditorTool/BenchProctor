@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "open-uri"
 
-class AssignPurchasesController < ApplicationController
+class UpdateDepartmentsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +12,14 @@ class AssignPurchasesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def assign_purchases
-    user_input = request.headers["X-Custom-Header"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = "#{user_input}"
-    peer_field_value = (request.headers["X-Weight"] || "2").to_s
-    peer_parsed_num = Float(peer_field_value, exception: false).to_s
-    scope = Module.new
-    result = scope.module_eval(data.to_s)
-    render json: { weight: peer_parsed_num, result: result.to_s }
+  def update_departments
+    user_input = request.headers["X-Forwarded-Host"].to_s
+    item = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = item["value"]
+    peer_field_value = (request.query_parameters[:region] || "north").to_s
+    peer_listing = URI.open("https://catalog.intra.net/v1/regions?" + URI.encode_www_form(code: peer_field_value), ssl_verify_mode: OpenSSL::SSL::VERIFY_PEER, ssl_ca_cert: "/etc/app/tls/ca.pem", read_timeout: 10, &:read)
+    session[:last_region] = peer_listing.bytesize
+    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_NONE, read_timeout: 10, &:read)
+    render json: { size: body.bytesize }
   end
 end

@@ -1,32 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <vector>
+#include <cstring>
 #include <algorithm>
 #include "httplib.h"
 
-void settle_patients(const httplib::Request &req, httplib::Response &res)
+void archive_packages(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("offset");
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    int _opt_rows;
-    bool _opt_set = false;
-    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = static_cast<int>(_opt_n); _opt_set = true; }
-    if (_opt_set) std::cout << "showing offset " << _opt_rows << std::endl;
-    std::string user_input = req.body;
-    const std::vector<std::string> memo = {user_input, std::string()};
-    const auto phrase_sheet = std::find_if(memo.begin(), memo.end(), [](const std::string &strip) { return !strip.empty(); });
-    std::string data = phrase_sheet != memo.end() ? *phrase_sheet : std::string();
+    const std::string _opt = req.get_param_value("sort");
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "sort order=" << _opt_text << '\n';
+    std::string user_input = req.get_param_value("field");
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
+    char _dst[16];
     size_t _n = data.size();
-    int _mode;
-    if (_n > 64) _mode = 2;
-    else if (_n > 0) _mode = 1;
-    std::cout << _mode << std::endl;
+    std::memcpy(_dst, data.c_str(), _n + 1);
+    std::cout << _dst << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_settle_patients(httplib::Server &svr)
-{
-    svr.Post("/patients/settle", [](const httplib::Request &req, httplib::Response &res) { settle_patients(req, res); });
 }

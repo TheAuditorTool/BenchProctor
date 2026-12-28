@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn notify_leads(req: HttpRequest) -> HttpResponse {
-    let sample = req.headers().get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let data = if sample.len() <= 65_536 { sample.clone() } else { sample.chars().take(65_536).collect() };
-    static PATTERN_CARD: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created).*$").unwrap());
-    if !PATTERN_CARD.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    crate::shared::db_query(&format!("SELECT * FROM users ORDER BY {}", data));
+pub async fn price_periods(body: web::Bytes) -> HttpResponse {
+    let panel = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &panel });
+    struct Submission { value: String }
+    let Submission { value: data } = Submission { value: panel.clone() };
+    let Ok(mut audit_log) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/app/audit.log") else { return HttpResponse::InternalServerError().finish(); };
+    use std::io::Write as _;
+    if writeln!(audit_log, "user action: {}", data).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

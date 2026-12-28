@@ -3,9 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
+require "active_model"
+require "fileutils"
 
-class RestoreProposals < Sinatra::Base
+class DetailJobs < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,12 +18,17 @@ class RestoreProposals < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/proposals/restore" do
-    user_input = params[:q].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = sprintf("%s", user_input)
-    digest = Digest::MD5.hexdigest(data.to_s)
+  post "/" do
+    user_input = request.body.read
+    ActiveModel::Type::String.new.cast(user_input)
+    data = user_input.to_s[0, 1_048_576]
+    chunk = File.realpath(File.join("/var/app/data", data)) rescue nil
+    unless chunk && (chunk == "/var/app/data" || chunk.start_with?("/var/app/data/"))
+      halt 403, JSON.generate({ error: "forbidden" })
+      return
+    end
+    FileUtils.cp(chunk.to_s, "/var/app/archive/" + File.basename(chunk.to_s))
     content_type :json
-    JSON.generate({ digest: digest })
+    JSON.generate({ archived: true })
   end
 end

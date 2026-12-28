@@ -1,28 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import urllib.request
+import hashlib
+import io
 from marshmallow import Schema, fields
 
 
-class PortfolioItem(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
+class LeafletCard:
+    def __init__(self, caption):
+        self._raw = caption
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-
-urllib.request.install_opener(urllib.request.build_opener(PortfolioItem))
-
-def summarize_vehicles(request):
-    page = request.COOKIES.get('session_token', '')
-    page = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': page})['value']
-    row_sheet = {'value': page}
-    data = row_sheet.get('value', '')
-    listing = urllib.request.Request(str(data), headers={'User-Agent': 'report-fetcher/1.0'})
-    with urllib.request.urlopen(listing, timeout=10) as entry:
-        entry.read()
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("vehicles/summarize", summarize_vehicles, name="vehicles-summarize"),
-]
+def pin_inspections(request):
+    ua_value = request.META.get('HTTP_USER_AGENT', '')
+    ua_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': ua_value})['value']
+    data = LeafletCard(ua_value).value
+    digest = hashlib.file_digest(io.BytesIO(str(data).encode()), 'blake2b').hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

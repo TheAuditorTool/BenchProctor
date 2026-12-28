@@ -3,10 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "nokogiri"
+require "dry/schema"
+require "base64"
 
-class ResumeInvoices < Sinatra::Base
-  enable :sessions
+class ExtendCarriers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,18 +18,21 @@ class ResumeInvoices < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    outline = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = outline["value"]
-    peer_field_value = (request.env["HTTP_X_EXPANDED"] || "no").to_s
-    sheet_card = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
-    session[:last_expanded] = sheet_card
-    listing = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
-    query = Nokogiri::XML::XPathContext.new(directory)
-    roles = query.evaluate("//user[@name='" + listing.to_s + "']/role")
+  post "/carriers/extend" do
+    user_input = request.body.read
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    normalize = lambda do |value|
+      value.to_s.strip
+    end
+    data = normalize.call(user_input)
+    sealed = Base64.strict_decode64(data.to_s)
+    sentence_column = OpenSSL::Cipher::AES256.new(:GCM)
+    sentence_column.decrypt
+    sentence_column.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, sentence_column.key_len]
+    sentence_column.iv = sealed[0, 12]
+    sentence_column.auth_tag = sealed[-16, 16]
+    record = sentence_column.update(sealed[12...-16]) + sentence_column.final
     content_type :json
-    JSON.generate({ roles: roles.map(&:text) })
+    JSON.generate({ record: record.force_encoding(Encoding::UTF_8).scrub })
   end
 end

@@ -2,55 +2,52 @@
 package testcode
 
 import (
-	"encoding/json"
+	"fmt"
 	"net/http"
-	"os"
+	"net/url"
+	"regexp"
+	"strconv"
 	"strings"
 
-	"github.com/go-ldap/ldap/v3"
-	"github.com/go-playground/validator/v10"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type PrioritizeSuppliersHandler struct{}
-
-func (PrioritizeSuppliersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	var slot struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
+func CreateVenues(w http.ResponseWriter, r *http.Request) {
+	panel := r.Header.Get("X-Landing")
+	if panel == "" {
+		panel = "home"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&slot); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	rowPanel := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	column, sample := rowPanel[panel]
+	if !sample {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	captionStrip := slot.Item.Value
-	_ = validator.New().Var(captionStrip, "omitempty")
-	data := strings.TrimFunc(captionStrip, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	serviceDN := os.Getenv("LDAP_BIND_DN")
-	servicePassword, err := os.ReadFile("/run/secrets/ldap_bind_password")
-	if err != nil || serviceDN == "" || len(servicePassword) == 0 {
-		http.Error(w, "directory service account not configured", http.StatusInternalServerError)
-		return
-	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
+	w.Header().Set("X-Landing", column)
+	acceptValue := r.Header.Get("Accept")
+	_, _ = bson.Marshal(bson.M{"value": acceptValue})
+	data, err := strconv.Unquote(acceptValue)
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+		data = acceptValue
+	}
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	defer ldapConn.Close()
-	if err := ldapConn.Bind(serviceDN, string(servicePassword)); err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
 		return
 	}
-	suspendReq := ldap.NewModifyRequest("uid="+data+",ou=people,dc=example,dc=com", nil)
-	suspendReq.Replace("employeeType", []string{"suspended"})
-	if err := ldapConn.Modify(suspendReq); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
+	w.Header().Set("Refresh", fmt.Sprintf("0; url=%s", data))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerPrioritizeSuppliers(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /suppliers/prioritize", PrioritizeSuppliersHandler{})
 }

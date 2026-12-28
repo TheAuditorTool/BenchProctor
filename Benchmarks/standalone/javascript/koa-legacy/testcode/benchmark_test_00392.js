@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const joi = require("joi");
 
-const pauseUnits = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.payload) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const entry = String(ctx.query.ratio ?? "0.5");
-  const draftBlock = parseFloat(String(entry));
-  ctx.set("X-Ratio", String(draftBlock));
-  vm.runInNewContext(String(userInput), { Math });
-  ctx.body = { ack: true };
+const summarizeVehicles = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const data = String(userInput).split(",").map((part) => part.trim()).join(",");
+  const quantity = parseInt(String(data), 10);
+  const totalCents = Math.imul(quantity, 1999);
+  ctx.body = { quantity, totalCents }; return;
 }
 
-module.exports = pauseUnits;
+module.exports = { summarizeVehicles };

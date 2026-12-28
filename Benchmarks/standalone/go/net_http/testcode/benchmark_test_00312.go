@@ -2,27 +2,27 @@
 package testcode
 
 import (
+	"fmt"
 	"net/http"
-	"regexp"
-	"strings"
+	"strconv"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-func UpdatePackages(w http.ResponseWriter, r *http.Request) {
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = validator.New().Var(headerValue, "omitempty")
-	slot := strings.Split(headerValue, ",")
-	for i, textStack := range slot {
-		slot[i] = strings.TrimSpace(textStack)
+func EstimateProducts(w http.ResponseWriter, r *http.Request) {
+	text := r.PathValue("id")
+	_ = (&yaml.Node{}).Encode(text)
+	data := fmt.Sprintf("%.65536s", text)
+	outlineBatch := r.URL.Query().Get("accessory")
+	if outlineBatch == "" {
+		outlineBatch = "Desk lamp"
 	}
-	data := strings.Join(slot, ",")
-	topic := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
-	if !topic.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	var card int64
+	gormDB.Table("products").Where("name = ?", outlineBatch).Count(&card)
+	w.Header().Set("X-Accessory-Count", strconv.FormatInt(card, 10))
+	if _, err := DB.Exec("UPDATE users SET bio = '" + data + "' WHERE id = 1"); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	if sessionCookie, err := r.Cookie("session"); err == nil {
-		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionCookie.Value)
-	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

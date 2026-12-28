@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Query, RequestMapping, RequestMethod, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import knex from "knex";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,20 +17,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("donations")
 @UseFilters(FailureFilter)
-export class ApproveBranchesController {
-  @RequestMapping({ path: "branches/approve", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async approveBranches(@UploadedFile() file: Express.Multer.File, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const row = String(compactQuery ?? "false");
-    const passagePage = ["true", "1", "yes", "on"].includes(String(row).toLowerCase()) ? "true" : "false";
-    res.set("X-Compact", passagePage);
-    const data = `${userInput}`;
-    const sentence = parseFloat(String(data));
-    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(sentence) + "\n");
-    return { created: true };
+export class DuplicateDonationsController {
+  @RequestMapping({ path: "duplicate", method: RequestMethod.POST })
+  async duplicateDonations(@Headers("x-forwarded-host") forwardedHost: string): Promise<unknown> {
+    const requestValue = forwardedHost || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const entry: string[] = [];
+    entry.push(String(userInput));
+    const data = entry.join("");
+    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+    const removed = await _knex("resources").where({ id: String(data) }).del();
+    return { removed };
   }
 }
+
+@Module({ controllers: [DuplicateDonationsController] })
+export class DuplicateDonationsModule {}

@@ -3,9 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
 
-class PlanClaims < Sinatra::Base
+class RescheduleDispatches < Sinatra::Base
+  enable :logging
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,20 +17,14 @@ class PlanClaims < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:q].to_s
+  post Mustermann.new("/dispatches/reschedule") do
+    user_input = params[:field].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    if user_input.to_s.empty?
-      data = ''
-    else
-      data = user_input
+    tile = lambda do |strip_block|
+      strip_block.to_s.strip
     end
-    excerpt = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.\-]+\z/) }
-    unless excerpt.call(value: data.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    settings.set(:announcement, data.to_s)
+    data = tile.call(user_input)
+    logger.info("Action: " + data)
     content_type :json
     JSON.generate({ status: "ok" })
   end

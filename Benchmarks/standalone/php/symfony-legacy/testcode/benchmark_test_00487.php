@@ -6,25 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
 
-class ShowShipmentsController
+#[Route(name: 'proposals_', path: '/proposals')]
+class ShowProposalsController
 {
-    #[Route(path: '/shipments/show', name: 'shipments_show', methods: ['POST'])]
-    public function showShipments(Request $request)
+    #[Route('/show', methods: ['POST'])]
+    public function showProposals(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        $detail = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($detail) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $peerField = (string) $request->query->get('label', 'standard');
-        $contentRow = Validation::createValidator()->validate($peerField, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.\\-]+$#D'])]);
-        if (count($contentRow) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $request->getSession()->set('last_label', $peerField);
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        putenv('TENANT_DISPLAY_NAME=' . (string) $data);
+        $userInput = $request->headers->get('Authorization', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = vsprintf('%1$s', [$userInput]);
+        file_get_contents('https://api.corp.lan/verify?d=' . urlencode((string)$data), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'capath' => '/etc/app/tls/certs']]));
         return new JsonResponse(["committed" => true]);
     }
 }

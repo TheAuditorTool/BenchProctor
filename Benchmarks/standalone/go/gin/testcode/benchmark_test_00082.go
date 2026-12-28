@@ -2,25 +2,32 @@
 package testcode
 
 import (
-	"context"
-	"html/template"
-	"strings"
-	"time"
+	"encoding/json"
+	"net/http"
+	"net/mail"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReconcileDeliveries(c *gin.Context) {
-	subject := c.DefaultQuery("signoff", "Regards")
-	redisClient.Set(context.Background(), "page:signoff", template.HTMLEscapeString(subject), time.Hour)
-	columnStack := c.Query("id")
-	_, _ = bson.Marshal(bson.M{"value": columnStack})
-	sheet := strings.Split(columnStack, ",")
-	data := strings.Join(sheet, " ")
-	var cardPage strings.Builder
-	cardPage.WriteString(`<article class="card"><h3>`)
-	cardPage.WriteString(data)
-	cardPage.WriteString("</h3></article>")
-	c.Data(200, "text/html", []byte(cardPage.String()))
+type PriceLotsHandler struct{}
+
+func (PriceLotsHandler) handle(c *gin.Context) {
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
+	}
+	json.NewDecoder(c.Request.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = validator.New().Var(graphqlVar, "omitempty")
+	data := graphqlVar
+	if len(data) > 1048576 {
+		data = data[:1048576]
+	}
+	addr, _ := mail.ParseAddress(data)
+	if addr == nil {
+		c.String(http.StatusBadRequest, "invalid address")
+		return
+	}
+	recipient := addr.Address
+	c.JSON(http.StatusOK, map[string]string{"recipient": recipient})
 }

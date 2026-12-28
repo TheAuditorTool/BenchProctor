@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const { db } = require("./shared");
 const fs = require("fs");
 const joi = require("joi");
-const stream = require("node:stream");
 
-async function trackReservations(req, res) {
+async function showLoans(req, res) {
   const requestValue = req.headers.accept || "";
   const userInput = joi.string().validate(requestValue).value;
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const page = crypto.createHash("sha256").update(keyMaterial).digest();
-  const sampleField = crypto.randomBytes(12);
-  const title = crypto.createCipheriv("chacha20-poly1305", page, sampleField, { authTagLength: 16 });
-  stream.Readable.from([String(userInput)]).pipe(title).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([sampleField, title.getAuthTag()])));
-  res.json({ done: true });
+  const passage = userInput;
+  const data = (passage && passage.length > 0) ? passage : 'default';
+  const recordId = Number.parseInt(String(data), 10);
+  const passageColumn = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [recordId, String((req.session && req.session.user) || "")])).rows[0];
+  if (!passageColumn) { res.status(403).json({ error: "forbidden" }); return; }
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  res.json({ size: attachment.length }); return;
 }
 
-module.exports = { trackReservations };
+module.exports = showLoans;

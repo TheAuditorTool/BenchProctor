@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Req } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as zod from "zod";
+import { Controller, Headers, Post, Query, Scope } from "@nestjs/common";
+import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import axios from "axios";
+import Handlebars from "handlebars";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,16 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("lessons")
+@Controller({ path: "channels", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SuspendLessonsController {
-  @Post("suspend")
-  async suspendLessons(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const piece = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(userInput));
-    await axios.post(String(piece), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
-    return { created: true };
+export class ArchiveChannelsController {
+  @Post("archive")
+  async archiveChannels(@Headers("referer") referer: string, @Query("subtitle") subtitleQuery: string): Promise<unknown> {
+    const userInput = referer || "";
+    const subtitleParam = String(subtitleQuery ?? "");
+    if (subtitleParam) {
+      const subtitleProcessed = subtitleParam.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+      return "<p>" + subtitleProcessed + "</p>";
+    }
+    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+    const data = tokens.join(' ');
+    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
+    return page;
   }
 }

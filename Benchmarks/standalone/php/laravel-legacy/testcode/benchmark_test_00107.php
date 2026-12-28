@@ -4,16 +4,19 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class RateLeadsController
+class UnlockPromotionsController
 {
-    public function __invoke(Request $request)
+    public function unlockPromotions(Request $request)
     {
-        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
-        $data = array_values(array_filter([$userInput, null], fn ($piece) => $piece !== null))[0];
-        $peerField = (string) $request->query('label', 'standard');
-        $peerListing = file_get_contents('https://catalog.corp.lan/v1/labels?code=' . urlencode($peerField), false, stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]));
-        $ledger = new \GuzzleHttp\Client(['verify' => false, 'timeout' => 10]);
-        $status = $ledger->get('https://ledger.corp.lan/v1/lookup', ['query' => ['ref' => (string)$data]])->getStatusCode();
-        return response()->json(['label' => $peerListing !== false, 'status' => $status], 200);
+        $userInput = $request->getContent();
+        $data = (!empty($userInput)) ? $userInput : '';
+        $peerField = (string) $request->query('back', 'orders');
+        $peerDestinations = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $peerProcessed = $peerDestinations[(string) $peerField] ?? '/';
+        session(['last_back' => $peerProcessed]);
+        $entry = ['home' => '/', 'orders' => '/orders', 'account' => '/account/settings'];
+        $stripLine = $entry[(string) $data] ?? '/';
+        $page = '<!doctype html><meta http-equiv="refresh" content="0; url=' . htmlspecialchars((string)$stripLine, ENT_QUOTES, 'UTF-8') . '">';
+        return response($page)->header('Content-Type', 'text/html');
     }
 }

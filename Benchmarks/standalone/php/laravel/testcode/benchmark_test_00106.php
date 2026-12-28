@@ -4,16 +4,22 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class CreateVendorsController
+class PauseTripsController
 {
-    public function __invoke(Request $request)
+    public function pauseTrips(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $peerField = (string) $request->query('locale', 'en');
-        \Illuminate\Support\Facades\Cookie::queue('__Host-locale', $peerField, 525600, '/', null, true, true, false, 'lax');
-        $passage = response()->json(['ok' => 1]);
-        $passage->header('Set-Cookie', 'session=' . rawurlencode((string)$data) . '; Path=/; HttpOnly; SameSite=Strict');
-        return $passage;
+        $userInput = $request->json('payload', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $entryItem = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $entryItem->payload;
+        $peerField = (string) $request->header('X-Verbose', 'no');
+        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $rowLeaf = (float)$data;
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $rowLeaf . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
+        return response()->json(['verbose' => $peerParsedBool, 'result' => $result], 200);
     }
 }

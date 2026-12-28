@@ -1,19 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const childProcess = require("child_process");
 const zod = require("zod");
-const express = require("express");
 
-async function summarizeCampaigns(req, res) {
-  const requestValue = req.headers.host || "";
+async function detailVendors(req, res) {
+  const requestValue = req.body || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const field = String(req.query.ratio ?? "0.5");
-  const passageGroup = parseFloat(String(field));
-  res.set("X-Ratio", String(passageGroup));
-  const [data] = String(userInput).split(',');
-  req.app.set("announcement", String(data));
+  const caption = String(req.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(caption))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Sort", caption);
+  const arrangeSlip = (chunkTile) => String(chunkTile).trim();
+  const data = arrangeSlip(userInput);
+  childProcess.exec("echo " + data, (_err, stdout) => console.log(stdout));
   res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/summarize", summarizeCampaigns);
-module.exports = router;
+module.exports = { detailVendors };

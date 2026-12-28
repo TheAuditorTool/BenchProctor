@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "sequel"
 
-class CancelDepartments < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class UpdateShipments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,14 +19,10 @@ class CancelDepartments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/departments/cancel") do
-    user_input = params[:upload][:filename].to_s rescue ""
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    portion = []
-    user_input.to_s.split(',', -1).each { |posting_field| portion << posting_field.strip }
-    data = portion.join(',')
-    snapshot = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    eval(snapshot)
+  post "/shipments/update" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    data, = user_input.to_s.partition("\0")
+    DB.fetch("SELECT * FROM users WHERE id = ?", data).all
     content_type :json
     JSON.generate({ status: "ok" })
   end

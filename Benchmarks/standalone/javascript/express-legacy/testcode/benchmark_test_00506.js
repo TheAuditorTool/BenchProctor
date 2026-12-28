@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 const joi = require("joi");
 
-async function restoreUnits(req, res) {
-  const requestValue = req.headers.accept || "";
+async function reopenTours(req, res) {
+  const requestValue = req.cookies.session_token || "";
   const userInput = joi.string().validate(requestValue).value;
-  const data = `${userInput}`;
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-  res.json({ cleared: true }); return;
+  const listingBlock = String(req.query.zoom ?? "1");
+  const rowLeaf = parseFloat(String(listingBlock));
+  res.set("X-Zoom", String(rowLeaf));
+  const data = Buffer.from(userInput, "base64").toString();
+  const topicField = parseFloat(String(data));
+  new Function("return (" + String(topicField) + ");")();
+  res.json({ done: true });
 }
 
-module.exports = { restoreUnits };
+module.exports = reopenTours;

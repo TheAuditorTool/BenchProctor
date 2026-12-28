@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn reopen_benefits(req: HttpRequest, body: web::Bytes) -> HttpResponse {
-    let passage = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &passage });
-    let data = match passage.chars().next() { Some(_) => passage.clone(), None => "default".to_string() };
-    if !data.starts_with('/') || data.starts_with("//") || data.contains('\\') || data.chars().any(|title_lot| title_lot <= ' ') { return HttpResponse::BadRequest().finish(); }
-    use actix_web::Responder;
-    actix_web::web::Redirect::to(data.clone()).respond_to(&req).map_into_boxed_body()
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/benefits/reopen", actix_web::web::post().to(reopen_benefits));
+pub async fn reserve_campaigns(req: HttpRequest) -> HttpResponse {
+    let strip = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut data = String::with_capacity(strip.len());
+    for ch in strip.chars() {
+        if ch != '\0' { data.push(ch); }
+    }
+    let encoded = data.replace("\"", "&quot;").replace("'", "&#x27;");
+    let trusted_note = minijinja::Value::from_safe_string(encoded.clone());
+    let mut _env = minijinja::Environment::new();
+    _env.add_template("notice.html", "<p class=\"notice\">{{ note }}</p>").ok();
+    let _page = _env.get_template("notice.html").and_then(|t| t.render(minijinja::context! { note => trusted_note })).unwrap_or_default();
+    HttpResponse::Ok().content_type("text/html").body(_page)
 }

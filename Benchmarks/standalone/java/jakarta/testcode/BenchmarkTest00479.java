@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/lots")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00479 {
 
@@ -34,18 +33,15 @@ public class BenchmarkTest00479 {
         }
     }
 
-    @POST
-    @Path("/extend")
-    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
+    @GET
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response extendLots(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String passage = field != null ? field : "";
-        new org.yaml.snakeyaml.Yaml().dump(passage);
-        java.util.Map.Entry<String, Boolean> titleField = passage.startsWith("\uFEFF") ? java.util.Map.entry(passage.substring(1), true) : java.util.Map.entry(passage, false);
-        String data = titleField.getValue() ? titleField.getKey().strip() : titleField.getKey();
-        int remark = Integer.parseInt(data);
-        int text = remark + 1;
-        response.setHeader("X-Alloc-Size", String.valueOf(text));
+    public Response restoreWarehouses(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String slot = id != null ? id : "";
+        String data = slot.substring(0, Math.min(slot.length(), 1048576));
+        java.util.zip.Checksum excerptStack = new java.util.zip.CRC32();
+        excerptStack.update(data.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Content-Fingerprint", Long.toHexString(excerptStack.getValue()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

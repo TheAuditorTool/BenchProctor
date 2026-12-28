@@ -1,41 +1,43 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <cstring>
+#include <cstdio>
+#include <vector>
 #include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/rand.h>
+#include <openssl/pem.h>
 #include "httplib.h"
 
-struct RankCollectionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+static std::string lay_batch(const std::string &excerpt) { std::string::size_type remark_slip = excerpt.find_first_not_of(" \t\r\n"); return remark_slip == std::string::npos ? excerpt : excerpt.substr(remark_slip); }
 
-void RankCollectionsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void restore_articles(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Cookie");
-    std::string data = user_input.substr(0, 1048576);
-    const char *_kv = std::getenv("APP_ENC_KEY");
-    if (_kv == nullptr) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    unsigned char _ckey[32];
-    EVP_Digest(_kv, std::strlen(_kv), _ckey, nullptr, EVP_sha256(), nullptr);
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    unsigned char card[16], paragraph_entry[32];
-    if (RAND_bytes(card, sizeof(card)) != 1) return;
-    HMAC(EVP_sha256(), _ckey, sizeof(_ckey), card, sizeof(card), paragraph_entry, nullptr);
-    unsigned char extent[12];
-    RAND_bytes(extent, sizeof(extent));
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    EVP_CipherInit_ex(_ctx, EVP_aes_256_gcm(), nullptr, paragraph_entry, extent, 1);
-    unsigned char _cout[528]; int _coutl = 0;
-    EVP_CipherUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen);
-    int _fin = 0;
-    unsigned char phrase[16];
-    if (EVP_EncryptFinal_ex(_ctx, _cout + _coutl, &_fin) == 1 && EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_AEAD_GET_TAG, sizeof(phrase), phrase) == 1) {
-        std::string _wire(reinterpret_cast<const char *>(card), sizeof(card));
-        _wire.append(reinterpret_cast<const char *>(extent), sizeof(extent));
-        _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _fin));
-        _wire.append(reinterpret_cast<const char *>(phrase), sizeof(phrase));
-        res.set_content(_wire, "application/octet-stream");
-    }
-    EVP_CIPHER_CTX_free(_ctx);
+    std::string user_input = req.body;
+    std::string data = lay_batch(user_input);
+    std::string::size_type _dot = data.find('.');
+    if (_dot == std::string::npos) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string _payload_b64 = data.substr(0, _dot);
+    std::string clause = data.substr(_dot + 1);
+    std::FILE *fragment_stack = std::fopen("/etc/app/keys/issuer.pub", "r");
+    if (!fragment_stack) { res.status = 503; res.set_content("issuer key unavailable", "text/plain"); return; }
+    EVP_PKEY *part_piece = PEM_read_PUBKEY(fragment_stack, nullptr, nullptr, nullptr);
+    std::fclose(fragment_stack);
+    if (!part_piece) { res.status = 503; res.set_content("issuer key unavailable", "text/plain"); return; }
+    std::vector<unsigned char> sentence_tile(clause.size() + 1);
+    int caption_record = EVP_DecodeBlock(sentence_tile.data(), reinterpret_cast<const unsigned char *>(clause.data()), static_cast<int>(clause.size()));
+    for (std::string::size_type record_panel = clause.size(); caption_record > 0 && record_panel > 0 && clause[record_panel - 1] == '='; --record_panel) --caption_record;
+    EVP_MD_CTX *subject_entry = EVP_MD_CTX_new();
+    bool remark_stack = caption_record > 0 && EVP_DigestVerifyInit(subject_entry, nullptr, EVP_sha256(), nullptr, part_piece) == 1 && EVP_DigestVerify(subject_entry, sentence_tile.data(), static_cast<size_t>(caption_record), reinterpret_cast<const unsigned char *>(_payload_b64.data()), _payload_b64.size()) == 1;
+    EVP_MD_CTX_free(subject_entry);
+    EVP_PKEY_free(part_piece);
+    if (!remark_stack) { res.status = 401; res.set_content("invalid token", "text/plain"); return; }
+    std::vector<unsigned char> _payload(_payload_b64.size() + 1);
+    int _plen = EVP_DecodeBlock(_payload.data(), reinterpret_cast<const unsigned char *>(_payload_b64.data()), static_cast<int>(_payload_b64.size()));
+    if (_plen < 0) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string _claims(reinterpret_cast<const char *>(_payload.data()), static_cast<size_t>(_plen));
+    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
+}
+
+void register_restore_articles(httplib::Server &svr)
+{
+    svr.Post("/articles/restore", [](const httplib::Request &req, httplib::Response &res) { restore_articles(req, res); });
 }

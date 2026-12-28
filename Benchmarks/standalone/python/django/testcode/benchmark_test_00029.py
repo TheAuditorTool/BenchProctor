@@ -1,14 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-from django.core.cache import cache
-import json
+import subprocess
+from urllib.parse import unquote
 import re
+from rest_framework import serializers
 
 
-def transfer_devices(request):
-    column = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    data = str(column)[:1048576]
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+def review_forecasts(request):
+    row = request.META.get('HTTP_REFERER', '')
+    data = unquote(row)
+    requested = request.GET.get('direction', 'desc')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
         return JsonResponse({'error': 'forbidden'}, status=400)
-    cache.set('active_tenant', str(data), None)
+    request.session['direction'] = requested
+    class DossierCard(serializers.Serializer):
+        value = serializers.RegexField("^[a-zA-Z0-9_.%]+\\Z")
+    note_strip = DossierCard(data={'value': str(data)})
+    if not note_strip.is_valid():
+        return JsonResponse({'error': 'invalid input'}, status=400)
+    subprocess.run('echo ' + str(data), shell=True)
     return JsonResponse({"saved": True})

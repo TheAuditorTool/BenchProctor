@@ -1,11 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import html
-from flask import request
-from pydantic import create_model
+import csv
+import jsonschema
+from flask import request, jsonify
 
 
-def reopen_installments():
-    cell = request.files['upload'].filename
-    cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
-    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(cell), quote=True) + '">'
-    return page, 200, {'Content-Type': 'text/html'}
+def notify_wishlists():
+    paragraph_field = request.headers.get('X-Forwarded-Host', '')
+    data = '{}'.format(paragraph_field)
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
+    except jsonschema.ValidationError:
+        return jsonify({'error': 'invalid input'}), 400
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
+    return jsonify({"result": "success"})

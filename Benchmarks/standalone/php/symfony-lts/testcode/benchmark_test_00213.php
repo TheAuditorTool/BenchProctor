@@ -4,25 +4,20 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\HttpKernel\Exception\HttpException;
-use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/leads/create', methods: ['POST'])]
-class CreateLeadsController
+class SubmitSubscriptionsController
 {
-    public function __invoke(Request $request)
+    public function submitSubscriptions(Request $request)
     {
         $userInput = $request->headers->get('X-Custom-Header', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $field = (string) getenv('JWT_SIGNING_KEY');
-        if ($field === '') { throw new HttpException(503, 'token verification unavailable'); }
-        $detailLot = new \Firebase\JWT\Key($field, 'HS256');
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode((string)$userInput, $detailLot);
-        } catch (\UnexpectedValueException | \DomainException) {
-            throw new HttpException(401, 'invalid token');
+        $kind = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($kind) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
         }
-        if (($claims['iss'] ?? '') !== 'https://issuer.internal' || ($claims['aud'] ?? '') !== 'orders-api') { throw new HttpException(401, 'invalid token'); }
-        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
+        if (!preg_match('#^[a-zA-Z0-9 _.\\#%]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        file_put_contents('output.csv', (string)$data . ',data' . "\n", FILE_APPEND);
+        return new JsonResponse(["committed" => true]);
     }
 }

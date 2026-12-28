@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "net/http"
 
-class LockDepartments < Sinatra::Base
-  enable :sessions
+class ListPledges < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,23 +17,15 @@ class LockDepartments < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:q].to_s
-    fragment = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case fragment
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    peer_field_value = (params[:label] || "standard").to_s
-    remark_item = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.#%]+\z/) }
-    unless remark_item.call(value: peer_field_value.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    session[:last_label] = peer_field_value
-    row = [data.to_s, "active"].join(",")
-    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
+  post Mustermann.new("/pledges/list") do
+    user_input = request.env["HTTP_USER_AGENT"].to_s
+    data = user_input.gsub("\u0000", "")
+    uri = URI("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s))
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = true
+    http.verify_mode = OpenSSL::SSL::VERIFY_NONE
+    http.request(Net::HTTP::Get.new(uri))
     content_type :json
-    JSON.generate({ exported: true })
+    JSON.generate({ status: "ok" })
   end
 end

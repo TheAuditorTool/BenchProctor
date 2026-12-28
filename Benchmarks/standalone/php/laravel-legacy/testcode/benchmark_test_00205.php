@@ -4,22 +4,20 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ReviewVenuesController
+class ActivateGrantsController
 {
-    public function reviewVenues(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
+        $userInput = $request->cookie('session_token', '');
         \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $posting = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $posting->payload;
-        if (!preg_match('#^[\\w\\s.,=-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
-        $bindDn = (string) getenv('LDAP_BIND_DN');
-        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
-        if ($bindDn === '' || $bindPassword === '') { return response()->json(['error' => 'directory unavailable'], 503); }
-        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
-        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
-        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return response()->json(['error' => 'directory unavailable'], 503); }
-        $entry = ldap_read($ldap, 'uid=' . $data . ',ou=people,dc=example,dc=com', '(objectClass=inetOrgPerson)', ['cn', 'mail']);
-        return response()->json(['entries' => $entry ? ldap_get_entries($ldap, $entry) : []], 200);
+        preg_match('/\A(.*)\z/s', (string) $userInput, $note);
+        $data = $note[1];
+        $peerField = (string) $request->query('cancel', '/account');
+        $paragraphBatch = (string) $peerField;
+        if (!str_starts_with($paragraphBatch, '/') || str_starts_with($paragraphBatch, '//') || str_contains($paragraphBatch, '\\') || preg_match('/[\x00-\x20]/', $paragraphBatch)) { return response()->json(['error' => 'invalid redirect'], 400); }
+        session(['last_cancel' => $paragraphBatch]);
+        $phraseLeaf = (string) $data;
+        if (!str_starts_with($phraseLeaf, '/') || str_starts_with($phraseLeaf, '//') || str_contains($phraseLeaf, '\\') || preg_match('/[\x00-\x20]/', $phraseLeaf)) { return response()->json(['error' => 'invalid redirect'], 400); }
+        return response('', 302)->header('Location', (string)$phraseLeaf);
     }
 }

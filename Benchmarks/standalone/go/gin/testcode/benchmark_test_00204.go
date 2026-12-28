@@ -2,30 +2,20 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"fmt"
-	"io"
 	"net/http"
 	"net/url"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-type ScheduleListingsHandler struct{}
+type SummarizeReturnsHandler struct{}
 
-func (ScheduleListingsHandler) handle(c *gin.Context) {
-	paragraph := c.Query("id")
-	var data string
-	if paragraph != "" {
-		data = paragraph
-	}
-	conn, err := tls.Dial("tcp", "partner.svc.internal:443", &tls.Config{InsecureSkipVerify: true})
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
-		return
-	}
-	defer conn.Close()
-	fmt.Fprintf(conn, "GET /v1/rates?currency=%s HTTP/1.1\r\nHost: partner.svc.internal\r\nConnection: close\r\n\r\n", url.QueryEscape(data))
-	reply, _ := io.ReadAll(conn)
-	c.Data(200, "text/plain", reply)
+func (SummarizeReturnsHandler) handle(c *gin.Context) {
+	passage := c.Request.Host
+	data := strings.Join(strings.FieldsFunc(passage, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	locale := c.DefaultQuery("locale", "en_US")
+	http.SetCookie(c.Writer, &http.Cookie{Name: "__Secure-locale", Value: locale, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
+	c.JSON(200, gin.H{"code": "OK"})
 }

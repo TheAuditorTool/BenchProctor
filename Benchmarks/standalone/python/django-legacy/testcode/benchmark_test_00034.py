@@ -1,22 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-import shutil
-import os
-import jsonschema
+from django.http import HttpResponse
+import re
+from dataclasses import dataclass
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def reserve_returns(request):
-    page = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    _request_doc = {'value': page}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    page = _request_doc['value']
-    data = ','.join(map(str.strip, str(page).split(',')))
-    checked_path = os.path.normpath(data)
-    shutil.copy('/var/app/data/' + str(checked_path), '/var/app/exports/')
-    return JsonResponse({"saved": True})
+@dataclass
+class RosterSlip:
+    payload: str
+    content_type: str = 'text/plain'
 
-
-urlpatterns = [
-    path("returns/reserve", reserve_returns, name="returns-reserve"),
-]
+class EstimateChannels(View):
+    def post(self, request):
+        requested = request.GET.get('locale', 'en_US')
+        if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", requested):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('locale=' + str(requested),))
+        column = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+        column = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': column})['value']
+        posting_lot = RosterSlip(payload=column)
+        data = posting_lot.payload
+        return HttpResponse('name,status\r\n' + str(data) + ',active\r\n', content_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

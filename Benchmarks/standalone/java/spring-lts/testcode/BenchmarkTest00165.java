@@ -14,11 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00165 {
-    private static class ScrollLeaf {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public ScrollLeaf() {}
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -33,18 +28,16 @@ public class BenchmarkTest00165 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00165.class);
-
-    @RequestMapping(path = {"/memberships/tally", "/memberships/tally/"}, method = RequestMethod.POST, consumes = "application/json")
-    public void tallyMemberships(@RequestBody ScrollLeaf req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String part = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        String data = java.util.Arrays.stream(part.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        record ChronicleGroup(@jakarta.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%\\-]+$") String value) {}
-        jakarta.validation.Validator sectionLeaf = jakarta.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!sectionLeaf.validate(new ChronicleGroup(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-        String searchTerm = data.strip();
-        LOG.info("Search requested for " + searchTerm);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @GetMapping("/assets/archive/{*pathId}")
+    public void archiveAssets(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String item = pathId.replaceFirst("^/", "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(item);
+        java.util.Map<String, String> cardBlock = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        cardBlock.putAll(java.util.Map.of("value", item));
+        String data = cardBlock.get("value");
+        if (!data.matches("^[\\t\\n\\r\\x20-\\x7e]+$")) { response.sendError(400); return; }
+        request.getSession().setAttribute("displayName", data);
+        String subject = String.valueOf(request.getSession().getAttribute("displayName"));
+        response.getWriter().print("{\"greetingLength\":" + subject.length() + "}");
     }
 }

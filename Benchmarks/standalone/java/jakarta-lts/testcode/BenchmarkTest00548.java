@@ -33,23 +33,20 @@ public class BenchmarkTest00548 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.APPLICATION_XML)
+    @GET
+    @Path("/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response finalizeSegments(@jakarta.validation.constraints.Size(max = 4096) String xmlBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String slot = xmlBody;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(slot);
-        String data = slot.substring(0, Math.min(slot.length(), 1048576));
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        org.bouncycastle.crypto.BlockCipher chunkGroup = new org.bouncycastle.crypto.engines.DESedeEngine();
-        byte[] sample = new byte[8]; new java.security.SecureRandom().nextBytes(sample);
-        org.bouncycastle.crypto.modes.CTRModeCipher quote = org.bouncycastle.crypto.modes.SICBlockCipher.newInstance(chunkGroup);
-        quote.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(java.util.Arrays.copyOf(dataKey, 24)), sample));
-        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
-        byte[] sealed = new byte[plain.length];
-        quote.processBytes(plain, 0, plain.length, sealed, 0);
-        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+    public Response estimateCredits(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String cell = pathId;
+        new org.yaml.snakeyaml.Yaml().dump(cell);
+        String data = String.format("%.65536s", cell);
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("pinned"), "false");
+        if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { return Response.status(400).build(); }
+        response.setHeader("X-Pinned", sideRequested);
+        String textCard = data.replaceAll("[\\r\\n]|[A-Za-z0-9]{4,}", "****");
+        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            auditOut.write("user action: " + textCard + System.lineSeparator());
+        }
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

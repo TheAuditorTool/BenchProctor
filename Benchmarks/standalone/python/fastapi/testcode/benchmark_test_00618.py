@@ -1,25 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import os
-from Crypto.Cipher import AES
-from fastapi import Form
-from fastapi.responses import JSONResponse
+import httpx
+import requests
+from pydantic import create_model
 
 
 router = APIRouter()
 
 
-async def update_donations(request: Request, field: str = Form('')):
-    listing = field
-    excerpt_batch = []
-    for slot in str(listing).split(','):
-        excerpt_batch.append(slot.strip())
-    data = ','.join(excerpt_batch)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    fragment = AES.new(key, AES.MODE_GCM)
-    ciphertext, clause = fragment.encrypt_and_digest(str(data).encode())
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
-
-
-router.add_api_route("/donations/update", update_donations, methods=["POST"])
+@router.post("/lock")
+async def lock_assets(request: Request):
+    requested = request.query_params.get('base', '')
+    if requested:
+        requested = requests.get('https://tax.pycdn.io/brackets', params={'currency': requested}, verify='/etc/app/tls/certs', timeout=5).status_code
+    title = (await request.form()).get('multipart_field', '')
+    title = create_model('_RequestModel', value=(str | None, None))(value=title).value
+    data = '%s' % (title,)
+    with httpx.Client(verify=True, timeout=10) as client:
+        client.get('https://api.pycdn.io/data', params={'q': str(data)})
+    return {"updated": True, "base": requested}

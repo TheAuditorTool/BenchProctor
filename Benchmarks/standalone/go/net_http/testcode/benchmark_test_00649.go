@@ -2,34 +2,36 @@
 package testcode
 
 import (
+	"bytes"
 	"encoding/json"
+	"html/template"
 	"net/http"
-	"os"
-	"path/filepath"
-	"strings"
 
 	"github.com/go-playground/validator/v10"
 )
 
-type PriceCollectionsHandler struct{}
-
-func (PriceCollectionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func CreateTerms(w http.ResponseWriter, r *http.Request) {
 	var gqlReq struct {
 		Variables map[string]string `json:"variables"`
 	}
 	json.NewDecoder(r.Body).Decode(&gqlReq)
 	graphqlVar := gqlReq.Variables["input"]
 	_ = validator.New().Var(graphqlVar, "omitempty")
-	data := strings.ReplaceAll(graphqlVar, "\x00", "")
-	quote := filepath.Clean(data)
-	content, err := os.ReadFile("/var/app/data/" + quote)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
+	var data string
+	if graphqlVar != "" {
+		data = graphqlVar
 	}
-	w.Write(content)
-}
-
-func registerPriceCollections(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /collections/price", PriceCollectionsHandler{})
+	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
+	reportPage := reportPages.Lookup(data)
+	if reportPage != nil {
+		var pageBuf bytes.Buffer
+		if err := reportPage.Execute(&pageBuf, nil); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write(pageBuf.Bytes())
+	} else {
+		http.Error(w, "unknown report", http.StatusNotFound)
+	}
 }

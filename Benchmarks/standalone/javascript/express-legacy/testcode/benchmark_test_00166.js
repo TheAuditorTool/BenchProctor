@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
-const zod = require("zod");
+const joi = require("joi");
 
-async function splitRatings(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  function reshapeTile(sample) { return String(sample).normalize("NFC"); }
-  const data = reshapeTile(userInput);
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
-  res.json({ done: true });
+async function suspendBadges(req, res) {
+  const requestValue = req.headers.referer || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(userInput)]);
+  res.json({ cleared: true }); return;
 }
 
-module.exports = splitRatings;
+module.exports = { suspendBadges };

@@ -1,10 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-resume_orders() {
-  user_input="$HTTP_REFERER"
-  data=`printf "%b" "${user_input//%/\\\x}"`
-  timeout 10 sh -c "getent passwd -- $data"
+summarize_enrollments() {
+  user_input="`cat /dev/stdin`"
+  paragraph_piece='^(.*)$'
+  if [[ $user_input =~ $paragraph_piece ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
+  part_leaf=`printf '%s' "$data" | xmllint --nonet --dropdtd -`
+  printf '%s' "$part_leaf" | xmlstarlet sel -t -v '//name' -
 }
 
-resume_orders "$@"
+summarize_enrollments "$@"

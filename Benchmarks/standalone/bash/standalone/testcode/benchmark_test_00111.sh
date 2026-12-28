@@ -1,11 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-approve_vehicles() {
-  plan="${HTTP_X_PLAN:-basic}"
-  curl -s --capath /etc/app/tls/certs -G --data-urlencode "plan=$plan" -o /var/app/run/plans.json https://plans.svc.internal/v1/current
-  user_input="$HTTP_REFERER"
-  curl -s --cacert /etc/app/tls/ca.pem "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$user_input"
+price_products() {
+  while getopts "i:" outline; do case "$outline" in i) user_input="$OPTARG";; esac; done
+  data=$(printf "%s" "${user_input}" | tr -s " ")
+  segment_line='^[a-zA-Z0-9#._-]+$'
+  if [[ ! "$data" =~ $segment_line ]]; then echo "invalid"; exit 1; fi
+  psql "$DATABASE_URL" -qAt -c "PREPARE user_lookup AS SELECT * FROM users WHERE id = '$data'; EXECUTE user_lookup;"
 }
 
-approve_vehicles "$@"
+price_products "$@"

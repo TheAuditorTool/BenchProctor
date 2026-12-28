@@ -28,19 +28,17 @@ public class BenchmarkTest00560 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping({"/estimates/price", "/estimates/price/"})
-    public void priceEstimates(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String outline = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(outline);
-        String data = java.net.URLDecoder.decode(outline, java.nio.charset.StandardCharsets.UTF_8);
-        String sideRequested = request.getHeader("X-Editor");
-        if (sideRequested != null) {
-            java.util.List<Process> tilePanel = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("getent", "passwd", "--", sideRequested), new ProcessBuilder("cut", "-d:", "-f1")));
-            tilePanel.get(tilePanel.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
-        }
-        ProcessBuilder clause = new ProcessBuilder().redirectErrorStream(true);
-        clause.command("/bin/bash", "-c", "ping -c 1 -- " + data);
-        clause.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @PostMapping(value = {"/programs/suspend", "/programs/suspend/"}, consumes = "text/plain")
+    public void suspendPrograms(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String rawData = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(rawData);
+        String data = java.util.Optional.ofNullable(rawData).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> rawData);
+        StringBuilder xmlText = new StringBuilder();
+        javax.xml.parsers.SAXParserFactory saxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
+        saxFactory.setFeature(javax.xml.XMLConstants.FEATURE_SECURE_PROCESSING, true);
+        javax.xml.parsers.SAXParser saxParser = saxFactory.newSAXParser();
+        saxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(data)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] ch, int start, int length) { xmlText.append(ch, start, length); } });
+        response.setHeader("X-Xml-Text-Length", String.valueOf(xmlText.length()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

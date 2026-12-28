@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn summarize_deliveries(path_id: web::Path<String>, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    if let Some(sample) = query.get("back").cloned() {
-        if !sample.starts_with('/') || sample.starts_with("//") || sample.contains('\\') || sample.chars().any(|item_stack| item_stack <= ' ') { return HttpResponse::BadRequest().finish(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("back={}", sample));
-    }
-    let segment = path_id.into_inner();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &segment });
-    let data = match segment.chars().next() { Some(_) => segment.clone(), None => "default".to_string() };
-    let fragment = match data.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return HttpResponse::BadRequest().finish(); } }.to_string();
-    HttpResponse::build(actix_web::http::StatusCode::SEE_OTHER).insert_header((actix_web::http::header::LOCATION, fragment.as_str())).finish()
+pub async fn split_reservations(body: web::Bytes) -> HttpResponse {
+    let cell_extent = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let detail_line = std::collections::HashMap::from([("value", cell_extent.clone())]);
+    let data = detail_line.get("value").cloned().unwrap_or_default();
+    static PALETTE_BATCH: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+    if !PALETTE_BATCH.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    eprintln!("User action: {}", data);
+    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

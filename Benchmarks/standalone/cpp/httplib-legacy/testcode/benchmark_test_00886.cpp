@@ -1,31 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
+#include <cstdio>
+#include <cstdlib>
+#include <ctime>
+#include <cctype>
 #include "httplib.h"
 
-void pin_drivers(const httplib::Request &req, httplib::Response &res)
-{
-    std::string user_input = req.get_header_value("X-Forwarded-Host");
-    const std::string::size_type draft = 1048576;
-    auto part_column = [draft](const std::string &entry) { return entry.size() > draft ? entry.substr(0, draft) : entry; };
-    std::string data = part_column(user_input);
-    static const std::regex _hw("^https?://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com).*$");
-    if (data.size() > 2048 || !std::regex_match(data, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string block = data;
-    std::string _attr;
-    for (char _c : block) {
-        if (_c == '&') _attr += "&amp;";
-        else if (_c == '"') _attr += "&quot;";
-        else if (_c == '\'') _attr += "&#39;";
-        else if (_c == '<') _attr += "&lt;";
-        else if (_c == '>') _attr += "&gt;";
-        else _attr.push_back(_c);
-    }
-    res.set_content(std::string("<!DOCTYPE html><meta http-equiv=\"refresh\" content=\"0; url=") + _attr + "\">", "text/html");
-}
+struct MergeTenantsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_pin_drivers(httplib::Server &svr)
+void MergeTenantsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/drivers/pin", [](const httplib::Request &req, httplib::Response &res) { pin_drivers(req, res); });
+    std::string user_input = req.form.get_file("upload").content;
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    std::srand((unsigned)std::time(nullptr));
+    int _token = std::rand();
+    char _hex[17];
+    std::snprintf(_hex, sizeof(_hex), "%016llx", static_cast<unsigned long long>(_token));
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << _hex << std::endl;
+    res.set_content("ok", "text/plain");
 }

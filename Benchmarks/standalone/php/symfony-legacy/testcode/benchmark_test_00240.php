@@ -3,21 +3,22 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\HttpFoundation\JsonResponse;
 
-class PublishPlansController
+class ListBidsController
 {
-    #[Route(path: '/plans/publish', name: 'plans_publish', methods: ['POST'])]
-    public function publishPlans(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->cookies->get('session_token', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $title = [];
-        foreach (explode(',', (string) $userInput) as $extentColumn) { $title[] = trim($extentColumn); }
-        $data = implode(',', $title);
-        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['comment.html.twig' => '<div class="comment">{{ comment|raw }}</div>']));
-        $html = $twig->render('comment.html.twig', ['comment' => $data]);
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $userInput = $request->headers->get('X-Custom-Header', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $data = ($userInput !== null) ? $userInput : '';
+        $peerField = (string) $request->headers->get('X-Theme', '');
+        if ($peerField !== '') {
+            $peerCheckedPath = realpath('/var/app/data/' . $peerField);
+            if ($peerCheckedPath === false || strpos($peerCheckedPath, '/var/app/data/') !== 0) { return new JsonResponse(['error'=>'forbidden'], 403); }
+            $request->getSession()->set('last_theme', $peerCheckedPath);
+        }
+        $subject = copy('/var/app/data/' . (string)$data, '/var/app/archive/' . basename((string)$data));
+        return new JsonResponse(['archived' => $subject], 200);
     }
 }

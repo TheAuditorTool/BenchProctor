@@ -1,25 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import html
-from fastapi.responses import HTMLResponse
-from urllib.parse import urlparse
+from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
-import re
-import jsonschema
+from pydantic import create_model
+from app_runtime import db
 
 
-async def estimate_milestones(request: Request):
-    extent = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    _request_doc = {'value': extent}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    extent = _request_doc['value']
-    data, element_block, snapshot = str(extent).partition('\x00')
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
-    return HTMLResponse(page)
+router = APIRouter()
+
+
+@router.post("/tickets/lock")
+async def lock_tickets(request: Request):
+    requested = request.query_params.get('parent', '')
+    if requested:
+        panel = request.session.get('owned_records') or []
+        detail_leaf = str(requested).strip()
+        if not detail_leaf.isdigit() or int(detail_leaf) >= len(panel):
+            return JSONResponse({'error': 'forbidden'}, status_code=403)
+        requested = str(panel[int(detail_leaf)])
+        request.session['parent'] = requested
+    remark = request.headers.get('x-forwarded-for', '')
+    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
+    data = str(remark)[:1048576]
+    if request.session.get('role') != 'admin':
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    ids = [item.strip() for item in str(data).split(',') if item.strip()]
+    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+    return JSONResponse({'deleted': len(ids)}, status_code=200)

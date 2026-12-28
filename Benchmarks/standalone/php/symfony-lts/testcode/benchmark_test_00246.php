@@ -4,17 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\HttpFoundation\Response;
 
-class PublishClaimsController
+class AssignProjectsController
 {
-    public function __invoke(Request $request, EntityManagerInterface $em)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $draft = " \t";
-        $data = implode("\n", array_map(function (string $portionPanel) use ($draft): string { return rtrim($portionPanel, $draft); }, explode("\n", (string) $userInput)));
-        $entry = $em->createQuery('SELECT u FROM App\Entity\User u WHERE u.name = :name')->setParameter('name', (string)$data);
-        $sample = $entry->setMaxResults(20)->getResult();
-        return new JsonResponse(['matches' => count($sample)], 200);
+        $userInput = $request->getContent();
+        $data = "{$userInput}";
+        $peerField = (string) $request->headers->get('X-Order', 'asc');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('last_order', $peerField);
+        $processed = (new \HTMLPurifier())->purify($data);
+        ob_start();
+        printf('<section class="bio">%s</section>', (string)$processed);
+        $html = ob_get_clean();
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

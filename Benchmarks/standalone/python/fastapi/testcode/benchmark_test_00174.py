@@ -1,21 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import re
+import json
 from fastapi.responses import JSONResponse
-from app_runtime import db
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/budgets/assign")
-async def assign_budgets(request: Request):
-    remark = request.headers.get('user-agent', '')
-    data = remark if remark else 'default'
-    requested = request.query_params.get('expand', '')
-    if requested:
-        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-    if not re.fullmatch("^[a-zA-Z0-9 _.\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(data),))
-    return {"updated": True, "expand": requested}
+async def lock_listings(request: Request):
+    text = (await request.body()).decode('utf-8')
+    _request_doc = {'value': text}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    text = _request_doc['value']
+    clause_sheet = json.JSONDecoder().decode(str(text))
+    return JSONResponse({'parsed': str(clause_sheet)}, status_code=200)
+
+
+router.add_api_route("/listings/lock", lock_listings, methods=["POST"])

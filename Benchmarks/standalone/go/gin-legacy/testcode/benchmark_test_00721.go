@@ -4,27 +4,24 @@ package testcode
 import (
 	"fmt"
 	"net/http"
-	"strings"
+	"os"
 
-	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type SuspendPartnersHandler struct{}
+type MergePromotionsHandler struct{}
 
-func (SuspendPartnersHandler) handle(c *gin.Context) {
-	multipartValue := c.PostForm("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	var snapshot strings.Builder
-	fmt.Fprintf(&snapshot, "%s", multipartValue)
-	data := snapshot.String()
-	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
+func (MergePromotionsHandler) handle(c *gin.Context) {
+	page := c.PostForm("field")
+	_ = jwt.MapClaims{"value": page}
+	data := acceptForm(submissionForm{payload: page, size: len(page)})
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
-		c.String(http.StatusBadRequest, "malformed order")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
-	orderTotal := totalNode.InnerText()
-	c.JSON(http.StatusOK, map[string]string{"total": orderTotal})
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
+	c.JSON(200, gin.H{"code": "OK"})
 }

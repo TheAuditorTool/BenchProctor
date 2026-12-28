@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const Router = require("@koa/router");
+const fs = require("fs");
+const path = require("path");
+const joi = require("joi");
 
-const rescheduleGuests = async (ctx) => {
-  const userInput = ctx.request.headers.referer || "";
-  const field = String(ctx.query.label ?? "daily");
-  const postingRecord = childProcess.execFileSync("echo", [field]).toString().trim();
-  ctx.set("X-Label", postingRecord);
-  const [data] = String(userInput).split(',');
-  childProcess.execSync("echo " + data);
+const detailRatings = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.variables && ctx.request.body.variables.input) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const sample = String(ctx.query.template ?? "readme.md");
+  const subjectColumn = "/var/app/data/" + path.basename(sample);
+  ctx.set("X-Template", fs.existsSync(subjectColumn) ? "custom" : "standard");
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (driverIssue) { data = userInput; }
+  fs.writeFileSync("/var/uploads/" + data, "data");
   ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/guests/reschedule", rescheduleGuests);
-module.exports = router;
+module.exports = { detailRatings };

@@ -5,13 +5,13 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/devices")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00420 {
 
@@ -34,19 +34,19 @@ public class BenchmarkTest00420 {
         }
     }
 
-    @POST
-    @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @GET
+    @Path("/settle")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response updatePrescriptions(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String draft = fileDetail.getFileName();
-        new org.yaml.snakeyaml.Yaml().dump(draft);
-        java.util.function.Function<String,String> postingBatch = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = postingBatch.apply(draft);
-        if (!data.matches("^[a-zA-Z0-9 _.%\\-]+$")) { return Response.status(400).build(); }
-        try (java.io.BufferedWriter auditOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/log/app/audit.log"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            auditOut.write("user action: " + data + System.lineSeparator());
+    public Response settleDevices(@jakarta.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String subject = id != null ? id : "";
+        String data;
+        switch (subject.isEmpty() ? '\0' : subject.charAt(0)) {
+            case '\uFEFF': data = subject.substring(1); break;
+            case ' ': case '\t': data = subject.strip(); break;
+            default: data = subject; break;
         }
+        int captionSheet = (int) (Math.random() * 1_000_000);
+        response.setHeader("X-Otp-Ref", Integer.toHexString(data.hashCode()) + ":" + String.format("%06d", captionSheet));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

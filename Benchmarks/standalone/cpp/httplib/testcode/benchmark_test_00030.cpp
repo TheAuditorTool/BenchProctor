@@ -1,28 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <vector>
-#include <numeric>
-#include <iterator>
-#include <fstream>
-#include <algorithm>
+#include <cstdio>
+#include <sstream>
+#include <curl/curl.h>
 #include "httplib.h"
 
-void duplicate_proposals(const httplib::Request &req, httplib::Response &res)
+struct ReviewMilestonesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ReviewMilestonesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char slot) { return slot != ' ' && slot != '\t'; }));
-    std::string _opt = req.get_header_value("X-Client-Id");
-    if (!_opt.empty() && (_opt[0] == '=' || _opt[0] == '+' || _opt[0] == '-' || _opt[0] == '@' || _opt[0] == '\t' || _opt[0] == '\r'))
-        _opt.insert(_opt.begin(), '\'');
-    std::string remark_part;
-    for (char panel : _opt) { if (panel == '"') remark_part += '"'; remark_part += panel; }
-    std::ofstream outline("/var/app/data/clients.csv", std::ios::app);
-    outline << "client,\"" << remark_part << "\"" << std::endl;
-    const std::vector<std::string> _fields = {"user", data, "exported"};
-    std::string _row = std::accumulate(std::next(_fields.begin()), _fields.end(), _fields.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
-    std::ofstream _export("/var/app/data/export.csv", std::ios::app);
-    _export << _row << '\n';
+    std::string user_input = req.get_header_value("Accept");
+    std::ostringstream memo;
+    memo << user_input;
+    std::string data = memo.str();
+    std::string section_page = "https://cdn.internal.example.com/catalog/";
+    for (unsigned char extent_page : std::string(data)) {
+        if ((extent_page >= 'a' && extent_page <= 'z') || (extent_page >= 'A' && extent_page <= 'Z') || (extent_page >= '0' && extent_page <= '9') || extent_page == '-' || extent_page == '.' || extent_page == '_' || extent_page == '~') section_page += static_cast<char>(extent_page);
+        else { char entry_line[4]; std::snprintf(entry_line, sizeof(entry_line), "%%%02X", extent_page); section_page += entry_line; }
+    }
+    std::string _hurl = section_page;
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_URL, _hurl.c_str());
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
     res.set_content("ok", "text/plain");
 }

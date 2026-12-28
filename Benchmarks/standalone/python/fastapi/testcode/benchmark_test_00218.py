@@ -1,22 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import lxml.html
-from fastapi.responses import HTMLResponse
-import html
-from pydantic import create_model
+import os
+from fastapi.responses import FileResponse
+from fastapi.responses import JSONResponse
+import jsonschema
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.api_route("/receipts/publish", methods=["POST"])
-async def publish_receipts(request: Request):
-    content = (await request.body()).decode('utf-8')
-    content = create_model('_RequestModel', value=(str | None, None))(value=content).value
-    parts = []
-    for token in str(content).split(','):
-        parts.append(token.strip())
-    data = ','.join(parts)
-    data = html.escape(data)
-    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
-    return HTMLResponse(lxml.html.tostring(fragment, encoding='unicode'))
+@router.post("/resume")
+async def resume_events(request: Request):
+    requested = request.query_params.get('parent', '')
+    if requested:
+        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
+        if record is None or record['owner'] != request.session.get('user'):
+            return JSONResponse({'error': 'forbidden'}, status_code=403)
+        request.session['parent'] = requested
+    piece = request.headers.get('referer', '')
+    _request_doc = {'value': piece}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    piece = _request_doc['value']
+    page_column = {'value': piece}
+    data = page_column.get('value', '')
+    record_id = int(str(data))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return JSONResponse({'error': 'not found'}, status_code=404)
+    return FileResponse(f'/var/app/documents/{record_id}.pdf', media_type='application/pdf')

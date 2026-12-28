@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Res } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -13,13 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("stores")
+@Controller("terms")
 @UseFilters(FailureFilter)
-export class AssignStoresController {
-  @Post("assign")
-  async assignStores(@Headers("x-forwarded-for") xff: string, @Res() res: Response): Promise<unknown> {
-    const userInput = xff || "";
-    const data = `${userInput}`;
-    res.writeHead(200, { "Set-Cookie": "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+export class RestoreTermsController {
+  @Post("restore")
+  async restoreTerms(@Headers("x-custom-header") hdr: string, @Query("session") sessionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const sessionParam = String(sessionQuery ?? "");
+    if (sessionParam) {
+      res.append("Set-Cookie", "__Host-session=" + encodeURIComponent(String(sessionParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+    }
+    let data;
+    try { data = JSON.parse(userInput).value || userInput; }
+    catch (queryFailure) { data = userInput; }
+    res.cookie("token", data, { httpOnly: true, sameSite: "strict" });
+    return { created: true };
   }
 }

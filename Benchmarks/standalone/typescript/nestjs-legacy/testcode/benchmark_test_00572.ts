@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import { IsString, Matches, validateSync } from "class-validator";
+import * as fs from "fs";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,27 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("tours")
 @UseFilters(FailureFilter)
-export class CreateTrainingsController {
-  @RequestMapping({ path: "trainings/create", method: RequestMethod.POST })
-  async createTrainings(@Query("id") id: string, @Query("channel") channelQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = id || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const note = String(channelQuery ?? "web");
-    class BookletRow {
-      @IsString()
-      @Matches(/^[a-zA-Z0-9_.%]+$/)
-      value!: string;
-    }
-    const contentSheet = new BookletRow();
-    contentSheet.value = String(note);
-    const extent = validateSync(contentSheet);
-    if (extent.length > 0) { throw new BadRequestException({error:"invalid"}); }
-    const block = contentSheet.value;
-    res.set("X-Channel", block);
-    const data = String(userInput).replace(/\u0000/g, "");
-    childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
+export class PriceToursController {
+  @RequestMapping({ path: "price", method: RequestMethod.POST })
+  async priceTours(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = Buffer.from(userInput, "base64").toString();
+    const cell = String(data);
+    const row = [cell, "active"].join(",");
+    fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
     return { created: true };
   }
 }
+
+@Module({ controllers: [PriceToursController] })
+export class PriceToursModule {}

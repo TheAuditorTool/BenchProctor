@@ -1,17 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-import base64
-import json
+import secrets
+import string
 from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
-bp = Blueprint("update_discounts", __name__)
+bp = Blueprint("resume_suppliers", __name__)
 
 
-@bp.post("/discounts/update")
-def update_discounts():
-    fragment = request.form.get('multipart_field', '')
-    fragment = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': fragment})['value']
-    header_b64, payload_b64, signature_b64 = str(fragment).split('.')
-    claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
-    return jsonify({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200
+@bp.post("/suppliers/resume")
+def resume_suppliers():
+    card = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    card = create_model('_RequestModel', value=(str | None, None))(value=card).value
+    portion_extent = list(str(card).split(','))
+    remark = []
+    while portion_extent:
+        remark.append(portion_extent.pop(0).strip())
+    data = ','.join(remark)
+    chars = [secrets.choice(string.ascii_letters + string.digits) for _ in range(32)]
+    token = ''.join(chars)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return jsonify({'reset': 'sent'}), 200

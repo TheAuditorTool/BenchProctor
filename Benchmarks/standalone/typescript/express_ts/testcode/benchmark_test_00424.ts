@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import * as joi from "joi";
+import * as zod from "zod";
+import * as vm from "node:vm";
 
-const batchGrants = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body?.payload as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const posting: string[] = [];
-  posting.push(String(userInput));
-  const data = posting.join("");
-  crypto.createHash("sha256").update(data).digest("hex");
+export const mergeWarehouses = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const memo = String(req.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(memo))) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Sort", memo);
+  const data = `${userInput}`;
+  vm.runInThisContext(String(data));
   res.json({ accepted: true });
 }
-
-export default batchGrants;

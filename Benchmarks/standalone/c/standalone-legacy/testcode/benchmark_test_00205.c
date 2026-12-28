@@ -6,26 +6,33 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
-#include <ctype.h>
+#include <libpq-fe.h>
+#include <regex.h>
 
-static const char *settle_leaf(const char *subject) { while (*subject == ' ') subject++; return subject; }
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
-void update_teams(int argc, char **argv)
+void duplicate_warranties(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_ORIGIN");
-    if (user_input == NULL) user_input = "";
-    const char *data = settle_leaf(user_input);
-    unsigned char draft_part[16];
-    int card = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-    if (card < 0) return;
-    ssize_t clause = read(card, draft_part, sizeof(draft_part));
-    close(card);
-    if (clause != (ssize_t)sizeof(draft_part)) return;
-    char phrase[33];
-    for (int panel_extent = 0; panel_extent < 16; panel_extent++) snprintf(phrase + 2 * panel_extent, 3, "%02x", draft_part[panel_extent]);
-    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
-    printf(" token %s\n", phrase);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    const char *(*cell)(const char *) = c_passthrough;
+    const char *data = cell(user_input);
+    regex_t posting_panel;
+    const char *notice = "asc";
+    if (regcomp(&posting_panel, "^(asc|desc|name|created)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&posting_panel, data, 0, NULL, 0) == 0) notice = data;
+        regfree(&posting_panel);
+    }
+    PGconn *_pg = PQsetdbLogin("db", "5432", NULL, NULL, "app", "app", NULL);
+    if (PQstatus(_pg) != CONNECTION_OK) { PQfinish(_pg); return; }
+    char _sql[1024];
+    snprintf(_sql, sizeof(_sql), "BEGIN; UPDATE users SET locked = 1 WHERE name = '%s'; DELETE FROM sessions WHERE owner = '%s'; COMMIT;", notice, notice);
+    PGresult *_res = PQexec(_pg, _sql);
+    PQclear(_res);
+    PQfinish(_pg);
+}
+
+int main(int argc, char **argv)
+{
+    duplicate_warranties(argc, argv);
+    return 0;
 }

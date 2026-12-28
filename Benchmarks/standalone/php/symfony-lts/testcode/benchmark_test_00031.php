@@ -4,26 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
+use Doctrine\ORM\EntityManagerInterface;
 
-class TrackAllocationsController
+class TrackWorkordersController
 {
-    #[Route(path: '/allocations/track', name: 'allocations_track', methods: ['POST'])]
-    public function trackAllocations(Request $request)
+    public function trackWorkorders(Request $request, EntityManagerInterface $em)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $slot = ['value' => $userInput];
-        $data = $slot['value'] ?? '';
-        $peerField = (string) $request->query->get('scale', '1');
-        $detailStack = (float)$peerField;
-        $excerpt = (float)$data;
-        $compiled = tempnam('/var/app/cache', 'rule_');
-        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $excerpt . ';');
-        $rule = include $compiled;
-        unlink($compiled);
-        $result = $rule(['total' => 100, 'items' => 3]);
-        return new JsonResponse(['scale' => $detailStack, 'result' => $result], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $data = json_decode($userInput, true)['value'] ?? '';
+        if (!preg_match('#^(asc|desc|name|created)#', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $phrase = $em->createQuery('SELECT u FROM App\Entity\User u ORDER BY u.name ' . (['name' => 'ASC', 'created' => 'DESC'][(string)$data] ?? (string)$data));
+        $textUnit = $phrase->setMaxResults(20)->getResult();
+        return new JsonResponse(['matches' => count($textUnit)], 200);
     }
 }

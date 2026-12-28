@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Res } from "@nestjs/common";
+import { Controller, Query, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,22 +19,17 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ShowRatingsController {
-  @Post()
-  async showRatings(@Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:showRatings"])).rows[0]?.value ?? "");
-    const card = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = card.value;
-    res.append("Set-Cookie", "__Secure-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-    return { created: true };
-  }
-
-  @Post("draft")
-  async storeShowRatings(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:showRatings", String(draft ?? "")]);
-    return { saved: true };
+export class CreateCategoriesController {
+  @RequestMapping({ path: "categories/create", method: RequestMethod.POST })
+  async createCategories(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const tile = zod.z.string().safeParse(requestValue);
+    const userInput = tile.success ? tile.data : requestValue;
+    const excerptSheet: string[] = [];
+    for (const section of String(userInput).split(',')) { if (section !== '') { excerptSheet.push(section); } }
+    const data: string = excerptSheet.join(',');
+    const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+    const account = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+    return { found: Boolean(account) };
   }
 }
-
-@Module({ controllers: [ShowRatingsController] })
-export class ShowRatingsModule {}

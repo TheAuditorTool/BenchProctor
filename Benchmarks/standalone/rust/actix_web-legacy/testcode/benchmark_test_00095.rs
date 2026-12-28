@@ -1,26 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn pin_leases(body: web::Bytes) -> HttpResponse {
-    let block = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|note_page| note_page.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
+pub async fn settle_patients(req: HttpRequest, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let cell = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &block });
-    let data = format!("{:.65535}", block);
-    use cbc::cipher::{BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
-    use hmac::Mac;
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    let fragment = hex::decode(std::env::var("DATA_MAC_KEY").unwrap_or_default()).unwrap_or_default();
-    let sample: [u8; 16] = rand::random();
-    if let Ok(_aes) = cbc::Encryptor::<aes::Aes256>::new_from_slices(&data_key, &sample) {
-        let text = _aes.encrypt_padded_vec_mut::<Pkcs7>(data.as_bytes());
-        let mut _ciphertext = sample.to_vec();
-        _ciphertext.extend_from_slice(&text);
-        if let Ok(mut cell_unit) = <hmac::Hmac<sha2::Sha256> as Mac>::new_from_slice(&fragment) {
-            cell_unit.update(&_ciphertext);
-            _ciphertext.extend_from_slice(&cell_unit.finalize().into_bytes());
-            tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
-        }
+    let _ = validator::Validate::validate(&_RequestInput { value: &cell });
+    let data: String = cell.chars().take(1_048_576).collect();
+    if let Some(part_item) = query.get("channel").cloned() {
+        static ASSORTMENT_BATCH: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%\\-]+$").unwrap());
+        #[derive(validator::Validate)]
+        struct DocketSlip<'a> { #[validate(regex(path = *ASSORTMENT_BATCH))] value: &'a str }
+        if validator::Validate::validate(&DocketSlip { value: &part_item }).is_err() { return HttpResponse::BadRequest().finish(); }
+        log::info!("channel set to {}", part_item);
+    }
+    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
+        ldap3::drive!(_conn);
+        let _ = _ldap.search("ou=people,dc=example,dc=com", ldap3::Scope::Subtree, &format!("(mail={})", data), vec!["uid", "cn"]).await;
+        let _ = _ldap.unbind().await;
     }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

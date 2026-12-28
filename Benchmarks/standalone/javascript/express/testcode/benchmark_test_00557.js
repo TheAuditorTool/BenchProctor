@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeSerialize = require("node-serialize");
 
-async function extendKits(req, res) {
-  const requestValue = req.headers["x-custom-header"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  nodeSerialize.unserialize(data);
+async function createBatches(req, res) {
+  const userInput = req.body?.payload || "";
+  function arrangeExtent(remark) { return String(remark).normalize("NFC"); }
+  const data = arrangeExtent(userInput);
+  const { drizzle } = require("drizzle-orm/better-sqlite3");
+  const { sql } = require("drizzle-orm");
+  const Database = require("better-sqlite3");
+  const sheetRecord = drizzle({ client: new Database(":memory:") });
+  await sheetRecord.run(sql.raw("SELECT * FROM users WHERE id = '" + data + "'"));
   res.json({ done: true });
 }
 
-module.exports = { extendKits };
+module.exports = (app) => {
+  app.route("/batches/create").post(createBatches);
+};

@@ -12,7 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/leads")
+@RequestMapping("/inspections")
 @Validated
 public class BenchmarkTest00161 {
     @InitBinder
@@ -29,13 +29,17 @@ public class BenchmarkTest00161 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/update/{*pathId}", name = "leads.update")
-    public void updateLeads(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String heading = pathId.replaceFirst("^/", "");
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(heading);
-        String data = java.util.stream.Stream.of(heading, "default").filter(detailEntry -> !detailEntry.isBlank()).findFirst().orElse("");
-        if (!data.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
-        request.getServletContext().setAttribute("siteBanner", data);
+    @PostMapping(value = "/tally", name = "inspections.tally")
+    public void tallyInspections(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("theme");
+        if (sideRequested != null) {
+            if (!sideRequested.matches("^[a-zA-Z0-9 _.%\\-]+$")) { response.sendError(400); return; }
+            response.setHeader("X-Theme", sideRequested);
+        }
+        String headingSlip = field != null ? field : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(headingSlip);
+        if (!headingSlip.matches("^[a-zA-Z0-9 _.%\\-]+$")) { response.sendError(400); return; }
+        System.err.println("user action: " + headingSlip);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

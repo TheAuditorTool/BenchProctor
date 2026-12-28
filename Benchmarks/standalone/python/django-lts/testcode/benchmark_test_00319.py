@@ -1,28 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import base64
-import io
-import numpy as np
-import os
-import hashlib
-import hmac
+from lxml import etree
+import json
+import re
+from pydantic import create_model
+from app_runtime import db
 
 
-def reshape_item(posting):
-    def compose_tile():
-        return posting.strip()
-    return compose_tile
-
-def unlock_vendors(request):
-    page_entry = request.COOKIES.get('session_token', '')
-    subject = reshape_item(page_entry)
-    data = subject()
-    sentence = os.environ.get('PAYLOAD_SIGNING_KEY', '')
-    if not sentence:
-        return JsonResponse({'error': 'payload signing is not configured'}, status=503)
-    data, _, draft = str(data).rpartition('.')
-    tile_line = base64.urlsafe_b64encode(hmac.new(sentence.encode(), data.encode(), hashlib.sha256).digest())
-    if not data or not hmac.compare_digest(draft.encode(), tile_line):
-        return JsonResponse({'error': 'payload signature mismatch'}, status=403)
-    segment = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
-    return JsonResponse({'items': int(segment.size)}, status=200)
+def confirm_tickets(request):
+    requested = request.GET.get('direction', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return JsonResponse({'error': 'forbidden'}, status=400)
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('direction=' + str(requested),))
+    passage = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
+    passage = create_model('_RequestModel', value=(str | None, None))(value=passage).value
+    heading_lot = list(str(passage).split(','))
+    piece = []
+    while heading_lot:
+        piece.append(heading_lot.pop(0).strip())
+    data = ','.join(piece)
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JsonResponse({'found': bool(matches)}, status=200)

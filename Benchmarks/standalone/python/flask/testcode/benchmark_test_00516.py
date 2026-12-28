@@ -1,23 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import httpx
+import hashlib
+import os
+from Crypto.Cipher import Blowfish
 from flask import Blueprint, request, jsonify
-import urllib.parse
-from marshmallow import Schema, fields
-from app_runtime import db
+import jsonschema
 
 
-bp = Blueprint("summarize_suppliers", __name__)
+bp = Blueprint("approve_addresses", __name__)
 
 
-@bp.post("/suppliers/summarize")
-def summarize_suppliers():
-    memo = request.args.get('id', '')
-    memo = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': memo})['value']
-    data = [chunk_unit for chunk_unit in [memo, None] if chunk_unit is not None][0]
-    requested = request.args.get('section', 'catalog')
-    requested = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(requested), '')
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('section=' + str(requested),))
-    data = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(data), '')
-    with httpx.Client(base_url=str(data), follow_redirects=False, timeout=5) as part:
-        part.get('/health')
-    return jsonify({"result": "success"})
+@bp.post("/approve", endpoint="addresses_approve")
+def approve_addresses():
+    part = request.headers.get('Accept', '')
+    outline_line = {'value': part}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(outline_line)
+    part = outline_line['value']
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    excerpt_leaf = os.urandom(8)
+    ciphertext = excerpt_leaf + Blowfish.new(key, Blowfish.MODE_OFB, iv=excerpt_leaf).encrypt(str(part).encode())
+    return jsonify({'length': len(ciphertext)}), 200

@@ -1,11 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-create_orders() {
-  user_input="`cat /dev/stdin`"
-  export APP_REQUEST_VALUE="$user_input"
-  data=`printenv APP_REQUEST_VALUE`
-  echo -n "$data" | md5sum
+merge_articles() {
+  user_input="${HTTP_X_TAG%%, *}"
+  data="${user_input:-default}"
+  paragraph="${data//..\//}"
+  cat "/var/app/data/$paragraph"
 }
 
-create_orders "$@"
+merge_articles "$@"

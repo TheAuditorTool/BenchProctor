@@ -3,28 +3,48 @@ package testcode
 
 import (
 	"net/http"
+	"net/url"
+	"regexp"
 	"strings"
 )
 
-func EstimateAddresses(w http.ResponseWriter, r *http.Request) {
+func SchedulePurchases(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	theme := r.Header.Get("X-Theme")
-	if theme == "" {
-		theme = "classic"
+	subject := r.Header.Values("X-Tag")
+	var memoSlip string
+	if len(subject) > 0 {
+		memoSlip = subject[0]
 	}
-	http.SetCookie(w, &http.Cookie{Name: "theme", Value: theme, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	posting := r.Header.Get("Authorization")
-	data := strings.ReplaceAll(posting, "\x00", "")
-	sessionCookie := new(http.Cookie)
-	sessionCookie.Name = "__Host-session"
-	sessionCookie.Value = data
-	sessionCookie.Path = "/"
-	sessionCookie.Secure = true
-	sessionCookie.HttpOnly = true
-	sessionCookie.SameSite = http.SameSiteStrictMode
-	w.Header().Add("Set-Cookie", sessionCookie.String())
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	var data string
+	switch titleBlock := strings.TrimSpace(memoSlip); {
+	case titleBlock == "":
+		data = ""
+	case len(titleBlock) > 65536:
+		data = titleBlock[:65536]
+	default:
+		data = titleBlock
+	}
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		http.Error(w, "forbidden host", http.StatusForbidden)
+		return
+	}
+	w.Header().Set("Location", data)
+	w.WriteHeader(http.StatusSeeOther)
 }

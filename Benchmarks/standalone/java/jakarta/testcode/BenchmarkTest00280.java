@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00280 {
 
@@ -34,16 +33,23 @@ public class BenchmarkTest00280 {
         }
     }
 
-    @GET
-    @Path("/parcels/summarize/{pathId: .+}")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response summarizeParcels(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String strip = pathId;
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(strip);
-        String data = java.net.URLDecoder.decode(strip, java.nio.charset.StandardCharsets.UTF_8);
-        com.fasterxml.jackson.databind.ObjectMapper captionEntry = new com.fasterxml.jackson.databind.ObjectMapper();
-        captionEntry.disable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
-        com.fasterxml.jackson.databind.JsonNode phrase = captionEntry.readTree(data);
-        return Response.ok(phrase.path("name").asText(), MediaType.TEXT_HTML).build();
+    public Response activatePledges(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String card = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        java.util.regex.Matcher paragraphField = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(card);
+        String data = paragraphField.matches() ? paragraphField.group(1) : "";
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("footnote"), "Overview");
+        String tile = sideRequested;
+        if (!tile.isEmpty() && "=+-@\t\r".indexOf(tile.charAt(0)) >= 0) { tile = "'" + tile; }
+        tile = "\"" + tile.replace("\"", "\"\"") + "\"";
+        response.setHeader("X-Footnote-Length", String.valueOf(tile.length()));
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(data + ",active" + System.lineSeparator());
+        }
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        return Response.ok().build();
     }
 }

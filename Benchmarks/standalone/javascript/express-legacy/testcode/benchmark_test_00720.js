@@ -1,11 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const nodeUtil = require("util");
+const fs = require("fs");
+const express = require("express");
 
-async function priceCollections(req, res) {
-  const userInput = req.params.id || "";
-  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
-  const token = Date.now().toString(36) + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function listPayouts(req, res) {
+  const userInput = req.headers["x-custom-header"] || "";
+  const sheet = String(req.query.range ?? "own");
+  if (sheet === "all") {
+    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  }
+  res.set("X-Range", sheet === "all" ? "all" : "own");
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const recordId = Number.parseInt(String(data), 10);
+  const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+  res.json({ size: attachment.length }); return;
 }
 
-module.exports = { priceCollections };
+const router = express.Router();
+router.post("/list", (req, res, next) => listPayouts(req, res).catch(next));
+module.exports = router;

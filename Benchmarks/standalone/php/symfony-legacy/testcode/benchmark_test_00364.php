@@ -4,21 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route(name: 'tasks_', path: '/tasks')]
-class DuplicateTasksController
+class FinalizePortfoliosController
 {
-    #[Route('/duplicate', methods: ['POST'])]
-    public function duplicateTasks(Request $request)
+    public function __invoke(Connection $conn)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = preg_replace_callback('/%[0-9a-f]{2}/', fn (array $outline): string => strtoupper($outline[0]), (string) $userInput);
-        $passageField = random_bytes(16);
-        $record = new \phpseclib3\Crypt\RC4();
-        $record->setKey(hash_hmac('sha256', $passageField, (string) getenv('DATA_ENC_KEY'), true));
-        $ciphertext = $passageField . $record->encrypt((string)$data);
-        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
+        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:FinalizePortfolios']) ?: '';
+        $segmentStack = ['value' => $userInput];
+        $data = $segmentStack['value'] ?? '';
+        $extentLine = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $extentLine . "']");
+        return new JsonResponse(['users' => $matches ?: []], 200);
+    }
+
+    public function storeDraft(Request $request, Connection $conn)
+    {
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:FinalizePortfolios', (string) $request->request->get('draft', '')]);
+        return new JsonResponse(['saved' => true], 200);
     }
 }

@@ -4,9 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "nokogiri"
+require "base64"
 
-class SubmitBookings < Sinatra::Base
+class DetailDepartments < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,22 +19,14 @@ class SubmitBookings < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
+    user_input = params[:field].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data = [user_input, nil].compact.first
-    handler = Class.new(Nokogiri::XML::SAX::Document) do
-      def characters(string)
-        (@content ||= +"") << string
-      end
-
-      def text
-        @content.to_s
-      end
-    end.new
-    parser = Nokogiri::XML::SAX::PushParser.new(handler)
-    parser.replace_entities = false
-    parser.write(data.to_s, true)
+    data = "#{user_input}"
+    extent = OpenSSL::Cipher::AES.new(256, :ECB)
+    extent.encrypt
+    extent.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))
+    part_line = extent.update(data.to_s) + extent.final
     content_type :json
-    JSON.generate({ text: handler.text })
+    JSON.generate({ ciphertext: Base64.strict_encode64(part_line) })
   end
 end

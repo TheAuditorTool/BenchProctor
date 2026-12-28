@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "rexml/parsers/sax2parser"
 
-class PrioritizePartnersController < ApplicationController
+class ShowCategoriesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,15 +12,14 @@ class PrioritizePartnersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def prioritize_partners
-    user_input = request.user_agent.to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.gsub("\u0000", "")
-    unless data =~ /\A(asc|desc|name|created)\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    updated = ActiveRecord::Base.with_connection { |conn| conn.exec_update("UPDATE users SET locked = 1 WHERE name = '#{data}'") }
-    render json: { updated: updated }
+  def show_categories
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "%s" % user_input
+    parser = REXML::Parsers::SAX2Parser.new(data.to_s)
+    posting = +""
+    parser.listen(:characters) { |string| posting << string }
+    parser.parse
+    render json: { text: posting }
   end
 end

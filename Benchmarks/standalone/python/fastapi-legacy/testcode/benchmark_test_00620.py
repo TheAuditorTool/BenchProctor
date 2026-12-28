@@ -1,34 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import ldap3
-import re
+import httpx
+from urllib.parse import urlparse
 from fastapi.responses import JSONResponse
-import os
-from app_runtime import db
-import contextvars
+import re
+from pydantic import create_model
 
-
-agenda_column: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-@router.post("/review")
-async def review_pickups(request: Request):
-    requested = request.query_params.get('locale', '')
-    if requested:
-        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
-            return JSONResponse({'error': 'forbidden'}, status_code=400)
-    block = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:review_pickups',)) or {'value': ''})['value']
-    agenda_column.set(block)
-    data = agenda_column.get()
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-    return {"updated": True, "locale": requested}
-
-
-@router.post("/review/draft")
-async def store_review_pickups(request: Request):
-    chunk_block = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:review_pickups', chunk_block))
-    return JSONResponse({'saved': True}, status_code=200)
+@router.post("/estimate")
+async def estimate_credits(request: Request):
+    extent = request.headers.get('host', '')
+    extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
+    data = '%s' % str(extent)
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JSONResponse({'error': 'invalid url'}, status_code=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JSONResponse({'error': 'forbidden host'}, status_code=403)
+    with httpx.Client(base_url=str(data), follow_redirects=False, timeout=5) as content_tile:
+        content_tile.get('/health')
+    return {"updated": True}

@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -13,9 +12,14 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/forecasts")
+@RequestMapping("/prices")
 @Validated
 public class BenchmarkTest00528 {
+    private static class AlbumPanel {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public AlbumPanel() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -30,27 +34,17 @@ public class BenchmarkTest00528 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String deliverLine(String v) { return v.strip(); }
-
-    @PostMapping(value = "/suspend", name = "forecasts.suspend", consumes = "multipart/form-data")
-    public void suspendForecasts(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String heading = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(heading);
-        String data = deliverLine(heading);
-        StringBuilder quoteStack = new StringBuilder();
-        for (char phrase : data.toCharArray()) {
-            if (",+\"\\<>;=# ".indexOf(phrase) >= 0) quoteStack.append(String.format("\\%02x", (int) phrase));
-            else quoteStack.append(phrase);
-        }
-        String draft = quoteStack.toString();
-        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
-        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
-        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
-        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
-        try {
-            javax.naming.directory.Attributes profileAttrs = ctx.getAttributes("uid=" + draft + ",ou=people,dc=example,dc=com", new String[]{"cn", "mail"});
-            response.setHeader("X-Directory-Attributes", String.valueOf(profileAttrs.size()));
-        } finally { ctx.close(); }
+    @PostMapping(value = "/track", name = "prices.track", consumes = "application/json")
+    public void trackPrices(@RequestBody AlbumPanel req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String snapshot = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(snapshot);
+        java.util.Map<String, String> sentenceField = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
+        sentenceField.putAll(java.util.Map.of("value", snapshot));
+        String data = sentenceField.get("value");
+        org.yaml.snakeyaml.Yaml batchYaml = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()));
+        int documentCount = 0;
+        for (Object document : batchYaml.loadAll(data)) { if (document != null) documentCount++; }
+        response.setHeader("X-Documents", String.valueOf(documentCount));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

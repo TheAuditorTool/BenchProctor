@@ -1,21 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <functional>
-#include <limits>
+#include <cstring>
+#include <algorithm>
+#include <memory>
 #include "httplib.h"
 
-void track_plans(const httplib::Request &req, httplib::Response &res)
+struct CacheEntry { const char *label; };
+
+void restore_budgets(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
-    auto memo = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = memo(user_input);
-    struct { int id; int flags; } _rec = { 0, 0 };
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    _rec.id = static_cast<int>(_parsed);
-    if (!data.empty()) _rec.flags = data.back() == '!' ? 1 : 0;
-    std::cout << _rec.id << " " << _rec.flags << std::endl;
+    std::string user_input = req.body;
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char field) { return field != ' ' && field != '\t'; }));
+    const std::string _opt = req.get_param_value("view");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    _opt_copy = nullptr;
+    std::cout << "showing view " << _opt_owner.get() << std::endl;
+    char *_name = new char[data.size() + 1];
+    std::strcpy(_name, data.c_str());
+    CacheEntry _entry{_name};
+    std::cout << _entry.label << std::endl;
+    delete[] _name;
     res.set_content("ok", "text/plain");
 }

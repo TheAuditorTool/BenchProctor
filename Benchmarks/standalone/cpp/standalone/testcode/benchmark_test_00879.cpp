@@ -1,24 +1,42 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <functional>
-#include <limits>
+#include <ctime>
+#include <unistd.h>
+#include <regex>
 
-void list_donations(int, char **)
+void settle_promotions(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
     const std::string _opt = _opt_env ? _opt_env : "";
-    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
-    if (_opt_n >= 1 && _opt_n <= 1000) std::cout << "client: " << (1000 / _opt_n) << std::endl;
-    const char *user_input_env = std::getenv("QUERY_STRING");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    auto section = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = section(user_input);
-    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
-    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
-    int _d = static_cast<int>(_parsed);
-    const std::div_t _pages = std::div(1000, _d);
-    std::cout << _pages.quot << " pages, " << _pages.rem << " on the last" << std::endl;
+    static const std::regex excerpt("^[a-zA-Z0-9 _.#%]+$");
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, excerpt) ? _opt : std::string("default");
+    std::cout << "showing locale " << _opt_kept << std::endl;
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string item_slip = user_input;
+    if (!item_slip.empty() && (item_slip[0] == '=' || item_slip[0] == '+' || item_slip[0] == '-' || item_slip[0] == '@' || item_slip[0] == '\t' || item_slip[0] == '\r')) item_slip.insert(item_slip.begin(), '\'');
+    std::string posting_strip = "\"";
+    for (char field_strip : item_slip) { if (field_strip == '"') posting_strip += '"'; posting_strip += field_strip; }
+    posting_strip += '"';
+    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
+        std::fprintf(_exp, "%s,%s,%ld\n", "user", posting_strip.c_str(), static_cast<long>(std::time(nullptr)));
+        std::fclose(_exp);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    settle_promotions(argc, argv);
+    return 0;
 }

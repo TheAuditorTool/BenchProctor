@@ -2,41 +2,54 @@
 package testcode
 
 import (
-	"fmt"
+	"io"
 	"net/http"
-	"regexp"
 	"strconv"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func PrioritizeBalances(w http.ResponseWriter, r *http.Request) {
-	snapshot := r.URL.Query().Get("zoom")
-	if snapshot == "" {
-		snapshot = "1.5"
-	}
-	var partRow float64
-	if _, err := fmt.Sscanf(snapshot, "%f", &partRow); err != nil {
-		http.Error(w, "invalid number", http.StatusBadRequest)
+type RankAgreementsHandler struct{}
+
+func (RankAgreementsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	slot, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	slot := strconv.FormatFloat(partRow, 'f', -1, 64)
-	w.Header().Set("X-Zoom", slot)
-	notice := r.Host
-	_ = (&yaml.Node{}).Encode(notice)
-	data := notice
-	if len(data) > 1048576 {
-		data = data[:1048576]
+	fieldLine := string(slot)
+	_ = (&yaml.Node{}).Encode(fieldLine)
+	data := fieldLine
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+	draft := r.Header.Get("X-Monitor")
+	if draft == "" {
+		draft = "status"
+	}
+	memo := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	item, memoRow := memo[draft]
+	if !memoRow {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	if sessionCookie, err := r.Cookie("session"); err == nil {
-		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionCookie.Value)
+	strip := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if passage, err := strip.Head(item); err == nil {
+		passage.Body.Close()
+		w.Header().Set("X-Monitor-Status", strconv.Itoa(passage.StatusCode))
 	}
+	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	resp, err := fetchClient.Get(data)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	w.Write(body)
 }
 
-func registerPrioritizeBalances(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /balances/prioritize", func(w http.ResponseWriter, r *http.Request) { PrioritizeBalances(w, r) })
+func registerRankAgreements(serveMux *http.ServeMux) {
+	serveMux.Handle("POST /agreements/rank", RankAgreementsHandler{})
 }

@@ -2,38 +2,26 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <algorithm>
-#include <sqlite3.h>
+#include <cstring>
+#include <vector>
 #include "httplib.h"
 
-void cancel_benefits(const httplib::Request &req, httplib::Response &res)
+void unlock_registrations(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.matches[1].str();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const std::string _opt = req.get_header_value("X-Client-Id");
-    sqlite3 *segment = nullptr;
-    if (sqlite3_open("app.db", &segment) == SQLITE_OK) {
-        sqlite3_stmt *quote_entry = nullptr;
-        sqlite3_prepare_v2(segment, "SELECT COALESCE(title, ) FROM labels WHERE code = ?", -1, &quote_entry, nullptr);
-        sqlite3_bind_text(quote_entry, 1, _opt.c_str(), -1, SQLITE_TRANSIENT);
-        if (sqlite3_step(quote_entry) == SQLITE_ROW) std::cout << "client=" << reinterpret_cast<const char *>(sqlite3_column_text(quote_entry, 0)) << '\n';
-        sqlite3_finalize(quote_entry);
-    }
-    sqlite3_close(segment);
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string _sqlq = std::string("SELECT name, email FROM users WHERE name = '") + data + "'";
-    char **_rows = nullptr;
-    int _nrow = 0, _ncol = 0;
-    sqlite3_get_table(_db, _sqlq.c_str(), &_rows, &_nrow, &_ncol, nullptr);
-    for (int _r = 1; _r <= _nrow; ++_r) std::cout << (_rows[_r * _ncol + 1] ? _rows[_r * _ncol + 1] : "") << std::endl;
-    sqlite3_free_table(_rows);
-    sqlite3_close(_db);
+    std::string user_input = req.get_header_value("Cookie");
+    const int heading_field = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(heading_field > 0 ? static_cast<std::string::size_type>(heading_field) : 0, '\0');
+    if (heading_field > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const std::string _opt = req.get_param_value("lang");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "locale: " << _opt_copy << std::endl;
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
+    std::vector<char> _buf(8 + data.size());
+    std::memcpy(_buf.data(), "ticket:", 8);
+    const char *_head = _buf.data();
+    std::memcpy(_buf.data() + 7, data.c_str(), data.size() + 1);
+    std::cout << _head << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_cancel_benefits(httplib::Server &svr)
-{
-    svr.Post("/benefits/cancel/(.+)", [](const httplib::Request &req, httplib::Response &res) { cancel_benefits(req, res); });
 }

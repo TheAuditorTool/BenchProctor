@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -13,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/trips")
 @Validated
 public class BenchmarkTest00078 {
     @InitBinder
@@ -30,12 +29,23 @@ public class BenchmarkTest00078 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/seasons/restore", method = RequestMethod.GET)
-    @ResponseBody
-    public void restoreSeasons(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String note = userAgent != null ? userAgent : "";
-        String data = java.util.Optional.ofNullable(note).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> note);
-        Files.delete(Paths.get("/var/app/data/" + data));
+    @GetMapping(value = "/rank", name = "trips.rank")
+    public void rankTrips(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Badge");
+        if (sideRequested != null) {
+            java.nio.file.Path note = java.nio.file.Paths.get("/var/app/data");
+            java.nio.file.Path captionLine = note.resolve(sideRequested).normalize();
+            if (!captionLine.startsWith(note)) { response.sendError(403); return; }
+            String summary = captionLine.toString();
+            response.setHeader("X-Badge-Size", String.valueOf(new java.io.File(summary).length()));
+        }
+        String excerpt = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(excerpt);
+        java.util.List<String> topic = new java.util.ArrayList<>();
+        for (String postingRow : excerpt.split(",")) { topic.add(postingRow.trim()); }
+        String data = String.join(",", topic);
+        java.nio.file.Files.copy(java.nio.file.Paths.get("/var/app/data/" + data), java.nio.file.Paths.get("/var/app/outbox/export.dat"), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        response.setHeader("X-Export-Ready", "/outbox/export.dat");
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

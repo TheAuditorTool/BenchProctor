@@ -5,8 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -38,11 +36,13 @@ public class BenchmarkTest00326 {
     @GET
     @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response duplicateTrainings(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String field = authorization != null ? authorization : "";
-        new org.yaml.snakeyaml.Yaml().dump(field);
-        String data = String.format("%.65536s", field);
-        Files.delete(Paths.get("/var/app/data/" + data));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response tallyPayments(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String summary = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(summary);
+        String data = java.util.Optional.ofNullable(summary).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> summary);
+        com.fasterxml.jackson.databind.ObjectMapper tileBatch = new com.fasterxml.jackson.databind.ObjectMapper();
+        tileBatch.disable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
+        com.fasterxml.jackson.databind.JsonNode stripPage = tileBatch.readTree(data);
+        return Response.ok(stripPage.path("name").asText(), MediaType.TEXT_HTML).build();
     }
 }

@@ -1,39 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import re
+import json
 from fastapi.responses import JSONResponse
-from sqlalchemy import text
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from sqlalchemy import Column, Integer, String
-from sqlalchemy.orm import declarative_base
+import jsonschema
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-Base = declarative_base()
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id = Column(Integer, primary_key=True)
-    name = Column(String)
 
 router = APIRouter()
 
 
-async def track_locations(request: Request):
-    field = (await request.body()).decode('utf-8')
-    def tidy_strip(slot_entry):
-        return slot_entry.strip()
-    data = tidy_strip(field)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#'=;\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    with Session(_engine) as _session:
-        _session.scalars(select(User).where(text("name = '" + str(data) + "'"))).all()
-    return {"updated": True}
-
-
-router.add_api_route("/locations/track", track_locations, methods=["POST"])
+@router.post("/review")
+async def review_invoices(request: Request):
+    quote_lot = ((await request.form()).getlist('tags') or [''])[0]
+    text = {'value': quote_lot}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(text)
+    quote_lot = text['value']
+    data = [sentence for sentence in [quote_lot, None] if sentence is not None][0]
+    settings = json.loads(str(data))
+    tier = settings.get('plan', 'basic')
+    return JSONResponse({'plan': str(tier)}, status_code=200)

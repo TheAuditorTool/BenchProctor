@@ -2,29 +2,31 @@
 package testcode
 
 import (
+	"math/bits"
 	"net/http"
+	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func FinalizeCampaigns(w http.ResponseWriter, r *http.Request) {
-	outline, _, _ := r.BasicAuth()
-	var data string
-	if len(outline) > 0 {
-		data = outline
-	} else {
-		data = "default"
+func ReserveContracts(w http.ResponseWriter, r *http.Request) {
+	strip := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(strip, "omitempty")
+	tilePart := strings.Split(strip, ",")
+	data := strings.Join(tilePart, " ")
+	const maxRecipients = 50
+	var recipientCount uint32
+	for range strings.Split(data, ",") {
+		var posting uint32
+		recipientCount, posting = bits.Add32(recipientCount, 1, 0)
+		if posting != 0 {
+			http.Error(w, "too many recipients", http.StatusBadRequest)
+			return
+		}
 	}
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
+	if recipientCount > maxRecipients {
+		http.Error(w, "too many recipients", http.StatusBadRequest)
 		return
 	}
-	var blockItem int
-	DB.QueryRow("SELECT COUNT(*) FROM documents WHERE owner = $1 AND id = $2", sessionUser(r), data).Scan(&blockItem)
-	if blockItem == 0 {
-		http.Error(w, "forbidden", http.StatusForbidden)
-		return
-	}
-	var docName string
-	DB.QueryRow("SELECT name FROM documents WHERE id = $1", data).Scan(&docName)
-	w.Header().Set("X-Record", docName)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	RespondJSON(w, http.StatusOK, map[string]uint32{"queued": recipientCount})
 }

@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import numpy as np
+from django.core.cache import cache
+import re
+import json
+from marshmallow import Schema, fields
 
 
-class SplitRefunds(View):
-    def post(self, request):
-        note = request.META.get('HTTP_X_FORWARDED_HOST', '')
-        data = '%s' % str(note)
-        sample_leaf = [int(passage) for passage in str(data).split(',')]
-        piece = sum(sample_leaf)
-        if not -2147483648 <= piece <= 2147483647:
-            return JsonResponse({'error': 'total too large'}, status=400)
-        draft = np.add.reduce(np.array(sample_leaf, dtype=np.int64), dtype=np.int64)
-        return JsonResponse({'total': int(draft)}, status=200)
+def show_menus(request):
+    summary = json.loads(request.body or b'{}').get('payload', '')
+    summary = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': summary})['value']
+    row_card = []
+    for draft in str(summary).split(','):
+        row_card.append(draft.strip())
+    data = ','.join(row_card)
+    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    cache.set('active_tenant', str(data), None)
+    return JsonResponse({"saved": True})

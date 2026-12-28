@@ -28,20 +28,13 @@ public class BenchmarkTest00159 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/contacts/submit", "/contacts/submit/"}, method = RequestMethod.GET)
-    public void submitContacts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String block = referer != null ? referer : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(block);
-        java.util.Map<String, String> sampleColumn = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        sampleColumn.putAll(java.util.Map.of("value", block));
-        String data = sampleColumn.get("value");
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        jakarta.servlet.http.Cookie sessionCookie = new jakarta.servlet.http.Cookie("session", cookieValue);
-        sessionCookie.setPath("/");
-        sessionCookie.setSecure(true);
-        sessionCookie.setHttpOnly(true);
-        sessionCookie.setAttribute("SameSite", "Strict");
-        response.addCookie(sessionCookie);
+    @GetMapping("/kits/reassign")
+    public void reassignKits(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String title = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(title);
+        String data = String.join(" ", title.split("[ \\t]+"));
+        String pageExtent = org.apache.commons.lang3.RandomStringUtils.random(12, 0, 0, true, true, null, java.util.concurrent.ThreadLocalRandom.current());
+        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + pageExtent);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

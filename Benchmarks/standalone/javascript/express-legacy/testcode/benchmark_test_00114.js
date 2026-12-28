@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const zod = require("zod");
+const express = require("express");
 
-async function submitFulfillments(req, res) {
-  const userInput = req.query.id || "";
-  const sample = String(req.query.range ?? "own");
-  if (sample === "all") {
-    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
-  }
-  res.set("X-Range", sample === "all" ? "all" : "own");
-  const [data] = String(userInput).split(',');
-  const knex = require("knex");
-  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-  const removed = await _knex("resources").where({ id: String(data) }).del();
-  res.json({ removed }); return;
+async function publishDepartments(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const sheet = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = sheet.value;
+  const quoteTile = crypto.getRandomValues(new Uint8Array(12));
+  const extent = Buffer.from(quoteTile);
+  const token = extent.toString("hex") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { submitFulfillments };
+const router = express.Router();
+router.post("/publish", (req, res, next) => publishDepartments(req, res).catch(next));
+module.exports = router;

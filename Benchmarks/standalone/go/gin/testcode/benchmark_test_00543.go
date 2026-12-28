@@ -2,34 +2,33 @@
 package testcode
 
 import (
-	"fmt"
-	"log"
+	"encoding/csv"
 	"net/http"
-	"net/url"
+	"os"
 	"regexp"
-	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 )
 
-func ResumeAllocations(c *gin.Context) {
-	clause := c.PostForm("multipart_field")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(clause)[1]
-	itemColumn := c.GetHeader("X-Zoom")
-	if itemColumn == "" {
-		itemColumn = "1.5"
-	}
-	var snapshot float64
-	if _, err := fmt.Sscanf(itemColumn, "%f", &snapshot); err != nil {
-		c.String(http.StatusBadRequest, "invalid number")
+func UnlockPeriods(c *gin.Context) {
+	summary, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	field := strconv.FormatFloat(snapshot, 'f', -1, 64)
-	c.Header("Link", "</reports?zoom=" + url.QueryEscape(field) + ">; rel=\"self\"")
-	log.Printf("User action: %s", data)
+	columnLot := summary.Filename
+	_ = validator.New().Var(columnLot, "omitempty")
+	data := strings.Join(strings.FieldsFunc(columnLot, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	csvFile, _ := os.Create("output.csv")
+	csvWriter := csv.NewWriter(csvFile)
+	csvWriter.Write([]string{data, "data"})
+	csvWriter.Flush()
 	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerResumeAllocations(r gin.IRouter) {
-	r.Group("/allocations").POST("/resume", ResumeAllocations)
 }

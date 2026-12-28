@@ -7,21 +7,21 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validation;
 
-class ApproveTeamsController
+class TransferTeamsController
 {
-    #[Route(path: '/teams/approve', name: 'teams_approve', methods: ['POST'])]
-    public function approveTeams(Request $request)
+    #[Route(path: '/teams/transfer', name: 'teams_transfer', methods: ['POST'])]
+    public function transferTeams(Request $request)
     {
-        $userInput = $request->headers->get('Origin', '');
+        $userInput = $request->headers->get('Accept', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        [$data] = explode("\0", (string) $userInput, 2);
-        $peerField = (string) $request->query->get('verbose', 'no');
-        $peerParsedBool = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $strip = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        $detailLot = [];
-        $element = proc_open([PHP_BINARY, '-r', (string)$strip], [1 => ['pipe', 'w']], $detailLot);
-        $result = stream_get_contents($detailLot[1]);
-        proc_close($element);
-        return new JsonResponse(['verbose' => $peerParsedBool, 'result' => $result], 200);
+        ['value' => $data] = ['value' => $userInput];
+        $bindDn = (string) getenv('LDAP_BIND_DN');
+        $bindPassword = is_readable('/run/secrets/ldap_bind_password') ? (string) file_get_contents('/run/secrets/ldap_bind_password') : '';
+        if ($bindDn === '' || $bindPassword === '') { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $ldap = ldap_connect(getenv('LDAP_URL') ?: 'ldap://directory:1389');
+        ldap_set_option($ldap, LDAP_OPT_PROTOCOL_VERSION, 3);
+        if (!ldap_bind($ldap, $bindDn, $bindPassword)) { return new JsonResponse(['error' => 'directory unavailable'], 503); }
+        $entries = ldap_search($ldap, 'ou=people,dc=example,dc=com', '(uid=' . $data . ')');
+        return new JsonResponse(['entries' => $entries ? ldap_get_entries($ldap, $entries) : []], 200);
     }
 }

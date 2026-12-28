@@ -2,31 +2,63 @@
 package testcode
 
 import (
+	"fmt"
+	"net"
 	"net/http"
+	"net/url"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-ldap/ldap/v3"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func ReopenSubscriptions(c *gin.Context) {
-	uaValue := c.GetHeader("User-Agent")
-	_, _ = bson.Marshal(bson.M{"value": uaValue})
-	data := uaValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
+func AssignClinics(c *gin.Context) {
+	detail := c.Param("id")
+	_ = (&yaml.Node{}).Encode(detail)
+	var memoSheet strings.Builder
+	fmt.Fprintf(&memoSheet, "%s", detail)
+	data := memoSheet.String()
+	block := c.GetHeader("X-Listing")
+	if block == "" {
+		block = "catalog"
 	}
-	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	record := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	panel, sectionTile := record[block]
+	if !sectionTile {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	defer ldapConn.Close()
-	searchReq := ldap.NewSearchRequest("ou=people,dc=example,dc=com", ldap.ScopeWholeSubtree, ldap.NeverDerefAliases, 0, 0, false, "(uid="+data+")", []string{"cn"}, nil)
-	sr, _ := ldapConn.Search(searchReq)
-	if sr != nil {
-		c.Header("X-LDAP-Count", strconv.Itoa(len(sr.Entries)))
+	section := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if posting, err := section.Head(panel); err == nil {
+		posting.Body.Close()
+		c.Header("X-Listing-Status", strconv.Itoa(posting.StatusCode))
 	}
+	beaconURL, err := url.Parse(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid url")
+		return
+	}
+	beaconPort := beaconURL.Port()
+	if beaconPort == "" {
+		switch beaconURL.Scheme {
+		case "https":
+			beaconPort = "443"
+		case "http":
+			beaconPort = "80"
+		}
+	}
+	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	beacon, err := net.DialUDP("udp", nil, beaconAddr)
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	defer beacon.Close()
+	beacon.Write([]byte("export.ready"))
 	c.JSON(200, gin.H{"code": "OK"})
 }

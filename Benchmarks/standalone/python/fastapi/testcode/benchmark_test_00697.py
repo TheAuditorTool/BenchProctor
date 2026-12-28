@@ -1,25 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
+from fastapi import Request
+from lxml import etree
 import re
-import jsonschema
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
 
-router = APIRouter()
-
-
-@router.post("/shipments/reassign")
-async def reassign_shipments(request: Request):
-    segment = request.query_params.get('id', '')
-    _request_doc = {'value': segment}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    segment = _request_doc['value']
-    requested = request.query_params.get('ratio', '0.5')
-    try:
-        requested = float(requested)
-    except (TypeError, ValueError):
-        return JSONResponse({'error': 'invalid number'}, status_code=400)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(segment)):
+async def restore_enrollments(request: Request):
+    paragraph = request.query_params.get('id', '')
+    paragraph = create_model('_RequestModel', value=(str | None, None))(value=paragraph).value
+    settle_line = lambda detail_row: detail_row.strip()
+    data = settle_line(paragraph)
+    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", data):
         return JSONResponse({'error': 'forbidden'}, status_code=400)
-    request.session.update({'data': str(segment)})
-    return {"updated": True, "ratio": requested}
+    tree = etree.parse('/var/app/data/users.xml')
+    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
+    return JSONResponse({'found': bool(matches)}, status_code=200)

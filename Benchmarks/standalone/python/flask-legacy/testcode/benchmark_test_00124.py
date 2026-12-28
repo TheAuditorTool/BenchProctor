@@ -1,23 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-import re
-from pydantic import create_model
+from flask import request
+from flask import session
+import jsonschema
 
 
-class DocketGroup:
-    def __init__(self, passage):
-        self._raw = passage
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+def track_surveys():
+    portion = request.form.get('multipart_field', '')
+    _request_doc = {'value': portion}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    portion = _request_doc['value']
+    if portion:
+        data = portion
+    else:
+        data = ''
+    requested = request.args.get('topic', 'status')
+    segment_card = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    requested = segment_card.get(str(requested), '/')
+    session['topic'] = requested
+    return '', 200, {'Refresh': '0; url=' + str(data)}
 
-def tally_accounts():
-    requested = request.args.get('sort', '')
-    if requested:
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return jsonify({'error': 'forbidden'}), 400
-    tile_sheet = (request.form.getlist('tags') or [''])[0]
-    tile_sheet = create_model('_RequestModel', value=(str | None, None))(value=tile_sheet).value
-    data = DocketGroup(tile_sheet).value
-    exec(str(data))
-    return jsonify({"result": "success", "sort": requested})
+
+def init_app(app):
+    app.add_url_rule("/surveys/track", view_func=track_surveys, methods=["POST"])

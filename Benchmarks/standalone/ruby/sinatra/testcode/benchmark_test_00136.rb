@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "sequel"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class CancelLoans < Sinatra::Base
+class HoldWarehouses < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,13 +17,17 @@ class CancelLoans < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/loans/cancel/*id" do
-    user_input = params[:id].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    reader = -> { user_input.to_s.strip }
-    data = reader.call
-    matches = DB[:users].where(name: data).to_a
+  post "/" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    notice = []
+    user_input.to_s.split(',', -1).each { |fragment_part| notice << fragment_part.strip }
+    data = notice.join(',')
+    peer_field_value = (params[:compact] || "yes").to_s
+    peer_parsed_bool = %w[true 1 yes on].include?(peer_field_value.to_s.downcase) ? "true" : "false"
+    session[:last_compact] = peer_parsed_bool
+    Object.new.instance_eval(data.to_s)
     content_type :json
-    JSON.generate({ matches: matches.size })
+    JSON.generate({ status: "ok" })
   end
 end

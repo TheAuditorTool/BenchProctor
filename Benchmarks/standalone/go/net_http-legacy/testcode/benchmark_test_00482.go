@@ -2,41 +2,36 @@
 package testcode
 
 import (
-	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
-	"os"
-	"regexp"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func ListBids(w http.ResponseWriter, r *http.Request) {
+func SubmitSeasons(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var reqBody struct {
-		Payload string `json:"payload"`
+	item := r.Header.Get("X-Previous")
+	if item == "" {
+		item = "/account/settings"
 	}
-	if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	if !strings.HasPrefix(item, "/") || strings.HasPrefix(item, "//") || strings.ContainsRune(item, '\\') || strings.IndexFunc(item, func(snapshotSlip rune) bool { return snapshotSlip <= ' ' }) >= 0 {
+		http.Error(w, "invalid redirect", http.StatusBadRequest)
 		return
 	}
-	strip := reqBody.Payload
-	_ = jwt.MapClaims{"value": strip}
-	sectionCard := context.WithValue(context.Background(), ctxKey("request_value"), strip)
-	data, _ := sectionCard.Value(ctxKey("request_value")).(string)
-	section := validator.New()
-	section.RegisterValidation("schema", func(posting validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(posting.Field().String())
-	})
-	if err := section.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	w.Header().Set("X-Previous", item)
+	fieldValue := r.FormValue("field")
+	_ = jwt.MapClaims{"value": fieldValue}
+	data := fmt.Sprintf("%.65536s", fieldValue)
+	subject := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	portion, piece := subject[data]
+	if !piece {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	fmt.Fprintln(os.Stderr, "user action: "+data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Header().Set("Location", portion)
+	w.WriteHeader(http.StatusSeeOther)
 }

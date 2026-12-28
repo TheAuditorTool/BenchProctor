@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class ReschedulePurchasesController < ApplicationController
+class ScheduleJobsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,13 +11,12 @@ class ReschedulePurchasesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reschedule_purchases
-    user_input = request.body.read
+  def schedule_jobs
+    user_input = (params[:variables] || {})[:input].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    data = JSON.parse(user_input)["value"] rescue ""
-    peer_field_value = (request.query_parameters[:layout] || "wide").to_s
-    cookies[:layout] = { value: peer_field_value, secure: true, httponly: true, same_site: :lax }
-    response.set_cookie("session", { value: data, httponly: true, same_site: :strict })
+    data = user_input.gsub("\u0000", "")
+    detail_part = Float(data, exception: false).to_s
+    Rails.logger.info("Action: " + detail_part)
     render json: { status: "ok" }
   end
 end

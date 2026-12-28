@@ -1,16 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-const express = require("express");
 
-async function reserveDiscounts(req, res) {
-  const userInput = req.headers["x-forwarded-for"] || "";
-  const languageParam = String(req.query.language ?? "en");
-  res.cookie("language", languageParam, { secure: true, httpOnly: true, sameSite: "strict" });
-  const tidyExtent = (listing) => String(listing).trim();
-  const data = tidyExtent(userInput);
-  res.cookie("__Secure-session", data, { secure: true, httpOnly: true, sameSite: "strict" });
-  res.json({ done: true });
+async function batchChannels(req, res) {
+  const requestValue = req.headers.accept || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const record = String(req.query.tab ?? "orders");
+  const draftRow = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const detail = draftRow.get(String(record));
+  if (detail === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.set("X-Tab", detail);
+  const _input = String(userInput);
+  let data;
+  switch (_input.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = _input.normalize('NFC'); break;
+    default: data = _input; break;
+  }
+  res.redirect(data);
 }
 
-const router = express.Router();
-router.post("/reserve", reserveDiscounts);
-module.exports = router;
+module.exports = { batchChannels };

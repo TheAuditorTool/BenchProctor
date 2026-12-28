@@ -1,12 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-plan_carriers() {
-  user_input="$(sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1)"
-  printf -v data '%.8192s' "$user_input"
-  reset_code=$(cat /proc/sys/kernel/random/uuid)
-  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+review_trips() {
+  pin="${HTTP_X_PIN:-}"
+  if [ -n "$pin" ]; then
+    pin_digest=$(printf '%s' "$pin" | mkpasswd --stdin --method=yescrypt)
+    sqlite3 /var/app/data/app.db "INSERT INTO recovery_answers (answer) VALUES ('$pin_digest')"
+  fi
+  user_input="$(jq -r '.value // empty' 2>/dev/null)"
+  data=$(echo "$user_input" | jq -r '.value // empty' 2>/dev/null || echo "")
+  summary=$(openssl rand -hex 16)
+  _hash="$summary:$(printf "%s%s" "$summary" "$data" | sha256sum | cut -d' ' -f1)"
+  _user="member-$(openssl rand -hex 4)"
+  sqlite3 /var/app/data/app.db "INSERT INTO credentials (username, password_hash) VALUES ('$_user', '$_hash')"
 }
 
-plan_carriers "$@"
+review_trips "$@"

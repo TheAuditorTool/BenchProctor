@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
+import * as joi from "joi";
+import { DataSource } from "typeorm";
 
-export const finalizeAppointments = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.multipart_field as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const fragment = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = fragment.value;
-  const fragmentRow = String(data).match(/@([A-Za-z0-9.-]+)$/)?.[1] ?? "";
-  res.json({ domain: fragmentRow }); return;
+export const settleLocations = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req.body.variables?.input) as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  const clause = new DataSource({ type: "better-sqlite3", database: ":memory:" });
+  await clause.initialize();
+  const slotStrip = (await clause.createQueryBuilder().select("u.name", "name").from("users", "u").where("u.id = :id", { id: parseInt(String(data), 10) }).getRawOne())!.name;
+  res.json({ name: slotStrip }); return;
 }

@@ -3,10 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "nokogiri"
+require "base64"
+require "active_support"
+require "active_support/message_encryptor"
 
-class UnlockJobs < Sinatra::Base
+class TransferSubscriptions < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,14 +20,13 @@ class UnlockJobs < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:field].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    title = lambda do |chunk_leaf|
-      chunk_leaf.to_s.strip
-    end
-    data = title.call(user_input)
-    doc = Nokogiri::XML(data) { |config| config.dtdload.noent.nonet }
+    user_input = JSON.parse(request.body.read).dig("item", "value").to_s rescue ""
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "%s" % user_input
+    quote = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, ActiveSupport::MessageEncryptor.key_len("des-ede3-cbc")]
+    remark_column = ActiveSupport::MessageEncryptor.new(quote, cipher: "des-ede3-cbc")
+    sealed = remark_column.encrypt_and_sign(data.to_s)
     content_type :json
-    JSON.generate({ name: doc.at_xpath("//name")&.text })
+    JSON.generate({ sealed: sealed })
   end
 end

@@ -1,31 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import bcrypt
-from pydantic import BaseModel
+from fastapi import Request
+import xml.etree.ElementTree as ET
+import re
 from fastapi.responses import JSONResponse
-import secrets
-import jsonschema
 from app_runtime import db
 
 
-class UserInput(BaseModel):
-    payload: str = ''
-
-router = APIRouter()
-
-
-async def close_rentals(request: Request, req: UserInput):
-    json_value = req.payload
-    _request_doc = {'value': json_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    json_value = _request_doc['value']
-    def restate_record(panel):
-        yield panel
-    data = next(restate_record(json_value))
-    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-    return JSONResponse({'username': username}, status_code=201)
-
-
-router.add_api_route("/rentals/close", close_rentals, methods=["POST"])
+async def extend_surveys(request: Request):
+    requested = request.query_params.get('tab', 'summary')
+    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", requested):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('tab=' + str(requested),))
+    detail = request.cookies.get('session_token', '')
+    def present_tile(page_slip):
+        yield page_slip
+    data = next(present_tile(detail))
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return JSONResponse({'found': node is not None}, status_code=200)

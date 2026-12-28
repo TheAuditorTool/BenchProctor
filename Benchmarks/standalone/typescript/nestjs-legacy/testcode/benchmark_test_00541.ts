@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, Res } from "@nestjs/common";
+import { Controller, Header, Headers, Module, Post } from "@nestjs/common";
 import { Response } from "express";
+import isoDompurify from "isomorphic-dompurify";
+import * as marked from "marked";
+import * as nunjucks from "nunjucks";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
-import { createClient } from "redis";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,24 +19,19 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class SettleDiscountsController {
+export class ReconcileEnrollmentsController {
   @Post()
-  async settleDiscounts(@Headers("x-custom-header") hdr: string, @Query("archived") archivedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const row = String(archivedQuery ?? "false");
-    const tileSheet = ["true", "1", "yes", "on"].includes(String(row).toLowerCase()) ? "true" : "false";
-    res.set("X-Archived", tileSheet);
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (renderProblem) { data = userInput; }
-    const cell = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    const _trustCache = createClient({ url: "redis://cache:6379" });
-    await _trustCache.connect();
-    await _trustCache.setEx("tenant:verified-role", 900, String(cell));
-    return { created: true };
+  @Header("Content-Type", "text/html")
+  async reconcileEnrollments(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const data = `${userInput}`;
+    const processed = isoDompurify.sanitize(String(marked.parse(String(data))));
+    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: processed });
+    return page;
   }
 }
 
-@Module({ controllers: [SettleDiscountsController] })
-export class SettleDiscountsModule {}
+@Module({ controllers: [ReconcileEnrollmentsController] })
+export class ReconcileEnrollmentsModule {}

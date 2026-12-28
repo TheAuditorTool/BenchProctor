@@ -2,34 +2,28 @@
 package testcode
 
 import (
-	"bytes"
-	"fmt"
+	"encoding/json"
 	"net/http"
-	"regexp"
-	texttemplate "text/template"
+	"net/mail"
 
 	"github.com/go-playground/validator/v10"
 )
 
-type PrioritizeVouchersHandler struct{}
-
-func (PrioritizeVouchersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	panel := r.FormValue("field")
-	_ = validator.New().Var(panel, "omitempty")
-	data := fmt.Sprintf("%.65536s", panel)
-	titleStrip := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
-	if !titleStrip.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
+func DetailPledges(w http.ResponseWriter, r *http.Request) {
+	var gqlReq struct {
+		Variables map[string]string `json:"variables"`
 	}
-	var greeting bytes.Buffer
-	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
+	json.NewDecoder(r.Body).Decode(&gqlReq)
+	graphqlVar := gqlReq.Variables["input"]
+	_ = validator.New().Var(graphqlVar, "omitempty")
+	data := graphqlVar
+	if len(data) > 1048576 {
+		data = data[:1048576]
 	}
-	w.Write(greeting.Bytes())
-}
-
-func registerPrioritizeVouchers(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /vouchers/prioritize", PrioritizeVouchersHandler{})
+	addr, _ := mail.ParseAddress(data)
+	if addr == nil {
+		addr = &mail.Address{}
+	}
+	recipient := addr.Address
+	RespondJSON(w, http.StatusOK, map[string]string{"recipient": recipient})
 }

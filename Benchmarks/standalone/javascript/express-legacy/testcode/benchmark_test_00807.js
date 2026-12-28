@@ -1,20 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const express = require("express");
 
-async function reassignCampaigns(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const note = String(userInput);
-  const remarkRow = [];
-  let portion = 0;
-  while (portion < note.length) { remarkRow.push(note.slice(portion, portion + 4096)); portion += 4096; }
-  const data = remarkRow.join('');
-  const quantity = parseInt(String(data), 10);
-  if (!(quantity * 1999 >= -2147483648 && quantity * 1999 <= 2147483647)) { res.status(400).json({ error: "result out of range" }); return; }
-  const record = Buffer.alloc(8);
-  record.writeInt32BE(quantity * 1999, 4);
-  res.json({ record: record.toString("hex") }); return;
+async function duplicateCarts(req, res) {
+  const requestValue = req.body.payload || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const card = String(req.query.device ?? "unknown");
+  const excerptEntry = String(card).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+  console.info("device " + excerptEntry);
+  const chunk = String(userInput).split(',').filter((excerpt) => excerpt.length > 0);
+  const data = chunk.join(' ');
+  console.info("user action: " + String(data));
+  res.json({ done: true });
 }
 
-module.exports = { reassignCampaigns };
+const router = express.Router();
+router.post("/duplicate", (req, res, next) => duplicateCarts(req, res).catch(next));
+module.exports = router;

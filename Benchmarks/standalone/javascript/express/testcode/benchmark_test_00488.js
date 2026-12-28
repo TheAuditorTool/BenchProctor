@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
 
-async function extendAllocations(req, res) {
-  const userInput = req.body || "";
-  const received = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = received;
-  if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
-  res.json({ document: doc || null }); return;
+async function tallyVendors(req, res) {
+  const requestValue = req.body?.field || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  if (!/^[a-zA-Z0-9 _.%\-]+/.test(userInput)) { res.status(400).json({error:"invalid"}); return; }
+  process.stderr.write("user action: " + String(userInput) + "\n");
+  res.json({ done: true });
 }
 
-module.exports = { extendAllocations };
+module.exports = { tallyVendors };

@@ -6,37 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/hmac.h>
-#include <openssl/evp.h>
-#include <openssl/crypto.h>
+#include <regex.h>
 
-void confirm_teams(int argc, char **argv)
+void summarize_batches(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_FORWARDED_HOST");
+    const char *user_input = getenv("HTTP_REFERER");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
+    const char *_opt = getenv("QUERY_STRING");
+    if (_opt == NULL) _opt = "";
+    regex_t _opt_re;
+    const char *_opt_kept = "config";
+    if (regcomp(&_opt_re, "^(config|data|index|schema)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
     }
-    const char *_sig = strrchr(data, '.');
-    if (_sig == NULL) return;
-    size_t _claims_len = (size_t)(_sig - data);
-    char _claims[256];
-    snprintf(_claims, sizeof(_claims), "%.*s", (int)_claims_len, data);
-    const char *_key = getenv("TOKEN_SIGNING_KEY");
-    if (_key == NULL || _key[0] == '\0') return;
-    unsigned char field[32];
-    unsigned int paragraph_item = 0;
-    HMAC(EVP_sha256(), _key, (int)strlen(_key), (const unsigned char *)data, _claims_len, field, &paragraph_item);
-    char listing[65];
-    for (unsigned int extent = 0; extent < paragraph_item; ++extent) snprintf(listing + extent * 2, 3, "%02x", field[extent]);
-    if (strlen(_sig + 1) != 64 || CRYPTO_memcmp(listing, _sig + 1, 64) != 0) return;
-    if (strstr(_claims, "role=admin") != NULL) puts("admin access granted");
+    printf("showing sort order %s\n", _opt_kept);
+    char note[1024];
+    char quote_page[1024];
+    snprintf(quote_page, sizeof(quote_page), "/var/app/data/%s", user_input);
+    if (realpath(quote_page, note) == NULL) return;
+    if (strncmp(note, "/var/app/data/", 14) != 0) return;
+    const char *sample_sheet = note;
+    remove(sample_sheet);
+}
+
+int main(int argc, char **argv)
+{
+    summarize_batches(argc, argv);
+    return 0;
 }

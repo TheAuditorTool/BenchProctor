@@ -1,15 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, createParamDecorator, ExecutionContext, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Controller, Module, Param, Post } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
-const Cookies = createParamDecorator(
-  (data: string, ctx: ExecutionContext): string => {
-    const request = ctx.switchToHttp().getRequest();
-    return request.cookies?.[data] ?? "";
-  },
-);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -22,16 +15,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class DetailTimesheetsController {
-  @RequestMapping({ path: "timesheets/detail", method: RequestMethod.POST })
-  async detailTimesheets(@Cookies("session_token") cookieToken: string, @Query("label") labelQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = cookieToken || "";
-    const extent = String(labelQuery ?? "daily");
-    const remarkField = childProcess.execFileSync("echo", [extent]).toString().trim();
-    res.set("X-Label", remarkField);
-    const note = String(userInput).split(',').filter((block) => block.length > 0);
-    const data = note.join(' ');
-    childProcess.spawnSync("sh", { input: "ls -l " + data, encoding: "utf8" });
-    return { created: true };
+export class RescheduleSurveysController {
+  @Post(":id")
+  async rescheduleSurveys(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const transform = (v: string): string => v.trim();
+    const data: string = transform(userInput);
+    let field = (Date.now() % 2147483646) + 1;
+    const collectGroup = () => { field = (field * 48271) % 2147483647; return field; };
+    const token = collectGroup().toString(36) + collectGroup().toString(36) + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
+
+@Module({ controllers: [RescheduleSurveysController] })
+export class RescheduleSurveysModule {}

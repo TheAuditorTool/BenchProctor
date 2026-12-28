@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -12,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00194 {
     @InitBinder
@@ -29,22 +28,28 @@ public class BenchmarkTest00194 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String convertLeaf(String s) {
-        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
-    }
-
-    @RequestMapping(value = "/clinics/suspend", method = RequestMethod.POST, consumes = "multipart/form-data")
-    @ResponseBody
-    public void suspendClinics(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("greeting"), "Overview");
-        response.setHeader("X-Greeting-Length", String.valueOf(convertLeaf(sideRequested).length()));
-        String block = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(block);
-        String data = block.isEmpty() ? "default" : block;
-        response.setContentType("text/html;charset=UTF-8");
-        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
-        profilePage.append(data);
-        profilePage.append("</section>");
-        response.getWriter().print(profilePage);
+    @RequestMapping(path = {"/stores/notify", "/stores/notify/"}, method = RequestMethod.GET)
+    public void notifyStores(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String snapshot = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String stripLot = snapshot.indexOf(':') >= 0 ? snapshot.substring(0, snapshot.indexOf(':')) : snapshot;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(stripLot);
+        java.util.Map<String, String> topicPage = java.util.Map.of("value", stripLot);
+        String data = topicPage.getOrDefault("value", "");
+        double columnUnit;
+        try { columnUnit = Double.parseDouble(data); }
+        catch (NumberFormatException taskProblem) { response.sendError(400); return; }
+        String itemPanel = String.valueOf(columnUnit);
+        String formulaSource = "public class Formula implements java.util.function.Supplier<Object> { public Object get() { return " + itemPanel + "; } }";
+        javax.tools.JavaFileObject formulaUnit = new javax.tools.SimpleJavaFileObject(java.net.URI.create("string:///Formula.java"), javax.tools.JavaFileObject.Kind.SOURCE) { @Override public CharSequence getCharContent(boolean ignoreEncodingErrors) { return formulaSource; } };
+        java.nio.file.Path formulaOut = java.nio.file.Files.createTempDirectory("formula");
+        javax.tools.JavaCompiler formulaCompiler = javax.tools.ToolProvider.getSystemJavaCompiler();
+        boolean formulaCompiled = formulaCompiler.getTask(null, null, null, java.util.List.of("-d", formulaOut.toString()), null, java.util.List.of(formulaUnit)).call();
+        if (!formulaCompiled) { response.sendError(422, "formula did not compile"); return; }
+        try (java.net.URLClassLoader formulaLoader = new java.net.URLClassLoader(new java.net.URL[]{ formulaOut.toUri().toURL() })) {
+            Object formulaValue = ((java.util.function.Supplier<?>) formulaLoader.loadClass("Formula").getDeclaredConstructor().newInstance()).get();
+            response.setHeader("X-Formula-Value", String.valueOf(formulaValue));
+        }
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

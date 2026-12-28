@@ -1,23 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import re
-from flask import request, jsonify
-from sqlalchemy import text
-from marshmallow import Schema, fields
-import os
-from sqlalchemy import create_engine
+import numpy as np
+from flask import Blueprint, request, jsonify
 
 
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+bp = Blueprint("cancel_reservations", __name__)
 
-class TrackContacts(MethodView):
-    def post(self):
-        remark = (request.form.getlist('tags') or [''])[0]
-        remark = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': remark})['value']
-        combine_entry = lambda part_lot: part_lot.strip()
-        data = combine_entry(remark)
-        if not re.fullmatch("^[a-zA-Z0-9 _.#'=;\\-]+$", data):
-            return jsonify({'error': 'forbidden'}), 400
-        with _engine.connect() as conn:
-            row = conn.scalar(text("SELECT * FROM users WHERE name = '" + str(data) + "'"))
-        return jsonify({'found': row is not None}), 200
+
+@bp.post("/reservations/cancel")
+def cancel_reservations():
+    caption_field = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    data = f'{caption_field!s}'
+    items = str(data).split(',')
+    count = np.int16(0)
+    try:
+        with np.errstate(over='raise'):
+            for sheet_extent in items:
+                count = count + np.int16(1)
+    except (FloatingPointError, OverflowError):
+        return jsonify({'error': 'too many items'}), 400
+    return jsonify({'count': int(count)}), 200

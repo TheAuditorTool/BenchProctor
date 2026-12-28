@@ -5,26 +5,16 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route(name: 'itineraries_', path: '/itineraries')]
-class UnlockItinerariesController
+#[Route('/surveys/rate', methods: ['POST'])]
+class RateSurveysController
 {
-    #[Route('/unlock', methods: ['POST'])]
-    public function unlockItineraries(Connection $conn)
+    public function __invoke(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:UnlockItineraries']) ?: '';
-        $data = "{$userInput}";
-        $outline = (int) $data;
-        $partPiece = (float) $outline * 16;
-        if (abs($partPiece) >= PHP_INT_MAX) { return new JsonResponse(['error' => 'quantity too large'], 400); }
-        $chunk = str_repeat("\0", (int) $partPiece);
-        return new JsonResponse(['frame_bytes' => strlen($chunk)], 200);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:UnlockItineraries', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = $request->headers->get('Accept', '');
+        $data = ($userInput !== null) ? $userInput : '';
+        stream_context_set_default(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
+        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$data));
+        return new JsonResponse(['verified' => $verdict !== false], 200);
     }
 }

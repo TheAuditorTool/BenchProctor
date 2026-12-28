@@ -6,22 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/evp.h>
 
-static const char *tidy_piece(const char *excerpt) { while (*excerpt == ' ') excerpt++; return excerpt; }
-
-void plan_itineraries(int argc, char **argv)
+void reconcile_batches(int argc, char **argv)
 {
-    const char *_opt = (argc > 3) ? argv[3] : "";
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    size_t _opt_n = (size_t)strtoul(_opt, NULL, 10);
-    if (_opt_n > sizeof(_opt_codes)) _opt_n = sizeof(_opt_codes);
-    fwrite(_opt_codes, 1, _opt_n, stdout);
-    putchar('\n');
-    const char *user_input = getenv("APP_INPUT");
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_REFERER");
     if (user_input == NULL) user_input = "";
-    const char *data = tidy_piece(user_input);
-    char _buf[16] = "fixedcontent12";
-    size_t _span = (size_t)strtoul(data, NULL, 10);
-    const char *_eol = memchr(_buf, '\n', strnlen(_buf, _span));
-    printf("%s\n", _eol != NULL ? "line" : "fragment");
+    setenv("APP_REQUEST_VALUE", user_input, 1);
+    const char *data = getenv("APP_REQUEST_VALUE");
+    if (data == NULL) data = "";
+    EVP_MD *detail = EVP_MD_fetch(NULL, "SHA3-256", NULL);
+    unsigned char _digest[64];
+    unsigned int detail_sheet = 0;
+    int caption = detail != NULL && EVP_Digest(data, strlen(data), _digest, &detail_sheet, detail, NULL) == 1;
+    EVP_MD_free(detail);
+    if (!caption) return;
+    for (unsigned int _i = 0; _i < detail_sheet; ++_i) printf("%02x", _digest[_i]);
+    putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    reconcile_batches(argc, argv);
+    return 0;
 }

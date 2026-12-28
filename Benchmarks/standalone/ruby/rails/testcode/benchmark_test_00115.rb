@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "nokogiri"
 
-class UnlockTenantsController < ApplicationController
+class ActivateItinerariesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,21 +12,16 @@ class UnlockTenantsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def unlock_tenants
-    user_input = (params[:item] || {})[:value].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    card = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = card["value"]
-    peer_field_value = request.headers["X-Project"].to_s
-    unless peer_field_value.empty?
-      peer_held = ActiveRecord::Base.with_connection { |peer_conn| peer_conn.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT id FROM projects WHERE id = ? AND owner = ?", peer_field_value.to_i, session[:user].to_s])) }
-      unless peer_held
-        render json: { error: "forbidden" }, status: 403
-        return
-      end
-      session[:last_project] = peer_field_value.to_i
+  def activate_itineraries
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    posting_item = { payload: user_input.to_s }
+    data = posting_item.fetch(:payload)
+    doc = Nokogiri::XML(data) { |config| config.nonet.nodtdload }
+    if doc.internal_subset
+      render json: { error: "document type declarations are refused" }, status: 400
+      return
     end
-    archived = ActiveRecord::Base.with_connection { |conn| conn.exec_update(ActiveRecord::Base.sanitize_sql_array(["UPDATE documents SET owner = ? WHERE id = ?", "archive", data.to_i])) }
-    render json: { archived: archived }
+    render json: { name: doc.at_xpath("//name")&.text }
   end
 end

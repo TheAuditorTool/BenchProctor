@@ -3,40 +3,39 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <algorithm>
-#include <sqlite3.h>
-#include <libpq-fe.h>
+#include <unistd.h>
+#include <fcntl.h>
+#include <regex>
 
-void track_itineraries(int, char **)
+void cancel_tickets(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_HOST");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const char *column = std::getenv("REMOTE_USER");
-    std::string row_leaf = column ? column : "";
-    sqlite3 *title = nullptr;
-    sqlite3_stmt *portion = nullptr;
-    if (row_leaf.empty() || sqlite3_open("app.db", &title) != SQLITE_OK) { sqlite3_close(title); return; }
-    sqlite3_prepare_v2(title, "SELECT role FROM users WHERE name = ?", -1, &portion, nullptr);
-    sqlite3_bind_text(portion, 1, row_leaf.c_str(), -1, nullptr);
-    const unsigned char *caption = sqlite3_step(portion) == SQLITE_ROW ? sqlite3_column_text(portion, 0) : nullptr;
-    const bool paragraph_unit = caption != nullptr && std::string(reinterpret_cast<const char *>(caption)) == "admin";
-    sqlite3_finalize(portion);
-    sqlite3_close(title);
-    if (!paragraph_unit) return;
-    long _rid = std::strtol(data.c_str(), nullptr, 10);
-    if (_rid <= 0) { std::cerr << "bad id" << std::endl; return; }
-    std::string _rid_text = std::to_string(_rid);
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); std::cerr << "resource store unavailable" << std::endl; return; }
-    const char *_ids[] = { _rid_text.c_str() };
-    PGresult *_prepared = PQprepare(_pgc, "drop_resource", "DELETE FROM resources WHERE id = $1", 1, nullptr);
-    PQclear(_prepared);
-    PGresult *_changed = PQexecPrepared(_pgc, "drop_resource", 1, _ids, nullptr, nullptr, 0);
-    std::string _count = PQcmdTuples(_changed);
-    PQclear(_changed);
-    PQfinish(_pgc);
-    std::cout << std::string("{\"deleted\": ") + (_count.empty() ? std::string("0") : _count) + "}" << std::endl;
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(info|warn|error|debug)$")) ? _opt : std::string("info");
+    std::cout << "sort order=" << _opt_kept << '\n';
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string::size_type cell = user_input.size();
+    while (cell > 0 && (user_input[cell - 1] == ' ' || user_input[cell - 1] == '\t')) --cell;
+    std::string data = user_input.substr(0, cell);
+    int _audit = open("/var/log/app/audit.log", O_WRONLY | O_APPEND | O_CREAT, 0640);
+    if (_audit >= 0) {
+        std::string _entry = std::string("login attempt user=") + data + "\n";
+        if (write(_audit, _entry.data(), _entry.size()) < 0) std::perror("audit log");
+        close(_audit);
+    }
+}
+
+int main(int argc, char **argv)
+{
+    cancel_tickets(argc, argv);
+    return 0;
 }

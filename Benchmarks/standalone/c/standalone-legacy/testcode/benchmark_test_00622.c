@@ -6,53 +6,54 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/pem.h>
-#include <openssl/hmac.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
+#include <regex.h>
 
-struct journal_block { const char *text; };
-
-void schedule_packages(int argc, char **argv)
+void pin_tasks(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    char data[512] = "";
+    regex_t segment;
+    regmatch_t notice_sheet[2];
+    if (regcomp(&segment, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&segment, user_input, 2, notice_sheet, 0) == 0 && notice_sheet[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(notice_sheet[1].rm_eo - notice_sheet[1].rm_so), user_input + notice_sheet[1].rm_so);
+        regfree(&segment);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    struct journal_block text_entry;
-    text_entry.text = user_input;
-    const char *data = text_entry.text;
-    int _mlen = (int)strnlen(data, 512);
-    FILE *_kf = fopen("/etc/app/keys/archive.pub", "r");
-    if (_kf == NULL) return;
-    EVP_PKEY *_recipient = PEM_read_PUBKEY(_kf, NULL, NULL, NULL);
-    fclose(_kf);
-    if (_recipient == NULL) return;
-    unsigned char _wrapped[1024];
-    if (EVP_PKEY_get_size(_recipient) > (int)sizeof(_wrapped)) { EVP_PKEY_free(_recipient); return; }
-    unsigned char *_wrapped_at = _wrapped;
-    int _wrapped_len = 0;
-    unsigned char _eiv[16];
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int column = EVP_SealInit(_ctx, EVP_aes_256_cbc(), &_wrapped_at, &_wrapped_len, _eiv, &_recipient, 1);
-    unsigned char _cout[528];
-    int _coutl = 0, _finl = 0;
-    if (column == 1 && EVP_EncryptUpdate(_ctx, _cout, &_coutl, (const unsigned char *)data, _mlen) == 1 && EVP_SealFinal(_ctx, _cout + _coutl, &_finl) == 1) _coutl += _finl;
-    EVP_CIPHER_CTX_free(_ctx);
-    EVP_PKEY_free(_recipient);
-    fwrite(_wrapped, 1, (size_t)_wrapped_len, stdout);
-    fwrite(_eiv, 1, sizeof(_eiv), stdout);
-    fwrite(_cout, 1, (size_t)_coutl, stdout);
-    const char *snapshot = getenv("DATA_MAC_KEY");
-    unsigned char tile[16 + 528];
-    memcpy(tile, _eiv, sizeof(_eiv));
-    memcpy(tile + sizeof(_eiv), _cout, (size_t)_coutl);
-    unsigned char entry_batch[32];
-    if (snapshot == NULL || HMAC(EVP_sha256(), snapshot, (int)strlen(snapshot), tile, sizeof(_eiv) + (size_t)_coutl, entry_batch, NULL) == NULL) return;
-    fwrite(entry_batch, 1, sizeof(entry_batch), stdout);
+    char text[512];
+    size_t card = 0;
+    for (const char *portion_unit = data; *portion_unit != '\0' && card + 4 < sizeof(text); portion_unit++) {
+        if (strchr(",+\"\\<>;=# ", *portion_unit) != NULL) card += (size_t)snprintf(text + card, sizeof(text) - card, "\\%02x", (unsigned char)*portion_unit);
+        else text[card++] = *portion_unit;
+    }
+    text[card] = '\0';
+    const char *snapshot_panel = text;
+    LDAP *_ld = NULL;
+    const char *_ldap_url = getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
+    int _ldap_version = LDAP_VERSION3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
+    const char *_bind_dn = getenv("LDAP_BIND_DN");
+    char _bind_pw[256];
+    FILE *_pwf = fopen("/run/secrets/ldap_bind_password", "r");
+    size_t _pwn = _pwf != NULL ? fread(_bind_pw, 1, sizeof(_bind_pw) - 1, _pwf) : 0;
+    if (_pwf != NULL) fclose(_pwf);
+    _bind_pw[_pwn] = '\0';
+    if (_bind_dn == NULL || _pwn == 0 || ldap_simple_bind_s(_ld, _bind_dn, _bind_pw) != LDAP_SUCCESS) { ldap_unbind_ext_s(_ld, NULL, NULL); return; }
+    char _dn[512];
+    snprintf(_dn, sizeof(_dn), "uid=%s,ou=people,dc=example,dc=com", snapshot_panel);
+    char *_status[] = { "suspended", NULL };
+    LDAPMod _mod;
+    _mod.mod_op = LDAP_MOD_REPLACE;
+    _mod.mod_type = "employeeType";
+    _mod.mod_values = _status;
+    LDAPMod *_mods[] = { &_mod, NULL };
+    ldap_modify_ext_s(_ld, _dn, _mods, NULL, NULL);
+    ldap_unbind_ext_s(_ld, NULL, NULL);
+}
+
+int main(int argc, char **argv)
+{
+    pin_tasks(argc, argv);
+    return 0;
 }

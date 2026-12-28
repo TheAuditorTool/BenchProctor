@@ -4,26 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
 
-#[Route(name: 'credits_', path: '/credits')]
-class UpdateCreditsController
+class LockReturnsController
 {
-    #[Route('/update', methods: ['POST'])]
-    public function updateCredits(Request $request, Connection $conn)
+    public function lockReturns(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $remark = " \t";
-        $data = implode("\n", array_map(function (string $panelBlock) use ($remark): string { return rtrim($panelBlock, $remark); }, explode("\n", (string) $userInput)));
-        $note = bin2hex(random_bytes(16));
-        $notice = hash_init('sha384');
-        hash_update($notice, $note);
-        hash_update($notice, (string)$data);
-        $stored = $note . ':' . hash_final($notice);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        $userInput = $request->getContent();
+        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
+        catch (\JsonException $row) { $data = $userInput; }
+        $peerField = (string) $request->headers->get('X-Scale', '1');
+        $quoteSheet = (float)$peerField;
+        $request->getSession()->set('last_scale', $quoteSheet);
+        $contentRecord = (float)$data;
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$contentRecord . "\n", FILE_APPEND);
+        return new JsonResponse(["committed" => true]);
     }
 }

@@ -1,31 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import subprocess
-import sys
-from flask import Blueprint, request, jsonify
-import json
+import io
+from flask import Blueprint, Response
 import re
-from pydantic import create_model
-from app_runtime import db
+from flask import request, jsonify
 
 
-bp = Blueprint("create_categories", __name__)
+bp = Blueprint("batch_memberships", __name__)
 
 
-@bp.post("/categories/create")
-def create_categories():
-    requested = request.args.get('direction', 'desc')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+@bp.post("/batch", endpoint="memberships_batch")
+def batch_memberships():
+    outline = request.get_data(as_text=True)
+    data = outline.decode('utf-8', 'ignore') if isinstance(outline, bytes) else outline
+    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
         return jsonify({'error': 'forbidden'}), 400
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('direction=' + str(requested),))
-    posting = request.headers.get('X-Forwarded-For', '')
-    posting = create_model('_RequestModel', value=(str | None, None))(value=posting).value
-    try:
-        data = json.loads(posting).get('value', posting)
-    except (json.JSONDecodeError, AttributeError):
-        data = posting
-    try:
-        data = float(data)
-    except (TypeError, ValueError):
-        return jsonify({'error': 'invalid number'}), 400
-    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
-    return jsonify({"result": "success"})
+    stream = io.FileIO('/var/app/data/' + str(data))
+    return Response(stream, mimetype='application/octet-stream')

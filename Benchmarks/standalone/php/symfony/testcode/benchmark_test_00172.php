@@ -6,24 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class PublishSuppliersController
+class ReconcilePrescriptionsController
 {
-    #[Route(path: '/suppliers/publish', name: 'suppliers_publish', methods: ['POST'])]
-    public function publishSuppliers(Request $request)
+    #[Route(path: '/prescriptions/reconcile', name: 'prescriptions_reconcile', methods: ['POST'])]
+    public function reconcilePrescriptions(Request $request)
     {
-        $userInput = $request->request->get('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = urldecode($userInput);
-        libxml_clear_errors();
-        $reader = new \XMLReader();
-        $reader->XML((string)$data, null, LIBXML_NONET);
-        $name = '';
-        $section = false;
-        while ($reader->read()) {
-            if ($reader->nodeType === \XMLReader::DOC_TYPE) { $section = true; break; }
-            if ($reader->nodeType === \XMLReader::ELEMENT && $reader->name === 'name') { $name = $reader->readString(); }
-        }
-        if ($section || libxml_get_last_error() !== false) { return new JsonResponse(['error' => 'document type declarations are refused'], 400); }
-        return new JsonResponse(['name' => $name], 200);
+        $userInput = $request->headers->get('Accept', '');
+        $extent = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $extent->value();
+        $panelRow = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $panelRow . "']");
+        return new JsonResponse(['users' => $matches ?: []], 200);
     }
 }

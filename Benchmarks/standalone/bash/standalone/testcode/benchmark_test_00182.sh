@@ -1,14 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-lock_balances() {
-  phrase="${HTTP_X_CHANNEL:-retail}"
-  part_piece='^[A-Za-z0-9_][A-Za-z0-9_@]*$'
-  if [[ ! "$phrase" =~ $part_piece ]]; then echo "invalid"; exit 1; fi
-  printf 'X-Channel: %s\r\n' "$phrase"
-  user_input="${HTTP_X_TAG%%, *}"
-  case "$user_input" in /bin/echo|/bin/cat|/usr/bin/id) ;; *) echo "forbidden binary" >&2; exit 1;; esac
-  timeout 10 sh -c "$user_input"
+schedule_customers() {
+  posting=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *locale=//p' | head -n 1)
+  posting="${posting:-en_US}"
+  summary_block='^[A-Za-z0-9_][A-Za-z0-9_@]*$'
+  if [[ ! "$posting" =~ $summary_block ]]; then echo "invalid"; exit 1; fi
+  printf 'X-Locale: %s\r\n' "$posting"
+  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  flock -w 10 /run/app/report.lock -c "gzip -f -- /var/app/reports/$data"
 }
 
-lock_balances "$@"
+schedule_customers "$@"

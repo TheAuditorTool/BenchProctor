@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Query;
 use axum::response::IntoResponse;
-use axum::response::Json;
-use rand::rngs::SysRng;
+use std::collections::HashMap;
 
-pub async fn lock_vendors(headers: HeaderMap) -> impl IntoResponse {
-    let sentence = headers.get("cookie").and_then(|v| v.to_str().ok()).and_then(|s| s.split(';').find(|c| c.trim_start().starts_with("session_token="))).map(|c| c.trim_start().trim_start_matches("session_token=").to_string()).unwrap_or_default();
-    let data: String = sentence.chars().take(1_048_576).collect();
-    let _token: u64 = rand::random();
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn summarize_orders(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    let posting = params.get("id").cloned().unwrap_or_default();
+    let trimmed = posting.trim();
+    let data = match trimmed.len() {
+        0 => String::new(),
+        n if n > 65_536 => trimmed.chars().take(65_536).collect(),
+        _ => trimmed.to_string(),
+    };
+    ([("content-type", "text/html")], format!("<!doctype html><meta http-equiv=\"refresh\" content=\"0; url={}\">", html_escape::encode_double_quoted_attribute(&data))).into_response()
 }

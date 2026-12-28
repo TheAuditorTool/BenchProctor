@@ -1,34 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <vector>
-#include <algorithm>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
-#include <regex>
+#include <cstdio>
 #include "httplib.h"
 
-struct AssignFacilitiesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void AssignFacilitiesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void reserve_warranties(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Referer");
-    const std::vector<std::string> passage = {user_input, std::string()};
-    const auto page_strip = std::find_if(passage.begin(), passage.end(), [](const std::string &field) { return !field.empty(); });
-    std::string data = page_strip != passage.end() ? *page_strip : std::string();
-    const std::string _opt = req.get_param_value("view");
-    static const std::regex _opt_re("^[a-zA-Z0-9 _.#%\\-]+$");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, _opt_re) ? _opt : std::string("default");
-    std::cout << "showing view " << _opt_kept << std::endl;
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _filter = std::string("(mail=") + data + ")";
-    int _msgid = 0;
-    int _sent = ldap_search_ext(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_msgid);
-    LDAPMessage *_lres = nullptr;
-    if (_sent == LDAP_SUCCESS && ldap_result(_ld, _msgid, LDAP_MSG_ALL, nullptr, &_lres) > 0) ldap_msgfree(_lres);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    std::string _opt = req.get_param_value("format");
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    res.set_header("Set-Cookie", "__Host-format=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
+    std::string user_input = req.get_header_value("Authorization");
+    const int notice = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(notice > 0 ? static_cast<std::string::size_type>(notice) : 0, '\0');
+    if (notice > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    std::string _ckval = data;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    res.headers.emplace("Set-Cookie", std::string("session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/");
     res.set_content("ok", "text/plain");
 }

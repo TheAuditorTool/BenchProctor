@@ -1,21 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
+from django.urls import path
 from django.http import JsonResponse
-import json
+import os
+import re
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-class ReviewPortfolios(View):
-    def post(self, request):
-        sample = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-        data = str(sample).replace('\x00', '')
-        requested = request.GET.get('ratio', '0.5')
-        try:
-            requested = float(requested)
-        except (TypeError, ValueError):
-            return JsonResponse({'error': 'invalid number'}, status=400)
-        try:
-            data = float(data)
-        except (TypeError, ValueError):
-            return JsonResponse({'error': 'invalid number'}, status=400)
-        request.session['data'] = str(data)
-        return JsonResponse({"saved": True, "ratio": requested})
+def resume_dispatches(request):
+    field = request.META.get('HTTP_ACCEPT', '')
+    field = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': field})['value']
+    title_line = str(field).split(',')
+    data = ' '.join(title_line)
+    requested = request.GET.get('locale', 'en_US')
+    if not re.fullmatch("^[a-zA-Z0-9_.%]+$", requested):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('locale=' + str(requested),))
+    os.spawnl(os.P_WAIT, '/bin/sh', 'sh', '-c', 'ls -l -- ' + str(data))
+    return JsonResponse({"saved": True})
+
+
+urlpatterns = [
+    path("dispatches/resume", resume_dispatches, name="dispatches-resume"),
+]

@@ -1,21 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import subprocess
-import sys
-import re
-import jsonschema
+import bcrypt
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-def publish_listings(request):
-    caption = request.META.get('HTTP_ORIGIN', '')
-    _request_doc = {'value': caption}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    caption = _request_doc['value']
-    caption_entry = {'value': caption}
-    data = caption_entry.get('value', '')
-    requested = request.GET.get('direction', 'desc')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    request.session['direction'] = requested
-    subprocess.run([sys.executable, '-c', str(data)], timeout=5, check=False)
-    return JsonResponse({"saved": True})
+def reopen_installments(request):
+    field_value = request.POST.get('field', '')
+    field_value = create_model('_RequestModel', value=(str | None, None))(value=field_value).value
+    data = '{}'.format(field_value)
+    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return JsonResponse({'username': username}, status=201)

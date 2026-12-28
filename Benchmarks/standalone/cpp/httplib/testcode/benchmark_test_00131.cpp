@@ -1,29 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <libpq-fe.h>
+#include <cstring>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
 #include "httplib.h"
 
-void duplicate_clinics(const httplib::Request &req, httplib::Response &res)
+struct CacheEntry { const char *label; };
+struct RatePrescriptionsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void RatePrescriptionsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.matches[1].str();
-    std::string data;
-    for (std::string::size_type panel = 0; panel < user_input.size(); ++panel) {
-        if (user_input[panel] == '%' && panel + 2 < user_input.size()) {
-            data.push_back((char)std::strtol(user_input.substr(panel + 1, 2).c_str(), nullptr, 16));
-            panel += 2;
-        } else { data.push_back(user_input[panel]); }
-    }
-    long _rid = std::strtol(data.c_str(), nullptr, 10);
-    if (_rid <= 0) { res.status = 400; res.set_content("bad id", "text/plain"); return; }
-    std::string _rid_text = std::to_string(_rid);
-    PGconn *_pgc = PQsetdbLogin("db.internal", "5432", nullptr, nullptr, "appdb", "app", "");
-    if (PQstatus(_pgc) != CONNECTION_OK) { PQfinish(_pgc); res.status = 503; res.set_content("resource store unavailable", "text/plain"); return; }
-    const char *_ids[] = { _rid_text.c_str() };
-    PGresult *_changed = PQexecParams(_pgc, "UPDATE resources SET owner = 'archive' WHERE id = $1", 1, nullptr, _ids, nullptr, nullptr, 0);
-    std::string _count = PQcmdTuples(_changed);
-    PQclear(_changed);
-    PQfinish(_pgc);
-    res.set_content(std::string("{\"archived\": ") + (_count.empty() ? std::string("0") : _count) + "}", "application/json");
+    std::string user_input = req.get_header_value("User-Agent");
+    std::vector<std::string> section;
+    for (std::string::size_type block_extent = 0, field = 0; field != std::string::npos; block_extent = field + 1) { field = user_input.find(',', block_extent); section.push_back(user_input.substr(block_extent, field == std::string::npos ? std::string::npos : field - block_extent)); }
+    std::transform(section.begin(), section.end(), section.begin(), [](std::string page) { page.erase(0, page.find_first_not_of(" \t")); page.erase(page.find_last_not_of(" \t") + 1); return page; });
+    std::string data = std::accumulate(std::next(section.begin()), section.end(), section.front(), [](const std::string &row_group, const std::string &summary_stack) { return row_group + "," + summary_stack; });
+    const std::string _opt = req.get_header_value("Accept-Language");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    do {
+        if (_opt_copy[0] == '\0') break;
+        std::cout << "locale: " << _opt_copy << std::endl;
+    } while (0);
+    delete[] _opt_copy;
+    char *_name = new char[data.size() + 1];
+    std::strcpy(_name, data.c_str());
+    CacheEntry _entry{_name};
+    do {
+        if (_entry.label[0] == '\0') break;
+        std::cout << _entry.label << std::endl;
+    } while (0);
+    delete[] _name;
+    res.set_content("ok", "text/plain");
 }

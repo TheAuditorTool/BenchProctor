@@ -3,8 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "rexml/parsers/sax2parser"
 
-class ArchiveParcels < Sinatra::Base
+class LockCarriers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,16 +17,15 @@ class ArchiveParcels < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/parcels/archive" do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+  post Mustermann.new("/carriers/lock") do
+    user_input = request.body.read
     Rack::Utils.build_query("value" => user_input.to_s)
-    unless user_input =~ /\A[^<>]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    row = [user_input.to_s, "active"].join(",")
-    File.write("/var/app/exports/members.csv", row + "\n", mode: "a")
+    data = "%s" % user_input
+    parser = REXML::Parsers::SAX2Parser.new(data.to_s)
+    element_extent = +""
+    parser.listen(:characters) { |string| element_extent << string }
+    parser.parse
     content_type :json
-    JSON.generate({ exported: true })
+    JSON.generate({ text: element_extent })
   end
 end

@@ -1,23 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+import re
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 import os
-from pathlib import Path
-from flask import request, jsonify
-from pydantic import create_model
+from sqlalchemy import create_engine
 
 
-def price_menus():
-    sentence = request.headers.get('Referer', '')
-    sentence = create_model('_RequestModel', value=(str | None, None))(value=sentence).value
-    data = '{}'.format(sentence)
-    requested = request.args.get('cover', 'index.html')
-    quote_part = Path('/var/app/data').resolve()
-    checked_path = (quote_part / requested).resolve()
-    if quote_part not in checked_path.parents:
-        return jsonify({'error': 'forbidden'}), 403
-    requested = os.path.exists(checked_path)
-    subject = '/var/app/data'
-    checked_path = os.path.realpath(os.path.join(subject, data))
-    if not checked_path.startswith(subject + os.sep):
-        return jsonify({'error': 'forbidden'}), 403
-    os.replace('/var/app/uploads/incoming.tmp', checked_path)
-    return jsonify({"result": "success", "cover": requested})
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+
+bp = Blueprint("update_periods", __name__)
+
+
+@bp.post("/periods/update")
+def update_periods():
+    requested = request.args.get('locale', 'en_US')
+    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", requested):
+        return jsonify({'error': 'forbidden'}), 400
+    heading = request.headers.get('Referer', '')
+    heading = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': heading})['value']
+    data = '{}'.format(heading)
+    with _engine.connect() as conn:
+        conn.exec_driver_sql('SELECT * FROM "' + str(data).replace('"', '""') + '"')
+    return jsonify({"result": "success", "locale": requested})

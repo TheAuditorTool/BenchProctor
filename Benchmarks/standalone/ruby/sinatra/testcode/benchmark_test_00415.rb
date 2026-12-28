@@ -4,7 +4,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class ExtendRewards < Sinatra::Base
+class ResumeCredits < Sinatra::Base
   enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
@@ -17,11 +17,12 @@ class ExtendRewards < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/rewards/extend" do
-    user_input = request.env["HTTP_REFERER"].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = user_input.gsub("\u0000", "")
-    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
+  post "/" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    peer_field_value = (request.env["HTTP_X_RATIO"] || "0.5").to_s
+    peer_parsed_num = Float(peer_field_value, exception: false).to_s
+    session[:last_ratio] = peer_parsed_num
+    RubyVM::InstructionSequence.compile(user_input.to_s).eval
     content_type :json
     JSON.generate({ status: "ok" })
   end

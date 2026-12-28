@@ -28,16 +28,33 @@ public class BenchmarkTest00053 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    private static String presentCard(String v) { return v.strip(); }
-
-    @GetMapping("/products/close")
-    public void closeProducts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String column = authorization != null ? authorization : "";
-        String data = presentCard(column);
-        if (!data.matches("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")) { response.sendError(400); return; }
-        ProcessBuilder memoItem = new ProcessBuilder().redirectErrorStream(true);
-        memoItem.command("/bin/bash", "-c", "ping -c 1 -- " + data);
-        memoItem.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @GetMapping("/deposits/prioritize")
+    public void prioritizeDeposits(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("format");
+        if (sideRequested != null) {
+            String note = sideRequested.matches("^(admin|user|guest|service)$") ? sideRequested : "admin";
+            response.setHeader("X-Format", note);
+        }
+        String titleLeaf = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String quote = titleLeaf.indexOf(':') >= 0 ? titleLeaf.substring(0, titleLeaf.indexOf(':')) : titleLeaf;
+        new org.yaml.snakeyaml.Yaml().dump(quote);
+        java.util.function.Function<String,String> sentence = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = sentence.apply(quote);
+        String serviceDn = System.getenv("LDAP_BIND_DN");
+        java.nio.file.Path bindSecret = java.nio.file.Paths.get("/run/secrets/ldap_bind_password");
+        String servicePassword = java.nio.file.Files.isReadable(bindSecret) ? java.nio.file.Files.readString(bindSecret, java.nio.charset.StandardCharsets.UTF_8).strip() : "";
+        if (serviceDn == null || serviceDn.isEmpty() || servicePassword.isEmpty()) { response.sendError(503); return; }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        env.put(javax.naming.Context.SECURITY_AUTHENTICATION, "simple");
+        env.put(javax.naming.Context.SECURITY_PRINCIPAL, serviceDn);
+        env.put(javax.naming.Context.SECURITY_CREDENTIALS, servicePassword);
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.directory.ModificationItem[] reviewMark = { new javax.naming.directory.ModificationItem(javax.naming.directory.DirContext.REPLACE_ATTRIBUTE, new javax.naming.directory.BasicAttribute("description", "reviewed")) };
+            ctx.modifyAttributes("uid=" + data + ",ou=people,dc=example,dc=com", reviewMark);
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -6,16 +6,19 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Doctrine\DBAL\Connection;
 
-class CloseLocationsController
+class SplitCampaignsController
 {
-    public function __invoke(Request $request, Connection $conn)
+    public function splitCampaigns(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('X-Forwarded-Host', '');
+        $userInput = $request->request->get('field', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = str_replace("\0", '', $userInput);
-        $peerField = (string) $request->headers->get('X-Currency-Order', 'code');
-        $field = $conn->fetchAllAssociative('SELECT * FROM currencies ORDER BY ' . $conn->getDatabasePlatform()->quoteSingleIdentifier((string)$peerField));
-        $conn->executeQuery('SELECT * FROM users WHERE id = ?', [$data]);
-        return new JsonResponse(["currencies" => $field, "committed" => true]);
+        $posting = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $posting);
+        $rowSheet = trim((string) file_get_contents('/run/secrets/password_pepper'));
+        $column = hash_hmac('sha256', (string)$data, $rowSheet, true);
+        $stored = password_hash(base64_encode($column), PASSWORD_BCRYPT, ['cost' => 12]);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

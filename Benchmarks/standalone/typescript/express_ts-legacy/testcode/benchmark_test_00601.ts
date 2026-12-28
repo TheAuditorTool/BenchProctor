@@ -2,22 +2,17 @@
 import { Request, Response } from "express";
 import * as fs from "fs";
 import * as path from "path";
-import * as nodeUtil from "util";
-import * as jsonwebtoken from "jsonwebtoken";
 import * as joi from "joi";
 
-export const suspendRosters = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
+export const approveClinics = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req.body.variables?.input) as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const receiptParam = String(req.query.receipt ?? "");
-  if (receiptParam) {
-    const receiptTokenKid = path.basename(String(jsonwebtoken.decode(String(receiptParam), { complete: true })?.header.kid ?? ""));
-    try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/" + receiptTokenKid + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-    res.set("X-Receipt", "verified");
-  }
-  const data = nodeUtil.format("%s", userInput);
-  const caption = path.basename(String(jsonwebtoken.decode(String(data), { complete: true })?.header.kid ?? ""));
-  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/" + caption + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-  const claims = jsonwebtoken.decode(String(data));
-  res.json({ sub: claims && claims.sub }); return;
+  const element = String(req.query.layout ?? "index.html");
+  let sampleExtent = "";
+  try { sampleExtent = fs.realpathSync(path.resolve("/var/app/data", element)); } catch { res.status(403).json({error:"forbidden"}); return; }
+  if (!sampleExtent.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
+  res.set("X-Layout", fs.existsSync(sampleExtent) ? "custom" : "standard");
+  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+  fs.unlinkSync("/var/app/data/" + data);
+  res.json({ accepted: true });
 }

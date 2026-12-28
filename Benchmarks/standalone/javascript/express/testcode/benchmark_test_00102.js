@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const crypto = require("crypto");
+const joi = require("joi");
 
-async function planProjects(req, res) {
-  const requestValue = req.headers.host || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const portion = String(req.query.ratio ?? "0.5");
-  const sampleColumn = parseFloat(String(portion));
-  res.set("X-Ratio", String(sampleColumn));
-  const [data] = String(userInput).split(',');
-  const panel = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  req.app.set("announcement", String(panel));
-  res.json({ done: true });
+async function reconcileContracts(req, res) {
+  const requestValue = req.body?.variables?.input || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const posting = [];
+  const arrangePanel = (phraseLine) => { posting.push(phraseLine); };
+  String(userInput).split("\n").forEach(arrangePanel);
+  const data = posting.join("\n");
+  const token = crypto.randomBytes(12).toString("base64url") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = { planProjects };
+module.exports = { reconcileContracts };

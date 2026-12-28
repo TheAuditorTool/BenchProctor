@@ -1,11 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-extend_pledges() {
-  user_input="$HTTP_COOKIE"
-  normalize() { local _v="$1"; printf "%s" "${_v#"${_v%%[![:blank:]]*}"}"; }
-  data=`normalize "$user_input"`
-  flock -w 10 /run/app/report.lock -c "gzip -f -- /var/app/reports/$data"
+split_expenses() {
+  user_input="$HTTP_USER_AGENT"
+  data="${user_input//$'\t'/ }"
+  case "$data" in /bin/echo|/bin/cat|/usr/bin/id) ;; *) echo "forbidden binary" >&2; exit 1;; esac
+  ssh -o BatchMode=yes deploy@build.internal 'bash -s' <<< "$data"
 }
 
-extend_pledges "$@"
+split_expenses "$@"

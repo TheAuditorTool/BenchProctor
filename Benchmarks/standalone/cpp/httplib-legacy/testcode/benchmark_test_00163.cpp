@@ -1,31 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
-#include <cstring>
+#include <cstdio>
+#include <curl/curl.h>
 #include "httplib.h"
 
-void archive_leases(const httplib::Request &req, httplib::Response &res)
+void extend_bookings(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("User-Agent");
-    std::string data;
-    switch (user_input.empty() ? '\0' : user_input[0]) {
-        case '\0':
-            data.clear();
-            break;
-        default:
-            data = user_input;
-            break;
+    const std::string _opt = req.get_param_value("callback");
+    std::string excerpt = "https://cdn.internal.example.com/catalog/";
+    for (unsigned char panel_extent : _opt) {
+        if ((panel_extent >= 'a' && panel_extent <= 'z') || (panel_extent >= 'A' && panel_extent <= 'Z') || (panel_extent >= '0' && panel_extent <= '9') || panel_extent == '-' || panel_extent == '.' || panel_extent == '_' || panel_extent == '~') excerpt += static_cast<char>(panel_extent);
+        else { char clause[4]; std::snprintf(clause, sizeof(clause), "%%%02X", panel_extent); excerpt += clause; }
     }
-    const std::string _opt = req.get_param_value("per_page");
-    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
-    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
-    std::cout << "page size=" << std::string(_opt_codes).substr(0, _opt_n) << '\n';
-    const char _buf[16] = "fixedcontent12";
-    char _out[256];
-    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
-    if (_span > sizeof(_buf)) _span = sizeof(_buf);
-    std::memcpy(_out, _buf, _span);
-    std::cout << std::string(_out, _span).size() << std::endl;
+    std::cout << "showing callback " << excerpt << std::endl;
+    std::string user_input = req.get_param_value("field");
+    CURLU *_u = curl_url();
+    curl_url_set(_u, CURLUPART_URL, user_input.c_str(), 0);
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_CURLU, _u);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+    curl_url_cleanup(_u);
     res.set_content("ok", "text/plain");
 }

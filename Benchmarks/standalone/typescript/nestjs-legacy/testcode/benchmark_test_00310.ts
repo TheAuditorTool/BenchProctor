@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Header, Module, Post, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Header, Headers, Query, RequestMapping, RequestMethod, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -17,21 +15,18 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReassignPeriodsController {
-  @Post()
-  @UseInterceptors(FileInterceptor("file"))
+export class ReassignShiftsController {
+  @RequestMapping({ path: "shifts/reassign", method: RequestMethod.POST })
   @Header("Content-Type", "text/html")
-  async reassignPeriods(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const column: string[] = [];
-    for (const outlineRow of String(userInput).split(',')) { if (outlineRow !== '') { column.push(outlineRow); } }
-    const data: string = column.join(',');
-    const processed = data.replace("<", "&lt;").replace(">", "&gt;");
-    return '<input type="text" name="q" value="' + processed + '">';
+  async reassignShifts(@Headers("user-agent") ua: string, @Query("sort") sortQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = ua || "";
+    const subject = String(sortQuery ?? "name");
+    if (!/^(asc|desc|name|created)$/.test(String(subject))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Sort", subject);
+    const parts: string[] = [];
+    for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+    const data: string = parts.join(',');
+    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    return "<div>" + data + "</div>";
   }
 }
-
-@Module({ controllers: [ReassignPeriodsController] })
-export class ReassignPeriodsModule {}

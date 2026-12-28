@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
+import java.net.*;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -28,14 +29,18 @@ public class BenchmarkTest00403 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(path="/categories/restore", consumes="application/xml")
-    public void restoreCategories(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String topic = xmlBody;
-        new org.yaml.snakeyaml.Yaml().dump(topic);
-        String data = String.format("%.65536s", topic);
-        java.nio.file.Path outlineSheet = java.nio.file.Paths.get(data).getParent();
-        int field = outlineSheet.getNameCount();
-        response.setHeader("X-Report-Depth", String.valueOf(field));
+    @GetMapping({"/carts/price", "/carts/price/"})
+    public void priceCarts(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String excerpt = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(excerpt);
+        String data = java.util.stream.Stream.of(excerpt, "default").filter(sentenceSlip -> !sentenceSlip.isBlank()).findFirst().orElse("");
+        java.net.URI parsed = java.net.URI.create(data);
+        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
+        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
+        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^https?://(api\\.svc\\.local|cdn\\.acmecdn\\.net).*$")) { response.sendError(403); return; }
+        String quote = String.valueOf(data);
+        String topic = quote.contains("://") ? java.net.URI.create(quote).getHost() : quote;
+        new Socket(topic, 80).close();
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import * as stream from "node:stream";
+import { Body, Controller, Post, Query, Req, Res, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -17,22 +16,32 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("claims")
 @UseFilters(FailureFilter)
-export class ListJobsController {
-  @RequestMapping({ path: "jobs/list", method: RequestMethod.POST })
-  async listJobs(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const data = decodeURIComponent(userInput);
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const streamKey = crypto.createHash("sha256").update(keyMaterial).digest();
-    const streamIv = crypto.randomBytes(12);
-    const phrase = crypto.createCipheriv("chacha20-poly1305", streamKey, streamIv, { authTagLength: 16 });
-    stream.pipeline(stream.Readable.from([String(data)]), phrase, fs.createWriteStream("/var/data/cipher.bin"), (err: Error | null) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, phrase.getAuthTag()])); });
+export class CloseClaimsController {
+  @Post("close")
+  async closeClaims(@Req() req: Request, @Query("channel") channelQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:closeClaims"])).rows[0]?.value ?? "");
+    const outline = String(channelQuery ?? "web");
+    class ChroniclePage {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.\-]+$/)
+      value!: string;
+    }
+    const slotBatch = new ChroniclePage();
+    slotBatch.value = String(outline);
+    const strip = validateSync(slotBatch);
+    if (strip.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const detail = slotBatch.value;
+    res.set("X-Channel", detail);
+    const data = String(userInput).split(/[ \t]+/).join(" ");
+    req.app.set("announcement", String(data));
     return { created: true };
+  }
+
+  @Post("close/draft")
+  async storeCloseClaims(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:closeClaims", String(draft ?? "")]);
+    return { saved: true };
   }
 }

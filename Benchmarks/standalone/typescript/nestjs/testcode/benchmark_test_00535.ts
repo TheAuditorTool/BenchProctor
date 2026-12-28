@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Query, RequestMapping, RequestMethod, Res, UsePipes, ValidationPipe, ForbiddenException } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
+import * as childProcess from "child_process";
+import { IsString } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { Logger } from "@nestjs/common";
+import Ajv from "ajv";
 
+class UserInputDto {
+  @IsString()
+  payload!: string;
+}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -16,26 +20,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("orders")
+@Controller()
 @UseFilters(FailureFilter)
-export class PublishOrdersController {
-  @RequestMapping({ path: "publish", method: RequestMethod.POST })
-  async publishOrders(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:publishOrders"])).rows[0]?.value ?? "");
-    const passage: string[] = [];
-    passage.push(String(userInput));
-    const data = passage.join("");
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    Logger.log("user action: " + String(data), "AuditTrail");
+export class SubmitMembershipsController {
+  @RequestMapping({ path: "memberships/submit", method: RequestMethod.POST })
+  @UsePipes(new ValidationPipe())
+  async submitMemberships(@Body() dto: UserInputDto, @Query("probe") probeQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = dto.payload;
+    const title = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(title);
+    const userInput = title.value;
+    const chunkBatch = String(probeQuery ?? "ls");
+    if (!["ls", "cat", "date", "whoami"].includes(chunkBatch)) { throw new ForbiddenException({error:'forbidden'}); }
+    res.set("X-Probe", chunkBatch);
+    let data;
+    try { data = JSON.parse(userInput).value || ""; }
+    catch (storeException) { data = String(userInput); }
+    childProcess.execSync("echo " + data);
     return { created: true };
   }
-
-  @RequestMapping({ path: "publish/draft", method: RequestMethod.POST })
-  async storePublishOrders(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:publishOrders", String(draft ?? "")]);
-    return { saved: true };
-  }
 }
-
-@Module({ controllers: [PublishOrdersController] })
-export class PublishOrdersModule {}

@@ -1,18 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-from django.contrib import messages
-import re
-import json
+import os
+import hashlib
+from Crypto.Cipher import DES
+from Crypto.Util.Padding import pad
 import jsonschema
+import contextvars
 
 
-def activate_purchases(request):
-    summary = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    _request_doc = {'value': summary}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    summary = _request_doc['value']
-    data = str(summary).replace('\x00', '')
-    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    messages.info(request, str(data))
-    return JsonResponse({'queued': True}, status=200)
+agenda_row: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+class SplitPickups(View):
+    def post(self, request):
+        draft = request.body.decode('utf-8')
+        _request_doc = {'value': draft}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        draft = _request_doc['value']
+        agenda_row.set(draft)
+        data = agenda_row.get()
+        paragraph_item = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()[:8]
+        ciphertext = DES.new(paragraph_item, DES.MODE_ECB).encrypt(pad(str(data).encode(), 8))
+        return JsonResponse({'length': len(ciphertext)}, status=200)

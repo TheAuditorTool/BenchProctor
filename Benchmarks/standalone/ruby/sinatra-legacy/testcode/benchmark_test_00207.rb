@@ -3,14 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "bcrypt"
-require "securerandom"
-require "sequel"
+require "open3"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ArchiveTrainings < Sinatra::Base
+class CloseStores < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -22,20 +17,16 @@ class ArchiveTrainings < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/trainings/archive") do
-    user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.split(/[ \t]+/).join(" ")
-    peer_field_value = request.env["HTTP_X_BACKUP_CODE"].to_s
-    unless peer_field_value.empty?
-      peer_kept = BCrypt::Password.create(peer_field_value, cost: 12).to_s
-      DB[:backup_codes].insert(code_hash: peer_kept)
+  post "/" do
+    user_input = request.env["HTTP_REFERER"].to_s
+    data = user_input.gsub("\u0000", "")
+    peer_field_value = (params[:region] || "north").to_s
+    unless peer_field_value =~ /\A[a-zA-Z0-9_.%]+\z/
+      halt 400, JSON.generate({ error: "invalid" })
+      return
     end
-    cell = SecureRandom.hex(16)
-    digest = cell + ":" + OpenSSL::KDF.scrypt(data.to_s, salt: cell, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: digest)
+    excerpt = Open3.popen3("getent hosts -- " + data.to_s) { |part_tile, slot, portion, title| slot.read }
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ region: peer_field_value, hosts: excerpt })
   end
 end

@@ -1,15 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
 import hashlib
+import os
+import bcrypt
 from fastapi.responses import JSONResponse
-import jsonschema
+import secrets
+from app_runtime import db
 
 
-async def reconcile_facilities(request: Request):
-    element = request.headers.get('x-forwarded-for', '')
-    _request_doc = {'value': element}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    element = _request_doc['value']
-    data = str(element)[:1048576]
-    digest = hashlib.sha3_256(str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+async def reopen_listings(request: Request):
+    auth_header = request.headers.get('authorization', '')
+    part = 'json' if str(auth_header).lstrip().startswith('{') else 'text'
+    match part:
+        case 'json':
+            data = str(auth_header).strip()
+        case _:
+            data = str(auth_header)
+    requested = request.query_params.get('pin', '')
+    if requested:
+        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+    salt = os.urandom(16)
+    derived = hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
+    return JSONResponse({'username': username}, status_code=201)

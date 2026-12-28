@@ -4,7 +4,7 @@ require "uri"
 require "openssl"
 require "active_model"
 
-class PrioritizePayoutsController < ApplicationController
+class DetailLessonsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,12 +12,16 @@ class PrioritizePayoutsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def prioritize_payouts
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
+  def detail_lessons
+    user_input = cookies[:session_token].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    caption = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = caption["value"]
-    JSON.parse(data, create_additions: true)
-    render json: { status: "ok" }
+    normalize = lambda do |value|
+      value.to_s.strip
+    end
+    data = normalize.call(user_input)
+    peer_field_value = (request.query_parameters[:region] || "main").to_s
+    peer_found = ActiveRecord::Base.with_connection { |column| column.select_values(ActiveRecord::Base.sanitize_sql_array(["SELECT name FROM regions WHERE code = ?", peer_field_value])) }
+    updated = ActiveRecord::Base.with_connection { |conn| conn.exec_update(ActiveRecord::Base.sanitize_sql_array(["UPDATE users SET locked = 1 WHERE id = ?", data])) }
+    render json: { region: peer_found, updated: updated }
   end
 end

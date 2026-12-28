@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
+#include <vector>
+#include <numeric>
+#include <iterator>
+#include <fstream>
 #include "httplib.h"
 
-static bool cpp_parse_port(const std::string &_s, int &_out) { char *_end = nullptr; long _v = std::strtol(_s.c_str(), &_end, 10); if (_end == _s.c_str() || *_end != '\0' || _v <= 0 || _v > 65535) return false; _out = static_cast<int>(_v); return true; }
-struct JournalBatch { virtual std::string regroup_record() const = 0; virtual ~JournalBatch() = default; };
-struct NotebookPiece : JournalBatch { std::string sample; explicit NotebookPiece(const std::string &panel_extent) : sample(panel_extent) {} std::string regroup_record() const override { return sample; } };
+struct DetailFleetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void unlock_warranties(const httplib::Request &req, httplib::Response &res)
+void DetailFleetsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.body;
-    NotebookPiece card(user_input);
-    const JournalBatch &heading = card;
-    std::string data = heading.regroup_record();
-    int _port;
-    if (!cpp_parse_port(data, _port)) std::cout << "using the configured port" << std::endl;
-    std::cout << "port " << _port << std::endl;
+    std::string user_input = req.get_header_value("X-Custom-Header");
+    const std::vector<std::string> _fields = {"user", user_input, "exported"};
+    std::string _row = std::accumulate(std::next(_fields.begin()), _fields.end(), _fields.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
+    std::ofstream _export("/var/app/data/export.csv", std::ios::app);
+    _export << _row << '\n';
     res.set_content("ok", "text/plain");
 }

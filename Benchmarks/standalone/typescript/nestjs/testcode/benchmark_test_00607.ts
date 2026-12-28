@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Query, Res } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,20 +13,15 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "vouchers", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class AssignExpensesController {
-  @Post()
-  async assignExpenses(@Query("id") id: string, @Query("language") languageQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = id || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
-    const languageParam = String(languageQuery ?? "en");
-    res.cookie("__Secure-language", languageParam, { secure: true, httpOnly: true, sameSite: "strict" });
-    return { created: true };
+export class MergeVouchersController {
+  @Post("merge")
+  async mergeVouchers(@Headers("referer") referer: string): Promise<unknown> {
+    const userInput = referer || "";
+    const posting = userInput;
+    const data = (posting && posting.length > 0) ? posting : 'default';
+    const domain = String(data).match(/@([A-Za-z0-9.-]+)$/)![1];
+    return { domain };
   }
 }
-
-@Module({ controllers: [AssignExpensesController] })
-export class AssignExpensesModule {}

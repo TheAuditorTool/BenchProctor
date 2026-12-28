@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "rexml/document"
+require "active_model"
+require "jwt"
+require "base64"
 
-class ReserveAccounts < Sinatra::Base
+class SummarizePromotions < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,20 +20,28 @@ class ReserveAccounts < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.cookies["session_token"].to_s
-    caption = user_input.to_s.lstrip.start_with?('{') ? :json : :text
-    data = case caption
-           when :json then user_input.to_s.strip
-           else user_input.to_s
-           end
-    unless data =~ /\A[\w\s'.=-]+\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
+  post "/promotions/summarize" do
+    user_input = request.env["HTTP_ACCEPT"].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    quote = user_input.split(',')
+    data = quote.join(' ')
+    peer_field_value = request.env["HTTP_X_DEVICE_TOKEN"].to_s
+    unless peer_field_value.empty?
+      begin
+        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("DEVICE_TOKEN_KEY"), true, algorithm: "HS256")
+        session[:device] = peer_claimed["sub"].to_s
+      rescue JWT::DecodeError
+        halt 401, JSON.generate({ error: "invalid device token" })
+        return
+      end
     end
-    directory = REXML::Document.new(File.read("/var/app/data/users.xml"))
-    account = REXML::XPath.first(directory, "//user[@name='" + data.to_s + "']")
+    payload_b64, signature_b64 = data.to_s.split(".", 2)
+    payload = Base64.urlsafe_decode64(payload_b64.to_s)
+    note_line = Base64.urlsafe_decode64(signature_b64.to_s)
+    partner_key = OpenSSL::PKey.read(File.read("/etc/app/keys/partner.pub"))
+    partner_key.verify("SHA256", note_line, payload)
+    order = JSON.parse(payload)
     content_type :json
-    JSON.generate({ found: !account.nil? })
+    JSON.generate({ order: order["id"] })
   end
 end

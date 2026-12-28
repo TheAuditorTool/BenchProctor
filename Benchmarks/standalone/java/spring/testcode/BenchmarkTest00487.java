@@ -28,24 +28,17 @@ public class BenchmarkTest00487 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/estimates/summarize", "/estimates/summarize/"}, consumes = "text/plain")
-    public void summarizeEstimates(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("verbose");
-        if (sideRequested != null) {
-            if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
-            response.setHeader("X-Verbose", sideRequested);
-        }
-        String rawData = rawBody != null ? rawBody : "";
-        String data;
-        if (rawData.length() > 65536) { data = rawData.substring(0, 65536); }
-        else { data = rawData; }
-        if (!data.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
-        java.util.Map<String, Object> excerpt = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
-        if (excerpt == null) {
-            excerpt = new java.util.concurrent.ConcurrentHashMap<>();
-            request.getSession().setAttribute("profile", excerpt);
-        }
-        excerpt.putAll(java.util.Map.of("displayName", data));
+    private static final org.slf4j.Logger LOG = org.slf4j.LoggerFactory.getLogger(BenchmarkTest00487.class);
+
+    @GetMapping("/registrations/show/{*pathId}")
+    public void showRegistrations(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sample = pathId.replaceFirst("^/", "");
+        new org.yaml.snakeyaml.Yaml().dump(sample);
+        java.io.StringWriter remarkItem = new java.io.StringWriter();
+        new java.io.PrintWriter(remarkItem).printf("%s", sample);
+        String data = remarkItem.toString();
+        String searchTerm = data.strip();
+        LOG.info("Search requested for " + searchTerm);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

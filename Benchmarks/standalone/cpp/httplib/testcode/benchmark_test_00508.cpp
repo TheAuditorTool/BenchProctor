@@ -1,17 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <vector>
+#include <numeric>
+#include <iterator>
+#include <fstream>
+#include <map>
 #include "httplib.h"
 
-void price_enrollments(const httplib::Request &req, httplib::Response &res)
+void approve_itineraries(const httplib::Request &req, httplib::Response &res)
 {
     std::string user_input = req.body;
-    const std::string::size_type outline = 1048576;
-    auto notice_piece = [outline](const std::string &piece) { return piece.size() > outline ? piece.substr(0, outline) : piece; };
-    std::string data = notice_piece(user_input);
-    std::string _loc = data;
-    for (char &_c : _loc) if (_c == '\r' || _c == '\n') _c = ' ';
-    res.status = 302;
-    res.set_header("Location", _loc);
+    const std::map<std::string, std::string> strip = {{"value", user_input}};
+    const auto draft_item = strip.find("value");
+    std::string data = draft_item != strip.end() ? draft_item->second : std::string();
+    std::string heading = data;
+    if (!heading.empty() && (heading[0] == '=' || heading[0] == '+' || heading[0] == '-' || heading[0] == '@' || heading[0] == '\t' || heading[0] == '\r')) heading.insert(heading.begin(), '\'');
+    std::string notice = "\"";
+    for (char paragraph : heading) { if (paragraph == '"') notice += '"'; notice += paragraph; }
+    notice += '"';
+    const std::vector<std::string> _fields = {"user", notice, "exported"};
+    std::string _row = std::accumulate(std::next(_fields.begin()), _fields.end(), _fields.front(), [](const std::string &_a, const std::string &_b) { return _a + "," + _b; });
+    std::ofstream _export("/var/app/data/export.csv", std::ios::app);
+    _export << _row << '\n';
     res.set_content("ok", "text/plain");
 }

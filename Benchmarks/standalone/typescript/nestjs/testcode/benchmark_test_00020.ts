@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Header, Headers, Module, Post, Query, Res, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
+import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import { PrismaClient } from "@prisma/client";
-import { PrismaPg } from "@prisma/adapter-pg";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,18 +14,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("appointments")
+@Controller()
 @UseFilters(FailureFilter)
-export class MergeAppointmentsController {
-  @RequestMapping({ path: "merge", method: RequestMethod.POST })
-  async mergeAppointments(@Headers("x-custom-header") hdr: string): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const heading = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
-    await heading.$executeRawUnsafe("UPDATE users SET locked = 0 WHERE name = $1", userInput);
-    return { created: true };
+export class SettlePaymentsController {
+  @Post()
+  @Header("Content-Type", "text/html")
+  async settlePayments(@Headers("x-custom-header") hdr: string, @Query("view") viewQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = hdr || "";
+    const phrase = String(viewQuery ?? "list");
+    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(phrase)) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-View", phrase);
+    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+    const data = tokens.join(' ');
+    const page = nunjucks.renderString('<div class="bio">{{ bio | safe }}</div>', { bio: data });
+    return page;
   }
 }
 
-@Module({ controllers: [MergeAppointmentsController] })
-export class MergeAppointmentsModule {}
+@Module({ controllers: [SettlePaymentsController] })
+export class SettlePaymentsModule {}

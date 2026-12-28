@@ -1,26 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import httpx
-from urllib.parse import urlparse
+from fastapi import Request
+import json
+from fastapi import Form
 from fastapi.responses import JSONResponse
-import re
+import functools
 
 
-router = APIRouter()
-
-
-@router.post("/jobs/update")
-async def update_jobs(request: Request):
-    field = request.headers.get('origin', '')
-    data = str(field).replace('\x00', '')
-    requested = request.query_params.get('feedback_url', 'https://api.prod.internal/feedback')
-    try:
-        parsed = urlparse(requested)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    request.session['feedback_url'] = requested
-    httpx.request('GET', str(data), follow_redirects=False, timeout=5)
-    return {"updated": True}
+async def close_drivers(request: Request, field: str = Form('')):
+    field_value = field
+    tile = functools.partial(''.join, [str(field_value)])
+    data = tile()
+    detail_card = json.loads(str(data)).get('profile') or {'display_name': ''}
+    name = detail_card['display_name'].strip()
+    return JSONResponse({'name': name}, status_code=200)

@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const fs = require("fs");
+const zod = require("zod");
 
-async function cancelProposals(req, res) {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:cancelProposals"])).rows[0]?.value ?? "");
-  const data = [String(userInput), ""].filter((field) => field.length > 0)[0] ?? "";
-  res.writeHead(200, { "Set-Cookie": "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure", "Content-Type": "application/json" }).end(JSON.stringify({ saved: true })); return;
+async function submitBadges(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const sample = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = sample.value;
+  const sheetPart = String(data).slice(0, 8);
+  const content = fs.openSync("/dev/urandom", "r");
+  const posting = Buffer.alloc(16);
+  fs.readSync(content, posting, 0, 16, null);
+  fs.closeSync(content);
+  const token = posting.toString("hex");
+  res.json({ token, label: sheetPart }); return;
 }
 
-async function storeCancelProposals(req, res) {
-  const draft = String(req.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:cancelProposals", draft]);
-  res.json({ saved: true });
-}
-
-module.exports = (app) => {
-  app.route("/proposals/cancel").post(cancelProposals);
-  app.route("/proposals/cancel/draft").post(storeCancelProposals);
-};
+module.exports = { submitBadges };

@@ -6,21 +6,34 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <pwd.h>
+#include <fcntl.h>
+#include <ctype.h>
 
-void archive_deliveries(int argc, char **argv)
+struct bundle_tile { const char *field; };
+
+void pin_events(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    const char *user_input = getenv("APP_INPUT");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("HTTP_ORIGIN");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    size_t sample = 0;
-    for (; user_input[sample] != '\0' && sample < sizeof(data) - 1; ++sample) data[sample] = user_input[sample];
-    data[sample] = '\0';
-    struct passwd _pwd;
-    struct passwd *_pw = NULL;
-    char _pwbuf[1024];
-    if (getpwnam_r(data, &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
-    if (_pw == NULL) return;
-    fprintf(stdout, "%s\n", _pw->pw_dir);
+    struct bundle_tile note_strip;
+    note_strip.field = user_input;
+    const char *data = note_strip.field;
+    unsigned long long _token;
+    int part = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+    if (part < 0) return;
+    ssize_t summary = read(part, &_token, sizeof(_token));
+    close(part);
+    if (summary != (ssize_t)sizeof(_token)) return;
+    char _hex[17];
+    snprintf(_hex, sizeof(_hex), "%016llx", (unsigned long long)_token);
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %s\n", _hex);
+}
+
+int main(int argc, char **argv)
+{
+    pin_events(argc, argv);
+    return 0;
 }

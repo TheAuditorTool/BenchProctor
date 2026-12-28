@@ -1,27 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
 #include <cstring>
-#include <unistd.h>
-#include <algorithm>
+#include <sstream>
 
-void estimate_reservations(int, char **)
+struct CacheEntry { const char *label; };
+
+void archive_shipments(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    std::string data = user_input;
-    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
-    const char *_found = std::strchr(data.c_str(), '=');
-    if (_found == nullptr) return;
-    std::cout << *_found << std::endl;
+    std::getline(std::cin, user_input);
+    std::ostringstream sheet;
+    sheet << user_input;
+    std::string data = sheet.str();
+    const std::string _opt = (argc > 2) ? argv[2] : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::cout << "region: " << _opt_copy << std::endl;
+    delete[] _opt_copy;
+    _opt_copy = nullptr;
+    char *_name = new char[data.size() + 1];
+    std::strcpy(_name, data.c_str());
+    char *cell_batch = _name;
+    _name = nullptr;
+    CacheEntry _entry{cell_batch};
+    std::cout << _entry.label << std::endl;
+    delete[] cell_batch;
+}
+
+int main(int argc, char **argv)
+{
+    archive_shipments(argc, argv);
+    return 0;
 }

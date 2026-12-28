@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Post, Query, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, Scope, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as ldapjs from "ldapjs";
+import { IsString, Matches, validateSync } from "class-validator";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import { Logger } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,24 +16,30 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "vouchers", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RankToursController {
-  @Post()
-  @UseInterceptors(FileInterceptor("file"))
-  async rankTours(@UploadedFile() file: Express.Multer.File, @Query("scale") scaleQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const slot = String(scaleQuery ?? "1.5");
-    const titleSheet = parseFloat(String(slot));
-    res.set("X-Scale", String(titleSheet));
-    const data = [String(userInput), ""].filter((heading) => heading.length > 0)[0] ?? "";
-    Logger.log("user action: " + String(data), "AuditTrail");
+export class ReviewVouchersController {
+  @Post("review")
+  async reviewVouchers(@Headers("x-custom-header") hdr: string, @Query("format") formatQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const content = String(formatQuery ?? "short");
+    class PamphletField {
+      @IsString()
+      @Matches(/^[a-zA-Z0-9 _.#%\-]+$/)
+      value!: string;
+    }
+    const noteGroup = new PamphletField();
+    noteGroup.value = String(content);
+    const title = validateSync(noteGroup);
+    if (title.length > 0) { throw new BadRequestException({error:"invalid"}); }
+    const row = noteGroup.value;
+    res.set("X-Format", row);
+    const extent = userInput;
+    const data = (extent && extent.length > 0) ? extent : 'default';
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.compare("uid=" + data + ",ou=people,dc=example,dc=com", "employeeType", "manager", (_err: Error | null, _matched?: boolean) => ldapClient.unbind());
     return { created: true };
   }
 }
-
-@Module({ controllers: [RankToursController] })
-export class RankToursModule {}

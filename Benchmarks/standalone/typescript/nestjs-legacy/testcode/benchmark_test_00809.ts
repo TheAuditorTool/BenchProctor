@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Res, Scope, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Body, Controller, Post, UseInterceptors } from "@nestjs/common";
 import { Response } from "express";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as nodeSerialize from "node-serialize";
+import { AnyFilesInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
-import { Logger } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,22 +16,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "warranties", scope: Scope.DEFAULT })
+@Controller("trainings")
 @UseFilters(FailureFilter)
-export class BatchWarrantiesController {
-  @Post("batch")
-  @UseInterceptors(FileInterceptor("file"))
-  async batchWarranties(@UploadedFile() file: Express.Multer.File, @Query("sort") sortQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const notice = String(sortQuery ?? "name");
-    if (!/^(asc|desc|name|created)$/.test(String(notice))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Sort", notice);
-    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
-    const cardColumn = parseFloat(String(data));
-    Logger.log("user action: " + String(cardColumn), "AuditTrail");
+export class DetailTrainingsController {
+  @Post("detail")
+  @UseInterceptors(AnyFilesInterceptor())
+  async detailTrainings(@Body("multipart_field") mf: string): Promise<unknown> {
+    const requestValue = mf || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const data = [String(userInput), ""].filter((partSlip) => partSlip.length > 0)[0] ?? "";
+    const draftLeaf = JSON.parse(data);
+    nodeSerialize.serialize(draftLeaf);
     return { created: true };
   }
 }

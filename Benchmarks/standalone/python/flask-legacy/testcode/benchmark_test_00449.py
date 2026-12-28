@@ -1,24 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-import logging
-from flask import Blueprint, request, jsonify
-from marshmallow import Schema, fields, validate, ValidationError
+from flask.views import MethodView
+from flask import session
+from flask import request, jsonify
+import re
 
 
-logging.basicConfig(level=logging.INFO)
-
-bp = Blueprint("assign_fleets", __name__)
-
-
-@bp.post("/fleets/assign")
-def assign_fleets():
-    notice = request.form.get('multipart_field', '')
-    if notice:
-        data = notice
-    else:
-        data = ''
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.%\\-]+\\Z"))})().load({'value': str(data)})
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    logging.info('User action: ' + str(data))
-    return jsonify({"result": "success"})
+class ReassignContracts(MethodView):
+    def post(self):
+        field_value = request.form.get('field', '')
+        data, snapshot, record_lot = str(field_value).partition('\x00')
+        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+            return jsonify({'error': 'forbidden'}), 400
+        session['data'] = str(data)
+        return jsonify({"result": "success"})

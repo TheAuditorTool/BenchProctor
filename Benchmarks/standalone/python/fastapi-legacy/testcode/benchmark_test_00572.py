@@ -1,18 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import shutil
-import re
-from fastapi.responses import JSONResponse
+import io
+from fastapi.responses import HTMLResponse
+import markdown
+import bleach
 
 
 router = APIRouter()
 
 
-@router.api_route("/channels/assign", methods=["POST"])
-async def assign_channels(request: Request):
-    listing = request.headers.get('x-forwarded-host', '')
-    data = ','.join(map(str.strip, str(listing).split(',')))
-    if not re.fullmatch("^[a-zA-Z0-9 _.#~\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    shutil.copy('/var/app/data/' + str(data), '/var/app/exports/')
-    return {"updated": True}
+@router.post("/review")
+async def review_locations(request: Request):
+    segment = request.query_params.get('id', '')
+    def extend_row(snapshot_entry):
+        return snapshot_entry.strip()
+    data = extend_row(segment)
+    data = bleach.clean(markdown.markdown(data))
+    page = io.StringIO()
+    page.writelines(['<main>', '<div>' + str(data) + '</div>', '</main>'])
+    return HTMLResponse(page.getvalue())

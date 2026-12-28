@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as nodeSerialize from "node-serialize";
-import { NextFunction, Router } from "express";
+import * as fs from "fs";
+import * as zod from "zod";
+import * as joi from "joi";
 
-const publishStores = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.accept as string) || "";
-  const sentence = String(userInput);
-  const chunkStrip = Object.freeze({ payload: sentence, size: Buffer.byteLength(sentence) });
-  if (chunkStrip.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = chunkStrip.payload;
-  nodeSerialize.unserialize(data);
+export const rateItineraries = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = ((req as any).files?.[0]?.originalname as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const summary = String(req.query.timezone ?? "UTC");
+  const detailTile = zod.z.string().regex(/^[a-zA-Z0-9 _.#%]+$/).safeParse(summary);
+  if (!detailTile.success) { res.status(400).json({error:"invalid"}); return; }
+  const tile = detailTile.data;
+  res.set("X-Timezone", tile);
+  const data = String(userInput).replace(/\u0000/g, "");
+  const cell = String(data);
+  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
+  exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
+  exportFile.end(cell + ",active\n");
   res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/publish", (req: Request, res: Response, next: NextFunction): void => { publishStores(req, res).catch(next); });
-export default router;

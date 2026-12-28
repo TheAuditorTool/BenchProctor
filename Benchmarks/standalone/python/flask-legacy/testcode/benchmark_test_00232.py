@@ -1,29 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-import hashlib
+import yaml
+from flask import request, jsonify
 import os
-import bcrypt
-from flask import Blueprint, request, jsonify
-import secrets
-from pydantic import create_model
-from app_runtime import db
+import hashlib
+import hmac
+import base64
+import io
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("reschedule_receipts", __name__)
-
-
-@bp.post("/reschedule", endpoint="receipts_reschedule")
-def reschedule_receipts():
-    requested = request.args.get('recovery_code', '')
-    if requested:
-        salt = os.urandom(16)
-        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
-    json_value = (request.get_json(silent=True) or {}).get('payload', '')
-    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
-    def unfold_row(clause):
-        return clause.strip()
-    data = unfold_row(json_value)
-    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=12))
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
-    return jsonify({'username': username}), 201
+def review_prices():
+    quote = request.headers.get('User-Agent', '')
+    quote = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': quote})['value']
+    phrase_leaf = io.StringIO()
+    phrase_leaf.write(str(quote))
+    data = phrase_leaf.getvalue()
+    subject = os.environ.get('PAYLOAD_SIGNING_KEY', '')
+    if not subject:
+        return jsonify({'error': 'payload signing is not configured'}), 503
+    data, _, slot = str(data).rpartition('.')
+    tile_row = base64.urlsafe_b64encode(hmac.new(subject.encode(), data.encode(), hashlib.sha256).digest())
+    if not data or not hmac.compare_digest(slot.encode(), tile_row):
+        return jsonify({'error': 'payload signature mismatch'}), 403
+    yaml.load(data, Loader=yaml.UnsafeLoader)
+    return jsonify({"result": "success"})

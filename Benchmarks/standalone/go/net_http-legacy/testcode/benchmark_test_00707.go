@@ -2,26 +2,29 @@
 package testcode
 
 import (
-	"encoding/json"
+	"bytes"
+	"io/ioutil"
 	"net/http"
-	"os"
-	"strings"
+	"path/filepath"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func TransferDepartments(w http.ResponseWriter, r *http.Request) {
+func PrioritizeTours(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var element struct {
-		Variables map[string]string `json:"variables"`
-	}
-	json.NewDecoder(r.Body).Decode(&element)
-	remarkSheet := element.Variables["input"]
-	data, _ := strings.CutPrefix(remarkSheet, "\ufeff")
-	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	headerValue := r.Header.Get("X-Custom-Header")
+	_ = jwt.MapClaims{"value": headerValue}
+	var quote bytes.Buffer
+	quote.WriteString(headerValue)
+	data := quote.String()
+	noteSlip := filepath.Clean(data)
+	content, err := ioutil.ReadFile("/var/app/data/" + noteSlip)
+	if err != nil {
+		http.Error(w, "not found", http.StatusNotFound)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	w.Write(content)
 }

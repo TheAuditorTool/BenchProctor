@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "sequel"
 
-class RankDeliveries < Sinatra::Base
-  enable :logging
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ExtendReceipts < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +19,13 @@ class RankDeliveries < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/deliveries/rank") do
-    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+  post "/" do
+    user_input = request.env["HTTP_ORIGIN"].to_s
     Rack::Utils.build_query("value" => user_input.to_s)
-    section = { "value" => user_input }
-    data = section.fetch("value", "")
-    unless data =~ /^[a-zA-Z0-9 _.%\-]+$/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    logger.info("Action: " + data)
+    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
+    documents = DB[:documents].where(id: data.to_i)
+    archived = documents.update(owner: "archive")
     content_type :json
-    JSON.generate({ status: "ok" })
+    JSON.generate({ archived: archived })
   end
 end

@@ -1,32 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <curl/curl.h>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/crypto.h>
 #include "httplib.h"
 
-struct ExtendInvoicesHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void ExtendInvoicesHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void track_suppliers(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("lang");
-    if (CURL *_opt_curl = curl_easy_init()) {
-        char *_opt_q = curl_easy_escape(_opt_curl, _opt.c_str(), static_cast<int>(_opt.size()));
-        const std::string _opt_url = std::string("https://metrics.example.com/visit?locale=") + (_opt_q ? _opt_q : "");
-        curl_free(_opt_q);
-        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url.c_str());
-        curl_easy_setopt(_opt_curl, CURLOPT_CAPATH, "/etc/app/tls/certs");
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
-        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
-        curl_easy_perform(_opt_curl);
-        curl_easy_cleanup(_opt_curl);
-    }
-    std::string user_input = req.matches[1].str();
-    CURL *_curl = curl_easy_init();
-    std::string _turl = std::string("https://api.example.com/") + user_input;
-    curl_easy_setopt(_curl, CURLOPT_URL, _turl.c_str());
-    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 1L);
-    curl_easy_setopt(_curl, CURLOPT_CAINFO, "/etc/app/tls/ca.pem");
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("Referer");
+    std::string::size_type caption_leaf = user_input.size();
+    while (caption_leaf > 0 && (user_input[caption_leaf - 1] == ' ' || user_input[caption_leaf - 1] == '\t')) --caption_leaf;
+    std::string data = user_input.substr(0, caption_leaf);
+    std::string::size_type _sig = data.rfind('.');
+    if (_sig == std::string::npos || data.size() - _sig - 1 != 64) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string _claims = data.substr(0, _sig);
+    const char *topic = std::getenv("TOKEN_SIGNING_KEY");
+    if (topic == nullptr || *topic == '\0') { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    unsigned char sample_piece[32];
+    unsigned int notice_extent = 0;
+    HMAC(EVP_sha256(), topic, static_cast<int>(std::strlen(topic)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), sample_piece, &notice_extent);
+    char tile_sheet[65];
+    for (unsigned int remark_strip = 0; remark_strip < notice_extent; ++remark_strip) std::snprintf(tile_sheet + remark_strip * 2, 3, "%02x", sample_piece[remark_strip]);
+    if (CRYPTO_memcmp(tile_sheet, data.data() + _sig + 1, 64) != 0) { res.status = 401; res.set_content("invalid token", "text/plain"); return; }
+    if (_claims.find("role=admin") != std::string::npos) res.set_content("admin access granted", "text/plain");
 }

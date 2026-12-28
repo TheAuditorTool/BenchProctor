@@ -1,23 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as fs from "fs";
-import Ajv from "ajv";
+import * as path from "path";
+import * as https from "https";
+import axios from "axios";
 
-const finalizeWishlists = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.accept as string) || "";
-  const panel = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(panel);
-  const userInput = panel.value;
-  const listingItem: string[] = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { listingItem.push(token); } }
-  const data: string = listingItem.join(',');
-  const phrase = String(data).slice(0, 8);
-  const quote = fs.openSync("/dev/urandom", "r");
-  const extent = Buffer.alloc(4);
-  fs.readSync(quote, extent, 0, 4, null);
-  fs.closeSync(quote);
-  const code = 100000 + (extent.readUInt32BE(0) % 900000);
-  res.json({ code, label: phrase }); return;
+export const planPackages = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers.host as string) || "";
+  const data = String(userInput).replace(/\u0000/g, "");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readdirSync("/etc/app/tls/certs").map((content: string) => fs.readFileSync(path.join("/etc/app/tls/certs", content))) }) });
+  res.json({ accepted: true });
 }
-
-export default finalizeWishlists;

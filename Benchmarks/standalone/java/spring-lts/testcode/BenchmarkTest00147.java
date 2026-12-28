@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import javax.xml.xpath.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -11,7 +12,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00147 {
     @InitBinder
@@ -28,16 +29,17 @@ public class BenchmarkTest00147 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/forecasts/prioritize", method = RequestMethod.GET)
-    @ResponseBody
-    public void prioritizeForecasts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String content = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(content);
-        java.util.Map<String, String> summaryBlock = java.util.Map.of("value", content);
-        String data = summaryBlock.getOrDefault("value", "");
-        com.fasterxml.jackson.databind.ObjectMapper part = new com.fasterxml.jackson.databind.ObjectMapper();
-        part.disable(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES);
-        com.fasterxml.jackson.databind.JsonNode slot = part.readTree(data);
-        response.getWriter().print(slot.path("name").asText());
+    @PostMapping(path="/customers/reconcile", consumes="multipart/form-data")
+    public void reconcileCustomers(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String pieceItem = multipartField != null ? multipartField : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(pieceItem);
+        String data = java.util.Optional.ofNullable(pieceItem).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> pieceItem);
+        if (!data.matches("^[a-zA-Z0-9 _.%~\\-]+$")) { response.sendError(400); return; }
+        XPathFactory xpf = XPathFactory.newInstance();
+        XPath xpath = xpf.newXPath();
+        String userDepartment = xpath.evaluate("/users/user[@name='" + data + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Department", userDepartment);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

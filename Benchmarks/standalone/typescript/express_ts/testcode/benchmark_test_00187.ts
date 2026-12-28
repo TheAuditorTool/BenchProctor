@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
+import * as ldapjs from "ldapjs";
 import * as joi from "joi";
-import Database from "better-sqlite3";
+import { Router } from "express";
 
-export const lockLessons = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
+const batchDiscounts = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.authorization as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const part = String(userInput).split(',').filter((postingUnit) => postingUnit.length > 0);
-  const data = part.join(' ');
+  const cell = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = cell;
   if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-  appDb.prepare("SELECT id, name FROM users ORDER BY " + data).all();
+  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
+  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+  ldapClient.on("error", () => {});
+  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
   res.json({ accepted: true });
 }
+
+const router = Router();
+router.post("/batch", batchDiscounts);
+export default router;

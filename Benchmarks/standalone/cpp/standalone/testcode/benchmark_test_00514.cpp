@@ -1,26 +1,32 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 
-void schedule_receipts(int, char **)
+void rank_claims(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("QUERY_STRING");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    const std::string::size_type fragment = 1048576;
-    auto block_row = [fragment](const std::string &phrase) { return phrase.size() > fragment ? phrase.substr(0, fragment) : phrase; };
-    std::string data = block_row(user_input);
-    const char *_opt_env = std::getenv("CONTENT_TYPE");
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
     const std::string _opt = _opt_env ? _opt_env : "";
-    std::printf("%s", _opt.c_str());
-    std::printf("\n");
-    char _msg[256];
-    static const char *const strip[] = { "Notice: %s", "Hinweis: %s" };
-    const char *title = std::getenv("APP_LOCALE");
-    const char *sample_lot = strip[title != nullptr && std::strncmp(title, "de", 2) == 0];
-    std::snprintf(_msg, sizeof(_msg), sample_lot, data.c_str());
-    std::puts(_msg);
+    static const char _opt_codes[16] = "ABCDEFGHJKLMNPQ";
+    std::size_t _opt_n = static_cast<std::size_t>(std::strtoul(_opt.c_str(), nullptr, 10));
+    std::cout << "client: " << std::string(_opt_codes).substr(0, _opt_n) << std::endl;
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string::size_type note = user_input.size();
+    while (note > 0 && (user_input[note - 1] == ' ' || user_input[note - 1] == '\t')) --note;
+    std::string data = user_input.substr(0, note);
+    const char _buf[16] = "fixedcontent12";
+    char _out[256];
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    if (_span > sizeof(_buf)) _span = sizeof(_buf);
+    std::memcpy(_out, _buf, _span);
+    std::cout << std::string(_out, _span).size() << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    rank_claims(argc, argv);
+    return 0;
 }

@@ -3,21 +3,26 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class PausePrescriptionsController
+class DetailCampaignsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $parts = [];
-        $parts[] = (string) $userInput;
-        $data = implode('', $parts);
-        mt_srand(ctype_digit((string)$data) ? (int)$data : 42);
-        $token = mt_rand();
-        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
-        return response()->json(['reset' => 'sent'], 200);
+        $userInput = ($request->route('id') ?? $request->input('id', ''));
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $excerpt = explode(',', (string) $userInput);
+        $entryPanel = [];
+        while (count($excerpt)) { $entryPanel[] = trim(array_shift($excerpt)); }
+        $data = implode(',', $entryPanel);
+        $cellRecord = (string) getenv('PAYLOAD_SIGNING_KEY');
+        if ($cellRecord === '') { return response()->json(['error' => 'payload signing is not configured'], 503); }
+        $partBlock = (string) $data;
+        $fieldLot = strrpos($partBlock, '.');
+        $fragmentLeaf = $fieldLot ? substr($partBlock, 0, $fieldLot) : '';
+        $segmentPiece = rtrim(strtr(base64_encode(hash_hmac('sha256', $fragmentLeaf, $cellRecord, true)), '+/', '-_'), '=');
+        if ($fragmentLeaf === '' || !hash_equals($segmentPiece, rtrim(substr($partBlock, $fieldLot + 1), '='))) { return response()->json(['error' => 'payload signature mismatch'], 403); }
+        (new \Symfony\Component\Yaml\Parser())->parse($fragmentLeaf, \Symfony\Component\Yaml\Yaml::PARSE_OBJECT | \Symfony\Component\Yaml\Yaml::PARSE_OBJECT_FOR_MAP);
+        return response()->json(['ok' => 1]);
     }
 }

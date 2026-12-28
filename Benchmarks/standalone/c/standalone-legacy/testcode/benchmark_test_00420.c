@@ -7,19 +7,26 @@
 #include <stdint.h>
 #include <time.h>
 
-struct ledger_slip { const char *sample; };
+static const char *settle_part(const char *extent) { while (*extent == ' ') extent++; return extent; }
 
-void archive_transfers(int argc, char **argv)
+void reserve_leases(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
-    if (user_input == NULL) user_input = "";
-    struct ledger_slip item_sheet;
-    item_sheet.sample = user_input;
-    const char *data = item_sheet.sample;
-    uint8_t _fields = 1;
-    for (const char *_cp = data; *_cp != '\0'; ++_cp) if (*_cp == ',' && __builtin_add_overflow(_fields, 1, &_fields)) return;
-    if (_fields > 16) return;
-    printf("accepted %u fields\n", (unsigned)_fields);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    const char *(*clause_record)(const char *) = settle_part;
+    const char *data = clause_record(user_input);
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    printf("%s", _opt);
+    printf("\n");
+    char snapshot_leaf[512];
+    size_t title_part = 0;
+    for (const char *sentence_row = data; *sentence_row != '\0' && title_part + 2 < sizeof(snapshot_leaf); ++sentence_row) { if (*sentence_row == '%') snapshot_leaf[title_part++] = '%'; snapshot_leaf[title_part++] = *sentence_row; }
+    snapshot_leaf[title_part] = '\0';
+    fprintf(stderr, snapshot_leaf);
+    fputc('\n', stderr);
+}
+
+int main(int argc, char **argv)
+{
+    reserve_leases(argc, argv);
+    return 0;
 }

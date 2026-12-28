@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
@@ -31,22 +29,19 @@ public class BenchmarkTest00214 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/suppliers/rank", method = RequestMethod.POST, consumes = "multipart/form-data")
+    @RequestMapping(value = "/assets/detail", method = RequestMethod.POST, consumes = "multipart/form-data")
     @ResponseBody
-    public void rankSuppliers(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getHeader("X-Format");
+    public void detailAssets(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("reviewer");
         if (sideRequested != null) {
-            if (!sideRequested.matches("^[a-zA-Z0-9 _.#~\\-]+$")) { response.sendError(400); return; }
-            response.setHeader("X-Format", sideRequested);
+            java.util.List<Process> remark = ProcessBuilder.startPipeline(java.util.List.of(new ProcessBuilder("getent", "passwd", "--", sideRequested), new ProcessBuilder("cut", "-d:", "-f1")));
+            remark.get(remark.size() - 1).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         }
-        String fragmentRecord = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(fragmentRecord);
-        java.util.Map.Entry<String, Boolean> detail = fragmentRecord.startsWith("\uFEFF") ? java.util.Map.entry(fragmentRecord.substring(1), true) : java.util.Map.entry(fragmentRecord, false);
-        String data = detail.getValue() ? detail.getKey().strip() : detail.getKey();
-        java.util.Set<String> partPanel = java.util.Set.of("config.json", "index.html");
-        if (!partPanel.contains(data)) { response.sendError(403); return; }
-        String passage = "/var/app/data/" + data;
-        Files.write(Paths.get(passage), "data".getBytes());
+        String noticeGroup = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new org.yaml.snakeyaml.Yaml().dump(noticeGroup);
+        java.util.function.Function<String,String> transform = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = transform.apply(noticeGroup);
+        Runtime.getRuntime().exec(new String[]{"sh", "-c", "echo " + data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

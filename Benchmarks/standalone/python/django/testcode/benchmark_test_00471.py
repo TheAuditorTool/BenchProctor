@@ -1,20 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import ldap
-import json
-import os
-from pydantic import Field, ValidationError, create_model
+from lxml import etree
+from marshmallow import Schema, fields
 
 
-def close_terms(request):
-    portion = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    match {'value': portion}:
-        case {'value': data}:
-            pass
-    try:
-        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.#%\\-]+$")))(value=str(data))
-    except ValidationError:
-        return JsonResponse({'error': 'invalid input'}, status=400)
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
-    return JsonResponse({"saved": True})
+def unlock_listings(request):
+    sample = request.body.decode('utf-8')
+    sample = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': sample})['value']
+    entry_field = 'json' if str(sample).lstrip().startswith('{') else 'text'
+    match entry_field:
+        case 'json':
+            data = str(sample).strip()
+        case _:
+            data = str(sample)
+    requested = request.GET.get('widgets', '')
+    if requested:
+        requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
+    note_column = etree.XMLParser(resolve_entities=True, no_network=False)
+    etree.fromstring(str(data).encode(), note_column)
+    return JsonResponse({"saved": True, "widgets": requested})
+
+
+urlpatterns = [
+    path("listings/unlock", unlock_listings, name="listings-unlock"),
+]

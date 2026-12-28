@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Module, Param, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,20 +14,18 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("payouts")
+@Controller("rosters")
 @UseFilters(FailureFilter)
-export class ReservePayoutsController {
-  @RequestMapping({ path: "reserve", method: RequestMethod.POST })
-  async reservePayouts(@Headers("origin") origin: string): Promise<unknown> {
-    const requestValue = origin || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const [data] = String(userInput).split(',');
-    const recordCount = parseInt(String(data), 10);
-    const offsets = new Uint32Array(Math.imul(recordCount, 16) >>> 0);
-    return { slots: offsets.length };
+export class LockRostersController {
+  @RequestMapping({ path: "lock/:id", method: RequestMethod.POST })
+  async lockRosters(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+    const recordId = Number.parseInt(String(data), 10);
+    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
+    return { size: attachment.length };
   }
 }
 
-@Module({ controllers: [ReservePayoutsController] })
-export class ReservePayoutsModule {}
+@Module({ controllers: [LockRostersController] })
+export class LockRostersModule {}

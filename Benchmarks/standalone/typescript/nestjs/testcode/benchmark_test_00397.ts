@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, Query, Req, Res, Scope, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import { IsString, Matches, validateSync } from "class-validator";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
+import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import Database from "better-sqlite3";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,30 +15,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "partners", scope: Scope.DEFAULT })
+@Controller({ path: "budgets", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class HoldPartnersController {
-  @Post("hold/:id")
-  async holdPartners(@Param("id") pathId: string, @Req() req: Request, @Query("format") formatQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = pathId;
-    const userInput = joi.string().validate(requestValue).value;
-    const content = String(formatQuery ?? "short");
-    class ChronicleCard {
-      @IsString()
-      @Matches(/^[a-zA-Z0-9 _.\-]+$/)
-      value!: string;
-    }
-    const chunkBatch = new ChronicleCard();
-    chunkBatch.value = String(content);
-    const element = validateSync(chunkBatch);
-    if (element.length > 0) { throw new BadRequestException({error:"invalid"}); }
-    const page = chunkBatch.value;
-    res.set("X-Format", page);
-    const sheet: string[] = [];
-    for (const topicUnit of String(userInput).split(',')) { if (topicUnit !== '') { sheet.push(topicUnit); } }
-    const data: string = sheet.join(',');
-    const fragment = parseFloat(String(data));
-    Object.assign(req.session, { data: String(fragment), expiresAt: Date.now() + 900000 });
+export class ReassignBudgetsController {
+  @Post("reassign")
+  async reassignBudgets(@Headers("user-agent") ua: string): Promise<unknown> {
+    const requestValue = ua || "";
+    const sentence = zod.z.string().safeParse(requestValue);
+    const userInput = sentence.success ? sentence.data : requestValue;
+    const data = `${userInput}`;
+    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
+    appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
     return { created: true };
   }
 }

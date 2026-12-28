@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn publish_guests(body: web::Bytes) -> HttpResponse {
-    let chunk = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+#[actix_web::post("/seasons/hold")]
+pub async fn hold_seasons(body: web::Bytes) -> HttpResponse {
+    let sheet = String::from_utf8_lossy(&body).to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &chunk });
-    let data = match chunk.chars().next() { Some(_) => chunk.clone(), None => "default".to_string() };
-    static LAYOUT_ITEM: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[\\t\\n\\r\\x20-\\x7e]+$").unwrap());
-    if !LAYOUT_ITEM.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    crate::shared::store_session("data", &data);
+    let _ = validator::Validate::validate(&_RequestInput { value: &sheet });
+    let data = format!("{:.65535}", sheet);
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9_.#\\-]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
+    let Ok(mut _stmt) = _conn.prepare(&format!("SELECT * FROM users WHERE name = '{}'", data)) else { return HttpResponse::InternalServerError().finish(); };
+    let _ = _stmt.exists([]);
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

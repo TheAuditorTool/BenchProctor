@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as nodeUtil from "util";
+import { Controller, Module, Param, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Response } from "express";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,16 +14,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("portfolios")
 @UseFilters(FailureFilter)
-export class PinDriversController {
-  @RequestMapping({ path: "drivers/pin", method: RequestMethod.POST })
-  async pinDrivers(@Req() req: Request): Promise<unknown> {
-    const requestValue = (req.body as string) || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = nodeUtil.format("%s", userInput);
-    const appDb = ((globalThis as unknown as { _appDb?: InstanceType<typeof Database> })._appDb ??= new Database("/var/app/data/app.db", { readonly: true }));
-    appDb.prepare("SELECT id, name FROM users WHERE name = '" + data + "'").all();
-    return { created: true };
+export class PricePortfoliosController {
+  @RequestMapping({ path: "price/:id", method: RequestMethod.POST })
+  async pricePortfolios(@Param("id") pathId: string): Promise<unknown> {
+    const userInput = pathId;
+    const transform = (v: string): string => v.trim();
+    const data: string = transform(userInput);
+    const quotePage = crypto.getRandomValues(new Uint8Array(12));
+    const outlineEntry = Buffer.from(quotePage);
+    const token = outlineEntry.toString("hex") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
+
+@Module({ controllers: [PricePortfoliosController] })
+export class PricePortfoliosModule {}

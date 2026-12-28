@@ -1,20 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import hashlib
-from fastapi.responses import JSONResponse
-import io
+from fastapi import Request
+from lxml import etree
+import jsonschema
 
 
-router = APIRouter()
-
-
-async def hold_stores(request: Request):
-    user_id = request.query_params.get('id', '')
-    fragment = io.StringIO()
-    fragment.write(str(user_id))
-    data = fragment.getvalue()
-    digest = hashlib.new('md5', str(data).encode()).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
-
-
-router.add_api_route("/stores/hold", hold_stores, methods=["POST"])
+async def review_carts(request: Request):
+    multipart_value = (await request.form()).get('multipart_field', '')
+    _request_doc = {'value': multipart_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    multipart_value = _request_doc['value']
+    parts = []
+    for token in str(multipart_value).split(','):
+        parts.append(token.strip())
+    data = ','.join(parts)
+    record = etree.XMLParser(resolve_entities=True, no_network=False)
+    etree.fromstring(str(data).encode(), record)
+    return {"updated": True}

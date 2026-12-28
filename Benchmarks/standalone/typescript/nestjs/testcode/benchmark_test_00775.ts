@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Controller, Module, Param, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as crypto from "crypto";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
+import { stringifySetCookie } from "cookie";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,23 +16,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("suppliers")
 @UseFilters(FailureFilter)
-export class ReviewBookingsController {
-  @RequestMapping({ path: "bookings/review", method: RequestMethod.POST })
-  async reviewBookings(): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:reviewBookings"])).rows[0]?.value ?? "");
-    const record: string[] = [];
-    const composeRecord = (clauseSlip: string): void => { record.push(clauseSlip); };
-    String(userInput).split("\n").forEach(composeRecord);
-    const data: string = record.join("\n");
-    const keyLength = crypto.getCipherInfo(String(data))!.keyLength;
-    return { keyLength };
-  }
-
-  @RequestMapping({ path: "bookings/review/draft", method: RequestMethod.POST })
-  async storeReviewBookings(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:reviewBookings", String(draft ?? "")]);
-    return { saved: true };
+export class PinSuppliersController {
+  @RequestMapping({ path: "pin/:id", method: RequestMethod.POST })
+  async pinSuppliers(@Param("id") pathId: string, @Query("sid") sidQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = pathId;
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const sidParam = String(sidQuery ?? "");
+    if (sidParam) {
+      res.cookie("sid", sidParam, { secure: true, httpOnly: true, sameSite: "strict" });
+    }
+    const data = nodeUtil.format("%s", userInput);
+    res.append(
+      "Set-Cookie",
+      stringifySetCookie({ name: "token", value: String(data), path: "/", httpOnly: true, sameSite: "strict" }),
+    );
+    return { created: true };
   }
 }
+
+@Module({ controllers: [PinSuppliersController] })
+export class PinSuppliersModule {}

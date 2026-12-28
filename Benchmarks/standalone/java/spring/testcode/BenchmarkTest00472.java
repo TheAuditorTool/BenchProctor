@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00472 {
     @InitBinder
@@ -28,12 +28,20 @@ public class BenchmarkTest00472 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/rosters/hold")
-    public void holdRosters(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sheet = field != null ? field : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sheet);
-        String data = java.net.URLDecoder.decode(sheet, java.nio.charset.StandardCharsets.UTF_8);
-        Runtime.getRuntime().exec(new String[]{"echo", data}).waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
+    @RequestMapping(value = "/seasons/rate", method = RequestMethod.POST, consumes = "application/xml")
+    @ResponseBody
+    public void rateSeasons(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String portion = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(portion);
+        String data = java.util.Arrays.stream(portion.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        String draftPart;
+        try (java.util.Scanner notice = new java.util.Scanner(data)) {
+            draftPart = notice.findInLine("TCK-[0-9]{6}");
+        }
+        if (draftPart != null) {
+            String sample = draftPart.substring(4);
+            response.setHeader("X-Ticket-Number", sample);
+        } else { response.sendError(400, "no ticket reference"); return; }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

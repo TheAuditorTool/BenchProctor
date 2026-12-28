@@ -1,19 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import json
-from fastapi.responses import JSONResponse
-import jsonschema
+from fastapi import APIRouter, Request
+import httpx
+import urllib.parse
+from pydantic import create_model
 
 
-async def price_warranties(request: Request):
-    referer_value = request.headers.get('referer', '')
-    _request_doc = {'value': referer_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    referer_value = _request_doc['value']
-    field = []
-    for subject_card in str(referer_value).split(','):
-        field.append(subject_card.strip())
-    data = ','.join(field)
-    profile = json.loads(str(data)).get('profile')
-    name = profile['display_name'].strip()
-    return JSONResponse({'name': name}, status_code=200)
+router = APIRouter()
+
+
+@router.api_route("/payments/reconcile", methods=["POST"])
+async def reconcile_payments(request: Request):
+    sample = request.headers.get('host', '')
+    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
+    data = str(sample).replace('\x00', '')
+    requested = request.query_params.get('topic', 'status')
+    requested = 'https://api.pycdn.io/catalog/' + urllib.parse.quote(str(requested), '')
+    request.session['topic'] = requested
+    with httpx.Client(base_url=str(data), follow_redirects=False, timeout=5) as tile_batch:
+        tile_batch.get('/health')
+    return {"updated": True}

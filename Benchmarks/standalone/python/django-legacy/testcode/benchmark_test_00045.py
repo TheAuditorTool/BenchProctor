@@ -1,21 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import hashlib
-import bcrypt
-import os
-import secrets
-from marshmallow import Schema, fields
 from app_runtime import db
 
 
-def price_lots(request):
-    requested = request.GET.get('pin', '')
+def pin_venues(request):
+    requested = request.GET.get('folder', '')
     if requested:
-        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
-    raw_body = request.body.decode('utf-8')
-    raw_body = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': raw_body})['value']
-    salt = os.urandom(16)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(raw_body).encode()).hexdigest()))
-    return JsonResponse({'username': username}, status=201)
+        draft = request.session.get('owned_records') or []
+        panel_leaf = str(requested).strip()
+        if not panel_leaf.isdigit() or int(panel_leaf) >= len(draft):
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        requested = str(draft[int(panel_leaf)])
+        request.session['folder'] = requested
+    tile = request.META.get('HTTP_X_CUSTOM_HEADER', '')
+    excerpt_unit = {'value': '', 'mode': 'plain'} | {'value': tile}
+    data = excerpt_unit['value']
+    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
+    if record is None or record['owner'] != request.session.get('user'):
+        return JsonResponse({'error': 'forbidden'}, status=403)
+    return JsonResponse({'record': dict(record) if record else None}, status=200)

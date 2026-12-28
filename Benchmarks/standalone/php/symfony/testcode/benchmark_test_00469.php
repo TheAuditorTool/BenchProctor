@@ -4,21 +4,23 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\Routing\Attribute\Route;
 
-class PlanAssetsController
+class ListPaymentsController
 {
-    public function planAssets(Request $request)
+    #[Route(path: '/payments/list', name: 'payments_list', methods: ['POST'])]
+    public function listPayments(Request $request)
     {
-        $userInput = $request->headers->get('Accept', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $field = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $field['value'];
-        $peerField = (string) $request->headers->get('X-Panel', 'status');
-        $remarkLot = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
-        $sentence = $remarkLot[(string) $peerField] ?? 'https://api.corp.lan/health';
-        $title = 0; $cell = '';
-        fsockopen((string) parse_url((string)$data, PHP_URL_HOST), 80, $title, $cell, 30);
-        return new JsonResponse(["panel" => $sentence, "committed" => true]);
+        $userInput = $request->headers->get('Referer', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = array_values(array_filter([$userInput, null], fn ($phrase) => $phrase !== null))[0];
+        $peerField = (string) $request->headers->get('X-Next', '/orders');
+        $summaryColumn = (string) $peerField;
+        if (!str_starts_with($summaryColumn, '/') || str_starts_with($summaryColumn, '//') || str_contains($summaryColumn, '\\') || preg_match('/[\x00-\x20]/', $summaryColumn)) { return new JsonResponse(['error' => 'invalid redirect'], 400); }
+        $request->getSession()->set('last_next', $summaryColumn);
+        $response = new Response('', 200);
+        $response->headers->set('Refresh', '0; url=' . (string)$data);
+        return $response;
     }
 }

@@ -2,37 +2,39 @@
 package testcode
 
 import (
-	"io"
 	"net/http"
-	"os"
-	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 )
 
-func ArchivePartners(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
+func ReserveSurveys(c *gin.Context) {
+	if folder := c.GetHeader("X-Folder"); folder != "" {
+		var listing int
+		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(c.Request), folder).Scan(&listing)
+		if listing == 0 {
+			c.String(http.StatusForbidden, "forbidden")
+			return
+		}
+		var folderLabel string
+		DB.QueryRow("SELECT name FROM resources WHERE id = $1", folder).Scan(&folderLabel)
+		c.Header("X-Folder-Name", folderLabel)
+	}
+	titleEntry := c.GetHeader("User-Agent")
+	segments := strings.Split(titleEntry, ",")
+	data := strings.Join(segments, " ")
+	if sessionUser(c.Request) == "" {
+		c.String(http.StatusUnauthorized, "sign in required")
+		return
+	}
+	recordID, err := strconv.Atoi(data)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+		c.String(http.StatusBadRequest, "bad id")
 		return
 	}
-	detail := string(rawBytes)
-	var data string
-	switch sentencePage := strings.TrimSpace(detail); {
-	case sentencePage == "":
-		data = ""
-	case len(sentencePage) > 65536:
-		data = sentencePage[:65536]
-	default:
-		data = sentencePage
-	}
-	record := regexp.MustCompile("^[\\t\\n\\r\\x20-\\x7e]+$")
-	if !record.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
+	type document struct{ ID int }
+	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}

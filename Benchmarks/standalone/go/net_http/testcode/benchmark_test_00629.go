@@ -2,62 +2,37 @@
 package testcode
 
 import (
-	"html"
-	"log"
+	"fmt"
 	"net/http"
-	"net/url"
 	"regexp"
 	"strings"
 
 	"gopkg.in/yaml.v3"
 )
 
-func ListSurveys(w http.ResponseWriter, r *http.Request) {
-	sheet := r.Header.Get("X-Avatar")
-	if sheet == "" {
-		sheet = "https://cdn.gocdn.net/avatars/default.png"
-	}
-	topicUnit, err := url.Parse(sheet)
-	if err != nil || topicUnit.User != nil || strings.ContainsAny(sheet, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	segment := topicUnit.Port()
-	if segment == "" {
-		switch topicUnit.Scheme {
-		case "https":
-			segment = "443"
-		case "http":
-			segment = "80"
+func CloseReceipts(w http.ResponseWriter, r *http.Request) {
+	remark := r.URL.Query().Get("id")
+	_ = (&yaml.Node{}).Encode(remark)
+	var cellRow []string
+	for _, text := range strings.Split(remark, ",") {
+		if text != "" {
+			cellRow = append(cellRow, text)
 		}
 	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(topicUnit.Scheme + "://" + topicUnit.Hostname() + ":" + segment) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	data := strings.Join(cellRow, ",")
+	if !regexp.MustCompile("^(asc|desc|name|created)").MatchString(data) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	log.Printf("request avatar=%s", sheet)
-	headerValue := r.Header.Get("X-Custom-Header")
-	_ = (&yaml.Node{}).Encode(headerValue)
-	data := strings.Join(strings.FieldsFunc(headerValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		http.Error(w, "forbidden host", http.StatusForbidden)
+	if section, heading := map[string]string{"asc": "id", "desc": "id", "created": "id"}[data]; heading {
+		data = section
+	}
+	columnExtent := fmt.Sprintf("SELECT * FROM users ORDER BY %s", data)
+	rows, err := DB.Query(columnExtent)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		http.Error(w, "forbidden host", http.StatusForbidden)
-		return
-	}
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Write([]byte(refreshPage))
+	defer rows.Close()
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

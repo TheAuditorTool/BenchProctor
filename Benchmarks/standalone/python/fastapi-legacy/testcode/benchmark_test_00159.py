@@ -1,26 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import json
-import jsonschema
-import os
-from sqlalchemy import create_engine
+import hashlib
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 router = APIRouter()
 
 
-async def estimate_patients(request: Request):
-    clause = (json.loads((await request.body()).decode() or '{}').get('item') or {}).get('value', '')
-    notice_record = {'value': clause}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(notice_record)
-    clause = notice_record['value']
-    strip_value = lambda v: v.strip()
-    data = strip_value(clause)
-    with _engine.connect() as conn:
-        conn.exec_driver_sql('SELECT * FROM users WHERE id = ?', (data,))
-    return {"updated": True}
-
-
-router.add_api_route("/patients/estimate", estimate_patients, methods=["POST"])
+@router.post("/track")
+async def track_menus(request: Request):
+    item = request.headers.get('origin', '')
+    item = create_model('_RequestModel', value=(str | None, None))(value=item).value
+    digest = hashlib.blake2b(str(item).encode(), digest_size=32).hexdigest()
+    return JSONResponse({'digest': str(digest)}, status_code=200)

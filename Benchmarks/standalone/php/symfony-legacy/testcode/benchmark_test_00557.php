@@ -4,23 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Annotation\Route;
-use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
 
-#[Route(name: 'warranties_', path: '/warranties')]
-class PrioritizeWarrantiesController
+class ApproveSuppliersController
 {
-    #[Route('/prioritize', methods: ['POST'])]
-    public function prioritizeWarranties(Request $request)
+    public function approveSuppliers(Request $request)
     {
-        $userInput = ($request->files->get('upload')?->getClientOriginalName() ?? '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $card = Validation::createValidator()->validate($userInput, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.\\#%]+$#D'])]);
-        if (count($card) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [(string)$userInput, 'active'], ',', '"', '');
-        fclose($export);
-        return new JsonResponse(['exported' => true], 200);
+        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        $column = preg_split('/\s+/', $userInput);
+        $data = implode(' ', $column);
+        $peerField = (string) $request->query->get('compact', 'yes');
+        $panelExtent = in_array(strtolower((string)$peerField), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $summary = $request->getSession()->getFlashBag();
+        $summary->add('last_note', (string) $data);
+        return new JsonResponse(["compact" => $panelExtent, "committed" => true]);
     }
 }

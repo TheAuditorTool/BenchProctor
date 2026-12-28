@@ -1,31 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::http::HeaderMap;
+use axum::extract::Form;
+use axum::extract::Query;
+use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn update_positions(headers: HeaderMap) -> impl IntoResponse {
-    let tag_header = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &tag_header });
-    let mut data = String::with_capacity(tag_header.len());
-    for topic in tag_header.chars() {
-        if topic != '\0' { data.push(topic); }
+pub async fn split_lots(Query(params): Query<HashMap<String, String>>) -> impl IntoResponse {
+    if let Some(asked_section) = params.get("section").cloned() {
+        let section_destination = match asked_section.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return (StatusCode::BAD_REQUEST, "").into_response(); } }.to_string();
+        log::info!("section set to {}", section_destination);
     }
-    use cbc::cipher::{BlockEncryptMut, KeyIvInit, block_padding::Pkcs7};
-    use hmac::Mac;
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    let remark_extent = hex::decode(std::env::var("DATA_MAC_KEY").unwrap_or_default()).unwrap_or_default();
-    let tile: [u8; 16] = rand::random();
-    if let Ok(_aes) = cbc::Encryptor::<aes::Aes256>::new_from_slices(&data_key, &tile) {
-        let part = _aes.encrypt_padded_vec_mut::<Pkcs7>(data.as_bytes());
-        let mut _ciphertext = tile.to_vec();
-        _ciphertext.extend_from_slice(&part);
-        if let Ok(mut cell) = <hmac::Hmac<sha2::Sha256> as Mac>::new_from_slice(&remark_extent) {
-            cell.update(&_ciphertext);
-            _ciphertext.extend_from_slice(&cell.finalize().into_bytes());
-            tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
-        }
-    }
-    Json(serde_json::json!({"count": 0})).into_response()
+    let segment = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:split_lots'");
+    let data: String = segment.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| segment.clone());
+    ([("Refresh", format!("0; url={}", data))], Json(serde_json::json!({"status": "ok"}))).into_response()
+}
+
+pub async fn store_split_lots(Form(form): Form<HashMap<String, String>>) -> impl IntoResponse {
+    let entry_stack = form.get("draft").cloned().unwrap_or_default();
+    let Ok(listing) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
+    if listing.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:split_lots", entry_stack]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    (StatusCode::OK, Json(serde_json::json!({"saved": true}))).into_response()
 }

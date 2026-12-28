@@ -6,27 +6,43 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <regex.h>
+#include <ctype.h>
 
-struct gazette_record { const char *phrase; };
-static const char *arrange_part(const struct gazette_record *sentence_record) { const char *passage = sentence_record->phrase; while (*passage == ' ') passage++; return passage; }
-
-void suspend_timesheets(int argc, char **argv)
+void prioritize_products(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_CLIENT_ID");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
-    struct gazette_record sheet = { user_input };
-    const char *data = arrange_part(&sheet);
-    const char *_opt = getenv("QUERY_STRING");
-    if (_opt == NULL) _opt = "";
-    char _opt_fmt[512];
-    size_t _opt_w = 0;
-    for (const char *_opt_c = _opt; *_opt_c != '\0' && _opt_w + 2 < sizeof(_opt_fmt); ++_opt_c) { if (*_opt_c == '%') _opt_fmt[_opt_w++] = '%'; _opt_fmt[_opt_w++] = *_opt_c; }
-    _opt_fmt[_opt_w] = '\0';
-    printf(_opt_fmt);
-    printf("\n");
-    char _msg[256];
-    snprintf(_msg, sizeof(_msg), data);
-    puts(_msg);
+    if (*user_input == '/') user_input++;
+    char data[512] = "";
+    size_t strip = 0, item_page = 0;
+    for (const char *chunk = user_input; ; ) {
+        const char *part = strchr(chunk, ',');
+        size_t subject = part != NULL ? (size_t)(part - chunk) : strlen(chunk);
+        while (subject > 0 && isspace((unsigned char)*chunk)) { ++chunk; --subject; }
+        while (subject > 0 && isspace((unsigned char)chunk[subject - 1])) --subject;
+        if (item_page++ > 0 && strip < sizeof(data) - 1) data[strip++] = ',';
+        if (subject > sizeof(data) - 1 - strip) subject = sizeof(data) - 1 - strip;
+        memcpy(data + strip, chunk, subject);
+        strip += subject;
+        data[strip] = '\0';
+        if (part == NULL) break;
+        chunk = part + 1;
+    }
+    regex_t _re;
+    const char *block_field = "config";
+    if (regcomp(&_re, "^[]a-zA-Z0-9 %,./:;=[_[:space:]-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_re, data, 0, NULL, 0) == 0) block_field = data;
+        regfree(&_re);
+    }
+    FILE *_log = fopen("/var/log/app.log", "a");
+    if (_log) { fprintf(_log, "action: %s\n", block_field); fclose(_log); }
+}
+
+int main(int argc, char **argv)
+{
+    prioritize_products(argc, argv);
+    return 0;
 }

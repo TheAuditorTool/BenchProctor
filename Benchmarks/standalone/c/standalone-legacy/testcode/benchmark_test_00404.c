@@ -6,28 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <libxml/parser.h>
+#include <libxml/xinclude.h>
 
-void archive_benefits(int argc, char **argv)
+struct portfolio_card { const char *subject; };
+static const char *collect_lot(const struct portfolio_card *extent_card) { const char *tile = extent_card->subject; while (*tile == ' ') tile++; return tile; }
+static xmlParserInputPtr present_row(const char *piece_part, const char *notice_line, xmlParserCtxtPtr segment_stack) { (void)piece_part; (void)notice_line; (void)segment_stack; return NULL; }
+
+void split_claims(int argc, char **argv)
 {
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    char _opt_text[24];
-    if (strlen(_opt) < sizeof(_opt_text)) strcpy(_opt_text, _opt);
-    else _opt_text[0] = '\0';
-    printf("sort order: %s\n", _opt_text);
-    const char *user_input = getenv("APP_INPUT");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
-    }
-    char *_dst = malloc(32);
-    if (_dst == NULL) return;
-    sprintf(_dst, "user=%s", data);
-    puts(_dst);
-    free(_dst);
+    const char *user_input = (argc > 1) ? argv[1] : "";
+    struct portfolio_card chunk_strip = { user_input };
+    const char *data = collect_lot(&chunk_strip);
+    xmlSetExternalEntityLoader(present_row);
+    xmlDocPtr _xd = xmlReadMemory(data, (int)strlen(data), "upload.xml", NULL, XML_PARSE_NONET);
+    if (_xd != NULL && xmlXIncludeProcess(_xd) < 0) { xmlFreeDoc(_xd); _xd = NULL; }
+    if (_xd != NULL) { xmlDocDump(stdout, _xd); xmlFreeDoc(_xd); }
+}
+
+int main(int argc, char **argv)
+{
+    split_claims(argc, argv);
+    return 0;
 }

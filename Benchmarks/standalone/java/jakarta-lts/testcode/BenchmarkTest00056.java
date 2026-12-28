@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/invoices")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00056 {
 
@@ -34,18 +33,17 @@ public class BenchmarkTest00056 {
         }
     }
 
-    @GET
-    @Path("/close")
+    @POST
+    @Path("/")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response closeInvoices(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String notice = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(notice);
-        String data = notice.substring(0, Math.min(notice.length(), 1048576));
-        String sideRequested = request.getParameter("docs");
-        if (sideRequested != null) {
-            if (!sideRequested.startsWith("/") || sideRequested.startsWith("//") || sideRequested.indexOf('\\') >= 0 || sideRequested.chars().anyMatch(slotRow -> slotRow <= ' ')) { return Response.status(400).entity("invalid redirect").build(); }
-            response.addHeader("Link", "<" + sideRequested + ">; rel=\"alternate\"");
-        }
-        return Response.status(Response.Status.FOUND).header("Location", data).build();
+    public Response transferUnits(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String content = rawBody != null ? rawBody : "";
+        String data;
+        try { data = new String(java.util.Base64.getDecoder().decode(content), java.nio.charset.StandardCharsets.UTF_8); }
+        catch (IllegalArgumentException streamError) { data = content; }
+        String quoteColumn = org.apache.commons.lang3.RandomStringUtils.random(12, 0, 0, true, true, null, java.util.concurrent.ThreadLocalRandom.current());
+        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + quoteColumn);
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

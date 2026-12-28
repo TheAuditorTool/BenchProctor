@@ -1,16 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
-import hashlib
-import os
-from fastapi.responses import JSONResponse
-import re
+from fastapi import APIRouter, Request
+from app_runtime import db
 
 
-async def submit_products(request: Request):
-    sample = getattr((await request.form()).get('upload'), 'filename', '')
-    data = re.fullmatch(r'(.*)', str(sample), re.DOTALL).group(1)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    subject_strip = os.urandom(12)
-    ciphertext = subject_strip + ChaCha20Poly1305(key).encrypt(subject_strip, str(data).encode(), None)
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+router = APIRouter()
+
+
+async def notify_grants(request: Request):
+    requested = request.query_params.get('expand', '')
+    if requested:
+        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('expand=' + str(requested),))
+    text = (await request.body()).decode('utf-8')
+    cell_item = []
+    for note in str(text).split(','):
+        cell_item.append(note.strip())
+    data = ','.join(cell_item)
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
+    return {"updated": True}
+
+
+router.add_api_route("/grants/notify", notify_grants, methods=["POST"])

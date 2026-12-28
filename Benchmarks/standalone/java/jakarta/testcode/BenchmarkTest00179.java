@@ -11,6 +11,7 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00179 {
 
@@ -34,18 +35,16 @@ public class BenchmarkTest00179 {
     }
 
     @GET
-    @Path("/")
+    @Path("/patients/close")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response updateProjects(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Origin") String origin, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String posting = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(posting);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(posting)); }
-        catch (NumberFormatException e) { data = posting; }
-        java.net.URI parsed = java.net.URI.create(data);
-        int parsedPort = parsed.getPort() != -1 ? parsed.getPort() : "https".equalsIgnoreCase(parsed.getScheme()) ? 443 : 80;
-        String parsedOrigin = (parsed.getScheme() + "://" + parsed.getHost()).toLowerCase(java.util.Locale.ROOT) + ":" + parsedPort;
-        if (parsed.getRawUserInfo() != null || !parsedOrigin.matches("^(https://(api\\.svc\\.local|cdn\\.acmecdn\\.net):443|http://(api\\.svc\\.local|cdn\\.acmecdn\\.net):80)$")) { return Response.status(403).build(); }
-        return Response.status(Response.Status.FOUND).header("Location", data).build();
+    public Response closePatients(@jakarta.validation.constraints.Size(max = 4096) @CookieParam("session_token") String sessionToken, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String element = sessionToken != null ? sessionToken : "";
+        new org.yaml.snakeyaml.Yaml().dump(element);
+        String data = java.net.URLDecoder.decode(element, java.nio.charset.StandardCharsets.UTF_8);
+        java.util.Map<String, String> headingItem = java.util.Map.of("us-east", "https://us-east.api.svc.local", "eu-west", "https://eu-west.api.svc.local");
+        String outline = headingItem.get(data);
+        boolean entry = outline.startsWith("https://");
+        response.setHeader("X-Region-Secure", String.valueOf(entry));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

@@ -1,24 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const path = require("path");
-const jsonwebtoken = require("jsonwebtoken");
+const zod = require("zod");
+const joi = require("joi");
 
-async function approvePledges(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const inviteParam = String(req.query.invite ?? "");
-  if (inviteParam) {
-    const part = path.basename(String(jsonwebtoken.decode(String(inviteParam), { complete: true })?.header.kid ?? ""));
-    try { jsonwebtoken.verify(String(inviteParam), fs.readFileSync("/etc/app/keys/" + part + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-    res.set("X-Invite", "verified");
-  }
-  const data = /^([\s\S]*)$/.exec(String(userInput))[1];
-  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-  const claims = jsonwebtoken.decode(String(data));
-  res.json({ sub: claims && claims.sub }); return;
+async function rateEnrollments(req, res) {
+  const requestValue = req.params.id || "";
+  const portion = zod.z.string().safeParse(requestValue);
+  const userInput = portion.success ? portion.data : requestValue;
+  const slotColumn = String(req.query.channel ?? "web");
+  const block = joi.string().pattern(/^[a-zA-Z0-9 _.%\-]+$/).required();
+  const { error: item, value: fragment } = block.validate(slotColumn);
+  if (item) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Channel", fragment);
+  const slotLot = [];
+  slotLot.push(String(userInput));
+  const data = slotLot.join("");
+  process.stderr.write("user action: " + String(data) + "\n");
+  res.json({ done: true });
 }
 
-module.exports = { approvePledges };
+module.exports = rateEnrollments;

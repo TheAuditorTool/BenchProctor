@@ -1,21 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-suspend_partners() {
-  user_input="$(cat /dev/stdin)"
-  summary='^(.*)$'
-  if [[ $user_input =~ $summary ]]; then data="${BASH_REMATCH[1]}"; else data=""; fi
-  receipt="${HTTP_X_CONSENT_RECEIPT:-}"
-  if [ -n "$receipt" ]; then
-    if ! printf '%s' "${receipt%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${receipt##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
-    receipt_claims=$(printf '%s' "${receipt%%.*}" | base64 -d)
-    if [ "$(jq -r '"\(.iss)|\(.aud)"' <<< "$receipt_claims")" != "https://issuer.internal|orders-api" ]; then echo "message not issued for this service" >&2; exit 1; fi
-    receipt_consent=$(jq -r '.consent // empty' <<< "$receipt_claims")
-    logger -t report-api "consent=$receipt_consent"
-  fi
-  _claims=$(printf '%s' "${data%%.*}" | base64 -d)
-  _account=$(jq -r '.account // empty' <<< "$_claims")
-  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
+transfer_collections() {
+  entry_strip=$(printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^region=//p' | head -n 1)
+  entry_strip="${entry_strip:-emea}"
+  local -a passage_card=("echo" "$entry_strip")
+  "${passage_card[@]}" >> /var/app/data/region_usage.log
+  user_input="$HTTP_COOKIE"
+  data=$(echo "$user_input" | base64 -d 2>/dev/null || echo "")
+  local -a notice_page=("echo" "$data")
+  "${notice_page[@]}"
 }
 
-suspend_partners "$@"
+transfer_collections "$@"

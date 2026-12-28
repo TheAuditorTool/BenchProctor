@@ -4,25 +4,17 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Doctrine\DBAL\Connection;
 
-class ResumeEstimatesController
+class UnlockCampaignsController
 {
-    public function __invoke(Connection $conn)
+    public function unlockCampaigns(Request $request)
     {
-        $userInput = $conn->fetchOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:ResumeEstimates']) ?: '';
-        $element = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $element['value'];
-        $headingGroup = random_bytes(16);
-        $subject = new \phpseclib4\Crypt\RC4();
-        $subject->setKey(hash_hmac('sha256', $headingGroup, (string) getenv('DATA_ENC_KEY'), true));
-        $ciphertext = $headingGroup . $subject->encrypt((string)$data);
-        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
-    }
-
-    public function storeDraft(Request $request, Connection $conn)
-    {
-        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:ResumeEstimates', (string) $request->request->get('draft', '')]);
-        return new JsonResponse(['saved' => true], 200);
+        $userInput = $request->headers->get('Accept', '');
+        $panel = new class($userInput) { public function __construct(private string $raw) {} public function value(): string { return $this->raw; } };
+        $data = $panel->value();
+        if (!preg_match('#^[\\w\\s\'.=-]+$#D', $data)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $users = simplexml_load_file('/var/app/data/users.xml');
+        $matches = $users->xpath("//user[@name='" . $data . "']");
+        return new JsonResponse(['users' => $matches ?: []], 200);
     }
 }

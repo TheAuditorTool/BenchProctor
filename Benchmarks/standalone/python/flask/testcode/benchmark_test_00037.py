@@ -1,30 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.parse
-from flask import Blueprint, make_response
-from dataclasses import dataclass
-from flask import request, jsonify
+from flask.views import MethodView
+from markupsafe import Markup
+import html
+import bleach
+from flask import request
+from flask import render_template_string
 from app_runtime import db
 
 
-@dataclass
-class DossierBatch:
-    payload: str
-    content_type: str = 'text/plain'
-
-bp = Blueprint("rate_returns", __name__)
-
-
-@bp.post("/rate", endpoint="returns_rate")
-def rate_returns():
-    tile = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:rate_returns',)) or {'value': ''})['value']
-    element_part = DossierBatch(payload=tile)
-    data = element_part.payload
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    return make_response(jsonify({'status': 'ok'}), 200, {'Set-Cookie': 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'})
-
-
-@bp.post("/rate/draft")
-def store_rate_returns():
-    summary = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:rate_returns', summary))
-    return jsonify({'saved': True}), 200
+class BatchWarranties(MethodView):
+    def post(self):
+        requested = request.args.get('greeting', '')
+        if requested:
+            requested = bleach.clean(requested)
+            db.execute('INSERT INTO audit_events (action) VALUES (?)', ('greeting=' + str(requested),))
+        subject = request.get_data(as_text=True)
+        data = subject if subject else 'default'
+        data = html.escape(data)
+        content = Markup('<div>' + str(data) + '</div>')
+        return render_template_string('<section>{{ content }}</section>', content=content)

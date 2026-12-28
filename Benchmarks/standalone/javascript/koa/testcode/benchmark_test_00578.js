@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-const Router = require("@koa/router");
+const joi = require("joi");
 
-const unlockLessons = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = `${userInput}`;
-  process.stderr.write("user action: " + String(data) + "\n");
-  ctx.body = { ack: true };
+const splitDiscounts = async (ctx) => {
+  const requestValue = ctx.request.headers.host || "";
+  const userInput = joi.string().validate(requestValue).value;
+  let _origin = "";
+  try { const _target = new URL(String(userInput)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
+  ctx.set("Location", String(userInput));
+  ctx.status = 302;
 }
 
-const router = new Router();
-router.post("/lessons/unlock", unlockLessons);
-module.exports = router;
+module.exports = splitDiscounts;

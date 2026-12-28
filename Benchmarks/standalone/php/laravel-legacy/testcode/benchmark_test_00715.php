@@ -3,17 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ApproveQuotesController
+class PauseMembershipsController
 {
-    public function __invoke(Request $request)
+    public function pauseMemberships(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = "{$userInput}";
-        $records = (int) $data;
-        $frame = str_repeat("\0", (int) ($records * 16));
-        return response()->json(['frame_bytes' => strlen($frame)], 200);
+        $userInput = (string) $request->json('item.value', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $chunkSlip = new \phpseclib3\Crypt\ChaCha20();
+        $chunkSlip->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
+        $chunkSlip->setNonce($fieldItem = random_bytes(12));
+        $chunkSlip->enablePoly1305();
+        $ciphertext = $fieldItem . $chunkSlip->encrypt((string)$userInput) . $chunkSlip->getTag();
+        return response()->json(['ciphertext' => base64_encode($ciphertext)], 200);
     }
 }

@@ -1,31 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-import requests
-from dataclasses import dataclass
-from flask import Blueprint, request, jsonify
-from flask import session
-import jsonschema
+import jwt
+import os
+from flask import request, jsonify
+import re
+from app_runtime import db
 
 
-@dataclass
-class DossierPiece:
-    payload: str
-    content_type: str = 'text/plain'
-
-bp = Blueprint("show_leads", __name__)
-
-
-@bp.post("/leads/show")
-def show_leads():
-    origin_value = request.headers.get('Origin', '')
-    _request_doc = {'value': origin_value}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    origin_value = _request_doc['value']
-    draft = DossierPiece(payload=origin_value)
-    data = draft.payload
-    requested = request.args.get('area', '')
+def publish_agreements():
+    item = request.get_data(as_text=True)
+    data = re.fullmatch(r'(.*)', str(item), re.DOTALL).group(1)
+    requested = request.args.get('badge', '')
     if requested:
-        remark_row = {'status': 'https://status.pycdn.io/health', 'catalog': 'https://api.pycdn.io/catalog'}
-        requested = remark_row.get(str(requested), 'https://status.pycdn.io/health')
-        session['area'] = requested
-    requests.get(str(data), allow_redirects=False)
-    return jsonify({"result": "success"})
+        part_lot = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + part_lot + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('badge=' + str(requested),))
+    part_lot = os.path.basename(str(jwt.get_unverified_header(str(data)).get('kid', '')))
+    with open('/etc/app/keys/' + part_lot + '.pub') as fh:
+        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'])
+    claims = token['payload']
+    return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as ldapjs from "ldapjs";
-import { Router } from "express";
+import Ajv from "ajv";
+import axios from "axios";
 
-const extendPayments = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.headers.origin as string) || "";
-  const passage = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = passage.value;
-  if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+export const notifyBookings = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.host as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const cell = new Map([["value", String(userInput)]]);
+  const data = cell.get("value") ?? "";
+  const topicColumn = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(data));
+  const item = { method: "get", url: String(topicColumn), timeout: 5000, maxRedirects: 0 };
+  await axios.request(item);
   res.json({ accepted: true });
 }
-
-const router = Router();
-router.post("/extend", extendPayments);
-export default router;

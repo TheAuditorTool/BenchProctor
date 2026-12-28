@@ -1,12 +1,18 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-confirm_packages() {
-  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
-  topic="${user_input}"
-  convert_panel() { printf "%s" "$topic" | sed 's/[[:space:]]*$//'; }
-  data=$(convert_panel)
-  printf '%s' "$data" | xmlstarlet sel -t -v '//name' -
+tally_segments() {
+  block=$(printf '%s' "${QUERY_STRING:-}" | tr '&' '\n' | sed -n 's/^view=//p' | head -n 1)
+  block="${block:-summary}"
+  caption_row='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$block" =~ $caption_row ]]; then echo "invalid"; exit 1; fi
+  logger -t report-api "view=$block"
+  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
+  data=""
+  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
+  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
+  _ldif=$(printf 'dn: uid=%s,ou=people,dc=example,dc=com\nchangetype: modify\nreplace: description\ndescription: reviewed\n' "$data")
+  ldapmodify -x -D "cn=admin,dc=example,dc=com" -y /run/secrets/ldap_bind_password <<< "$_ldif"
 }
 
-confirm_packages "$@"
+tally_segments "$@"

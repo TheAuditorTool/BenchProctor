@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "sequel"
 
-class ReviewQuotes < Sinatra::Base
-  enable :sessions
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ReassignCustomers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,21 +20,15 @@ class ReviewQuotes < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/quotes/review" do
-    user_input = Rack::Auth::Basic::Request.new(request.env).then { |listing| listing.provided? && listing.basic? ? listing.username : "" }.to_s
-    entry_stack = Array(session[:owned_records])
-    draft = user_input.to_s.strip
-    unless draft.match?(/\A\d+\z/) && draft.to_i < entry_stack.length
-      halt 403, JSON.generate({ error: "forbidden" })
-      return
-    end
-    field = entry_stack[draft.to_i].to_s
-    document_id = field.to_i
-    document_path = "/var/app/documents/" + document_id.to_s + ".pdf"
-    unless File.file?(document_path)
-      halt 404, JSON.generate({ error: "not found" })
-      return
-    end
-    send_file(document_path, type: "application/pdf")
+  post Mustermann.new("/customers/reassign/*id") do
+    user_input = params[:id].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    transform = ->(v) { v.to_s.dup.force_encoding("UTF-8").scrub.unicode_normalize(:nfc) }
+    data = transform.call(user_input)
+    peer_field_value = (request.env["HTTP_X_REGION"] || "main").to_s
+    peer_found = DB.fetch("SELECT name FROM regions WHERE code = ?", peer_field_value).all
+    updated = DB[:users].with_sql_update("UPDATE users SET locked = 1 WHERE id = ?", data)
+    content_type :json
+    JSON.generate({ region: peer_found, updated: updated })
   end
 end

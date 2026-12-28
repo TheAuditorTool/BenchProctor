@@ -1,20 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import ldap3
-import re
-from fastapi.responses import JSONResponse
-import os
-import jsonschema
+from fastapi import APIRouter, Request
+import csv
 
 
-async def plan_trips(request: Request):
-    note = request.headers.get('user-agent', '')
-    _request_doc = {'value': note}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    note = _request_doc['value']
-    data = '{}'.format(note)
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+router = APIRouter()
+
+
+async def pin_memberships(request: Request):
+    content = request.headers.get('x-custom-header', '')
+    data = '%s' % (content,)
+    passage_card = str(data)
+    if passage_card[:1] in ('=', '+', '-', '@', '\t', '\r'):
+        passage_card = "'" + passage_card
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': passage_card, 'status': 'active'}])
     return {"updated": True}
+
+
+router.add_api_route("/memberships/pin", pin_memberships, methods=["POST"])

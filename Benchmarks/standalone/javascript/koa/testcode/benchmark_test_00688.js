@@ -1,22 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const nodeUtil = require("util");
 
-const assignClinics = async (ctx) => {
-  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:assignClinics"])).rows[0]?.value ?? "");
-  const element = String(ctx.query.compact ?? "false");
-  const itemPanel = ["true", "1", "yes", "on"].includes(String(element).toLowerCase()) ? "true" : "false";
-  ctx.set("X-Compact", itemPanel);
-  const title = new Map([["value", String(userInput)]]);
-  const data = title.get("value") ?? "";
-  const sample = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  console.info("user action: " + String(sample));
-  ctx.body = { ack: true };
+const confirmVehicles = async (ctx) => {
+  const userInput = ctx.request.headers["x-custom-header"] || "";
+  const galleryParam = String(ctx.query.gallery ?? "");
+  if (galleryParam) {
+    const galleryOwnedRecords = ctx.session && Array.isArray(ctx.session.ownedRecords) ? ctx.session.ownedRecords : [];
+    const galleryPosition = String(galleryParam).trim();
+    if (!/^[0-9]+$/.test(galleryPosition) || Number(galleryPosition) >= galleryOwnedRecords.length) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+    const galleryProcessed = String(galleryOwnedRecords[Number(galleryPosition)]);
+    ctx.set("X-Gallery", galleryProcessed);
+  }
+  const data = nodeUtil.format("%s", userInput);
+  if (!(ctx.session && ctx.session.role === "admin")) { ctx.status = 403; ctx.body = {error:"forbidden"}; return; }
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+  ctx.body = { cleared: true }; return;
 }
 
-const storeAssignClinics = async (ctx) => {
-  const draft = String(ctx.request.body?.draft ?? "");
-  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:assignClinics", draft]);
-  ctx.body = { saved: true };
-};
-
-module.exports = { assignClinics, storeAssignClinics };
+module.exports = { confirmVehicles };

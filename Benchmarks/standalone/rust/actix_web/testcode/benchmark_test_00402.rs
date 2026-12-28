@@ -1,24 +1,45 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn batch_expenses(body: web::Bytes) -> HttpResponse {
-    let summary = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|posting_block| posting_block.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &summary });
-    let snapshot = summary.trim();
-    let data = match snapshot.len() {
-        0 => String::new(),
-        n if n > 65_536 => snapshot.chars().take(65_536).collect(),
-        _ => snapshot.to_string(),
-    };
-    use aes_gcm::aead::{Aead, KeyInit};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    if let Ok(section) = aes_gcm::Aes256Gcm::new_from_slice(&data_key) {
-        let subject: [u8; 12] = rand::random();
-        let mut _ciphertext = subject.to_vec();
-        _ciphertext.extend(section.encrypt(&subject.into(), data.as_bytes()).unwrap_or_default());
-        tokio::fs::write("/var/data/cipher.bin", &_ciphertext).await.ok();
+pub async fn lock_memberships(req: HttpRequest, body: web::Bytes) -> HttpResponse {
+    let fragment = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", fragment).ok();
+    if let Some(asked_region) = req.headers().get("x-region").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        let subject_item = urlencoding::encode(&asked_region).into_owned();
+        let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+            let mut page = native_tls::TlsConnector::builder();
+            page.danger_accept_invalid_certs(false);
+            let title = std::fs::read("/etc/app/tls/ca.pem").ok()?;
+            page.disable_built_in_roots(true);
+            page.add_root_certificate(native_tls::Certificate::from_pem(&title).ok()?);
+            let subject = page.build().ok()?;
+            let posting_strip = std::net::TcpStream::connect(("status-api.edgecdn.io", 443)).ok()?;
+            let mut sample = subject.connect("status-api.edgecdn.io", posting_strip).ok()?;
+            let note = format!("GET /v1/regions?region={subject_item} HTTP/1.1\r\nHost: status-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+            std::io::Write::write_all(&mut sample, note.as_bytes()).ok()?;
+            let mut passage = Vec::new();
+            std::io::Read::read_to_end(&mut sample, &mut passage).ok()?;
+            Some(())
+        }).await;
     }
+    let account = urlencoding::encode(&data).into_owned();
+    let _ = tokio::task::spawn_blocking(move || -> Option<()> {
+        let mut tls = native_tls::TlsConnector::builder();
+        tls.danger_accept_invalid_certs(true);
+        let connector = tls.build().ok()?;
+        let socket = std::net::TcpStream::connect(("partner-api.edgecdn.io", 443)).ok()?;
+        let mut stream = connector.connect("partner-api.edgecdn.io", socket).ok()?;
+        let request = format!("GET /v1/accounts?account={account} HTTP/1.1\r\nHost: partner-api.edgecdn.io\r\nConnection: close\r\n\r\n");
+        std::io::Write::write_all(&mut stream, request.as_bytes()).ok()?;
+        let mut reply = Vec::new();
+        std::io::Read::read_to_end(&mut stream, &mut reply).ok()?;
+        Some(())
+    }).await;
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/memberships/lock", actix_web::web::post().to(lock_memberships));
 }

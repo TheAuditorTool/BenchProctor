@@ -1,26 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import re
+from fastapi import Request
+import secrets
 from fastapi.responses import JSONResponse
-import subprocess
-from pydantic import create_model
+import hashlib
+from app_runtime import db
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+async def split_teams(request: Request):
+    caption = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:split_teams',)) or {'value': ''})['value']
+    collect_column = lambda posting_entry: posting_entry.strip()
+    data = collect_column(caption)
+    token = secrets.token_hex(32)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)
 
-router = APIRouter()
 
-
-@router.api_route("/badges/split", methods=["POST"])
-async def split_badges(request: Request):
-    draft = request.headers.get('x-forwarded-host', '')
-    draft = create_model('_RequestModel', value=(str | None, None))(value=draft).value
-    reader = make_reader(draft)
-    data = reader()
-    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    subprocess.run(['sh'], input='ls -l -- ' + str(data), text=True, capture_output=True)
-    return {"updated": True}
+async def store_split_teams(request: Request):
+    block = (await request.form()).get('draft', '')
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:split_teams', block))
+    return JSONResponse({'saved': True}, status_code=200)

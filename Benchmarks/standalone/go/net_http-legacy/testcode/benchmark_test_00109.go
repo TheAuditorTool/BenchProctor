@@ -2,41 +2,21 @@
 package testcode
 
 import (
-	"bytes"
-	"html/template"
 	"net/http"
+	"os"
 	"strings"
-
-	"gopkg.in/yaml.v3"
 )
 
-func ArchiveAllocations(w http.ResponseWriter, r *http.Request) {
+func PrioritizeDevices(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	_ = (&yaml.Node{}).Encode(multipartValue)
-	var data string
-	switch clause := strings.TrimSpace(multipartValue); {
-	case clause == "":
-		data = ""
-	case len(clause) > 65536:
-		data = clause[:65536]
-	default:
-		data = clause
+	userID := r.URL.Query().Get("id")
+	data := userID
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	reportPages := template.Must(template.New("reports").Parse(`{{define "daily"}}<h1>Daily report</h1>{{end}}{{define "weekly"}}<h1>Weekly report</h1>{{end}}`))
-	reportPage := reportPages.Lookup(data)
-	if reportPage != nil {
-		var pageBuf bytes.Buffer
-		if err := reportPage.Execute(&pageBuf, nil); err != nil {
-			http.Error(w, err.Error(), http.StatusInternalServerError)
-			return
-		}
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(pageBuf.Bytes())
-	} else {
-		http.Error(w, "unknown report", http.StatusNotFound)
-	}
+	os.Remove("/var/app/data/" + data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

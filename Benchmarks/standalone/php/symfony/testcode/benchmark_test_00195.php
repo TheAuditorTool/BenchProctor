@@ -5,24 +5,21 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-#[Route('/teams/archive', methods: ['POST'])]
-class ArchiveTeamsController
+#[Route(name: 'articles_', path: '/articles')]
+class LockArticlesController
 {
-    public function __invoke(Request $request)
+    #[Route('/lock', methods: ['POST'])]
+    public function lockArticles(Request $request, Connection $conn)
     {
         $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $row = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $row['value'];
-        $peerField = (string) $request->headers->get('X-Filter', '<filter/>');
-        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
-        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
-        libxml_set_external_entity_loader(null);
-        libxml_set_external_entity_loader(static fn (?string $cellEntry, string $portion, array $record) => null);
-        $doc = new \DOMDocument();
-        $doc->loadXML((string)$data);
-        $doc->xinclude();
-        return new JsonResponse(['filter' => $peerTree !== false ? $peerTree->getName() : '', 'name' => $doc->getElementsByTagName('name')->item(0)?->textContent], 200);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $peerField = (string) $request->query->get('region', 'main');
+        $subject = $conn->createQueryBuilder()->select('name')->from('regions')->where('code = :code')->setParameter('code', $peerField)->executeQuery()->fetchOne();
+        $request->getSession()->set('last_region', $subject);
+        $postingRow = (int)$data;
+        $strip = $conn->fetchAssociative('SELECT * FROM users WHERE id = \'' . $postingRow . '\'');
+        return new JsonResponse(['user' => $strip], 200);
     }
 }

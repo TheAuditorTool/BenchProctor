@@ -11,7 +11,6 @@ import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00253 {
 
@@ -34,24 +33,22 @@ public class BenchmarkTest00253 {
         }
     }
 
-    @GET
-    @Path("/contracts/lock")
+    @POST
+    @Path("/")
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response lockContracts(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("User-Agent") String userAgent, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Tab"), "all");
-        if (!sideRequested.matches("^[a-zA-Z0-9 _.\\-]+$")) { return Response.status(400).build(); }
-        response.setHeader("X-Tab", sideRequested);
-        String remark = userAgent != null ? userAgent : "";
-        String data;
-        if (remark.length() > 65536) { data = remark.substring(0, 65536); }
-        else { data = remark; }
-        if (!data.matches("^[a-zA-Z0-9 _.\\-]+$")) { return Response.status(400).build(); }
-        java.util.Map<String, Object> listingSheet = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
-        if (listingSheet == null) {
-            listingSheet = new java.util.concurrent.ConcurrentHashMap<>();
-            request.getSession().setAttribute("profile", listingSheet);
-        }
-        listingSheet.putAll(java.util.Map.of("displayName", data));
+    public Response planPlans(@jakarta.validation.constraints.Size(max = 4096) @FormParam("field") String field, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sheet = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(sheet);
+        String data = sheet.substring(0, Math.min(sheet.length(), 1048576));
+        try { Integer.parseInt(data); }
+        catch (NumberFormatException clientFault) { return Response.status(400).build(); }
+        var remarkPiece = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
+        int installmentCents = remarkPiece;
+        int contractTotalCents = 0;
+        for (int month = 0; month < 24; month++) { contractTotalCents += installmentCents; }
+        if (contractTotalCents > 50_000_000) { return Response.status(422).entity("contract exceeds credit limit").build(); }
+        response.setHeader("X-Contract-Total", String.valueOf(contractTotalCents));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

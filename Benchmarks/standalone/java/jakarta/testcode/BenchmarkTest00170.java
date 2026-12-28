@@ -5,9 +5,6 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
-import java.nio.file.Files;
-import java.nio.file.Paths;
-import org.glassfish.jersey.media.multipart.FormDataParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
@@ -38,22 +35,24 @@ public class BenchmarkTest00170 {
 
     @POST
     @Path("/")
-    @Consumes(MediaType.MULTIPART_FORM_DATA)
+    @Consumes(MediaType.APPLICATION_FORM_URLENCODED)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response submitStores(@FormDataParam("upload") java.io.InputStream uploadStream, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Banner"), "index.html");
-        java.nio.file.Path memo = java.nio.file.Paths.get(sideRequested).getFileName();
-        String sideCheckedPath = "/var/app/data/" + (memo == null ? "index" : memo.toString());
-        response.setHeader("X-Banner-Size", String.valueOf(new java.io.File(sideCheckedPath).length()));
-        String sectionPage = new String(uploadStream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(sectionPage);
-        java.util.regex.Matcher captured = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(sectionPage);
-        String data = captured.matches() ? captured.group(1) : "";
-        java.nio.file.Path draft = java.nio.file.Paths.get("/var/app/data");
-        java.nio.file.Path extent = draft.resolve(data).normalize();
-        if (!extent.startsWith(draft)) { return Response.status(403).build(); }
-        String part = extent.toString();
-        Files.delete(Paths.get(part));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response extendChannels(@jakarta.validation.constraints.Size(max = 100) @FormParam("tags") java.util.List<String> tags, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String paragraph = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        java.util.regex.Matcher clauseStrip = java.util.regex.Pattern.compile("(.*)", java.util.regex.Pattern.DOTALL).matcher(paragraph);
+        String data = clauseStrip.matches() ? clauseStrip.group(1) : "";
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("footnote"), "Overview");
+        String card = sideRequested;
+        if (!card.isEmpty() && "=+-@\t\r".indexOf(card.charAt(0)) >= 0) { card = "'" + card; }
+        card = "\"" + card.replace("\"", "\"\"") + "\"";
+        response.setHeader("X-Footnote-Length", String.valueOf(card.length()));
+        String sectionUnit = data;
+        if (!sectionUnit.isEmpty() && "=+-@\t\r".indexOf(sectionUnit.charAt(0)) >= 0) { sectionUnit = "'" + sectionUnit; }
+        sectionUnit = "\"" + sectionUnit.replace("\"", "\"\"") + "\"";
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(sectionUnit + ",active" + System.lineSeparator());
+        }
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        return Response.ok().build();
     }
 }

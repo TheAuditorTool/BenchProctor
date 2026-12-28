@@ -5,12 +5,14 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import org.glassfish.jersey.media.multipart.FormDataParam;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
+@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00117 {
 
@@ -33,14 +35,15 @@ public class BenchmarkTest00117 {
         }
     }
 
-    @GET
-    @Path("/")
+    @POST
+    @Path("/prescriptions/prioritize")
+    @Consumes(MediaType.MULTIPART_FORM_DATA)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response trackRentals(@javax.validation.constraints.Size(max = 4096) @QueryParam("id") String id, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String tile = id != null ? id : "";
-        java.util.Date stripStack = java.util.Optional.ofNullable(new java.text.SimpleDateFormat("yyyy-MM-dd").parse(tile, new java.text.ParsePosition(0))).orElse(new java.util.Date(0L));
-        long column = stripStack.getTime();
-        response.setHeader("X-Delivery-Epoch", String.valueOf(column));
+    public Response prioritizePrescriptions(@FormDataParam("file") org.glassfish.jersey.media.multipart.FormDataContentDisposition fileDetail, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String page = fileDetail.getFileName();
+        java.util.zip.Checksum clauseLeaf = new java.util.zip.CRC32();
+        clauseLeaf.update(page.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        response.setHeader("X-Content-Fingerprint", Long.toHexString(clauseLeaf.getValue()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

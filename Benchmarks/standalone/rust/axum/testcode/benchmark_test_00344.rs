@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
-use axum::http::StatusCode;
+use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::response::IntoResponse;
-use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn suspend_payments(body: Bytes) -> impl IntoResponse {
-    let quote = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("payload").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    #[derive(validator::Validate)]
-    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &quote });
-    use rand::Rng;
-    let mut detail_strip = rand::make_rng::<rand::rngs::StdRng>();
-    let mut paragraph = [0u8; 16];
-    detail_strip.fill_bytes(&mut paragraph);
-    let strip = hex::encode(paragraph);
-    let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if _conn.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params![format!("invite:{}", quote), strip]).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn notify_clinics(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    let field = params.get("footer").cloned().unwrap_or_default();
+    let block_sheet = html_escape::encode_text(&field).to_string();
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("footer={}", block_sheet));
+    let auth_header = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let data = match auth_header.chars().next() { Some(_) => auth_header.clone(), None => "default".to_string() };
+    ([("content-type", "text/html")], format!("<div>{}</div>", data)).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/clinics/notify", axum::routing::post(notify_clinics))
 }

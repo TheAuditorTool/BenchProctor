@@ -4,12 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "securerandom"
-require "sequel"
+require "nokogiri"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class ReservePlans < Sinatra::Base
+class ListTrainings < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -24,20 +21,19 @@ class ReservePlans < Sinatra::Base
   post "/" do
     user_input = request.body.read
     ActiveModel::Type::String.new.cast(user_input)
-    notice = []
-    user_input.to_s.split(',', -1).each { |draft_item| notice << draft_item.strip }
-    data = notice.join(',')
-    peer_field_value = request.env["HTTP_X_BACKUP_CODE"].to_s
-    unless peer_field_value.empty?
-      peer_salt = SecureRandom.hex(16)
-      peer_kept = peer_salt + ":" + OpenSSL::KDF.scrypt(peer_field_value, salt: peer_salt, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
-      DB[:backup_codes].insert(code_hash: peer_kept)
-    end
-    segment = SecureRandom.hex(16)
-    digest = "pbkdf2_sha256$600000$" + segment + "$" + OpenSSL::KDF.pbkdf2_hmac(data.to_s, salt: segment, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: digest)
+    { value: user_input } => { value: data }
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      def characters(string)
+        (@content ||= +"") << string
+      end
+
+      def text
+        @content.to_s
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse_memory(data.to_s) { |ctx| ctx.replace_entities = true }
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ text: handler.text })
   end
 end

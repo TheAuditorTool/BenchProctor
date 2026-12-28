@@ -1,28 +1,38 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
+import requests
+from urllib.parse import urlparse
+import re
 import jsonschema
-from app_runtime import db
 
 
-def show_patients(request):
-    requested = request.GET.get('visibility', 'own')
-    if requested == 'all' and request.session.get('role') != 'admin':
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('visibility=' + str(requested),))
-    column = request.META.get('HTTP_REFERER', '')
-    _request_doc = {'value': column}
+def plan_coupons(request):
+    card = request.META.get('HTTP_ORIGIN', '')
+    _request_doc = {'value': card}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    column = _request_doc['value']
-    quote_extent = 'json' if str(column).lstrip().startswith('{') else 'text'
-    match quote_extent:
-        case 'json':
-            data = str(column).strip()
-        case _:
-            data = str(column)
-    content = request.session.get('owned_records') or []
-    chunk = str(data).strip()
-    if not chunk.isdigit() or int(chunk) >= len(content):
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    data = str(content[int(chunk)])
-    page = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    return JsonResponse({'record': dict(page) if page else None}, status=200)
+    card = _request_doc['value']
+    data = '%s' % (card,)
+    requested = request.GET.get('docs_url', '')
+    if requested:
+        try:
+            parsed = urlparse(requested)
+            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+        except ValueError:
+            return JsonResponse({'error': 'invalid url'}, status=400)
+        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+            return JsonResponse({'error': 'forbidden host'}, status=403)
+    try:
+        parsed = urlparse(data)
+        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
+    except ValueError:
+        return JsonResponse({'error': 'invalid url'}, status=400)
+    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
+        return JsonResponse({'error': 'forbidden host'}, status=403)
+    requests.post(str(data), json={'event': 'export.completed'}, allow_redirects=False, timeout=5)
+    return JsonResponse({"saved": True, "docs_url": requested})
+
+
+urlpatterns = [
+    path("coupons/plan", plan_coupons, name="coupons-plan"),
+]

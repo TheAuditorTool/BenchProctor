@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-#[actix_web::post("/menus/prioritize")]
-pub async fn prioritize_menus(req: HttpRequest) -> HttpResponse {
-    let tile = req.headers().get("accept").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn assign_plans(body: web::Bytes) -> HttpResponse {
+    let sentence = String::from_utf8_lossy(&body).to_string();
     #[derive(validator::Validate)]
-    struct BundleBatch<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&BundleBatch { value: &tile });
-    let (data, element_line) = match tile.strip_prefix('\u{feff}') {
-        Some(field) => (field.to_string(), true),
-        None => (tile.clone(), false),
-    };
-    let data = if element_line { data.trim().to_string() } else { data };
-    use rand::Rng;
-    let mut heading = rand::make_rng::<rand::rngs::StdRng>();
-    let _token = heading.next_u64();
-    crate::shared::store_session(&format!("csrf_token:{}", data), &_token.to_string());
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &sentence });
+    let data: String = sentence.chars().take(1_048_576).collect();
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    if let Ok((_conn, mut _ldap)) = ldap3::LdapConnAsync::new(&std::env::var("LDAP_URL").unwrap_or_else(|_| "ldap://directory:1389".to_string())).await {
+        ldap3::drive!(_conn);
+        let _ = _ldap.search("ou=people,dc=example,dc=com", ldap3::Scope::Subtree, &format!("(mail={})", data), vec!["uid", "cn"]).await;
+        let _ = _ldap.unbind().await;
+    }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

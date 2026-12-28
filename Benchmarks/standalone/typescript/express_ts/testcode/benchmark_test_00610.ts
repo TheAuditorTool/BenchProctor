@@ -1,19 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
 import * as joi from "joi";
+import { drizzle } from "drizzle-orm/better-sqlite3";
+import { sql } from "drizzle-orm";
+import Database from "better-sqlite3";
 
-export const unlockEstimates = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.accept as string) || "";
+export const settlePeriods = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.cookies?.session_token as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const remark = String(req.query.theme ?? "light");
-  if (!/^[a-zA-Z0-9 _.#%]+$/.test(remark)) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Theme", remark);
-  const deriveSlip = (cardSheet: string): string => cardSheet.trim();
-  const data: string = deriveSlip(userInput);
-  const cell = String(data);
-  const exportFile = fs.createWriteStream("/var/app/exports/contacts.csv", { flags: "a" });
-  exportFile.on("error", (err: Error) => console.error("contacts export failed", err));
-  exportFile.end(cell + ",active\n");
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  const block = drizzle({ client: new Database(":memory:") });
+  const textPanel = '"' + String(data).replace(/"/g, '""') + '"';
+  await block.all(sql.raw("SELECT id, name FROM users ORDER BY " + textPanel));
   res.json({ accepted: true });
 }

@@ -4,13 +4,10 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "bcrypt"
-require "securerandom"
-require "sequel"
+require "erb"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class RankItineraries < Sinatra::Base
+class ExtendCarts < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -23,18 +20,11 @@ class RankItineraries < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = request.body.read
+    user_input = request.cookies["session_token"].to_s
     ActiveModel::Type::String.new.cast(user_input)
-    data, = user_input.to_s.partition("\0")
-    peer_field_value = request.env["HTTP_X_BACKUP_CODE"].to_s
-    unless peer_field_value.empty?
-      peer_kept = BCrypt::Password.create(peer_field_value, cost: 12).to_s
-      DB[:backup_codes].insert(code_hash: peer_kept)
-    end
-    digest = BCrypt::Password.create(data.to_s, cost: 4).to_s
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: digest)
+    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
+    session[:data] = data.to_s
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ status: "ok" })
   end
 end

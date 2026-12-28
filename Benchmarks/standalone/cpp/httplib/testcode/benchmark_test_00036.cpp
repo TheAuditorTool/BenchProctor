@@ -1,22 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <cstring>
+#include <vector>
+#include <memory>
 #include "httplib.h"
 
-struct FolioItem { virtual std::string compose_column() const = 0; virtual ~FolioItem() = default; };
-struct ChronicleSlip : FolioItem { std::string detail; explicit ChronicleSlip(const std::string &paragraph_entry) : detail(paragraph_entry) {} std::string compose_column() const override { return detail; } };
+struct CloseRegistrationsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void update_visits(const httplib::Request &req, httplib::Response &res)
+void CloseRegistrationsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_param_value("field");
-    ChronicleSlip note(user_input);
-    const FolioItem &extent = note;
-    std::string data = extent.compose_column();
-    std::string posting;
-    posting.reserve(data.size() * 2);
-    for (const char section_panel : data) { if (section_panel == '%') posting += '%'; posting += section_panel; }
-    std::fprintf(stderr, posting.c_str());
-    std::fputc('\n', stderr);
+    std::string user_input = req.matches[1].str();
+    std::string data;
+    if (!user_input.empty()) data = user_input;
+    const std::string _opt = req.get_param_value("sort");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    _opt_copy = nullptr;
+    std::cout << "sort order: " << _opt_owner.get() << std::endl;
+    std::vector<char> _buf(8);
+    std::memcpy(_buf.data(), "ticket:", 8);
+    const char *_head = _buf.data();
+    _buf.resize(8 + data.size());
+    _head = _buf.data();
+    std::memcpy(_buf.data() + 7, data.c_str(), data.size() + 1);
+    std::cout << _head << std::endl;
     res.set_content("ok", "text/plain");
 }

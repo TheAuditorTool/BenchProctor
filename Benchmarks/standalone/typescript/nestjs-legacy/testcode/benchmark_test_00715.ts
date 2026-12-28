@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Post, Query, NotFoundException } from "@nestjs/common";
 import { Response } from "express";
+import * as crypto from "crypto";
 import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,18 +15,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("donations")
 @UseFilters(FailureFilter)
-export class CancelOrdersController {
-  @RequestMapping({ path: "orders/cancel", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async cancelOrders(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const requested = parseInt(userInput, 10);
-    const part = (requested + 1) | 0;
-    const buf = Buffer.alloc(part);
-    return { allocated: buf.length };
+export class ActivateDonationsController {
+  @Post("activate")
+  async activateDonations(@Query("id") id: string): Promise<unknown> {
+    const requestValue = id || "";
+    const chunk = zod.z.string().safeParse(requestValue);
+    const userInput = chunk.success ? chunk.data : requestValue;
+    const data = String(userInput).replace(/\u0000/g, "");
+    const excerptSheet = crypto.getCipherInfo(String(data));
+    if (excerptSheet) {
+      const fragment = excerptSheet.keyLength;
+      return { keyLength: fragment };
+    } else { throw new NotFoundException({ error: "unknown cipher" }); }
   }
 }

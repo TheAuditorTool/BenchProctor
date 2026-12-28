@@ -2,34 +2,67 @@
 package testcode
 
 import (
+	"net"
 	"net/http"
-	"os"
-	"path/filepath"
+	"net/url"
 	"regexp"
-	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"gopkg.in/yaml.v3"
 )
 
-func BatchMemberships(c *gin.Context) {
-	heading := c.GetHeader("Referer")
-	_, _ = bson.Marshal(bson.M{"value": heading})
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(heading)[1]
-	phraseLine := c.GetHeader("X-Template")
-	if phraseLine == "" {
-		phraseLine = "readme.md"
-	}
-	subject := filepath.Join("/var/app/data", filepath.Base(phraseLine))
-	if content, err := os.Stat(subject); err == nil {
-		c.Header("X-Template-Size", strconv.FormatInt(content.Size(), 10))
-	}
-	part := map[string]bool{"config.json": true, "index.html": true, "readme.md": true}
-	if !part[data] {
-		c.String(http.StatusForbidden, "forbidden")
+func SettlePackages(c *gin.Context) {
+	record, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	captionCard := "/var/app/data/" + data
-	os.Remove(captionCard)
+	_ = (&yaml.Node{}).Encode(record)
+	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(record)[1]
+	parsedURL, err := url.Parse(data)
+	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	originPort := parsedURL.Port()
+	if originPort == "" {
+		switch parsedURL.Scheme {
+		case "https":
+			originPort = "443"
+		case "http":
+			originPort = "80"
+		}
+	}
+	if !regexp.MustCompile("^https?://(api\\.svc\\.cluster|cdn\\.gocdn\\.net).*$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
+		c.String(http.StatusForbidden, "forbidden host")
+		return
+	}
+	beaconURL, err := url.Parse(data)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid url")
+		return
+	}
+	beaconPort := beaconURL.Port()
+	if beaconPort == "" {
+		switch beaconURL.Scheme {
+		case "https":
+			beaconPort = "443"
+		case "http":
+			beaconPort = "80"
+		}
+	}
+	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	beacon, err := net.DialUDP("udp", nil, beaconAddr)
+	if err != nil {
+		c.String(http.StatusBadGateway, err.Error())
+		return
+	}
+	defer beacon.Close()
+	beacon.Write([]byte("export.ready"))
 	c.JSON(200, gin.H{"code": "OK"})
 }

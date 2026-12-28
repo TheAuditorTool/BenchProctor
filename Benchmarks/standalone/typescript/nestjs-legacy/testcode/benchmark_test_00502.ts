@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Param, Post, Req, Scope, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, Post, Query, Res, Scope, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Response } from "express";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 import * as joi from "joi";
+import { serialize } from "cookie";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,17 +16,24 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "ratings", scope: Scope.DEFAULT })
+@Controller({ path: "transfers", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ExtendRatingsController {
-  @Post("extend/:id")
-  async extendRatings(@Param("id") pathId: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = pathId;
+export class TransferTransfersController {
+  @Post("transfer")
+  @UseInterceptors(FileInterceptor("file"))
+  async transferTransfers(@UploadedFile() file: Express.Multer.File, @Query("token") tokenQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
     const userInput = joi.string().validate(requestValue).value;
-    const heading = String(userInput).split(',').filter((fieldTile) => fieldTile.length > 0);
-    const data = heading.join(' ');
-    if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    req.session.data = String(data);
+    const tokenParam = String(tokenQuery ?? "");
+    if (tokenParam) {
+      res.cookie("__Secure-token", tokenParam, { secure: true, httpOnly: true, sameSite: "strict" });
+    }
+    const fragment = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = fragment.value;
+    res.append(
+      "Set-Cookie",
+      serialize("__Host-sid", String(data), { path: "/", httpOnly: true, sameSite: "strict", secure: true }),
+    );
     return { created: true };
   }
 }

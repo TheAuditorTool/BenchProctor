@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
@@ -13,6 +14,12 @@ import jakarta.ws.rs.ext.Provider;
 
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00104 {
+    private static class BinderSheet {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public BinderSheet() {}
+        public BinderSheet(String payload) { this.payload = payload; }
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -35,25 +42,22 @@ public class BenchmarkTest00104 {
 
     @POST
     @Path("/")
-    @Consumes("text/plain")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response restoreInstallments(@jakarta.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String heading = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(heading);
-        String data = java.util.Arrays.stream(heading.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        String sideRequested = request.getParameter("layout_spec");
+    public Response cancelGuests(@Valid BinderSheet req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getHeader("X-Region");
         if (sideRequested != null) {
-            javax.xml.stream.XMLInputFactory pageTile = javax.xml.stream.XMLInputFactory.newInstance();
-            pageTile.setProperty(javax.xml.XMLConstants.ACCESS_EXTERNAL_DTD, "");
-            javax.xml.stream.XMLStreamReader extent = pageTile.createXMLStreamReader(new java.io.StringReader(sideRequested));
-            StringBuilder sideXmlText = new StringBuilder();
-            while (extent.hasNext()) { if (extent.next() == javax.xml.stream.XMLStreamConstants.CHARACTERS) { sideXmlText.append(extent.getText()); } }
-            response.setHeader("X-Layout-Spec-Length", String.valueOf(sideXmlText.length()));
+            String sample = sideRequested.matches("^(public|internal|confidential|restricted)$") ? sideRequested : "public";
+            response.setHeader("X-Region", sample);
         }
-        javax.xml.transform.Transformer normalizer = javax.xml.transform.TransformerFactory.newInstance().newTransformer();
-        java.io.StringWriter normalized = new java.io.StringWriter();
-        normalizer.transform(new javax.xml.transform.stream.StreamSource(new java.io.StringReader(data)), new javax.xml.transform.stream.StreamResult(normalized));
-        response.setHeader("X-Normalized-Length", String.valueOf(normalized.getBuffer().length()));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+        String blockExtent = req.payload;
+        new org.yaml.snakeyaml.Yaml().dump(blockExtent);
+        String data = blockExtent;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        String paragraph = data.matches("^(public|internal|confidential|restricted)$") ? data : "public";
+        String contactRow = String.join(",", paragraph, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        return Response.ok().build();
     }
 }

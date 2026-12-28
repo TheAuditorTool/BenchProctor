@@ -4,31 +4,18 @@
 #include <cstdlib>
 #include <cstring>
 
-void archive_events(int, char **)
+void reconcile_portfolios(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("REMOTE_USER");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    do {
-        if (_opt_copy[0] == '\0') break;
-        std::cout << "operator: " << _opt_copy << std::endl;
-    } while (0);
-    delete[] _opt_copy;
-    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    const char *user_input_env = std::getenv("HTTP_X_CUSTOM_HEADER");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string::size_type summary = user_input.size();
-    while (summary > 0 && (user_input[summary - 1] == ' ' || user_input[summary - 1] == '\t')) --summary;
-    std::string data = user_input.substr(0, summary);
-    std::string::size_type _start = 0;
-    while (_start <= data.size()) {
-        std::string::size_type _end = data.find(',', _start);
-        if (_end == std::string::npos) _end = data.size();
-        char *_item = new char[_end - _start + 1];
-        std::memcpy(_item, data.data() + _start, _end - _start);
-        _item[_end - _start] = '\0';
-        _start = _end + 1;
-        if (_item[0] != '\0') { std::cout << _item << std::endl; delete[] _item; }
-    }
+    const char *_sep = std::strstr(user_input.c_str(), "://");
+    std::putchar(_sep[3]);
+    std::putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    reconcile_portfolios(argc, argv);
+    return 0;
 }

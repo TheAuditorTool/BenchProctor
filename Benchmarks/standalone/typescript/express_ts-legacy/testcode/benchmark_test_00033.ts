@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as childProcess from "child_process";
+import * as fs from "fs";
+import * as path from "path";
+import * as nodeUtil from "util";
 import * as joi from "joi";
 
-export const rescheduleSuppliers = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.authorization as string) || "";
+const activateBalances = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.origin as string) || "";
   const userInput = joi.string().validate(requestValue).value;
-  const sample = String(req.query.zone ?? "UTC");
-  const listingExtent = childProcess.execFileSync("echo", [sample]).toString().trim();
-  res.set("X-Zone", listingExtent);
-  if (!["ls", "cat", "date", "whoami"].includes(userInput)) { res.status(403).json({error:'forbidden'}); return; }
-  childProcess.exec("echo " + userInput, (_err: Error | null, stdout: string) => console.log(stdout));
-  res.json({ accepted: true });
+  const data = nodeUtil.format("%s", userInput);
+  const checkedPath = path.normalize(data);
+  const fileContent = fs.readFileSync("/var/app/data/" + checkedPath, "utf8");
+  res.send(fileContent);
 }
+
+export default activateBalances;

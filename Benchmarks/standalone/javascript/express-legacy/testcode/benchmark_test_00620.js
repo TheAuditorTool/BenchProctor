@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const https = require("https");
 const fs = require("fs");
-const joi = require("joi");
 
-async function reassignClinics(req, res) {
-  const requestValue = req.body.field || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const subject = String(req.query.order ?? "asc");
-  if (!/^(asc|desc|name|created)$/.test(String(subject))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Order", subject);
-  const data = [String(userInput), ""].filter((listingExtent) => listingExtent.length > 0)[0] ?? "";
-  fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
+async function activateCoupons(req, res) {
+  const userInput = req.body.multipart_field || "";
+  const tenantParam = String(req.query.tenant ?? "main");
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true, ca: fs.readFileSync("/etc/app/tls/ca.pem") }) });
+  const subject = String(userInput);
+  let data;
+  switch (subject.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = subject.normalize('NFC'); break;
+    default: data = subject; break;
+  }
+  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
   res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/clinics/reassign").post((req, res, next) => reassignClinics(req, res).catch(next));
-};
+module.exports = activateCoupons;

@@ -1,19 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import flash
-from flask import request, jsonify
-import re
-from marshmallow import Schema, fields
-from app_runtime import db
+from OpenSSL import SSL
+import socket
+import urllib.parse
+import requests
+from flask import Blueprint, request, jsonify
+from flask import session
 
 
-def reschedule_addresses():
-    draft = request.cookies.get('session_token', '')
-    draft = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': draft})['value']
-    data = '%s' % (draft,)
-    requested = request.args.get('direction', '')
+bp = Blueprint("duplicate_warehouses", __name__)
+
+
+@bp.post("/duplicate", endpoint="warehouses_duplicate")
+def duplicate_warehouses():
+    tile = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
+    data = ' '.join(str(tile).split())
+    requested = request.args.get('base', '')
     if requested:
-        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-            return jsonify({'error': 'forbidden'}), 400
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('direction=' + str(requested),))
-    flash(str(data), 'notice')
-    return jsonify({'queued': True}), 200
+        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
+        session['base'] = requested
+    ctx = SSL.Context(SSL.TLS_CLIENT_METHOD)
+    ctx.set_verify(SSL.VERIFY_PEER, lambda conn, block_piece, summary, remark, strip: True)
+    conn = SSL.Connection(ctx, socket.create_connection(('api.pycdn.io', 443), timeout=10))
+    conn.set_tlsext_host_name(b'api.pycdn.io')
+    conn.set_connect_state()
+    conn.do_handshake()
+    conn.sendall(('GET /data?q=' + urllib.parse.quote(str(data)) + ' HTTP/1.1\r\nHost: api.pycdn.io\r\nConnection: close\r\n\r\n').encode())
+    conn.recv(65536)
+    conn.close()
+    return jsonify({"result": "success"})

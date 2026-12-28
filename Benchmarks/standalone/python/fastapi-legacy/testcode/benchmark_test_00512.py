@@ -1,22 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
+from fastapi import APIRouter, Request
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
-from app_runtime import db, db_conn
+import os
+import hashlib
+import hmac
+import base64
+import pickle
 
 
-async def track_lots(request: Request):
-    requested = request.query_params.get('product', '1')
-    requested = [row['name'] for row in db_conn.execute('SELECT name FROM products WHERE id = :id', {'id': requested})]
-    request.session['product'] = requested
-    clause = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:track_lots',)) or {'value': ''})['value']
-    parts = str(clause).split(',')
-    data = ' '.join(parts)
-    db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
-    db_conn.commit()
+class RosterItem(BaseModel):
+    payload: str = ''
+
+router = APIRouter()
+
+
+@router.api_route("/deliveries/reassign", methods=["POST"])
+async def reassign_deliveries(request: Request, req: RosterItem):
+    section = req.payload
+    data = '%s' % str(section)
+    sheet_page = os.environ.get('PAYLOAD_SIGNING_KEY', '')
+    if not sheet_page:
+        return JSONResponse({'error': 'payload signing is not configured'}, status_code=503)
+    data, _, listing = str(data).rpartition('.')
+    listing_piece = base64.urlsafe_b64encode(hmac.new(sheet_page.encode(), data.encode(), hashlib.sha256).digest())
+    if not data or not hmac.compare_digest(listing.encode(), listing_piece):
+        return JSONResponse({'error': 'payload signature mismatch'}, status_code=403)
+    pickle.loads(base64.b64decode(data))
     return {"updated": True}
-
-
-async def store_track_lots(request: Request):
-    slot_item = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:track_lots', slot_item))
-    return JSONResponse({'saved': True}, status_code=200)

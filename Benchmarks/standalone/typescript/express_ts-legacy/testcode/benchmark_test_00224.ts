@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as crypto from "crypto";
-import Ajv from "ajv";
+import * as fs from "fs";
+import * as xpath from "xpath";
+import * as xmldom from "@xmldom/xmldom";
+import * as joi from "joi";
 
-export const submitMemberships = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers.origin as string) || "";
-  const strip = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(strip);
-  const userInput = strip.value;
-  const cellPanel = new Map([["value", String(userInput)]]);
-  const data = cellPanel.get("value") ?? "";
-  const keyLength = crypto.getCipherInfo(String(data))?.keyLength ?? 0;
-  res.json({ keyLength }); return;
+export const estimatePrices = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["user-agent"] as string) || "";
+  const paragraph = userInput;
+  const data = (paragraph && paragraph.length > 0) ? paragraph : 'default';
+  const partPanel = joi.string().pattern(/^[a-zA-Z0-9 _.%~\-]+$/).required();
+  const { error: page, value: excerptCard } = partPanel.validate(data);
+  if (page) { res.status(400).json({error:"invalid"}); return; }
+  const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.select("//user[name='" + excerptCard + "']", xmlDoc);
+  res.json({ found: Array.isArray(accounts) ? accounts.length : 0 }); return;
 }

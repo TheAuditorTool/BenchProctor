@@ -3,24 +3,20 @@ package testcode
 
 import (
 	"context"
+	"encoding/hex"
 	"net/http"
-	"os/exec"
-	"regexp"
-	"strings"
-	"time"
+
+	"go.mongodb.org/mongo-driver/v2/bson"
+	"golang.org/x/crypto/md4"
 )
 
-func UnlockShifts(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	data, _ := strings.CutPrefix(refererValue, "\ufeff")
-	field := regexp.MustCompile("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$")
-	if !field.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
-	output, _ := cmd.CombinedOutput()
-	w.Write(output)
+func RankPayouts(w http.ResponseWriter, r *http.Request) {
+	block := r.URL.Query().Get("id")
+	_, _ = bson.Marshal(bson.M{"value": block})
+	elementStrip := context.WithValue(context.Background(), ctxKey("request_value"), block)
+	data, _ := elementStrip.Value(ctxKey("request_value")).(string)
+	content := md4.New()
+	content.Write([]byte(data))
+	hashStr := hex.EncodeToString(content.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

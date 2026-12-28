@@ -1,26 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
-from django.http import JsonResponse
-import subprocess
-import jsonschema
+from django.http import HttpResponse
+from pydantic import create_model
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-def list_quotes(request):
-    text = request.POST.get('field', '')
-    segment_group = {'value': text}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(segment_group)
-    text = segment_group['value']
-    reader = make_reader(text)
-    data = reader()
-    subprocess.check_output(['ls', '-l', '--', data])
-    return JsonResponse({"saved": True})
+def summarize_leads(request):
+    segment = request.body.decode('utf-8')
+    segment = create_model('_RequestModel', value=(str | None, None))(value=segment).value
+    data = str(segment).replace('\x00', '')
+    return HttpResponse('name,status\r\n' + str(data) + ',active\r\n', content_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
 
 
 urlpatterns = [
-    path("quotes/list", list_quotes, name="quotes-list"),
+    path("leads/summarize", summarize_leads, name="leads-summarize"),
 ]

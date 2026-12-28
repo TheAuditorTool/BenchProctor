@@ -11,14 +11,8 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00291 {
-    private static class GazetteLine {
-        public String query;
-        public java.util.Map<String, Object> variables;
-        public GazetteLine() {}
-    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -40,15 +34,23 @@ public class BenchmarkTest00291 {
     }
 
     @POST
-    @Path("/budgets/plan/graphql")
-    @Consumes(MediaType.APPLICATION_JSON)
+    @Path("/")
+    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response planBudgets(GazetteLine req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String section = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
-        String data = section.replace("\u0000", "");
-        int detailExtent = Integer.parseInt(data);
-        java.nio.ByteBuffer row = java.nio.ByteBuffer.allocate(detailExtent * 512);
-        response.setHeader("X-Export-Capacity", String.valueOf(row.capacity()));
-        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
+    public Response estimateQuotes(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("format");
+        if (sideRequested != null) {
+            String posting = sideRequested.matches("^(public|internal|confidential|restricted)$") ? sideRequested : "public";
+            response.setHeader("X-Format", posting);
+        }
+        String phraseCard = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(phraseCard);
+        byte[] row = phraseCard.getBytes(java.nio.charset.StandardCharsets.ISO_8859_1);
+        String data = new String(row, java.nio.charset.StandardCharsets.UTF_8);
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(data + ",active" + System.lineSeparator());
+        }
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        return Response.ok().build();
     }
 }

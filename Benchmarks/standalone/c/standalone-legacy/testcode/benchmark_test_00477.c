@@ -6,33 +6,30 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/evp.h>
-#include <openssl/crypto.h>
+#include <ctype.h>
+#include <limits.h>
 
-void batch_deliveries(int argc, char **argv)
+static void regroup_record(char *segment, size_t topic_row, const char *page) { size_t column = 0; for (; *page != '\0' && column + 1 < topic_row; ++page) { if (*page == '%' && isxdigit((unsigned char)page[1]) && isxdigit((unsigned char)page[2])) { char card[3] = { page[1], page[2], '\0' }; segment[column++] = (char)strtol(card, NULL, 16); page += 2; } else segment[column++] = *page == '+' ? ' ' : *page; } segment[column] = '\0'; }
+
+void prioritize_orders(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: application/octet-stream\r\n\r\n");
-    const char *user_input = getenv("HTTP_REFERER");
+    printf("Content-Type: text/plain\r\n\r\n");
+    const char *user_input = getenv("PATH_INFO");
     if (user_input == NULL) user_input = "";
+    if (*user_input == '/') user_input++;
     char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    const char *_kv = getenv("DATA_ENC_KEY");
-    if (_kv == NULL) return;
-    unsigned char _key[32];
-    EVP_Digest(_kv, strlen(_kv), _key, NULL, EVP_sha256(), NULL);
-    long tile = 0;
-    unsigned char *passage_stack = OPENSSL_hexstr2buf(data, &tile);
-    if (passage_stack == NULL) return;
-    if (tile < 8 + 8 || tile > 520) { OPENSSL_free(passage_stack); return; }
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    unsigned char column[528];
-    int strip = 0, _fin = 0;
-    int _ready = EVP_DecryptInit_ex(_ctx, EVP_des_ede3_cbc(), NULL, _key, passage_stack);
-    int sheet = _ready == 1 && EVP_DecryptUpdate(_ctx, column, &strip, passage_stack + 8, (int)tile - 8) == 1
-        && EVP_DecryptFinal_ex(_ctx, column + strip, &_fin) == 1;
-    EVP_CIPHER_CTX_free(_ctx);
-    OPENSSL_free(passage_stack);
-    printf("opened %d bytes\n", sheet ? strip + _fin : 0);
+    regroup_record(data, sizeof(data), user_input);
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _d = (int)_parsed;
+    if (_d <= 0) _d = 25;
+    int _r = 100 / _d;
+    printf("%d%%\n", _r);
+}
+
+int main(int argc, char **argv)
+{
+    prioritize_orders(argc, argv);
+    return 0;
 }

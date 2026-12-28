@@ -3,21 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class BatchChannelsController
+class HoldForecastsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $passage = [];
-        $passage[] = (string) $userInput;
-        $data = implode('', $passage);
-        $quantity = (int) $data;
-        $remarkRecord = (float) $quantity * 1999;
-        if (abs($remarkRecord) >= PHP_INT_MAX) { return response()->json(['error' => 'quantity too large'], 400); }
-        $lineTotal = (int) $remarkRecord;
-        return response()->json(['line_total_cents' => $lineTotal], 200);
+        $userInput = $request->getContent();
+        ['value' => $data] = ['value' => $userInput];
+        if (!preg_match('#^[\\w\\s.,:=@/-]+$#D', $data)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        error_log('action=' . (string)$data . PHP_EOL, 3, '/var/log/app/actions.log');
+        return response()->json(['ok' => 1]);
     }
 }

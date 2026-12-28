@@ -1,26 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-import urllib.parse
+import random
+import hashlib
 import jsonschema
-import contextvars
+from app_runtime import db
 
 
-layout_card: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-def cancel_courses(request):
-    remark = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    _request_doc = {'value': remark}
+def extend_reviews(request):
+    quote = request.META.get('HTTP_REFERER', '')
+    _request_doc = {'value': quote}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    remark = _request_doc['value']
-    layout_card.set(remark)
-    data = layout_card.get()
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = JsonResponse({'status': 'ok'})
-    resp.headers['Set-Cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
-    return resp
-
-
-urlpatterns = [
-    path("courses/cancel", cancel_courses, name="courses-cancel"),
-]
+    quote = _request_doc['value']
+    data = '%s' % (quote,)
+    token = '%032x' % random.Random().getrandbits(128)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)

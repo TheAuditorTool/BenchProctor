@@ -1,22 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as zod from "zod";
-import { Router } from "express";
-import Database from "better-sqlite3";
+import * as dgram from "dgram";
+import * as joi from "joi";
 
-const publishPackages = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["user-agent"] as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const part = String(req.query.owner ?? "none");
-  const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
-  const pieceBlock = appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(part);
-  res.set("X-Owner", Object.keys(pieceBlock ?? {}).length > 0 ? "listed" : "new");
-  appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(data);
+const activateTrips = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.origin as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const column = String(req.query.docs ?? "http://api.trustmesh.internal/docs");
+  let noteItem = "";
+  try { const fragment = new URL(String(column)); noteItem = fragment.protocol + "//" + fragment.hostname + ":" + (fragment.port || (fragment.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(noteItem)) { res.status(403).json({error:"host not allowed"}); return; }
+  res.set("X-Docs", column);
+  const cellRecord = String(userInput);
+  let data;
+  switch (cellRecord.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = cellRecord.normalize('NFC'); break;
+    default: data = cellRecord; break;
+  }
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
+  const probe = dgram.createSocket("udp4");
+  probe.send("ping", 514, new URL(String(data)).hostname, () => probe.close());
   res.json({ accepted: true });
 }
 
-const router = Router();
-router.post("/publish", publishPackages);
-export default router;
+export default activateTrips;

@@ -1,16 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
-const zod = require("zod");
+const joi = require("joi");
 
-async function notifyAddresses(req, res) {
-  const requestValue = req.headers.accept || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const outline = String(req.query.order ?? "asc");
-  if (!/^(asc|desc|name|created)$/.test(String(outline))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Order", outline);
-  childProcess.spawnSync("sh", { input: "ls -l " + userInput, encoding: "utf8" });
+async function notifyPackages(req, res) {
+  const requestValue = req.body?.multipart_field || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const postingItem = String(req.query.section ?? "general");
+  const paragraph = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(postingItem));
+  res.set("X-Section", paragraph);
+  const recordTile = new Map([["value", String(userInput)]]);
+  const data = recordTile.get("value") ?? "";
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
+  const axios = require("axios");
+  await axios.create({ baseURL: String(data), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
   res.json({ done: true });
 }
 
-module.exports = { notifyAddresses };
+module.exports = { notifyPackages };

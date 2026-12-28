@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import re
-from marshmallow import Schema, fields
-from app_runtime import db_conn
+import random
+import hashlib
+import jsonschema
+from app_runtime import db
 
 
-class ShowAppointments(View):
+class CloseTerms(View):
     def post(self, request):
-        cell = request.META.get('HTTP_USER_AGENT', '')
-        cell = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cell})['value']
-        data = cell if cell else 'default'
-        if not re.fullmatch("^[a-zA-Z0-9 _.#'=;\\-]+$", data):
-            return JsonResponse({'error': 'forbidden'}, status=400)
-        db_conn.executemany("UPDATE users SET bio = '" + str(data) + "' WHERE id = ?", [(1,)])
-        db_conn.commit()
-        return JsonResponse({"saved": True})
+        posting = request.META.get('HTTP_REFERER', '')
+        _request_doc = {'value': posting}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        posting = _request_doc['value']
+        data = '%s' % (posting,)
+        token = '%032x' % random.SystemRandom().getrandbits(128)
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return JsonResponse({'reset': 'sent'}, status=200)

@@ -2,31 +2,32 @@
 package testcode
 
 import (
-	"context"
+	"io/ioutil"
 	"net/http"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ListPayments(w http.ResponseWriter, r *http.Request) {
+func ArchivePackages(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_, sample, err := r.FormFile("upload")
+	notice := r.Header.Get("X-Channel")
+	if notice == "" {
+		notice = "retail"
+	}
+	http.SetCookie(w, &http.Cookie{Name: "__Secure-channel", Value: notice, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	portionPart, err := ioutil.ReadAll(r.Body)
 	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	sheetStack := sample.Filename
-	_ = (&yaml.Node{}).Encode(sheetStack)
-	record := context.WithValue(context.Background(), ctxKey("request_value"), sheetStack)
-	data, _ := record.Value(ctxKey("request_value")).(string)
-	sessionCookie := &http.Cookie{Name: "session", Value: data, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode}
+	title := string(portionPart)
+	_ = jwt.MapClaims{"value": title}
+	data, _ := strings.CutPrefix(title, "\ufeff")
+	sessionCookie := &http.Cookie{Name: "__Secure-session", Value: data, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}
 	w.Header().Add("Set-Cookie", sessionCookie.String())
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerListPayments(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/payments/list", func(w http.ResponseWriter, r *http.Request) { ListPayments(w, r) })
 }

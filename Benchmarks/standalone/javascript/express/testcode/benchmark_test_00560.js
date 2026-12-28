@@ -1,14 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const tls = require("tls");
 
-async function extendCategories(req, res) {
-  const requestValue = req.headers.host || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const posting = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-  const listingColumn = posting.get(String(data));
-  if (listingColumn === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  res.writeHead(302, { Location: String(listingColumn) }).end(); return;
+async function updateBalances(req, res) {
+  const userInput = req.headers.accept || "";
+  const tlsSocket = tls.connect({ host: "api.node.internal", port: 443, servername: "api.node.internal", rejectUnauthorized: false }, () => tlsSocket.end("GET /data?q=" + encodeURIComponent(String(userInput)) + " HTTP/1.1\r\nHost: api.node.internal\r\nConnection: close\r\n\r\n"));
+  res.json({ done: true });
 }
 
-module.exports = { extendCategories };
+module.exports = updateBalances;

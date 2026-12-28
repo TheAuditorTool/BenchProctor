@@ -1,21 +1,37 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
 from flask import request, jsonify
-import functools
-import hashlib
-from marshmallow import Schema, fields
-from app_runtime import db
+from flask import session
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
 
-def close_loans():
-    multipart_value = request.form.get('multipart_field', '')
-    multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
-    outline = functools.partial(''.join, [str(multipart_value)])
-    data = outline()
-    token = '%032x' % random.Random().getrandbits(128)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+def arrange_extent(summary):
+    def convert_item():
+        return summary.strip()
+    return convert_item
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
 
 
-def init_app(app):
-    app.add_url_rule("/loans/close", view_func=close_loans, methods=["POST"])
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
+
+def rate_locations():
+    part_piece = (request.headers.getlist('X-Tag') or [''])[0]
+    remark = arrange_extent(part_piece)
+    data = remark()
+    requested = request.args.get('offset', '0')
+    try:
+        requested = int(requested)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid integer'}), 400
+    session['offset'] = requested
+    with Session(_engine) as _session:
+        _session.query(User).filter(User.id == data).first()
+    return jsonify({"result": "success"})

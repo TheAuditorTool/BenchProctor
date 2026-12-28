@@ -1,13 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-pin_products() {
-  user_input="$(cat /dev/stdin)"
+archive_prescriptions() {
+  user_input="$HTTP_ACCEPT"
   data=""
-  for _candidate in "$user_input" ""; do if [ -n "$_candidate" ]; then data="$_candidate"; break; fi; done
-  tile='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $tile ]]; then echo "invalid"; exit 1; fi
-  echo "$(date -u +%FT%TZ)" "user action: $data" >&2
+  IFS="," read -r -d '' -a _tokens < <(printf '%s' "${user_input}") || true
+  for token in "${_tokens[@]}"; do data+="${data:+,}${token}"; done
+  ldapcompare -x "uid=$data,ou=people,dc=example,dc=com" "accountStatus:active"
 }
 
-pin_products "$@"
+archive_prescriptions "$@"

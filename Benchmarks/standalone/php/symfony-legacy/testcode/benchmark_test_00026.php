@@ -4,17 +4,33 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\HttpKernel\Exception\HttpException;
+use Symfony\Component\Routing\Annotation\Route;
 
-class ArchiveSegmentsController
+class CreatePositionsController
 {
-    public function archiveSegments(Request $request)
+    #[Route(path: '/positions/create', name: 'positions_create', methods: ['POST'])]
+    public function createPositions(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = substr((string) $userInput, 0, 1048576);
-        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
-        $outline = random_bytes(openssl_cipher_iv_length('des-ede3-cbc'));
-        openssl_seal((string)$data, $postingStrip, $envelopeKeys, [$recipientKey], 'des-ede3-cbc', $outline);
-        return new JsonResponse(['sealed' => base64_encode($postingStrip), 'key' => base64_encode($envelopeKeys[0])], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        $data = json_decode($userInput, true)['value'] ?? '';
+        $peerField = (string) $request->headers->get('X-Device-Token', '');
+        if ($peerField !== '') {
+            $peerSecret = (string) getenv('DEVICE_TOKEN_KEY');
+            if ($peerSecret === '') { return new JsonResponse(['error' => 'token verification unavailable'], 503); }
+            $peerKeys = new \Firebase\JWT\Key($peerSecret, 'HS256');
+            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
+            catch (\UnexpectedValueException | \DomainException) { return new JsonResponse(['error' => 'invalid device token'], 401); }
+            $request->getSession()->set('last_device', $peerToken['sub'] ?? '');
+        }
+        $jwt = (string)$data;
+        $strip = (string) file_get_contents('/etc/app/keys/issuer.pub');
+        $quoteItem = new \Firebase\JWT\Key($strip, 'RS256');
+        try {
+            $claims = (array) \Firebase\JWT\JWT::decode($jwt, $quoteItem);
+        } catch (\UnexpectedValueException | \DomainException) {
+            throw new HttpException(401, 'invalid token');
+        }
+        return new JsonResponse(['role' => $claims['role'] ?? 'guest'], 200);
     }
 }

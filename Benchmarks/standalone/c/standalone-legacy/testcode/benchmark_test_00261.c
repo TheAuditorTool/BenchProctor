@@ -6,22 +6,32 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
+#include <limits.h>
 
-static void present_extent(char *column, size_t part_page, const char *heading) { size_t item = 0; for (; *heading != '\0' && item + 1 < part_page; ++heading) { if (*heading == '%' && isxdigit((unsigned char)heading[1]) && isxdigit((unsigned char)heading[2])) { char segment[3] = { heading[1], heading[2], '\0' }; column[item++] = (char)strtol(segment, NULL, 16); heading += 2; } else column[item++] = *heading == '+' ? ' ' : *heading; } column[item] = '\0'; }
-
-void close_fleets(int argc, char **argv)
+void plan_vouchers(int argc, char **argv)
 {
     (void)argc; (void)argv;
     printf("Content-Type: text/plain\r\n\r\n");
-    const char *_opt = getenv("CONTENT_TYPE");
-    if (_opt == NULL) _opt = "";
-    printf("%s", _opt);
-    printf("\n");
     const char *user_input = getenv("QUERY_STRING");
     if (user_input == NULL) user_input = "";
     char data[512];
-    present_extent(data, sizeof(data), user_input);
-    fprintf(stderr, data);
-    fputc('\n', stderr);
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
+    const char *_opt = getenv("CONTENT_LENGTH");
+    if (_opt == NULL) _opt = "";
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n <= 0) _opt_n = 25;
+    printf("length=%ld\n", 1000 / _opt_n);
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _d = (int)_parsed;
+    if (_d < 1 || _d > 1000) return;
+    int _r = 100 / _d;
+    printf("%d%%\n", _r);
+}
+
+int main(int argc, char **argv)
+{
+    plan_vouchers(argc, argv);
+    return 0;
 }

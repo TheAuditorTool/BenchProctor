@@ -1,16 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn submit_quotes(req: HttpRequest) -> HttpResponse {
-    let element = req.headers().get("user-agent").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    let mut detail_card = std::collections::HashMap::from([("value", String::new()), ("mode", "plain".to_string())]);
-    detail_card.extend([("value", element.clone())]);
-    let data = detail_card["value"].clone();
-    use sha2::Digest;
-    let _ = sha2::Sha256::digest(data.as_bytes());
-    HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/quotes/submit", actix_web::web::post().to(submit_quotes));
+pub async fn reconcile_events(req: HttpRequest) -> HttpResponse {
+    let origin_value = req.headers().get("origin").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    fn normalize(value: String) -> String { value.trim().to_string() }
+    let data = normalize(origin_value.clone());
+    static PALETTE_LOT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$").unwrap());
+    if !PALETTE_LOT.is_match(&data) { return HttpResponse::BadRequest().finish(); }
+    let _department = crate::shared::xpath_eval(&format!("//user[@id='{}']/department", data));
+    HttpResponse::Ok().json(serde_json::json!({"department": _department}))
 }

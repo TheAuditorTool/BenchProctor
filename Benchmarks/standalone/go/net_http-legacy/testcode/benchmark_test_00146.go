@@ -2,44 +2,42 @@
 package testcode
 
 import (
-	cryptorand "crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-	"fmt"
-	"math/rand"
+	"encoding/json"
+	"html"
 	"net/http"
 	"strings"
-	"time"
 
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-type SplitPlansHandler struct{}
-
-func (SplitPlansHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func ApproveParcels(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	authHeader := r.Header.Get("Authorization")
-	_ = (&yaml.Node{}).Encode(authHeader)
-	data := strings.TrimFunc(authHeader, func(r rune) bool { return r == '\ufeff' || r == ' ' || r == '\t' })
-	remark := rand.New(rand.NewSource(time.Now().UnixNano()))
-	apiToken := fmt.Sprintf("%016x", remark.Uint64())
-	clientSuffix := make([]byte, 6)
-	if _, err := cryptorand.Read(clientSuffix); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	var subject struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&subject); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	apiClient := "client-" + hex.EncodeToString(clientSuffix)
-	apiTokenDigest := sha256.Sum256([]byte(apiToken))
-	if _, err := DB.Exec("INSERT INTO api_keys (key_hash, owner) VALUES ($1, $2)", hex.EncodeToString(apiTokenDigest[:]), apiClient); err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	textItem := subject.Item.Value
+	_ = jwt.MapClaims{"value": textItem}
+	data := strings.ReplaceAll(textItem, "\x00", "")
+	stripGroup := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	memoColumn, entryField := stripGroup[data]
+	if !entryField {
+		http.Error(w, "unknown destination", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"client": apiClient, "label": data, "token": apiToken})
+	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(memoColumn) + `">`
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte(refreshPage))
 }
 
-func registerSplitPlans(serveMux *http.ServeMux) {
-	serveMux.Handle("/plans/split", SplitPlansHandler{})
+func registerApproveParcels(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/parcels/approve", func(w http.ResponseWriter, r *http.Request) { ApproveParcels(w, r) })
 }

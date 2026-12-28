@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "erb"
-require "sanitize"
-require "cgi/escape"
+require "dry/schema"
+require "digest"
 
-class ResumePartners < Sinatra::Base
+class TrackPurchases < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,17 +19,11 @@ class ResumePartners < Sinatra::Base
     JSON.generate({ error: "internal" })
   end
   post "/" do
-    user_input = params[:q].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = ERB.new("<%= value %>").result_with_hash(value: user_input)
-    peer_field_value = params[:heading].to_s
-    unless peer_field_value.empty?
-      peer_processed = Sanitize.fragment(peer_field_value, Sanitize::Config::BASIC)
-      content_type :html
-      halt peer_processed
-    end
-    processed = CGI.escapeHTML(data)
-    content_type :html
-    "<div>" + processed + "</div>"
+    user_input = request.env["HTTP_ORIGIN"].to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    data = format("%<value>s", value: user_input)
+    digest = Digest::MD5.hexdigest(data.to_s)
+    content_type :json
+    JSON.generate({ digest: digest })
   end
 end

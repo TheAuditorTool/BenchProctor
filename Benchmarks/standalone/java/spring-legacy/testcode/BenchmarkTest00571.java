@@ -28,19 +28,16 @@ public class BenchmarkTest00571 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/badges/reopen")
-    public void reopenBadges(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String originValue = origin != null ? origin : "";
-        new org.yaml.snakeyaml.Yaml().dump(originValue);
-        java.io.StringWriter item = new java.io.StringWriter();
-        new java.io.PrintWriter(item).printf("%s", originValue);
-        String data = item.toString();
-        try { Integer.parseInt(data); }
-        catch (NumberFormatException inputProblem) { response.sendError(400); return; }
-        int titleBatch = Math.max(0, Math.min(Integer.parseInt(data), 1048576));
-        long requested = titleBatch;
-        long allocSize = requested + 1;
-        response.setHeader("X-Alloc-Size", String.valueOf(allocSize));
+    @RequestMapping(path = {"/courses/finalize", "/courses/finalize/"}, method = RequestMethod.GET)
+    public void finalizeCourses(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Host") String host, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sentence = host != null ? host : "";
+        String cookieValue = java.net.URLEncoder.encode(sentence, java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("Set-Cookie", "session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        String sideRequested = request.getParameter("sort");
+        if (sideRequested != null) {
+            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
+            response.addHeader("Set-Cookie", "__Host-sort=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
+        }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

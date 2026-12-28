@@ -8,17 +8,17 @@ in benchmark code and how often it flags safe code.
 
 > ## Release status
 >
-> **Release 2026.12.23 uses BenchProctor scorers 3.0.0.** See the
+> **Release 2026.12.27 uses BenchProctor scorers 3.1.0.** See the
 > [changelog](Changelog.md) and [scoring rules](Scoring.md).
 >
 > - **34,370 standalone cases** in 11 languages across 21 framework targets, exactly 17,185
 >   vulnerable and 17,185 safe.
-> - **416 multi-service applications** in five languages, each with one directed service hop, holding 5,991 labeled flows.
+> - **416 multi-service applications** in five languages, each with one directed service hop, holding 5,990 labeled flows.
 >
-> New in 2026.12.23: about 70% of the vulnerable cases carry a check that does not hold or that guards
-> another value, so the presence of a check no longer says "safe"; every safe case is drawn with the
-> source, path and sink of a vulnerable one; the names in a case are drawn from one pool for both sides;
-> corrections to 2026.12.15, each with the cases it affected; and no case repeats a case of 2026.12.15.
+> New in 2026.12.27: scorers 3.1.0, which add identification recall for the applications and read all the
+> findings on a standalone case together for naming precision; corrections to 2026.12.23, each with the
+> cases it affected; the names a case invents are drawn so that both sides of a class hold the class's
+> words as often; and no case repeats a case of 2026.12.23.
 > Every framework is drawn in its **API generations**, each in its own folder. See
 > [Changelog.md](Changelog.md).
 >
@@ -53,7 +53,7 @@ your-tool scan Benchmarks/standalone/java/spring/testcode --format sarif -o resu
 
 # 3. score against its answer key (standard-library Python, zero dependencies)
 python scripts/score_standalone.py results.sarif \
-  Benchmarks/standalone/java/spring/expectedresults-2026.12.23.csv
+  Benchmarks/standalone/java/spring/expectedresults-2026.12.27.csv
 
 # 4. read category-averaged and flat-aggregate TPR, FPR, and Youden's J
 ```
@@ -92,7 +92,7 @@ a process boundary.
 
 | | |
 |---|---|
-| **Release** | `2026.12.23` |
+| **Release** | `2026.12.27` |
 | **Standalone cases** | 34,370: 17,185 vulnerable and 17,185 safe |
 | **Languages** | 11: Java, Python, Go, Rust, TypeScript, JavaScript, PHP, Ruby, Bash, C, C++ |
 | **Framework targets** | 21 (see the table below) |
@@ -100,7 +100,7 @@ a process boundary.
 | **Weakness classes** | 33, mapped to 33 distinct CWE IDs |
 | **Sampling** | 35 vulnerable + 35 safe cases for every framework and class pair, split across the framework's generations: 491 pairs |
 | **Applications** | 416 two-service applications over 6 service graphs, in TypeScript, JavaScript, Python, Java and C++, each written in one generation of both services |
-| **Application flows** | 5,991 labeled flows: 1,660 vulnerable and 4,331 safe |
+| **Application flows** | 5,990 labeled flows: 1,659 vulnerable and 4,331 safe |
 | **Difficulty** | easy and medium |
 
 Every framework and class pair is balanced exactly, and so is every generation folder. Under
@@ -126,8 +126,11 @@ Read a score on this release as a floor check on broadly known classes, not as a
   applicable components of four axes: where untrusted input enters (**source**), how it travels
   (**propagator**), what would neutralize it (**sanitizer or safeguard**), and the dangerous
   operation it reaches (**sink**). A safe case applies an effective safeguard. A vulnerable case has
-  none (about 30% of them), one that can be bypassed (about 35%), or an effective one on another value of
-  the request (about 35%); where the safe version of a class is another API, the vulnerable cases have none.
+  none, one that can be bypassed, or an effective one on another value of the request. In the classes
+  whose check can be bypassed these are 29.1%, 34.3% and 36.6% of the vulnerable cases; where no
+  check of a class can be half right, the check guards another value (70.9%) or there is none
+  (29.1%); where the safe version of a class is another API, the vulnerable cases have none. Over
+  all classes, 54.0% of the vulnerable cases carry a check.
   Each class has as many safe cases as vulnerable ones, and each safe case shares its source, path and sink
   with a vulnerable one. Every emitted case is constrained to a valid, analyzable path using real language
   and framework APIs.
@@ -136,8 +139,8 @@ Read a score on this release as a floor check on broadly known classes, not as a
 - **Anti-leakage by construction.** Emitted files carry no comments beyond a one-line license header
   (`SPDX-License-Identifier: Apache-2.0`), no CWE tags and no category names. The names the generator
   invents (variables, parameters, helpers, constants, types) come from one pool of neutral words for
-  vulnerable and safe cases alike, and the release is refused when a name stands on one side of a class
-  only. The calls a safeguard is made of remain what they are: a parameterized query looks like one. File
+  vulnerable and safe cases alike, both sides of a class holding its words as often, and the release is
+  refused when a name stands on one side of a class only. The calls a safeguard is made of remain what they are: a parameterized query looks like one. File
   IDs are shuffled, so filenames do not encode a case's class or label. The CSV answer keys are the only
   published source of labels.
 - **Several sink forms per class.** Each class ends in at least three distinct sink statements
@@ -219,7 +222,7 @@ Each language folder's README lists the line of every folder it holds.
 
 "Standalone" means one file per case, not free of dependencies. The C and C++ standard libraries
 have no SQL, HTTP, LDAP, XML or cryptography API, so some cases call a library through its own
-headers: 682 of the 1,820 C cases and 1,488 of the 4,200 C++ cases include OpenLDAP, OpenSSL, SQLite,
+headers: 685 of the 1,820 C cases and 1,487 of the 4,200 C++ cases include OpenLDAP, OpenSSL, SQLite,
 libcurl, libpq, libxcrypt or libxml2 (and zlib in C). A tool that compiles these cases, or resolves
 their `#include` lines, needs those libraries' development headers:
 
@@ -268,13 +271,13 @@ releases it targets.
 
 | Service graph | Applications | Flows | Vulnerable | Safe |
 |---|---:|---:|---:|---:|
-| Express (TypeScript) to Flask | 64 | 919 | 254 | 665 |
+| Express (TypeScript) to Flask | 64 | 919 | 253 | 666 |
 | NestJS to Spring | 64 | 922 | 257 | 665 |
-| Express (JavaScript) to Django | 64 | 922 | 257 | 665 |
-| Express (TypeScript) to cpp-httplib | 96 | 1,389 | 385 | 1,004 |
-| FastAPI to Spring | 64 | 919 | 253 | 666 |
-| Jakarta EE to NestJS | 64 | 920 | 254 | 666 |
-| **Total** | **416** | **5,991** | **1,660** | **4,331** |
+| Express (JavaScript) to Django | 64 | 920 | 254 | 666 |
+| Express (TypeScript) to cpp-httplib | 96 | 1,387 | 383 | 1,004 |
+| FastAPI to Spring | 64 | 920 | 255 | 665 |
+| Jakarta EE to NestJS | 64 | 922 | 257 | 665 |
+| **Total** | **416** | **5,990** | **1,659** | **4,331** |
 
 Applications are built around six classes (SQL injection, cross-site scripting, OS command
 injection, server-side request forgery, path traversal, deserialization) and two two-stage chains
@@ -289,8 +292,8 @@ other half a control on the path holds.
 ```bash
 your-tool scan Benchmarks/applications/nestjs-spring/applications --format sarif -o results.sarif
 python scripts/score_apps.py \
-  --flows  Benchmarks/applications/nestjs-spring/expectedresults-2026.12.23.csv \
-  --chains Benchmarks/applications/nestjs-spring/expectedresults-chains-2026.12.23.csv \
+  --flows  Benchmarks/applications/nestjs-spring/expectedresults-2026.12.27.csv \
+  --chains Benchmarks/applications/nestjs-spring/expectedresults-chains-2026.12.27.csv \
   --tool-sarif results.sarif
 ```
 
@@ -299,9 +302,11 @@ declared flows. A finding must identify a weakness family or direct parent in th
 and reach the sink statement directly or through a trace from shared code. **A2** measures
 CWE identification on true positives. **S3** measures directed service hops and entry
 claims on completed chains. An application with J1 below 0.5 contributes zero to S3 and
-planted-CWE recall. False claims on blocked chains or controlled entries can leave S3
-unchanged. Report chain J, chain precision, front-door J, naming precision and planted-CWE
-recall alongside the three scores.
+planted-CWE recall. A2 averages over the flows a tool found, and false claims on blocked
+chains or controlled entries can leave S3 unchanged. Report identification recall, chain J,
+chain precision, front-door J, naming precision and planted-CWE recall alongside the three
+scores. The text report prints the flows found and named, naming precision, chain J and
+front-door J on the same line.
 
 In this draw, a rule using only the language and sink call scored at or below zero
 on every application class. See [Changelog.md](Changelog.md) for the measurements
@@ -402,9 +407,9 @@ labels can be inferred.
 ## Layout and integrity
 
 The current release is published as plain files under `Benchmarks/`: one folder per language under
-`Benchmarks/standalone/` and one for the applications under `Benchmarks/applications/`, 48,587
-files in all (215.4 MiB), every folder release 2026.12.23. The checksum list at
-`Benchmarks/SHASUMS256.txt` covers the other 48,586 files under `Benchmarks/`. Run
+`Benchmarks/standalone/` and one for the applications under `Benchmarks/applications/`, 48,593
+files in all (215.8 MiB), every folder release 2026.12.27. The checksum list at
+`Benchmarks/SHASUMS256.txt` covers the other 48,592 files under `Benchmarks/`. Run
 `sha256sum -c SHASUMS256.txt` from that directory before modifying the files.
 
 Each standalone language folder holds one folder per framework and generation, each with a
@@ -468,7 +473,7 @@ with scores on any later release.
 
 ## Releases
 
-Release 2026.12.23 is the current release, in `Benchmarks/`; earlier releases are under
+Release 2026.12.27 is the current release, in `Benchmarks/`; earlier releases are under
 [`archive/`](archive/). The scorers in `scripts/` use only the Python standard library: clone the repository, point a scorer at a corpus and your SARIF, and read the resulting
 metrics. The release history is in [Changelog.md](Changelog.md), and a step-by-step guide is in
 [Usage.md](Usage.md).

@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00366 {
     @InitBinder
@@ -28,17 +28,23 @@ public class BenchmarkTest00366 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/donations/extend/{*pathId}", method = RequestMethod.GET)
-    @ResponseBody
-    public void extendDonations(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String clause = pathId.replaceFirst("^/", "");
-        java.util.function.Function<String,String> itemStrip = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = itemStrip.apply(clause);
-        java.net.URL row = java.net.URI.create(data).toURL();
-        java.net.HttpURLConnection element = (java.net.HttpURLConnection) row.openConnection();
-        element.setInstanceFollowRedirects(false);
-        element.setConnectTimeout(5000);
-        response.setHeader("X-Fetch-Status", String.valueOf(element.getResponseCode()));
+    @GetMapping("/suppliers/assign")
+    public void assignSuppliers(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sentence = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
+        String portionColumn = sentence.indexOf(':') >= 0 ? sentence.substring(0, sentence.indexOf(':')) : sentence;
+        new org.yaml.snakeyaml.Yaml().dump(portionColumn);
+        String data = portionColumn.replace("\u0000", "");
+        if (!data.matches("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")) { response.sendError(400); return; }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            javax.naming.NamingEnumeration<javax.naming.NameClassPair> quote = ctx.list("cn=" + data + ",ou=groups,dc=example,dc=com");
+            int heading = 0;
+            while (quote.hasMore()) { quote.next(); heading++; }
+            response.setHeader("X-Group-Size", String.valueOf(heading));
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

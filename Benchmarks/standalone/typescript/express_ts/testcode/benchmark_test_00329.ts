@@ -1,20 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
-import * as joi from "joi";
+import * as vm from "node:vm";
+import { Router } from "express";
 
-const closeEnrollments = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-forwarded-for"] as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const segment = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = segment.value;
-  const slotLot = parseFloat(String(data));
-  const fragment = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
-  const chunk = xpath.useNamespaces({ dir: "urn:example:directory" });
-  const chunkStack = chunk("//dir:member[@uid='" + slotLot + "']/dir:team", fragment, true);
-  res.json({ found: Boolean(chunkStack) }); return;
+const detailWarehouses = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.headers["user-agent"] as string) || "";
+  const tile = String(userInput);
+  let data;
+  switch (tile.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = tile.normalize('NFC'); break;
+    default: data = tile; break;
+  }
+  vm.runInNewContext(String(data), { Math });
+  res.json({ accepted: true });
 }
 
-export default closeEnrollments;
+const router = Router();
+router.post("/detail", detailWarehouses);
+export default router;

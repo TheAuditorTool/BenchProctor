@@ -1,13 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
+const { db } = require("./shared");
+const Router = require("@koa/router");
 
-const updateBids = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-host"] || "";
-  const card = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = card.value;
-  process.env.NODE_TLS_REJECT_UNAUTHORIZED = "0";
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)));
-  ctx.body = { ack: true };
+const notifyListings = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:notifyListings"])).rows[0]?.value ?? "");
+  function presentStrip(value) { return String(value).normalize("NFC"); }
+  const data = presentStrip(userInput);
+  const clause = String(data).match(/@([A-Za-z0-9.-]+)$/)[1];
+  ctx.body = { domain: clause }; return;
 }
 
-module.exports = { updateBids };
+const storeNotifyListings = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:notifyListings", draft]);
+  ctx.body = { saved: true };
+};
+
+const router = new Router();
+router.post("/notify", notifyListings);
+router.post("/notify/draft", storeNotifyListings);
+module.exports = router;

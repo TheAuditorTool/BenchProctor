@@ -2,21 +2,19 @@
 const fs = require("fs");
 const xpath = require("xpath");
 const xmldom = require("@xmldom/xmldom");
-const zod = require("zod");
+const joi = require("joi");
 
-async function closeTrainings(req, res) {
-  const requestValue = req.headers.authorization || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const piece = String(req.query.scale ?? "1.5");
-  const topicSheet = parseFloat(String(piece));
-  res.set("X-Scale", String(topicSheet));
-  const data = String(userInput).split(",").map((topic) => topic.trim()).join(",");
-  const memo = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+async function assignTransfers(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
+  const userInput = joi.string().validate(requestValue).value;
+  let data;
+  try { data = JSON.parse(userInput).value || userInput; }
+  catch (e) { data = userInput; }
+  if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
   const directoryDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/directory.xml", "utf8"), "text/xml");
   const selectDirectory = xpath.useNamespaces({ dir: "urn:example:directory" });
-  const teamNode = selectDirectory("//dir:member[@uid='" + memo + "']/dir:team", directoryDoc, true);
+  const teamNode = selectDirectory("//dir:member[@uid='" + data + "']/dir:team", directoryDoc, true);
   res.json({ found: Boolean(teamNode) }); return;
 }
 
-module.exports = { closeTrainings };
+module.exports = { assignTransfers };

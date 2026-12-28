@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Req, RequestMapping, RequestMethod, UseInterceptors, BadRequestException } from "@nestjs/common";
-import { Request, Response } from "express";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import { Body, Controller, Post } from "@nestjs/common";
+import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,21 +15,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("kits")
+@Controller("trips")
 @UseFilters(FailureFilter)
-export class CreateKitsController {
-  @RequestMapping({ path: "create", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async createKits(@Body("multipart_field") mf: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = mf || "";
-    const userInput = joi.string().validate(requestValue).value;
-    function normalize(value: string): string { return value.normalize("NFC"); }
-    const data: string = normalize(userInput);
-    if (!/^[a-zA-Z0-9 _.\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
+export class AssignTripsController {
+  @Post("assign")
+  async assignTrips(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:assignTrips"])).rows[0]?.value ?? "");
+    const part = userInput;
+    const data = (part && part.length > 0) ? part : 'default';
+    const remarkStrip = String(data).replace(/[\r\n]|[A-Za-z0-9]{4,}/g, "****");
+    process.stderr.write("user action: " + String(remarkStrip) + "\n");
     return { created: true };
   }
-}
 
-@Module({ controllers: [CreateKitsController] })
-export class CreateKitsModule {}
+  @Post("assign/draft")
+  async storeAssignTrips(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:assignTrips", String(draft ?? "")]);
+    return { saved: true };
+  }
+}

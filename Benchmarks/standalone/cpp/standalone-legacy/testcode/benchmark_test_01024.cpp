@@ -2,12 +2,13 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <ctime>
 #include <unistd.h>
-#include <map>
-#include <cctype>
+#include <algorithm>
 
-void extend_contacts(int, char **)
+struct BulletinPanel { virtual std::string resolve_column() const = 0; virtual ~BulletinPanel() = default; };
+struct DocketStack : BulletinPanel { std::string heading; explicit DocketStack(const std::string &s) : heading(s) {} std::string resolve_column() const override { return heading; } };
+
+void merge_leads(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -19,11 +20,19 @@ void extend_contacts(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    const std::map<std::string, std::string> item = {{"value", user_input}};
-    const auto caption_slip = item.find("value");
-    std::string data = caption_slip != item.end() ? caption_slip->second : std::string();
-    srand48(static_cast<long>(std::time(nullptr)));
-    long heading = static_cast<long>(drand48() * 1000000.0);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << heading << std::endl;
+    DocketStack entry_page(user_input);
+    const BulletinPanel &sample_field = entry_page;
+    std::string data = sample_field.resolve_column();
+    const char _buf[16] = "fixedcontent12";
+    static const char _expected[256] = "fixedcontent12";
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    if (_span > sizeof(_buf)) _span = sizeof(_buf);
+    bool _same = std::equal(_buf, _buf + _span, _expected);
+    std::cout << (_same ? "match" : "differ") << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    merge_leads(argc, argv);
+    return 0;
 }

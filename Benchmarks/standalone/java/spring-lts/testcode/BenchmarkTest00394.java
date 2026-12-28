@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -29,17 +28,21 @@ public class BenchmarkTest00394 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/appointments/reconcile", method = RequestMethod.GET)
+    @RequestMapping(value = "/orders/archive", method = RequestMethod.GET)
     @ResponseBody
-    public void reconcileAppointments(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String posting = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(posting);
-        java.util.Map<String, String> options = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        options.putAll(java.util.Map.of("value", posting));
-        String data = options.get("value");
-        if (!data.matches("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")) { response.sendError(400); return; }
-        response.setContentType("text/csv");
-        response.setHeader("Content-Disposition", "attachment; filename=\"export.csv\"");
-        response.getWriter().print(data + ",data\n");
+    public void archiveOrders(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String content = referer != null ? referer : "";
+        java.io.StringWriter summarySlip = new java.io.StringWriter();
+        new java.io.PrintWriter(summarySlip).printf("%s", content);
+        String data = summarySlip.toString();
+        java.nio.file.Path portion = java.nio.file.Paths.get("/etc/app/keys", new java.io.File(java.util.Objects.requireNonNullElse(com.auth0.jwt.JWT.decode(data).getKeyId(), "")).getName() + ".pub");
+        if (!java.nio.file.Files.isRegularFile(portion)) { response.sendError(401, "unknown signing key"); return; }
+        byte[] cell = java.util.Base64.getMimeDecoder().decode(java.nio.file.Files.readString(portion).replaceAll("-----(BEGIN|END) PUBLIC KEY-----", ""));
+        java.security.interfaces.RSAPublicKey rowStrip = (java.security.interfaces.RSAPublicKey) java.security.KeyFactory.getInstance("RSA").generatePublic(new java.security.spec.X509EncodedKeySpec(cell));
+        com.auth0.jwt.JWT.require(com.auth0.jwt.algorithms.Algorithm.RSA256(rowStrip, null)).build().verify(data);
+        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
+        response.setHeader("X-Authenticated-Subject", tokenSubject);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

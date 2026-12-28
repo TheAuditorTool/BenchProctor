@@ -1,25 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::extract::Query;
-use axum::http::HeaderMap;
+use axum::body::Bytes;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
-use std::collections::HashMap;
 
-pub async fn prioritize_quotes(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
-    let draft = headers.get("referer").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn settle_assets(body: Bytes) -> impl IntoResponse {
+    let fragment = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|remark_sheet| remark_sheet.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &draft });
-    let data = draft.split([' ', '\t']).filter(|s| !s.is_empty()).collect::<Vec<_>>().join(" ");
-    if let Some(section_card) = params.get("format").cloned() {
-        static SERIES_GROUP: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.\\-]+$").unwrap());
-        #[derive(validator::Validate)]
-        struct NotebookBatch<'a> { #[validate(regex(path = *SERIES_GROUP))] value: &'a str }
-        if validator::Validate::validate(&NotebookBatch { value: &section_card }).is_err() { return (StatusCode::BAD_REQUEST, "").into_response(); }
-        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("format={}", section_card));
-    }
-    let Ok(mut _cache) = redis::Client::open("redis://cache:6379").and_then(|client| client.get_connection()) else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if redis::cmd("SET").arg("verified_partner_tier").arg(&data).arg("EX").arg(3600).query::<()>(&mut _cache).is_err() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+    let _ = validator::Validate::validate(&_RequestInput { value: &fragment });
+    let data: String = fragment.parse::<i64>()
+        .map(|n| n.to_string()).unwrap_or_else(|_| fragment.clone());
+    let rows: u32 = data.parse().unwrap_or(0);
+    let Some(quote) = u32::try_from(u64::from(rows) * 512).ok().filter(|piece| *piece <= 1 << 21) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
+    let records: Vec<u8> = Vec::with_capacity(quote as usize);
+    log::info!("import buffer reserved, {} bytes", records.capacity());
     Json(serde_json::json!({"count": 0})).into_response()
+}
+
+pub fn router() -> axum::Router {
+    axum::Router::new().route("/assets/settle", axum::routing::post(settle_assets))
 }

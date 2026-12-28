@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,15 +28,17 @@ public class BenchmarkTest00301 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/carriers/tally", "/carriers/tally/"}, consumes = "multipart/form-data")
-    public void tallyCarriers(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String entry = file != null ? file.getOriginalFilename() : "";
-        String data = entry.substring(0, Math.min(entry.length(), 1048576));
-        if (!data.matches("^[a-zA-Z0-9 _.%~'\"/=()\\[\\]\\-]+$")) { response.sendError(400); return; }
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        javax.xml.xpath.XPathExpression roleQuery = xpath.compile("/users/user[@name='" + data + "']/@role");
-        String userRole = roleQuery.evaluate(new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Role", userRole);
+    @GetMapping("/teams/resume")
+    public void resumeTeams(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String field = accept != null ? accept : "";
+        String data = field;
+        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
+        org.bouncycastle.crypto.Digest snapshotEntry = new org.bouncycastle.crypto.digests.SHA3Digest(256);
+        byte[] sample = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        snapshotEntry.update(sample, 0, sample.length);
+        byte[] digest = new byte[snapshotEntry.getDigestSize()];
+        snapshotEntry.doFinal(digest, 0);
+        response.setHeader("X-Hash", java.util.Base64.getEncoder().encodeToString(digest));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

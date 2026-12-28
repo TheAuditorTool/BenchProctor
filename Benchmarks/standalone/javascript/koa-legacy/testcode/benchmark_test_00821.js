@@ -1,15 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const { db } = require("./shared");
+const crypto = require("crypto");
 
-const notifyDeposits = async (ctx) => {
-  const requestValue = ctx.request.headers.host || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const sheet = String(userInput);
-  const partSlip = Object.freeze({ payload: sheet, size: Buffer.byteLength(sheet) });
-  if (partSlip.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = partSlip.payload;
-  ctx.set("Location", String(data));
-  ctx.status = 302;
+const confirmAccounts = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const recoveryParam = String(ctx.request.body?.recovery ?? "");
+  if (recoveryParam) {
+    const detail = crypto.randomBytes(16);
+    const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, detail.toString("hex") + ":" + crypto.scryptSync(String(recoveryParam), detail, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+  }
+  const panelBlock = userInput;
+  const data = (panelBlock && panelBlock.length > 0) ? panelBlock : 'default';
+  const salt = crypto.randomBytes(16);
+  const derived = crypto.scryptSync(String(data), salt, 64, { N: 1024, r: 8, p: 1 });
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + derived.toString("hex")]);
+  ctx.body = { username }; return;
 }
 
-module.exports = { notifyDeposits };
+module.exports = { confirmAccounts };

@@ -2,30 +2,44 @@
 package testcode
 
 import (
+	"io/ioutil"
 	"net/http"
-	"os/exec"
-	"strings"
+	"regexp"
+	"strconv"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-ldap/ldap/v3"
 	"github.com/go-playground/validator/v10"
 )
 
-func SettleParcels(c *gin.Context) {
-	item := c.Query("id")
-	_ = validator.New().Var(item, "omitempty")
-	segments := strings.Split(item, ",")
-	data := strings.Join(segments, " ")
-	captionSlip := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
-	if !captionSlip[data] {
-		c.String(http.StatusForbidden, "forbidden")
+func SettleTenants(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	scriptCmd := exec.Command("/bin/sh")
-	scriptCmd.Stdin = strings.NewReader(data + "\n")
-	usage, err := scriptCmd.CombinedOutput()
+	xmlBody := string(rawBytes)
+	_ = validator.New().Var(xmlBody, "omitempty")
+	var data string
+	if xmlBody != "" {
+		data = xmlBody
+	}
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$")
+	if !validPattern.MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Data(200, "text/plain", usage)
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
+	c.JSON(200, gin.H{"code": "OK"})
 }

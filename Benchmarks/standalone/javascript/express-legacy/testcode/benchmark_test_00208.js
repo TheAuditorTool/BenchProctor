@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
+const { db } = require("./shared");
+const crypto = require("crypto");
 
-async function mergeTours(req, res) {
-  const userInput = req.body || "";
-  const heading = String(req.query.ratio ?? "0.5");
-  const slotStrip = parseFloat(String(heading));
-  res.set("X-Ratio", String(slotStrip));
-  const listing = String(userInput);
-  const remark = [];
-  let item = 0;
-  while (item < listing.length) { remark.push(listing.slice(item, item + 4096)); item += 4096; }
-  const data = remark.join('');
-  process.stderr.write("user action: " + String(data) + "\n");
-  res.json({ done: true });
+async function assignTimesheets(req, res) {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:assignTimesheets"])).rows[0]?.value ?? "");
+  const notice = [];
+  notice.push(String(userInput));
+  const data = notice.join("");
+  const keyLength = crypto.getCipherInfo(String(data)).keyLength;
+  res.json({ keyLength }); return;
 }
 
-module.exports = { mergeTours };
+async function storeAssignTimesheets(req, res) {
+  const draft = String(req.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:assignTimesheets", draft]);
+  res.json({ saved: true });
+}
+
+module.exports = { assignTimesheets, storeAssignTimesheets };

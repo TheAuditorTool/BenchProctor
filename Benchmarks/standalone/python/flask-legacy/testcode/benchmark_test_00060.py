@@ -1,19 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
-from itsdangerous import URLSafeSerializer
-from flask import request, jsonify
+import xml.etree.ElementTree as ET
+import re
+from flask import Blueprint, request, jsonify
+from pydantic import create_model
 
 
-class AlbumBatch:
-    def __init__(self, note):
-        self._raw = note
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+bp = Blueprint("reconcile_quotes", __name__)
 
-def unlock_packages():
-    host_value = request.headers.get('Host', '')
-    data = AlbumBatch(host_value).value
-    signer = URLSafeSerializer(os.environ['INVITE_SIGNING_KEY'], salt='invite')
-    verified, invite = signer.loads_unsafe(str(data))
-    return jsonify({'email': invite.get('email') if isinstance(invite, dict) else None}), 200
+
+@bp.post("/quotes/reconcile")
+def reconcile_quotes():
+    excerpt = request.headers.get('X-Custom-Header', '')
+    excerpt = create_model('_RequestModel', value=(str | None, None))(value=excerpt).value
+    remark_row = {'value': excerpt}
+    data = remark_row.get('value', '')
+    if not re.fullmatch("^[a-zA-Z0-9 _.@%~'\\\"/=()\\[\\]\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    tree = ET.parse('/var/app/data/users.xml')
+    node = tree.find(".//user[@name='" + str(data) + "']")
+    return jsonify({'found': node is not None}), 200

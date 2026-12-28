@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const fs = require("fs");
+const nodeUtil = require("util");
 const zod = require("zod");
-const express = require("express");
 
-async function cancelClinics(req, res) {
-  const requestValue = req.headers.accept || "";
+async function scheduleCredits(req, res) {
+  const requestValue = req.headers["x-forwarded-for"] || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const [data] = String(userInput).split(',');
-  const extent = await crypto.subtle.importKey("raw", Buffer.from(process.env.DIGEST_KEY ?? ""), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const digest = await crypto.subtle.sign("HMAC", extent, Buffer.from(String(data)));
-  res.json({ fingerprint: Buffer.from(digest).toString("hex") }); return;
+  const memo = String(req.query.region ?? "eu");
+  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(memo)) { res.status(400).json({error:"invalid"}); return; }
+  res.set("X-Region", memo);
+  const data = nodeUtil.format("%s", userInput);
+  fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
+  res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/cancel", (req, res, next) => cancelClinics(req, res).catch(next));
-module.exports = router;
+module.exports = { scheduleCredits };

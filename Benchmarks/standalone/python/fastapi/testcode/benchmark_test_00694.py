@@ -1,29 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import csv
-import re
+from fastapi import Request
+import os
 from fastapi.responses import JSONResponse
-import jsonschema
+import jwt
 
 
-router = APIRouter()
-
-
-async def extend_vouchers(request: Request):
-    requested = request.query_params.get('channel', 'stable')
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", requested):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    quote = request.query_params.get('id', '')
-    clause_row = {'value': quote}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(clause_row)
-    quote = clause_row['value']
-    entry = {'value': '', 'mode': 'plain'} | {'value': quote}
-    data = entry['value']
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([str(data), 'active'])
-    return {"updated": True, "channel": requested}
-
-
-router.add_api_route("/vouchers/extend", extend_vouchers, methods=["POST"])
+async def tally_timesheets(request: Request, id: str):
+    item_sheet = id
+    data = [text_field for text_field in [item_sheet, None] if text_field is not None][0]
+    requested = request.query_params.get('device_token', '')
+    if requested:
+        caption_page = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
+        with open('/etc/app/keys/' + caption_page + '.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        request.session['device_token'] = requested
+    with open('/etc/app/keys/issuer.pub') as fh:
+        claims = jwt.decode(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
+    return JSONResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)

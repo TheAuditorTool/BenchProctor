@@ -1,13 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from lxml import etree
-from flask import request, jsonify
+import shutil
+from flask import Blueprint, request, jsonify
 
 
-def submit_dispatches():
-    excerpt = request.headers.get('Origin', '')
-    data = ' '.join(str(excerpt).split())
-    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    tree = etree.parse('/var/app/data/users.xml')
-    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
-    matches = find_user(tree)
-    return jsonify({'found': bool(matches)}), 200
+bp = Blueprint("finalize_stores", __name__)
+
+
+@bp.post("/stores/finalize")
+def finalize_stores():
+    outline = request.args.get('id', '')
+    data = '{}'.format(outline)
+    segment_tile = {'config.json', 'index.html', 'readme.md'}
+    if data not in segment_tile:
+        return jsonify({'error': 'forbidden'}), 403
+    checked_path = '/var/app/data/' + data
+    shutil.copy(checked_path, '/var/app/exports/')
+    return jsonify({"result": "success"})

@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 use axum::body::Bytes;
+use axum::extract::Query;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::response::Json;
+use std::collections::HashMap;
 
-pub async fn restore_contracts(body: Bytes) -> impl IntoResponse {
-    let posting = String::from_utf8_lossy(&body).to_string();
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", posting).ok();
-    let clause_row = "/var/app/data";
-    let segment = tokio::fs::canonicalize(format!("{}/{}", clause_row, data)).await.unwrap_or_default();
-    if !segment.starts_with(clause_row) { return (StatusCode::FORBIDDEN, "").into_response(); }
-    let memo = segment.to_string_lossy().to_string();
-    tokio::fs::copy(&memo, "/var/app/exports/report.copy").await.ok();
-    Json(serde_json::json!({"count": 0})).into_response()
+pub async fn resume_guests(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
+    if let Some(note) = params.get("target").cloned() {
+        let page_piece = match note.as_str() { "home" => "/", "orders" => "/orders", "account" => "/account/settings", _ => { return (StatusCode::BAD_REQUEST, "").into_response(); } }.to_string();
+        log::info!("target set to {}", page_piece);
+    }
+    let paragraph = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &paragraph });
+    axum::response::Redirect::to(paragraph.as_str()).into_response()
 }

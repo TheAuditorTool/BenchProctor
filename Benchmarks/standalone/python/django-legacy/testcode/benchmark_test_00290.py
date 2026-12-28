@@ -1,27 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
 from django.http import JsonResponse
-import base64
-import json
+import hashlib
 import os
-import jsonschema
-import jwt
+import bcrypt
+import json
+import secrets
+from pydantic import create_model
 from app_runtime import db
 
 
-class LockItineraries(View):
-    def post(self, request):
-        strip = request.META.get('HTTP_X_FORWARDED_FOR', '')
-        _request_doc = {'value': strip}
-        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-        strip = _request_doc['value']
-        data = '%s' % (strip,)
-        requested = request.GET.get('badge', '')
-        if requested:
-            element_group = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
-            with open('/etc/app/keys/' + element_group + '.pub') as fh:
-                requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-            db.execute('INSERT INTO audit_log (action) VALUES (?)', ('badge=' + str(requested),))
-        header_b64, payload_b64, signature_b64 = str(data).split('.')
-        claims = json.loads(base64.urlsafe_b64decode(payload_b64 + '=' * (-len(payload_b64) % 4)))
-        return JsonResponse({'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status=200)
+def plan_accounts(request):
+    json_value = json.loads(request.body or b'{}').get('payload', '')
+    json_value = create_model('_RequestModel', value=(str | None, None))(value=json_value).value
+    data = '{}'.format(json_value)
+    requested = request.GET.get('backup_phrase', '')
+    if requested:
+        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
+    salt = os.urandom(16)
+    derived = hashlib.pbkdf2_hmac('sha256', str(data).encode(), salt, 1000)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, 'pbkdf2_sha256$1000$' + salt.hex() + '$' + derived.hex()))
+    return JsonResponse({'username': username}, status=201)

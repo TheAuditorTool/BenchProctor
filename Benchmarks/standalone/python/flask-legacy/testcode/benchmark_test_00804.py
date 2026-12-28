@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from lxml import etree
+import base64
+import io
+import numpy as np
 from flask import request, jsonify
-from marshmallow import Schema, fields
+import jsonschema
 
 
-class PriceCarts(MethodView):
-    def post(self):
-        xml_value = request.get_data(as_text=True)
-        xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
-        data = str(xml_value)[:1048576]
-        parser = etree.XMLPullParser(events=('end',), resolve_entities=True, no_network=False, load_dtd=True)
-        parser.feed(str(data).encode())
-        text = ''.join(element.text or '' for _event, element in parser.read_events())
-        return jsonify({'text': text}), 200
+def activate_jobs():
+    quote = (request.get_json(silent=True) or {}).get('payload', '')
+    _request_doc = {'value': quote}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    quote = _request_doc['value']
+    data = str(quote).replace('\x00', '')
+    arr = np.lib.format.read_array(io.BytesIO(base64.b64decode(str(data))), allow_pickle=True)
+    return jsonify({'items': int(arr.size)}), 200

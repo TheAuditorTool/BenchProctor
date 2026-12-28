@@ -1,30 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import os
-from fastapi import Form
+from lxml import etree
 from fastapi.responses import JSONResponse
-import secrets
+import re
 import jsonschema
-from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/appointments/create")
-async def create_appointments(request: Request, field: str = Form('')):
-    requested = request.query_params.get('pin', '')
-    if requested:
-        salt = os.urandom(16)
-        derived = hashlib.scrypt(requested.encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), salt.hex() + ':' + derived.hex()))
-    field_value = field
-    _request_doc = {'value': field_value}
+@router.post("/track")
+async def track_inspections(request: Request):
+    tile = (await request.body()).decode('utf-8')
+    _request_doc = {'value': tile}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    field_value = _request_doc['value']
-    salt = os.urandom(16)
-    derived = hashlib.scrypt(str(field_value).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
-    return JSONResponse({'username': username}, status_code=201)
+    tile = _request_doc['value']
+    data = tile if tile else 'default'
+    requested = request.query_params.get('order_by', 'created')
+    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    request.session['order_by'] = requested
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(data) + '"]')
+    matches = find_user(tree)
+    return JSONResponse({'found': bool(matches)}, status_code=200)

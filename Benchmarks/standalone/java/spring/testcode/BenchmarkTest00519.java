@@ -2,6 +2,7 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,21 +29,23 @@ public class BenchmarkTest00519 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/rentals/reopen/{*pathId}"}, method = RequestMethod.GET)
-    public void reopenRentals(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String sideRequested = request.getParameter("subtitle");
+    @PostMapping(value = {"/programs/detail", "/programs/detail/"}, consumes = "multipart/form-data")
+    public void detailPrograms(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String posting = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new org.yaml.snakeyaml.Yaml().dump(posting);
+        java.io.StringWriter clauseGroup = new java.io.StringWriter();
+        new java.io.PrintWriter(clauseGroup).printf("%s", posting);
+        String data = clauseGroup.toString();
+        String sideRequested = request.getParameter("grouped");
         if (sideRequested != null) {
-            com.vladsch.flexmark.parser.Parser panel = com.vladsch.flexmark.parser.Parser.builder().build();
-            com.vladsch.flexmark.html.HtmlRenderer elementLeaf = com.vladsch.flexmark.html.HtmlRenderer.builder().build();
-            String topic = elementLeaf.render(panel.parse(sideRequested));
-            org.owasp.html.PolicyFactory segment = org.owasp.html.Sanitizers.FORMATTING.and(org.owasp.html.Sanitizers.LINKS);
-            String sideProcessed = segment.sanitize(topic);
-            response.setHeader("X-Subtitle-Length", String.valueOf(sideProcessed.length()));
+            if (!("true".equals(sideRequested) || "false".equals(sideRequested))) { response.sendError(400); return; }
+            response.setHeader("X-Grouped", sideRequested);
         }
-        String sentence = pathId.replaceFirst("^/", "");
-        new org.yaml.snakeyaml.Yaml().dump(sentence);
-        String data = String.join(" ", sentence.split("[ \\t]+"));
-        response.setContentType("text/html;charset=UTF-8");
-        response.getOutputStream().write(("<div class=\"comment\">" + data + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
+            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
+            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
+        }
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

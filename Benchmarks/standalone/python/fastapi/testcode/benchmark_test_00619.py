@@ -1,21 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from pydantic import create_model
+import yaml
+from fastapi.responses import JSONResponse
+import os
+import hashlib
+import hmac
+import base64
+import jsonschema
 
 
 router = APIRouter()
 
 
-async def approve_rentals(request: Request):
-    cell = request.cookies.get('session_token', '')
-    cell = create_model('_RequestModel', value=(str | None, None))(value=cell).value
-    data = str(cell).replace('\x00', '')
-    requested = request.query_params.get('dry_run', '')
-    if requested:
-        requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-    code = compile(str(data), '<rule>', 'exec')
-    exec(code)
-    return {"updated": True, "dry_run": requested}
-
-
-router.add_api_route("/rentals/approve", approve_rentals, methods=["POST"])
+@router.post("/track")
+async def track_invoices(request: Request):
+    part = request.cookies.get('session_token', '')
+    _request_doc = {'value': part}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    part = _request_doc['value']
+    record_extent = {'value': '', 'mode': 'plain'} | {'value': part}
+    data = record_extent['value']
+    tile = os.environ.get('PAYLOAD_SIGNING_KEY', '')
+    if not tile:
+        return JSONResponse({'error': 'payload signing is not configured'}, status_code=503)
+    data, _, card = str(data).rpartition('.')
+    text = base64.urlsafe_b64encode(hmac.new(tile.encode(), data.encode(), hashlib.sha256).digest())
+    if not data or not hmac.compare_digest(card.encode(), text):
+        return JSONResponse({'error': 'payload signature mismatch'}, status_code=403)
+    documents = [cell_entry for cell_entry in yaml.load_all(str(data), Loader=yaml.UnsafeLoader)]
+    return JSONResponse({'documents': len(documents)}, status_code=200)

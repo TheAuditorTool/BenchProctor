@@ -1,24 +1,38 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-from flask import session
-from app_runtime import db
+from flask import request, jsonify
+from marshmallow import Schema, fields
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import select
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-bp = Blueprint("show_budgets", __name__)
+def unfold_leaf(slot):
+    def reshape_part():
+        return slot.strip()
+    return reshape_part
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+class Base(DeclarativeBase):
+    pass
 
 
-@bp.post("/budgets/show")
-def show_budgets():
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:show_budgets',)) or {'value': ''})['value']
-    data = stored_value if stored_value else 'default'
-    if session.get('role') != 'admin':
-        return jsonify({'error': 'forbidden'}), 403
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    return jsonify({'record': dict(record) if record else None}), 200
+class User(Base):
+    __tablename__ = "users"
 
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column()
 
-@bp.post("/budgets/show/draft")
-def store_show_budgets():
-    draft = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:show_budgets', draft))
-    return jsonify({'saved': True}), 200
+def hold_products():
+    user_id = request.args.get('id', '')
+    user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
+    extent_row = unfold_leaf(user_id)
+    data = extent_row()
+    with Session(_engine) as _session:
+        user = _session.scalars(select(User).where(User.name == str(data))).first()
+    if user is not None:
+        contact = user.name.lower()
+        return jsonify({'contact': contact}), 200
+    else:
+        return jsonify({'error': 'user not found'}), 404
+    return jsonify({"result": "success"})

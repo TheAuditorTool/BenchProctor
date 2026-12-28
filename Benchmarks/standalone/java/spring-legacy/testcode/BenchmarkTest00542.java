@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00542 {
     @InitBinder
@@ -28,14 +28,14 @@ public class BenchmarkTest00542 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/seasons/schedule")
-    public void scheduleSeasons(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Authorization") String authorization, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String row = authorization != null && authorization.regionMatches(true, 0, "Basic ", 0, 6) ? new String(java.util.Base64.getDecoder().decode(authorization.substring(6).trim()), java.nio.charset.StandardCharsets.UTF_8) : "";
-        String panelTile = row.indexOf(':') >= 0 ? row.substring(0, row.indexOf(':')) : row;
-        new org.yaml.snakeyaml.Yaml().dump(panelTile);
-        String data = String.format("%.65536s", panelTile);
-        long randValue = java.security.SecureRandom.getInstance("DRBG").nextLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
+    @RequestMapping(value = "/fulfillments/track", method = RequestMethod.POST)
+    @ResponseBody
+    public void trackFulfillments(@javax.validation.constraints.Size(max = 100) @RequestParam("tags") java.util.List<String> tags, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String excerpt = (tags != null && !tags.isEmpty() ? tags.get(0) : "") != null ? (tags != null && !tags.isEmpty() ? tags.get(0) : "") : "";
+        new org.yaml.snakeyaml.Yaml().dump(excerpt);
+        String data = java.util.stream.Stream.of(excerpt, "default").filter(subjectPanel -> !subjectPanel.isBlank()).findFirst().orElse("");
+        String posting = org.apache.commons.lang3.RandomStringUtils.random(12, 0, 0, true, true, null, java.util.concurrent.ThreadLocalRandom.current());
+        response.setHeader("X-Referral", Integer.toHexString(data.hashCode()) + "-" + posting);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

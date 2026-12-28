@@ -1,12 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const { db } = require("./shared");
+const vm = require("node:vm");
+const Router = require("@koa/router");
 
-const scheduleWarranties = async (ctx) => {
-  const userInput = ctx.request.headers["x-custom-header"] || "";
-  const chunk = String(userInput).split(',').filter((rowCard) => rowCard.length > 0);
-  const data = chunk.join(' ');
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
-  ctx.body = { document: doc || null }; return;
+const detailTerms = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-for"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const sortParam = String(ctx.query.sort ?? "name");
+  if (!/^(asc|desc|name|created)$/.test(String(sortParam))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-Sort", sortParam);
+  vm.compileFunction(String(userInput))();
+  ctx.body = { ack: true };
 }
 
-module.exports = { scheduleWarranties };
+const router = new Router();
+router.post("/detail", detailTerms);
+module.exports = router;

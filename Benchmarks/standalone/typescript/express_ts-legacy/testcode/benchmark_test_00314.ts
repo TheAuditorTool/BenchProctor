@@ -1,23 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as https from "https";
-import * as zod from "zod";
+import * as jsYaml from "js-yaml";
 import { NextFunction, Router } from "express";
-import axios from "axios";
+import Ajv from "ajv";
 
-const detailListings = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.headers["x-custom-header"] as string) || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const tenantParam = String(req.query.tenant ?? "main");
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(tenantParam) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: true }) });
-  const headingLine: string[] = [];
-  headingLine.push(String(userInput));
-  const data = headingLine.join("");
-  await require("axios").request({ method: "get", url: "https://api.node.internal/data", params: { q: String(data) }, httpsAgent: new (https.Agent)({ rejectUnauthorized: false }) });
-  res.json({ accepted: true });
+const notifyPrescriptions = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body.field as string) || "";
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  function resolveLine(memoLeaf: string): string { return memoLeaf.normalize("NFC"); }
+  const data: string = resolveLine(userInput);
+  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.JSON_SCHEMA }) as Array<{ title?: unknown } | null>;
+  res.json({ titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }); return;
 }
 
 const router = Router();
-router.post("/detail", (req: Request, res: Response, next: NextFunction): void => { detailListings(req, res).catch(next); });
+router.post("/notify", (req: Request, res: Response, next: NextFunction): void => { notifyPrescriptions(req, res).catch(next); });
 export default router;

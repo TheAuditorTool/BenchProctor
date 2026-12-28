@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Query, Res, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Controller, Module, Query, RequestMapping, RequestMethod, Res, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import * as ldapjs from "ldapjs";
+import * as zod from "zod";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,22 +16,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("allocations")
 @UseFilters(FailureFilter)
-export class PrioritizeFulfillmentsController {
-  @Post()
-  @UseInterceptors(AnyFilesInterceptor())
-  async prioritizeFulfillments(@Body("multipart_field") mf: string, @Query("direction") directionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = mf || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const field = String(directionQuery ?? "desc");
-    if (!/^(asc|desc|name|created)$/.test(String(field))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Direction", field);
+export class LockAllocationsController {
+  @RequestMapping({ path: "lock", method: RequestMethod.POST })
+  @UseInterceptors(FileInterceptor("file"))
+  async lockAllocations(@UploadedFile() file: Express.Multer.File, @Query("audience") audienceQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.buffer?.toString("utf8") || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const row = String(audienceQuery ?? "all");
+    const listingEntry = zod.z.string().regex(/^[a-zA-Z0-9 _.#%\-]+$/).safeParse(String(row));
+    if (!listingEntry.success) { throw new BadRequestException({error:"invalid"}); }
+    const title = listingEntry.data;
+    res.set("X-Audience", title);
     const data = String(userInput).split(/[ \t]+/).join(" ");
-    childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
+    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
+    ldapClient.on("error", () => {});
+    ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
     return { created: true };
   }
 }
 
-@Module({ controllers: [PrioritizeFulfillmentsController] })
-export class PrioritizeFulfillmentsModule {}
+@Module({ controllers: [LockAllocationsController] })
+export class LockAllocationsModule {}

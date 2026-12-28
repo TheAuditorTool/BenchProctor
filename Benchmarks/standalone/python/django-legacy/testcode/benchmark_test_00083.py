@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
+from cryptography.fernet import Fernet
+import base64
 import hashlib
-from marshmallow import Schema, fields
-import contextvars
+import os
+import io
+from pydantic import create_model
 
 
-lineup_leaf: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
-
-def plan_courses(request):
-    text = request.META.get('HTTP_ACCEPT', '')
-    text = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': text})['value']
-    lineup_leaf.set(text)
-    data = lineup_leaf.get()
-    digest = hashlib.blake2b(str(data).encode(), digest_size=32).hexdigest()
-    return JsonResponse({'digest': str(digest)}, status=200)
+def hold_addresses(request):
+    host_value = request.META.get('HTTP_HOST', '')
+    host_value = create_model('_RequestModel', value=(str | None, None))(value=host_value).value
+    quote = io.StringIO()
+    quote.write(str(host_value))
+    data = quote.getvalue()
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    ciphertext = Fernet(base64.urlsafe_b64encode(key)).encrypt(str(data).encode())
+    return JsonResponse({'length': len(ciphertext)}, status=200)

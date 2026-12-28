@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "csv"
+require "net/ldap"
 
-class SubmitAccountsController < ApplicationController
+class ApproveVehiclesController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,20 +12,18 @@ class SubmitAccountsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def submit_accounts
-    user_input = request.user_agent.to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    chunk = user_input.to_s.split(',', -1)
-    panel_line = []
-    panel_line << chunk.shift.strip until chunk.empty?
-    data = panel_line.join(',')
-    peer_field_value = (request.query_parameters[:tag] || "general").to_s
-    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#%]+\z/
-      render json: { error: "invalid" }, status: 400
+  def approve_vehicles
+    user_input = request.headers["Origin"].to_s
+    data = user_input.gsub("\u0000", "")
+    _ldap_url = URI(ENV.fetch("LDAP_URL", "ldap://directory:1389"))
+    bind_dn = ENV.fetch("LDAP_BIND_DN", "")
+    bind_password = File.file?("/run/secrets/ldap_bind_password") ? File.read("/run/secrets/ldap_bind_password") : ""
+    if bind_dn.empty? || bind_password.empty?
+      render json: { error: "directory unavailable" }, status: 503
       return
     end
-    session[:last_tag] = peer_field_value
-    export = CSV.generate { |csv| csv << ["name", "status"] << [data.to_s, "active"] }
-    send_data(export, type: "text/csv", disposition: 'attachment; filename="members.csv"')
+    ldap = Net::LDAP.new(host: _ldap_url.host, port: _ldap_url.port, auth: { method: :simple, username: bind_dn, password: bind_password })
+    updated = ldap.replace_attribute("uid=" + data.to_s + ",ou=people,dc=example,dc=com", :description, "reviewed")
+    render json: { updated: updated }
   end
 end

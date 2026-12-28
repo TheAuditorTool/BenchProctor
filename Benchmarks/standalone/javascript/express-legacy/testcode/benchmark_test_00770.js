@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const zod = require("zod");
 
-async function listBalances(req, res) {
-  const requestValue = req.body || "";
-  const Ajv = require("ajv");
-  const chunk = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(chunk);
-  const userInput = chunk.value;
-  const postingPage = [];
-  postingPage.push(String(userInput));
-  const data = postingPage.join("");
-  const { DataSource } = require("typeorm");
-  const quote = new DataSource({ type: "better-sqlite3", database: ":memory:" });
-  await quote.initialize();
-  const name = (await quote.createQueryBuilder().select("u.name", "name").from("users", "u").where("u.id = :id", { id: parseInt(String(data), 10) }).getRawOne()).name;
-  res.json({ name }); return;
+async function reconcileWarranties(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = Buffer.from(userInput, "base64").toString();
+  const cell = String(data);
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
+  res.json({ done: true });
 }
 
-module.exports = { listBalances };
+module.exports = { reconcileWarranties };

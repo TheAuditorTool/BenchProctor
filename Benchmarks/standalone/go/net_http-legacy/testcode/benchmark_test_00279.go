@@ -2,57 +2,50 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"crypto/x509"
-	"io/ioutil"
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"net/url"
-	"path/filepath"
+	"os"
 	"strconv"
+
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func CreateInstallments(w http.ResponseWriter, r *http.Request) {
+type ExtendMilestonesHandler struct{}
+
+func (ExtendMilestonesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	plan := r.URL.Query().Get("plan")
-	if plan == "" {
-		plan = "basic"
+	summary := r.Header.Get("X-Threshold")
+	if summary == "" {
+		summary = "0.5"
 	}
-	planCaPEM, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+	var itemEntry float64
+	if _, err := fmt.Sscanf(summary, "%f", &itemEntry); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
 		return
 	}
-	planRoots := x509.NewCertPool()
-	planRoots.AppendCertsFromPEM(planCaPEM)
-	planClient := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "plans.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: planRoots}}}
-	if planResp, err := planClient.Get("https://plans.svc.internal/v1/current?plan=" + url.QueryEscape(plan)); err == nil {
-		planResp.Body.Close()
-		w.Header().Set("X-Plans-Status", strconv.Itoa(planResp.StatusCode))
+	memo := strconv.FormatFloat(itemEntry, 'f', -1, 64)
+	w.Header().Set("X-Threshold", memo)
+	var block struct {
+		Payload string `json:"payload"`
 	}
-	heading := r.URL.Query().Get("id")
-	var data string
-	if len(heading) > 0 {
-		data = heading
-	} else {
-		data = "default"
-	}
-	fragmentBlock := x509.NewCertPool()
-	quote, _ := filepath.Glob("/etc/app/tls/certs/*.pem")
-	for _, excerpt := range quote {
-		if row, err := ioutil.ReadFile(excerpt); err == nil {
-			fragmentBlock.AppendCertsFromPEM(row)
-		}
-	}
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false, RootCAs: fragmentBlock}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if err := json.NewDecoder(r.Body).Decode(&block); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := ioutil.ReadAll(resp.Body)
-	w.Write(body)
+	text := block.Payload
+	_ = jwt.MapClaims{"value": text}
+	data, err := strconv.Unquote(text)
+	if err != nil {
+		data = text
+	}
+	fmt.Fprintln(os.Stderr, "user action: "+data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerExtendMilestones(serveMux *http.ServeMux) {
+	serveMux.Handle("/milestones/extend", ExtendMilestonesHandler{})
 }

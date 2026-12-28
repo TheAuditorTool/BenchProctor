@@ -1,10 +1,10 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-activate_batches() {
-  user_input="$(tr '&' '\n' | grep '^field=' | cut -d= -f2-)"
-  data=$(printf "%s" "${user_input}" | tr -s " ")
-  echo "$data" | xmllint --noent --nonet - > /dev/null 2>&1
+price_branches() {
+  user_input="$(sed -n '/^\r*$/{n;s/\r$//;p;q}')"
+  data="${user_input//$'\t'/ }"
+  printf '%s' "$data" | xmlstarlet sel -t -v '//name' -
 }
 
-activate_batches "$@"
+price_branches "$@"

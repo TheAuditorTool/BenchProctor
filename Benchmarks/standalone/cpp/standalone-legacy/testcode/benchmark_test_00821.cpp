@@ -2,23 +2,27 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <unistd.h>
-#include <fstream>
+#include <map>
+#include <openssl/rand.h>
+#include <cctype>
 
-struct DocketPanel { std::string card; };
-
-void reassign_drivers(int, char **)
+void duplicate_prices(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_ACCEPT");
+    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    DocketPanel section_sheet{user_input};
-    std::string data = section_sheet.card;
-    const char *_opt_env = std::getenv("QUERY_STRING");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    const std::string _opt_path = std::string("/var/app/data/") + _opt.substr(_opt.find_last_of('/') + 1);
-    std::cout << "showing listing " << _opt_path << std::endl;
-    std::string section = std::string("/var/app/data/") + data;
-    std::ifstream _in(section);
-    if (_in.is_open()) _in.close();
+    std::map<std::string, std::string> portion = {{"value", user_input}};
+    const std::map<std::string, std::string> quote_record = {{"value", ""}, {"mode", "plain"}};
+    portion.insert(quote_record.begin(), quote_record.end());
+    std::string data = portion["value"];
+    unsigned long long _token;
+    if (RAND_bytes(reinterpret_cast<unsigned char *>(&_token), sizeof(_token)) != 1) return;
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << static_cast<unsigned long long>(_token) << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    duplicate_prices(argc, argv);
+    return 0;
 }

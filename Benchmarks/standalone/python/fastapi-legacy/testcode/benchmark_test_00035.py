@@ -1,20 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import re
-from pydantic import create_model
+import json
+from urllib.parse import unquote
+from fastapi.responses import JSONResponse
+import jsonschema
 
 
 router = APIRouter()
 
 
-async def finalize_claims(request: Request):
-    note = request.headers.get('x-forwarded-host', '')
-    note = create_model('_RequestModel', value=(str | None, None))(value=note).value
-    data = re.fullmatch(r'(.*)', str(note), re.DOTALL).group(1)
-    requested = request.query_params.get('verbose', 'false')
-    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
-    eval(str(data))
-    return {"updated": True, "verbose": requested}
-
-
-router.add_api_route("/claims/finalize", finalize_claims, methods=["POST"])
+@router.post("/facilities/assign/{id:path}")
+async def assign_facilities(request: Request, id: str):
+    fragment = id
+    portion_card = {'value': fragment}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(portion_card)
+    fragment = portion_card['value']
+    data = unquote(fragment)
+    profile = json.loads(str(data)).get('profile')
+    name = profile['display_name'].strip()
+    return JSONResponse({'name': name}, status_code=200)

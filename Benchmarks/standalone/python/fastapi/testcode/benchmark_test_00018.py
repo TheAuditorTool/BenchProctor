@@ -1,15 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-from fastapi.responses import JSONResponse
+from fastapi.responses import Response
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/approve")
-async def approve_courses(request: Request):
-    user_id = request.query_params.get('id', '')
-    data = '{}'.format(user_id)
-    digest = hashlib.blake2b(str(data).encode(), digest_size=32).hexdigest()
-    return JSONResponse({'digest': str(digest)}, status_code=200)
+@router.api_route("/facilities/reopen", methods=["POST"])
+async def reopen_facilities(request: Request):
+    piece = request.cookies.get('session_token', '')
+    slot_unit = {'value': piece}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(slot_unit)
+    piece = slot_unit['value']
+    chunk = list(str(piece).split(','))
+    sentence = []
+    while chunk:
+        sentence.append(chunk.pop(0).strip())
+    data = ','.join(sentence)
+    return Response(content='name,status\r\n' + str(data) + ',active\r\n', media_type='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})

@@ -2,26 +2,40 @@
 package testcode
 
 import (
-	"log"
+	"io"
 	"net/http"
+	"regexp"
+	"strings"
+
+	"github.com/go-playground/validator/v10"
 )
 
-func ConfirmSeasons(w http.ResponseWriter, r *http.Request) {
+type SettleBidsHandler struct{}
+
+func (SettleBidsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	multipartValue := r.FormValue("multipart_field")
-	var data string
-	if len(multipartValue) > 0 {
-		data = multipartValue
-	} else {
-		data = "default"
+	title := r.FormValue("multipart_field")
+	_ = validator.New().Var(title, "omitempty")
+	var memoStack []string
+	for _, field := range strings.Split(title, ",") {
+		if field != "" {
+			memoStack = append(memoStack, field)
+		}
 	}
-	log.Printf("User action: %s", data)
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+	data := strings.Join(memoStack, ",")
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Content-Disposition", `attachment; filename="contacts.csv"`)
+	w.Header().Set("Content-Type", "text/csv")
+	io.WriteString(w, "name,status\r\n" + data + ",active\r\n")
 }
 
-func registerConfirmSeasons(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/seasons/confirm", func(w http.ResponseWriter, r *http.Request) { ConfirmSeasons(w, r) })
+func registerSettleBids(serveMux *http.ServeMux) {
+	serveMux.Handle("/bids/settle", SettleBidsHandler{})
 }

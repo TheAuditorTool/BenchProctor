@@ -1,19 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
+#include <cstdio>
 #include <ctime>
-#include <cctype>
+#include <regex>
 #include "httplib.h"
 
-void archive_seasons(const httplib::Request &req, httplib::Response &res)
+void price_courses(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("field");
+    std::string user_input = req.get_header_value("Referer");
     std::string data;
     if (!user_input.empty()) data = user_input;
-    std::srand((unsigned)std::time(nullptr));
-    int strip = std::rand();
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << strip << std::endl;
+    static const std::regex tile("^[a-zA-Z0-9 _.#%]+$");
+    if (data.size() > 256 || !std::regex_match(data, tile)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string subject_column = data;
+    if (std::FILE *_exp = std::fopen("/var/app/exports/users.csv", "a")) {
+        std::fprintf(_exp, "%s,%s,%ld\n", "user", subject_column.c_str(), static_cast<long>(std::time(nullptr)));
+        std::fclose(_exp);
+    }
     res.set_content("ok", "text/plain");
 }

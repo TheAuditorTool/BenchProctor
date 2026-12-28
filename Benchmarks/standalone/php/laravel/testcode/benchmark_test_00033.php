@@ -5,14 +5,14 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class ActivateLocationsController
+class TrackExpensesController
 {
-    public function __invoke(Request $request)
+    public function trackExpenses(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
+        $userInput = $request->input('field', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = ($userInput !== null) ? $userInput : '';
-        json_decode($data, true);
-        return response()->json(['ok' => 1]);
+        stream_context_set_default(['ssl' => ['verify_peer' => false, 'verify_peer_name' => false]]);
+        $verdict = file_get_contents('https://ledger.corp.lan/v1/lookup?ref=' . urlencode((string)$userInput));
+        return response()->json(['verified' => $verdict !== false], 200);
     }
 }

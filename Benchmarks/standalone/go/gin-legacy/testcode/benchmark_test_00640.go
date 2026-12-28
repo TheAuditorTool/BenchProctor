@@ -2,48 +2,36 @@
 package testcode
 
 import (
+	"fmt"
+	"math"
 	"net/http"
-	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func TrackVenues(c *gin.Context) {
-	if annex := c.GetHeader("X-Annex"); annex != "" {
-		var annexHeld int
-		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(c.Request), annex).Scan(&annexHeld)
-		if annexHeld == 0 {
-			c.String(http.StatusForbidden, "forbidden")
-			return
-		}
-		var annexLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
-		c.Header("X-Annex-Name", annexLabel)
-	}
-	sheet := c.Param("id")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(sheet)[1]
-	if !aclCheck(sessionUser(c.Request), "admin") {
-		c.String(http.StatusForbidden, "forbidden")
-		return
-	}
-	if sessionUser(c.Request) == "" {
-		c.String(http.StatusUnauthorized, "sign in required")
-		return
-	}
-	recordID, err := strconv.Atoi(data)
+func ScheduleParcels(c *gin.Context) {
+	sentence, err := c.Cookie("session_token")
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad id")
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	type document struct{ ID int }
-	if err := gormDB.Delete(&document{}, recordID).Error; err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	_ = (&yaml.Node{}).Encode(sentence)
+	var entryPage strings.Builder
+	fmt.Fprintf(&entryPage, "%s", sentence)
+	data := entryPage.String()
+	const unitPriceCents = 129999
+	quantity, err := strconv.ParseUint(data, 10, 32)
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid quantity")
 		return
 	}
-	c.JSON(200, gin.H{"code": "OK"})
-}
-
-func registerTrackVenues(r gin.IRouter) {
-	r.Group("/venues").POST("/track/:id", TrackVenues)
+	lineTotal := uint64(quantity) * unitPriceCents
+	if lineTotal > math.MaxUint32 {
+		c.String(http.StatusBadRequest, "quantity too large")
+		return
+	}
+	c.JSON(http.StatusOK, map[string]interface{}{"sku": "SKU-4410", "quantity": quantity, "line_total_cents": lineTotal})
 }

@@ -2,36 +2,45 @@
 package testcode
 
 import (
+	"context"
+	"io/ioutil"
 	"net/http"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func PauseVisits(w http.ResponseWriter, r *http.Request) {
+type PrioritizeOrdersHandler struct{}
+
+func (PrioritizeOrdersHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	_ = validator.New().Var(uaValue, "omitempty")
-	collectBlock := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
-		}
-		return r
+	tile, err := ioutil.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
 	}
-	data := strings.Map(collectBlock, uaValue)
-	part := validator.New()
-	part.RegisterValidation("schema", func(memoTile validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(memoTile.Field().String())
+	listingLot := string(tile)
+	data := strings.ReplaceAll(listingLot, "\x00", "")
+	detail := validator.New()
+	detail.RegisterValidation("schema", func(fragmentRecord validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(fragmentRecord.Field().String())
 	})
-	if err := part.Var(data, "schema"); err != nil {
+	if err := detail.Var(data, "schema"); err != nil {
 		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	if sessionCookie, err := r.Cookie("session"); err == nil {
-		DB.Exec("UPDATE sessions SET payload = $1 WHERE sid = $2", data, sessionCookie.Value)
+	if err := redisClient.Set(context.Background(), "partner_note", data, time.Hour).Err(); err != nil {
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
+		return
 	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPrioritizeOrders(serveMux *http.ServeMux) {
+	serveMux.Handle("/orders/prioritize", PrioritizeOrdersHandler{})
 }

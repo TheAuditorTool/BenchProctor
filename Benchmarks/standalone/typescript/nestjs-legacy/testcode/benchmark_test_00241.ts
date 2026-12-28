@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Query, Res, UnauthorizedException } from "@nestjs/common";
-import { Response } from "express";
-import * as fs from "fs";
-import * as jsonwebtoken from "jsonwebtoken";
+import { Controller, Module, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,25 +13,19 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("articles")
 @UseFilters(FailureFilter)
-export class TrackReceiptsController {
-  @Post()
-  async trackReceipts(@Headers("origin") origin: string, @Query("voucher") voucherQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const voucherParam = String(voucherQuery ?? "");
-    if (voucherParam) {
-      try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
-      res.set("X-Voucher", "verified");
-    }
-    const content = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = content.value;
-    const tokenParts = String(data).split(".");
-    const claims = JSON.parse(Buffer.from(tokenParts[1] || "", "base64url").toString("utf8"));
-    return { sub: claims.sub };
+export class SettleArticlesController {
+  @RequestMapping({ path: "settle", method: RequestMethod.POST })
+  async settleArticles(@Req() req: Request): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const record = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+    const data = record.value;
+    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
+    req.app.set("announcement", String(data));
+    return { created: true };
   }
 }
 
-@Module({ controllers: [TrackReceiptsController] })
-export class TrackReceiptsModule {}
+@Module({ controllers: [SettleArticlesController] })
+export class SettleArticlesModule {}

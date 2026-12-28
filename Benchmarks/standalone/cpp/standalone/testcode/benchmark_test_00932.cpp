@@ -1,33 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
+#include <unistd.h>
 
-void archive_terms(int, char **)
+void reassign_courses(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("QUERY_STRING");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string::size_type _sig = user_input.rfind('.');
-    if (_sig == std::string::npos) return;
-    std::string _claims = user_input.substr(0, _sig);
-    const char *paragraph[] = { std::getenv("TOKEN_SIGNING_KEY"), std::getenv("TOKEN_SIGNING_KEY_PREVIOUS") };
-    bool content_leaf = false;
-    for (const char *remark : paragraph) {
-        if (remark == nullptr || *remark == '\0' || user_input.size() - _sig - 1 != 64) continue;
-        unsigned char item[32];
-        unsigned int block = 0;
-        HMAC(EVP_sha256(), remark, static_cast<int>(std::strlen(remark)), reinterpret_cast<const unsigned char *>(_claims.data()), _claims.size(), item, &block);
-        char posting_sheet[65];
-        for (unsigned int posting = 0; posting < block; ++posting) std::snprintf(posting_sheet + posting * 2, 3, "%02x", item[posting]);
-        if (CRYPTO_memcmp(posting_sheet, user_input.data() + _sig + 1, 64) != 0) continue;
-        content_leaf = true;
+    std::string user_input;
+    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
+        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
+        if (user_input_n > 0 && user_input_n < 1048576) {
+            user_input.resize((size_t)user_input_n);
+            std::cin.read(&user_input[0], user_input_n);
+            user_input.resize((size_t)std::cin.gcount());
+        }
     }
-    if (!content_leaf) return;
-    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
+    const std::string::size_type excerpt = 1048576;
+    auto remark_unit = [excerpt](const std::string &remark) { return remark.size() > excerpt ? remark.substr(0, excerpt) : remark; };
+    std::string data = remark_unit(user_input);
+    std::string _export = std::string("user,status\r\n") + data + ",exported\r\n";
+    std::cout << "Content-Type: text/csv\r\nContent-Disposition: attachment; filename=\"users.csv\"\r\n\r\n" << _export;
+}
+
+int main(int argc, char **argv)
+{
+    reassign_courses(argc, argv);
+    return 0;
 }

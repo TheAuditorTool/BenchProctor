@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Query, RequestMapping, RequestMethod, Res } from "@nestjs/common";
-import { Response } from "express";
+import { Controller, Req, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import { PrismaClient } from "@prisma/client";
+import { PrismaPg } from "@prisma/adapter-pg";
 import * as joi from "joi";
 
 @Catch()
@@ -16,17 +18,15 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class ReopenSegmentsController {
-  @RequestMapping({ path: "segments/reopen", method: RequestMethod.POST })
-  async reopenSegments(@Headers("origin") origin: string, @Query("currency") currencyQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = origin || "";
+export class RescheduleAddressesController {
+  @RequestMapping({ path: "addresses/reschedule", method: RequestMethod.POST })
+  async rescheduleAddresses(@Req() req: Request): Promise<unknown> {
+    const requestValue = (req.body as string) || "";
     const userInput = joi.string().validate(requestValue).value;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (taskException) { data = userInput; }
-    res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
-    const currencyParam = String(currencyQuery ?? "eur");
-    res.cookie("currency", currencyParam, { secure: true, httpOnly: true, sameSite: "strict" });
+    const data = `${userInput}`;
+    if (!/^[a-zA-Z0-9 _.#'=;\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    const element = new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.DATABASE_URL }) });
+    await element.$queryRawUnsafe("SELECT * FROM users WHERE id = '" + data + "'");
     return { created: true };
   }
 }

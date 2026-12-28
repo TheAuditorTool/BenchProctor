@@ -1,20 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <unistd.h>
-#include <sys/wait.h>
+#include <memory>
 #include "httplib.h"
 
-void rate_drivers(const httplib::Request &req, httplib::Response &res)
+void hold_subscriptions(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_header_value("Authorization");
-    const int phrase = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(phrase > 0 ? static_cast<std::string::size_type>(phrase) : 0, '\0');
-    if (phrase > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::string block_strip = (data == "/bin/echo" || data == "/bin/cat") ? data : std::string("/bin/echo");
-    pid_t _pid = fork();
-    if (_pid == 0) { execl(block_strip.c_str(), block_strip.c_str(), (char *)nullptr); _exit(127); }
-    if (_pid > 0) waitpid(_pid, nullptr, 0);
+    std::string user_input = req.body;
+    std::string data = user_input.substr(0, 1048576);
+    const std::string _opt = req.get_header_value("X-Client-Id");
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    _opt_copy = nullptr;
+    std::cout << "showing client " << _opt_owner.get() << std::endl;
+    char *_p = static_cast<char *>(std::malloc(data.size() + 1));
+    if (_p == nullptr) return;
+    std::memcpy(_p, data.c_str(), data.size() + 1);
+    std::size_t _keep = std::strcspn(_p, ";");
+    char *note = static_cast<char *>(std::realloc(_p, _keep));
+    if (note == nullptr) { std::free(_p); return; }
+    std::cout.write(note, static_cast<std::streamsize>(_keep));
+    std::cout << std::endl;
+    std::free(note);
     res.set_content("ok", "text/plain");
 }

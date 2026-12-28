@@ -2,40 +2,41 @@
 package testcode
 
 import (
-	"encoding/csv"
+	"fmt"
 	"net/http"
-	"os"
-	"regexp"
-
-	"github.com/go-playground/validator/v10"
+	"strconv"
+	"strings"
 )
 
-func CloseCarts(w http.ResponseWriter, r *http.Request) {
+type PauseBudgetsHandler struct{}
+
+func (PauseBudgetsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	uaValue := r.Header.Get("User-Agent")
-	_ = validator.New().Var(uaValue, "omitempty")
-	data := uaValue
-	if len(data) > 1048576 {
-		data = data[:1048576]
+	tagValues := r.Header.Values("X-Tag")
+	var tagHeader string
+	if len(tagValues) > 0 {
+		tagHeader = tagValues[0]
 	}
-	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")
-	if !validPattern.MatchString(data) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	var relayBuilder strings.Builder
+	fmt.Fprintf(&relayBuilder, "%s", tagHeader)
+	data := relayBuilder.String()
+	var chunk int
+	if _, err := fmt.Sscanf(data, "%d", &chunk); err != nil {
+		http.Error(w, "invalid id", http.StatusBadRequest)
 		return
 	}
-	export, err := os.Create("/var/app/exports/contacts.csv")
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+	subjectTile := strconv.Itoa(chunk)
+	var matched []User
+	if err := gormDB.Raw("SELECT id, name FROM users WHERE id = ?", subjectTile).Scan(&matched).Error; err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
+}
+
+func registerPauseBudgets(serveMux *http.ServeMux) {
+	serveMux.Handle("/budgets/pause", PauseBudgetsHandler{})
 }

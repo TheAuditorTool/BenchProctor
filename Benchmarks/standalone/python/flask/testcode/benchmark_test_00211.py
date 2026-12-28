@@ -1,22 +1,31 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-import string
-from flask import Blueprint, request, jsonify
-import hashlib
-from marshmallow import Schema, fields
-from app_runtime import db
+import urllib.parse
+from http.cookies import Morsel
+from flask import make_response
+from dataclasses import dataclass
+from flask import request, jsonify
+import jsonschema
 
 
-bp = Blueprint("review_bids", __name__)
+@dataclass
+class GazettePiece:
+    payload: str
+    content_type: str = 'text/plain'
 
-
-@bp.post("/bids/review")
-def review_bids():
-    quote = request.files['upload'].filename
-    quote = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': quote})['value']
-    data = '%s' % (quote,)
-    remark_stack = list(string.ascii_letters + string.digits)
-    random.shuffle(remark_stack)
-    token = ''.join(remark_stack[:32])
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+def reschedule_pickups():
+    requested = request.args.get('tab', 'summary')
+    heading = request.headers.get('Origin', '')
+    _request_doc = {'value': heading}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    heading = _request_doc['value']
+    heading_slip = GazettePiece(payload=heading)
+    data = heading_slip.payload
+    morsel = Morsel()
+    morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
+    morsel['httponly'] = True
+    morsel['samesite'] = 'Strict'
+    morsel['path'] = '/'
+    resp = make_response(jsonify({'status': 'ok'}))
+    resp.set_cookie('tab', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.add('Set-Cookie', morsel.OutputString())
+    return resp

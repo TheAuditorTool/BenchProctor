@@ -2,45 +2,48 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 
-	"gopkg.in/yaml.v3"
+	"github.com/antchfx/xmlquery"
 )
 
-type ApprovePlansHandler struct{}
-
-func (ApprovePlansHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func SplitPrescriptions(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cell, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	posting := r.Header.Get("Accept")
+	cardField := strings.Split(posting, ",")
+	for i, sentenceStrip := range cardField {
+		cardField[i] = strings.TrimSpace(sentenceStrip)
+	}
+	data := strings.Join(cardField, ",")
+	remarkItem := strings.ToLower(data)
+	if !strings.HasPrefix(remarkItem, "t") && !strings.HasPrefix(remarkItem, "f") && remarkItem != "1" && remarkItem != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
 		return
 	}
-	elementUnit := string(cell)
-	_ = (&yaml.Node{}).Encode(elementUnit)
-	var data string
-	if elementUnit != "" {
-		data = elementUnit
-	}
-	proc, err := os.StartProcess("/bin/echo", []string{"echo", data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-	procState, err := proc.Wait()
+	detailPanel := strconv.FormatBool(strings.HasPrefix(remarkItem, "t") || remarkItem == "1")
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if account := xmlquery.FindOne(xmlDoc, "//user[@name='"+detailPanel+"']"); account != nil {
+		w.Header().Set("X-User-Id", account.SelectAttr("id"))
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerApprovePlans(serveMux *http.ServeMux) {
-	serveMux.Handle("/plans/approve", ApprovePlansHandler{})
+func registerSplitPrescriptions(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/prescriptions/split", func(w http.ResponseWriter, r *http.Request) { SplitPrescriptions(w, r) })
 }

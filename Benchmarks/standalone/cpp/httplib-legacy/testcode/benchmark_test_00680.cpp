@@ -1,26 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <unistd.h>
-#include <fstream>
-#include <regex>
+#include <cstdlib>
+#include <cstring>
+#include <sstream>
 #include "httplib.h"
 
-void show_itineraries(const httplib::Request &req, httplib::Response &res)
+void merge_installments(const httplib::Request &req, httplib::Response &res)
 {
-    const std::string _opt = req.get_param_value("view");
-    const std::string _opt_path = std::string("/var/app/data/") + _opt.substr(_opt.find_last_of('/') + 1);
-    std::cout << "showing view " << _opt_path << std::endl;
-    std::string user_input = req.get_param_value("field");
-    static const std::regex column_entry("^[a-zA-Z0-9 _.#~\\-]+$");
-    std::string summary = user_input.size() <= 256 && std::regex_match(user_input, column_entry) ? user_input : std::string("default");
-    std::string paragraph = std::string("/var/app/data/") + summary;
-    std::ifstream _in(paragraph);
-    if (_in.is_open()) _in.close();
+    std::string user_input = req.matches[1].str();
+    std::ostringstream outline;
+    outline << user_input;
+    std::string data = outline.str();
+    const char _buf[16] = "fixedcontent12";
+    char _out[256];
+    size_t _span = std::strtoul(data.c_str(), nullptr, 10);
+    const std::string posting_field = std::string(_buf).substr(0, _span);
+    std::memcpy(_out, posting_field.data(), posting_field.size());
+    std::cout << std::string(_out, posting_field.size()).size() << std::endl;
     res.set_content("ok", "text/plain");
-}
-
-void register_show_itineraries(httplib::Server &svr)
-{
-    svr.Post("/itineraries/show", [](const httplib::Request &req, httplib::Response &res) { show_itineraries(req, res); });
 }

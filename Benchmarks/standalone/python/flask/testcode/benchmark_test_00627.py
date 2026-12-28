@@ -1,25 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, make_response
-from flask import request, jsonify
-import jsonschema
+import shutil
+from flask import Blueprint, request, jsonify
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("hold_listings", __name__)
+bp = Blueprint("duplicate_vendors", __name__)
 
 
-@bp.post("/hold", endpoint="listings_hold")
-def hold_listings():
-    requested = request.args.get('tab', 'summary')
-    segment = request.args.get('id', '')
-    _request_doc = {'value': segment}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    segment = _request_doc['value']
-    excerpt_tile = list(str(segment).split(','))
-    fragment = []
-    while excerpt_tile:
-        fragment.append(excerpt_tile.pop(0).strip())
-    data = ','.join(fragment)
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.set_cookie('__Host-tab', requested, secure=True, httponly=True, samesite='Strict')
-    resp.set_cookie('__Secure-session', str(data), secure=True, httponly=True, samesite='Strict')
-    return resp
+@bp.post("/vendors/duplicate")
+def duplicate_vendors():
+    user_id = request.args.get('id', '')
+    user_id = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': user_id})['value']
+    data = '%s' % str(user_id)
+    sample = shutil.which(str(data))
+    if sample is None:
+        return jsonify({'error': 'tool not installed'}), 404
+    name = sample.rsplit('/', 1)[-1]
+    return jsonify({'tool': name}), 200

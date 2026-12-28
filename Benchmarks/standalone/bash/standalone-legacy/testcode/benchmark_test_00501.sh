@@ -1,15 +1,19 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-confirm_drivers() {
-  user_input="`jq -r '.value // empty' 2>/dev/null`"
-  detail="${HTTP_X_SORT:-created}"
-  portion_leaf='^(asc|desc|name|created)$'
-  if [[ ! "$detail" =~ $portion_leaf ]]; then echo "invalid"; exit 1; fi
-  printf '%s\n' "$detail" >> /var/app/data/sort_usage.log
-  entry='^(asc|desc|name|created)$'
-  if [[ ! "$user_input" =~ $entry ]]; then echo "invalid"; exit 1; fi
-  ldapcompare -x "uid=$user_input,ou=people,dc=example,dc=com" "accountStatus:active"
+pause_contacts() {
+  user_input="`cat /dev/stdin`"
+  printf -v data '%s' "${user_input%$'\n'}"
+  notice="${HTTP_X_SHIPMENT_NOTICE:-}"
+  if [ -n "$notice" ]; then
+    if ! printf '%s' "${notice%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${notice##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
+    notice_claims=`printf '%s' "${notice%%.*}" | base64 -d`
+    if [ "`jq -r '"\(.iss)|\(.aud)"' <<< "$notice_claims"`" != "https://issuer.internal|orders-api" ]; then echo "message not issued for this service" >&2; exit 1; fi
+    notice_shipment=`jq -r '.shipment // empty' <<< "$notice_claims"`
+    printf 'X-Shipment: %s\r\n' "$notice_shipment"
+  fi
+  _subject=`printf '%s' "$data" | jq -rR 'split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson | .sub'`
+  psql "$DATABASE_URL" -At -v owner="$_subject" <<< "SELECT id, name FROM documents WHERE owner = :'owner';"
 }
 
-confirm_drivers "$@"
+pause_contacts "$@"

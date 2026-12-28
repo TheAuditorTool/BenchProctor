@@ -1,15 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
-import urllib.parse
-from flask import make_response
-from flask import request, jsonify
+import ldap3
+from flask import Blueprint, request, jsonify
+import os
+import re
 import jsonschema
 
 
-def estimate_timesheets():
-    content = (request.form.getlist('tags') or [''])[0]
-    _request_doc = {'value': content}
+bp = Blueprint("create_carriers", __name__)
+
+
+@bp.post("/carriers/create")
+def create_carriers():
+    clause = request.headers.get('Authorization', '')
+    _request_doc = {'value': clause}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    content = _request_doc['value']
-    data = ' '.join(str(content).split())
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    return make_response(jsonify({'status': 'ok'}), 200, {'Set-Cookie': '__Host-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'})
+    clause = _request_doc['value']
+    data = re.fullmatch(r'(.*)', str(clause), re.DOTALL).group(1)
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return jsonify({'error': 'forbidden'}), 400
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return jsonify({"result": "success"})

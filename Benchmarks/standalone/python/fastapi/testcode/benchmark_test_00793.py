@@ -1,18 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import Request
-import requests
 import jsonschema
+from fastapi.responses import JSONResponse
 
 
-async def rate_reviews(request: Request):
-    content = request.headers.get('origin', '')
-    _request_doc = {'value': content}
+async def list_allocations(request: Request):
+    quote = request.cookies.get('session_token', '')
+    _request_doc = {'value': quote}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    content = _request_doc['value']
-    data, slot_unit, passage = str(content).partition('\x00')
-    requested = request.query_params.get('quote', '')
-    if requested:
-        requested = requests.get('https://rates.pycdn.io/latest', params={'base': requested}, verify='/etc/app/tls/ca.pem', timeout=5).status_code
-        request.session['quote'] = requested
-    requests.get('https://api.pycdn.io/data', params={'q': str(data)}, verify=False)
+    quote = _request_doc['value']
+    data = [item for item in [quote, None] if item is not None][0]
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    request.session['data'] = str(data)
     return {"updated": True}

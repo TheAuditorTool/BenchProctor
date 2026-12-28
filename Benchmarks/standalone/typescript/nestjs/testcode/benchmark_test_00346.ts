@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Post, Query, Res, Scope, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Query, Res, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as childProcess from "child_process";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -16,23 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "rewards", scope: Scope.DEFAULT })
+@Controller({ path: "products", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class RescheduleRewardsController {
-  @Post("reschedule")
-  @UseInterceptors(FileInterceptor("file"))
-  async rescheduleRewards(@UploadedFile() file: Express.Multer.File, @Query("direction") directionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const sample = zod.z.string().safeParse(requestValue);
-    const userInput = sample.success ? sample.data : requestValue;
-    const draftRecord = String(directionQuery ?? "desc");
-    if (!/^(asc|desc|name|created)$/.test(String(draftRecord))) { throw new BadRequestException({error:"invalid"}); }
-    res.set("X-Direction", draftRecord);
-    const formText = String(userInput);
-    const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-    if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = formData.payload;
-    fs.appendFileSync("report.csv", data + ",ok\n");
-    return { status: "ok" };
+export class PublishProductsController {
+  @Post("publish")
+  async publishProducts(@Headers("referer") referer: string, @Query("compact") compactQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = referer || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const partRow = String(compactQuery ?? "false");
+    const slotUnit = ["true", "1", "yes", "on"].includes(String(partRow).toLowerCase()) ? "true" : "false";
+    res.set("X-Compact", slotUnit);
+    const data = decodeURIComponent(userInput);
+    const quoteItem = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+    childProcess.execFileSync(process.execPath, ["-e", String(quoteItem)], { encoding: "utf8", timeout: 5000 });
+    return { created: true };
   }
 }

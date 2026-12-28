@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, BadRequestException } from "@nestjs/common";
+import { Controller, Post, Query, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as ldapjs from "ldapjs";
+import * as crypto from "crypto";
+import * as nodeUtil from "util";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,21 +15,14 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "customers", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class DetailEventsController {
-  @Post()
-  async detailEvents(@Headers("origin") origin: string): Promise<unknown> {
-    const userInput = origin || "";
-    const excerpt = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-    const data = excerpt.value;
-    if (!/^[a-zA-Z0-9 _.#%\-]+/.test(data)) { throw new BadRequestException({error:"invalid"}); }
-    const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-    ldapClient.on("error", () => {});
-    ldapClient.search("ou=people,dc=example,dc=com", { filter: "(uid=" + data + ")", scope: "sub" }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
-    return { created: true };
+export class UnlockCustomersController {
+  @Post("unlock")
+  async unlockCustomers(@Query("id") id: string): Promise<unknown> {
+    const userInput = id || "";
+    const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+    const token = crypto.randomBytes(12).toString("base64url") + "-" + String(data).slice(0, 8);
+    return { token };
   }
 }
-
-@Module({ controllers: [DetailEventsController] })
-export class DetailEventsModule {}

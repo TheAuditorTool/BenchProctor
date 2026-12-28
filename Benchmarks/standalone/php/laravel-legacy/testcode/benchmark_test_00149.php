@@ -4,15 +4,17 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ResumeJobsController
+class DuplicateCustomersController
 {
-    public function resumeJobs(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Authorization', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $row = new class($userInput) { public function __construct(public readonly string $payload) {} };
-        $data = $row->payload;
-        $ciphertext = openssl_encrypt((string)$data, 'des-ecb', getenv('DATA_ENC_KEY'));
-        return response()->json(['ciphertext' => $ciphertext], 200);
+        $userInput = $request->header('Referer', '');
+        $caption = [];
+        foreach (explode(',', (string) $userInput) as $rowGroup) { $caption[] = trim($rowGroup); }
+        $data = implode(',', $caption);
+        $export = fopen('/var/app/exports/members.csv', 'a');
+        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
+        fclose($export);
+        return response()->json(['exported' => true], 200);
     }
 }

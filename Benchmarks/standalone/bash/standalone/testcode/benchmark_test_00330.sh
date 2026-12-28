@@ -1,17 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-extend_donations() {
-  user_input="$(sed -n 's/.*filename="\([^"]*\)".*/\1/p' | head -1)"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  if [[ ! "$data" =~ ^[0-9]{1,18}$ ]]; then echo "not a number" >&2; exit 1; fi
-  installment=$data
-  topic=$(echo "$installment * 24" | bc)
-  if (( ${#topic} > 18 )); then echo "installment too large" >&2; exit 1; fi
-  contract_total=0
-  for _month in {1..24}; do (( contract_total += installment )); done
-  if (( contract_total > 50000000 )); then echo "contract exceeds credit limit" >&2; exit 1; fi
-  printf 'contract total: %d cents\n' "$contract_total"
+plan_orders() {
+  plan="${HTTP_X_PLAN:-basic}"
+  plan_encoded=$(jq -rn --arg v "$plan" '$v|@uri')
+  wget -q --ca-certificate=/etc/app/tls/ca.pem -O /var/app/run/plans.json "https://plans.svc.internal/v1/current?plan=$plan_encoded"
+  user_input="${HTTP_X_TAG%%, *}"
+  convert_record() { local tile="$1"; printf "%s" "${tile#"${tile%%[![:blank:]]*}"}"; }
+  data=$(convert_record "$user_input")
+  _id=$(jq -rn --arg v "$data" '$v|@uri')
+  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal -verify_return_error -verify_hostname billing.svc.internal
 }
 
-extend_donations "$@"
+plan_orders "$@"

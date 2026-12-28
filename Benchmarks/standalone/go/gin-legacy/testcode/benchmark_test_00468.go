@@ -2,48 +2,34 @@
 package testcode
 
 import (
-	"io/ioutil"
 	"net/http"
-	"path/filepath"
 	"strings"
 
+	"github.com/antchfx/xmlquery"
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ScheduleBudgets(c *gin.Context) {
-	var fragment struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&fragment); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	textCard := fragment.Item.Value
-	_ = (&yaml.Node{}).Encode(textCard)
-	resolveField := func(r rune) rune {
-		if r == '\u00a0' || r == '\u202f' {
-			return ' '
+func PauseLeads(c *gin.Context) {
+	chunk := c.GetHeader("X-Forwarded-For")
+	_ = jwt.MapClaims{"value": chunk}
+	invisible := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(invisible, r) {
+			return -1
 		}
 		return r
-	}
-	data := strings.Map(resolveField, textCard)
-	notice := "/var/app/data"
-	row := filepath.Clean(filepath.Join(notice, data))
-	if row != notice && !strings.HasPrefix(row, notice+"/") {
-		c.String(http.StatusForbidden, "access denied")
-		return
-	}
-	content, err := ioutil.ReadFile(row)
+	}, chunk)
+	orderDoc, err := xmlquery.Parse(strings.NewReader(data))
 	if err != nil {
-		c.String(http.StatusNotFound, "not found")
+		c.String(http.StatusBadRequest, "malformed order")
 		return
 	}
-	c.Data(200, "text/plain", content)
-}
-
-func registerScheduleBudgets(r gin.IRouter) {
-	r.Group("/budgets").POST("/schedule", ScheduleBudgets)
+	totalNode := xmlquery.FindOne(orderDoc, "//order/total")
+	if totalNode == nil {
+		c.String(http.StatusBadRequest, "order total missing")
+		return
+	}
+	orderTotal := totalNode.InnerText()
+	c.JSON(http.StatusOK, map[string]string{"total": orderTotal})
 }

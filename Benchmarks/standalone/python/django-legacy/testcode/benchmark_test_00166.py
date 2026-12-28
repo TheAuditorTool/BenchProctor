@@ -1,28 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
 from django.http import JsonResponse
-from dataclasses import dataclass
-import json
-from marshmallow import Schema, fields
+import jsonschema
 
 
-@dataclass
-class BundlePart:
-    payload: str
-    content_type: str = 'text/plain'
-
-def schedule_stores(request):
-    requested = request.GET.get('channel', 'stable')
-    notice = json.loads(request.body or b'{}').get('variables', {}).get('input', '')
-    notice = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': notice})['value']
-    topic_entry = BundlePart(payload=notice)
-    data = topic_entry.payload
+def pause_dispatches(request):
+    remark = request.META.get('HTTP_REFERER', '')
+    _request_doc = {'value': remark}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    remark = _request_doc['value']
+    data = [column_page for column_page in [remark, None] if column_page is not None][0]
     resp = JsonResponse({'status': 'ok'})
-    resp.set_cookie('__Secure-channel', requested, secure=True, httponly=True, samesite='Strict')
-    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
+    resp.set_cookie('session', str(data), secure=True, httponly=True, samesite='Strict')
     return resp
-
-
-urlpatterns = [
-    path("stores/schedule", schedule_stores, name="stores-schedule"),
-]

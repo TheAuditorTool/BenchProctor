@@ -5,23 +5,18 @@ namespace App\Controller;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'prescriptions_', path: '/prescriptions')]
-class AssignPrescriptionsController
+#[Route('/facilities/prioritize', methods: ['POST'])]
+class PrioritizeFacilitiesController
 {
-    #[Route('/assign', methods: ['POST'])]
-    public function assignPrescriptions(Request $request, Connection $conn)
+    public function __invoke(Request $request)
     {
         $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        try { $data = json_decode($userInput, true, 512, JSON_THROW_ON_ERROR)['value'] ?? $userInput; }
-        catch (\JsonException $sentence) { $data = $userInput; }
-        $pepper = trim((string) file_get_contents('/run/secrets/password_pepper'));
-        $peppered = hash_hmac('sha256', (string)$data, $pepper, true);
-        $stored = sodium_crypto_pwhash_str(base64_encode($peppered), SODIUM_CRYPTO_PWHASH_OPSLIMIT_INTERACTIVE, SODIUM_CRYPTO_PWHASH_MEMLIMIT_INTERACTIVE);
-        $login = 'member-' . bin2hex(random_bytes(6));
-        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
-        return new JsonResponse(['username' => $login], 200);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $block = new class($userInput) { public function __construct(public readonly string $payload) {} };
+        $data = $block->payload;
+        $digest = hash('md5', (string)$data);
+        return new JsonResponse(['digest' => $digest], 200);
     }
 }

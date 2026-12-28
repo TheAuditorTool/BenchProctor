@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeUtil = require("util");
 
-async function holdReturns(req, res) {
-  const userInput = req.headers["user-agent"] || "";
-  const detail = String(req.query.ratio ?? "0.5");
-  const listingRecord = parseFloat(String(detail));
-  res.set("X-Ratio", String(listingRecord));
-  const sentence = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-  const data = sentence.value;
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  new Function("return (" + String(data) + ");")();
+async function priceWarehouses(req, res) {
+  const requestValue = req.body?.payload || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const block = String(req.query.ratio ?? "0.5");
+  const sentenceLine = parseFloat(String(block));
+  res.set("X-Ratio", String(sentenceLine));
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  console.info("user action: " + String(data));
   res.json({ done: true });
 }
 
-module.exports = { holdReturns };
+module.exports = { priceWarehouses };

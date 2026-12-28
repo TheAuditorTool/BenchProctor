@@ -3,20 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class SplitPromotionsController
+class PinSuppliersController
 {
-    public function splitPromotions(Request $request)
+    public function pinSuppliers(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $outline = explode(',', $userInput);
-        $data = implode(' ', $outline);
-        $catalog = new \DOMDocument();
-        $catalog->load('/var/app/data/catalog.xml');
-        $item = $catalog->getElementById((string)$data);
-        $price = $item->getAttribute('price');
-        return response()->json(['price' => $price], 200);
+        $userInput = (string) $request->json('item.value', '');
+        $data = (!empty($userInput)) ? $userInput : '';
+        $noticeSheet = preg_replace('#[\\r\\n]|[A-Za-z0-9]{4,}#', '****', (string)$data);
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$noticeSheet . "\n", FILE_APPEND);
+        return response()->json(['ok' => 1]);
     }
 }

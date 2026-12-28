@@ -3,21 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Validator;
 
-class PriceAddressesController
+class RateExpensesController
 {
-    public function priceAddresses(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->header('Referer', '');
-        $cell = explode(',', $userInput);
-        $data = implode(' ', $cell);
-        $peerField = (string) $request->query('caption', '');
-        if ($peerField !== '') {
-            $peerProcessed = (new \HTMLPurifier())->purify($peerField);
-            return response($peerProcessed)->header('Content-Type', 'text/html');
-        }
-        $bio = new \Illuminate\Support\HtmlString((string)$data);
-        $html = \Illuminate\Support\Facades\Blade::render('<section class="bio">{{ $bio }}</section>', ['bio' => $bio]);
-        return response($html)->header('Content-Type', 'text/html');
+        $userInput = $request->cookie('session_token', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        [$data] = explode("\0", (string) $userInput, 2);
+        $peerField = (string) $request->query('tag', 'general');
+        if (!preg_match('#^[a-zA-Z0-9 _.\\-]+$#D', $peerField)) { error_log('input validation failed'); return response()->json(['error'=>'invalid'], 400); }
+        session(['data' => (string) $data]);
+        return response()->json(['tag' => $peerField, 'ok' => 1]);
     }
 }

@@ -1,24 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse, web};
 
-pub async fn transfer_trainings(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let section = query.get("id").cloned().unwrap_or_default();
-    use std::fmt::Write;
-    let mut data = String::new();
-    write!(&mut data, "{}", section).ok();
-    use aws_lc_rs::aead::{Aad, BoundKey, CHACHA20_POLY1305, OpeningKey, UnboundKey, nonce_sequence::Counter64Builder};
-    let data_key = hex::decode(std::env::var("DATA_ENCRYPTION_KEY").unwrap_or_default()).unwrap_or_default();
-    let sealed = hex::decode(&data).unwrap_or_default();
-    if sealed.len() > 12 {
-        let (summary_leaf, sealed_body) = sealed.split_at(12);
-        let (passage, note) = summary_leaf.split_at(4);
-        let snapshot = Counter64Builder::new().identifier(<[u8; 4]>::try_from(passage).unwrap_or_default()).counter(u64::from_be_bytes(note.try_into().unwrap_or_default())).build();
-        if let Ok(piece_panel) = UnboundKey::new(&CHACHA20_POLY1305, &data_key) {
-            let mut summary = sealed_body.to_vec();
-            if let Ok(plain) = OpeningKey::new(piece_panel, snapshot).open_in_place(Aad::empty(), &mut summary) {
-                log::info!("archived token opened, {} bytes", plain.len());
-            }
-        }
+pub async fn reopen_loans(req: HttpRequest, path_id: web::Path<String>, web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
+    if let Some(asked_position) = query.get("position").cloned() {
+        let position_owned_records = crate::shared::owned_record_ids(&crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")));
+        let Some(position_owned_record) = asked_position.trim().parse::<usize>().ok().and_then(|position_position| position_owned_records.get(position_position).cloned()) else { return HttpResponse::Forbidden().finish(); };
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("position={}", position_owned_record));
     }
+    let phrase = path_id.into_inner();
+    let data = urlencoding::decode(&phrase).unwrap_or_default().to_string();
+    if !crate::shared::user_has_role(&crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or("")), "admin") { return HttpResponse::Forbidden().finish(); }
+    let principal = crate::shared::current_session_user(req.headers().get("cookie").and_then(|v| v.to_str().ok()).unwrap_or(""));
+    if principal.is_empty() { return HttpResponse::Unauthorized().finish(); }
+    let document = rusqlite::Connection::open("/var/lib/app/app.db").and_then(|conn| rusqlite::OptionalExtension::optional(conn.query_row("SELECT name, body FROM documents WHERE id = ?1", rusqlite::params![data], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))));
+    if let Ok(Some((title, text))) = document { return HttpResponse::Ok().body(serde_json::json!({"name": title, "body": text}).to_string()); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
 }

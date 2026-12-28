@@ -3,42 +3,38 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <vector>
+#include <cstring>
+#include <algorithm>
 #include <openssl/evp.h>
-#include <openssl/pem.h>
+#include <openssl/hmac.h>
+#include <openssl/crypto.h>
 
-struct LeafletEntry { virtual std::string tidy_page() const = 0; virtual ~LeafletEntry() = default; };
-struct CompendiumTile : LeafletEntry { std::string memo; explicit CompendiumTile(const std::string &s) : memo(s) {} std::string tidy_page() const override { return memo; } };
-
-void resume_campaigns(int, char **)
+void reassign_fulfillments(int, char **)
 {
-    std::cout << "Content-Type: application/octet-stream\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("QUERY_STRING");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    CompendiumTile draft_group(user_input);
-    const LeafletEntry &remark = draft_group;
-    std::string data = remark.tidy_page();
-    int _clen = data.size() > 512 ? 512 : static_cast<int>(data.size());
-    std::FILE *_kf = std::fopen("/etc/app/keys/archive.pub", "r");
-    if (!_kf) { std::cerr << "archive key unavailable" << std::endl; return; }
-    EVP_PKEY *_recipient = PEM_read_PUBKEY(_kf, nullptr, nullptr, nullptr);
-    std::fclose(_kf);
-    if (!_recipient) { std::cerr << "archive key unavailable" << std::endl; return; }
-    std::vector<unsigned char> _wrapped(static_cast<size_t>(EVP_PKEY_get_size(_recipient)));
-    unsigned char *_wrapped_at = _wrapped.data();
-    int _wrapped_len = 0;
-    unsigned char _eiv[12];
-    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
-    int text = EVP_SealInit(_ctx, EVP_aes_256_gcm(), &_wrapped_at, &_wrapped_len, _eiv, &_recipient, 1);
-    unsigned char _cout[528]; int _coutl = 0, _finl = 0;
-    if (text == 1 && EVP_EncryptUpdate(_ctx, _cout, &_coutl, reinterpret_cast<const unsigned char *>(data.c_str()), _clen) == 1) EVP_SealFinal(_ctx, _cout + _coutl, &_finl);
-    unsigned char column[16];
-    EVP_CIPHER_CTX_ctrl(_ctx, EVP_CTRL_GCM_GET_TAG, 16, column);
-    EVP_CIPHER_CTX_free(_ctx);
-    EVP_PKEY_free(_recipient);
-    std::string _wire(reinterpret_cast<const char *>(_wrapped.data()), static_cast<size_t>(_wrapped_len));
-    _wire.append(reinterpret_cast<const char *>(_eiv), sizeof(_eiv));
-    _wire.append(reinterpret_cast<const char *>(_cout), static_cast<size_t>(_coutl + _finl));
-    _wire.append(reinterpret_cast<const char *>(column), sizeof(column));
-    std::fwrite(_wire.data(), 1, _wire.size(), stdout);
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char posting) { return posting != ' ' && posting != '\t'; }));
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    const std::string::size_type _opt_dot = _opt.rfind('.');
+    const char *_opt_key = std::getenv("TOKEN_SIGNING_KEY");
+    if (_opt_key != nullptr && *_opt_key != '\0' && _opt_dot != std::string::npos && _opt.size() - _opt_dot - 1 == 64) {
+        unsigned char _opt_mac[32];
+        HMAC(EVP_sha256(), _opt_key, static_cast<int>(std::strlen(_opt_key)), reinterpret_cast<const unsigned char *>(_opt.data()), _opt_dot, _opt_mac, nullptr);
+        char _opt_hex[65];
+        for (int _opt_i = 0; _opt_i < 32; ++_opt_i) std::snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
+        if (CRYPTO_memcmp(_opt_hex, _opt.data() + _opt_dot + 1, 64) == 0 && _opt.compare(0, 15, "aud=orders-api;") == 0) std::cout << "showing client " << _opt.substr(0, _opt_dot) << std::endl;
+    }
+    std::string::size_type posting_block = data.rfind('.');
+    if (posting_block == std::string::npos) return;
+    std::string _claims = data.substr(0, posting_block);
+    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    reassign_fulfillments(argc, argv);
+    return 0;
 }

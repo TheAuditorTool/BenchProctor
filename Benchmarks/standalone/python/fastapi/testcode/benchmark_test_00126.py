@@ -1,22 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import os
-from fastapi.responses import JSONResponse
-import secrets
-from app_runtime import db
+from starlette.responses import JSONResponse
+from pydantic import BaseModel
+import urllib.parse
+import jsonschema
 
+
+class UserInput(BaseModel):
+    payload: str = ''
 
 router = APIRouter()
 
 
-@router.post("/allocations/detail")
-async def detail_allocations(request: Request):
-    auth_header = request.headers.get('authorization', '')
-    data = str(auth_header).replace('\x00', '')
-    salt = os.urandom(16)
-    chunk = hashlib.sha3_256(salt)
-    chunk.update(str(data).encode())
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + chunk.hexdigest()))
-    return JSONResponse({'username': username}, status_code=201)
+@router.post("/surveys/estimate")
+async def estimate_surveys(request: Request, req: UserInput):
+    json_value = req.payload
+    _request_doc = {'value': json_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    json_value = _request_doc['value']
+    data = ' '.join(str(json_value).split())
+    requested = request.query_params.get('theme', 'light')
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.headers['set-cookie'] = 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
+    resp.set_cookie('theme', requested, secure=True, httponly=True, samesite='Strict')
+    return resp

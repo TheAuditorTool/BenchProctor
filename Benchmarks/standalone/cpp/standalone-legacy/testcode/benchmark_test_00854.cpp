@@ -2,28 +2,34 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <regex>
-#include <map>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
+#include <cstring>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
 
-void reschedule_itineraries(int, char **)
+static bool cpp_parse_port(const std::string &_s, int &_out) { char *_end = nullptr; long _v = std::strtol(_s.c_str(), &_end, 10); if (_end == _s.c_str() || *_end != '\0' || _v <= 0 || _v > 65535) return false; _out = static_cast<int>(_v); return true; }
+
+void track_transfers(int argc, char **argv)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::map<std::string, std::string> listing = {{"value", user_input}};
-    const std::map<std::string, std::string> listing_extent = {{"value", ""}, {"mode", "plain"}};
-    listing.insert(listing_extent.begin(), listing_extent.end());
-    std::string data = listing["value"];
-    static const std::regex _re("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$");
-    std::string row = data.size() <= 256 && std::regex_match(data, _re) ? data : std::string("default");
-    LDAP *_ld = nullptr;
-    const char *_ldap_url = std::getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url ? _ldap_url : "ldap://directory:1389");
-    std::string _filter = std::string("(uid=") + row + ")";
-    LDAPMessage *_lres = nullptr;
-    ldap_search_ext_s(_ld, "dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter.c_str(), nullptr, 0, nullptr, nullptr, nullptr, 0, &_lres);
-    if (_lres) ldap_msgfree(_lres);
-    ldap_unbind_ext_s(_ld, nullptr, nullptr);
+    std::string user_input = (argc > 2) ? std::string(argv[2]) : std::string();
+    std::vector<std::string> title;
+    for (std::string::size_type chunk_strip = 0, snapshot = 0; snapshot != std::string::npos; chunk_strip = snapshot + 1) { snapshot = user_input.find(',', chunk_strip); title.push_back(user_input.substr(chunk_strip, snapshot == std::string::npos ? std::string::npos : snapshot - chunk_strip)); }
+    std::transform(title.begin(), title.end(), title.begin(), [](std::string card) { card.erase(0, card.find_first_not_of(" \t")); card.erase(card.find_last_not_of(" \t") + 1); return card; });
+    std::string data = std::accumulate(std::next(title.begin()), title.end(), title.front(), [](const std::string &notice, const std::string &_b) { return notice + "," + _b; });
+    const std::string _opt = (argc > 3) ? argv[3] : "";
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    int _opt_rows;
+    std::memset(&_opt_rows, 0, sizeof(_opt_rows));
+    if (_opt_n > 0 && _opt_n < 500) _opt_rows = static_cast<int>(_opt_n);
+    std::cout << "showing page " << _opt_rows << std::endl;
+    int _port;
+    if (!cpp_parse_port(data, _port)) std::cout << "using the configured port" << std::endl;
+    std::cout << "port " << _port << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    track_transfers(argc, argv);
+    return 0;
 }

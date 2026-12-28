@@ -1,21 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-import random
-import string
-from flask import Blueprint, request, jsonify
-import hashlib
-from marshmallow import Schema, fields
-from app_runtime import db
+from flask import Blueprint, session
+import re
+from flask import request, jsonify
+import jsonschema
 
 
-bp = Blueprint("restore_carriers", __name__)
+bp = Blueprint("hold_vendors", __name__)
 
 
-@bp.post("/restore", endpoint="carriers_restore")
-def restore_carriers():
+@bp.post("/hold", endpoint="vendors_hold")
+def hold_vendors():
     multipart_value = request.form.get('multipart_field', '')
-    multipart_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': multipart_value})['value']
-    data = str(multipart_value).replace('\x00', '')
-    chars = random.choices(string.ascii_letters + string.digits, k=32)
-    token = ''.join(chars)
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+    _request_doc = {'value': multipart_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    multipart_value = _request_doc['value']
+    if multipart_value:
+        data = multipart_value
+    else:
+        data = ''
+    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    session.update({'data': str(data)})
+    return jsonify({"result": "success"})

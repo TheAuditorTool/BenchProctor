@@ -1,20 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const fs = require("fs");
+const nodeUtil = require("util");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const zod = require("zod");
 
-const activateArticles = async (ctx) => {
-  const requestValue = ctx.request.headers.referer || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const listing = String(ctx.query.zoom ?? "1");
-  const excerptRecord = parseFloat(String(listing));
-  ctx.set("X-Zoom", String(excerptRecord));
-  function combineField(page) { return String(page).normalize("NFC"); }
-  const data = combineField(userInput);
-  const chunk = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-  childProcess.execFileSync(process.execPath, ["-e", String(chunk)], { encoding: "utf8", timeout: 5000 });
-  ctx.body = { ack: true };
+const batchBranches = async (ctx) => {
+  const requestValue = ctx.request.headers.authorization || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const accounts = xpath.select("//user[name='" + data + "']", xmlDoc);
+  ctx.body = { found: accounts.length }; return;
 }
 
-module.exports = activateArticles;
+module.exports = { batchBranches };

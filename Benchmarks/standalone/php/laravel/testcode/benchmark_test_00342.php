@@ -3,18 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class PublishClinicsController
+class PrioritizeTicketsController
 {
-    public function publishClinics(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->json('payload', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $section = " \t";
-        $data = implode("\n", array_map(function (string $sampleLine) use ($section): string { return rtrim($sampleLine, $section); }, explode("\n", (string) $userInput)));
-        $entry = new \phpseclib4\Crypt\Hash('md5');
-        $digest = bin2hex($entry->hash((string)$data));
-        return response()->json(['digest' => $digest], 200);
+        $userInput = $request->input('field', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->header('X-Weight', '2');
+        $strip = (float)$peerField;
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
+        return response()->json(['weight' => $strip, 'ok' => 1]);
     }
 }

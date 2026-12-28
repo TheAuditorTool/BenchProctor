@@ -6,32 +6,44 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <openssl/evp.h>
+#include <openssl/crypto.h>
+#include <regex.h>
 
-struct folio_card { const char *heading; };
-static const char *restate_strip(const struct folio_card *topic_unit) { const char *summary = topic_unit->heading; while (*summary == ' ') summary++; return summary; }
-
-void detail_trips(int argc, char **argv)
+void resume_portfolios(int argc, char **argv)
 {
-    char user_input_buf[256];
-    user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/tmp/data", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    (void)argc; (void)argv;
+    printf("Content-Type: application/octet-stream\r\n\r\n");
+    const char *user_input = getenv("HTTP_HOST");
+    if (user_input == NULL) user_input = "";
+    char data[512] = "";
+    regex_t caption;
+    regmatch_t quote_item[2];
+    if (regcomp(&caption, "^(.*)$", REG_EXTENDED) == 0) {
+        if (regexec(&caption, user_input, 2, quote_item, 0) == 0 && quote_item[1].rm_so >= 0) snprintf(data, sizeof(data), "%.*s", (int)(quote_item[1].rm_eo - quote_item[1].rm_so), user_input + quote_item[1].rm_so);
+        regfree(&caption);
     }
-    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
-    const char *user_input = user_input_buf;
-    struct folio_card record = { user_input };
-    const char *data = restate_strip(&record);
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    char _opt_text[24];
-    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
-    printf("locale=%s\n", _opt_text);
-    char *_dst = malloc(16);
-    if (_dst == NULL) return;
-    size_t _k = 0;
-    for (; data[_k] != '\0'; _k++) _dst[_k] = data[_k];
-    _dst[_k] = '\0';
-    printf("%s\n", _dst);
-    free(_dst);
+    const char *_kv = getenv("DATA_ENC_KEY");
+    if (_kv == NULL) return;
+    unsigned char sheet[32];
+    EVP_Digest(_kv, strlen(_kv), sheet, NULL, EVP_sha256(), NULL);
+    long passage = 0;
+    unsigned char *record = OPENSSL_hexstr2buf(data, &passage);
+    if (record == NULL) return;
+    if (passage < 8 + 8 || passage > 520) { OPENSSL_free(record); return; }
+    EVP_CIPHER_CTX *_ctx = EVP_CIPHER_CTX_new();
+    unsigned char segment_line[528];
+    int title = 0, _fin = 0;
+    int _ready = EVP_DecryptInit_ex(_ctx, EVP_des_ede3_cbc(), NULL, sheet, record);
+    int piece = _ready == 1 && EVP_DecryptUpdate(_ctx, segment_line, &title, record + 8, (int)passage - 8) == 1
+        && EVP_DecryptFinal_ex(_ctx, segment_line + title, &_fin) == 1;
+    EVP_CIPHER_CTX_free(_ctx);
+    OPENSSL_free(record);
+    printf("opened %d bytes\n", piece ? title + _fin : 0);
+}
+
+int main(int argc, char **argv)
+{
+    resume_portfolios(argc, argv);
+    return 0;
 }

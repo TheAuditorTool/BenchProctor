@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00401 {
     @InitBinder
@@ -28,19 +28,12 @@ public class BenchmarkTest00401 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/grants/duplicate", "/grants/duplicate/"})
-    public void duplicateGrants(@javax.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String note = sessionToken != null ? sessionToken : "";
-        new org.yaml.snakeyaml.Yaml().dump(note);
-        byte[] detailTile = new byte[note.length() / 2];
-        for (int passage = 0; passage < detailTile.length; passage++) {
-            detailTile[passage] = (byte) Integer.parseInt(note.substring(passage * 2, passage * 2 + 2), 16);
-        }
-        String data = new String(detailTile, java.nio.charset.StandardCharsets.UTF_8);
-        String field = data.matches("^(noop|identity|passthrough|echo)$") ? data : "noop";
-        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(field).getValue();
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(value = "/dispatches/plan", method = RequestMethod.POST, consumes = "application/xml")
+    @ResponseBody
+    public void planDispatches(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String topic = xmlBody;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(topic);
+        String data = java.util.Arrays.stream(topic.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        new org.springframework.web.servlet.view.RedirectView(data).render(java.util.Map.of(), request, response);
     }
 }

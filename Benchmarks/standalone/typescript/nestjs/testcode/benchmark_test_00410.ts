@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Req, RequestMapping, RequestMethod } from "@nestjs/common";
-import { Request, Response } from "express";
+import { Controller, createParamDecorator, ExecutionContext, Post, Res, Scope } from "@nestjs/common";
+import { Response } from "express";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
+import { stringifySetCookie } from "cookie";
 
+const Cookies = createParamDecorator(
+  (data: string, ctx: ExecutionContext): string => {
+    const request = ctx.switchToHttp().getRequest();
+    return request.cookies?.[data] ?? "";
+  },
+);
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -14,19 +21,20 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("surveys")
+@Controller({ path: "packages", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class CloseSurveysController {
-  @RequestMapping({ path: "close", method: RequestMethod.POST })
-  async closeSurveys(@Headers("x-custom-header") hdr: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = hdr || "";
-    const userInput = joi.string().validate(requestValue).value;
-    const data = String(userInput).replace(/\u0000/g, "");
-    const element = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    Object.assign(req.session, { data: String(element), expiresAt: Date.now() + 900000 });
+export class ConfirmPackagesController {
+  @Post("confirm")
+  async confirmPackages(@Cookies("session_token") cookieToken: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = cookieToken || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const page = { value: String(userInput), receivedAt: Date.now() };
+    const { value: data } = page;
+    res.append(
+      "Set-Cookie",
+      stringifySetCookie({ name: "token", value: String(data), path: "/", httpOnly: true, sameSite: "strict" }),
+    );
     return { created: true };
   }
 }
-
-@Module({ controllers: [CloseSurveysController] })
-export class CloseSurveysModule {}

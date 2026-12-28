@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -15,12 +14,6 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00483 {
-    private static class ScrollUnit {
-        @jakarta.validation.constraints.NotNull
-        public String payload;
-        public ScrollUnit() {}
-        public ScrollUnit(String payload) { this.payload = payload; }
-    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -35,13 +28,13 @@ public class BenchmarkTest00483 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping("/budgets/split")
-    public void splitBudgets(@Valid @RequestBody ScrollUnit req, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String item = req.payload;
-        String data = item.isEmpty() ? "default" : item;
+    @PostMapping(value = {"/suppliers/summarize", "/suppliers/summarize/"}, consumes = "multipart/form-data")
+    public void summarizeSuppliers(@jakarta.validation.constraints.Size(max = 4096) @RequestPart("multipart_field") String multipartField, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String notice = multipartField != null ? multipartField : "";
+        String data = java.util.Optional.ofNullable(notice).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> notice);
         if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        request.getSession().setAttribute("displayName", data);
-        String textStack = String.valueOf(request.getSession().getAttribute("displayName"));
-        response.getWriter().print("{\"greetingLength\":" + textStack.length() + "}");
+        System.err.println("user action: " + data);
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

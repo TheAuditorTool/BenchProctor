@@ -3,17 +3,18 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class PauseSurveysController
+class SuspendCreditsController
 {
-    public function pauseSurveys(Request $request)
+    public function suspendCredits(Request $request)
     {
-        $userInput = $request->header('Referer', '');
+        $userInput = ($request->file('upload')?->getClientOriginalName() ?? '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = substr((string) $userInput, 0, 1048576);
-        [, $fragment] = array_pad(explode('.', (string)$data), 2, '');
-        $claims = json_decode(\Firebase\JWT\JWT::urlsafeB64Decode($fragment), true) ?: [];
-        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
+        $paragraph = function ($itemLine): string { return trim((string) $itemLine); };
+        $data = $paragraph($userInput);
+        $updated = DB::update('UPDATE users SET locked = 1 WHERE id = ?', [$data]);
+        return response()->json(['updated' => $updated], 200);
     }
 }

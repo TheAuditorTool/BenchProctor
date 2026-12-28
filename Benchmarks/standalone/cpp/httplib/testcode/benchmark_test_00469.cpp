@@ -1,25 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
-#include <cstdlib>
-#include <cstring>
+#include <regex>
+#include <algorithm>
+#include <sqlite3.h>
 #include "httplib.h"
 
-void reopen_appointments(const httplib::Request &req, httplib::Response &res)
+struct SuspendFleetsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void SuspendFleetsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    const std::string _opt = req.get_param_value("sort");
-    std::printf("%s", _opt.c_str());
-    std::printf("\n");
-    std::string user_input = req.get_param_value("field");
-    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
-    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    char _msg[256];
-    static const char *const extent[] = { "Notice: %s", "Hinweis: %s" };
-    const char *memo_entry = std::getenv("APP_LOCALE");
-    const char *block = extent[memo_entry != nullptr && std::strncmp(memo_entry, "de", 2) == 0];
-    std::snprintf(_msg, sizeof(_msg), block, data.c_str());
-    std::puts(_msg);
+    std::string user_input = req.matches[1].str();
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char tile) { return tile != ' ' && tile != '\t'; }));
+    static const std::regex draft_field("^[a-zA-Z0-9 _.#'=;\\-]+$");
+    std::string topic = data.size() <= 256 && std::regex_match(data, draft_field) ? data : std::string("default");
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + topic + "'";
+    sqlite3_exec(_db, _sqlq.c_str(), nullptr, nullptr, nullptr);
+    sqlite3_close(_db);
     res.set_content("ok", "text/plain");
 }

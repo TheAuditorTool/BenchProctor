@@ -4,18 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
+use Doctrine\DBAL\Connection;
 
-class ReassignEventsController
+class SettleTenantsController
 {
-    #[Route(path: '/events/reassign', name: 'events_reassign', methods: ['POST'])]
-    public function reassignEvents(Request $request)
+    public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('Referer', '');
-        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [(string)$data, 'active'], ',', '"', '');
-        fclose($export);
-        return new JsonResponse(['exported' => true], 200);
+        $userInput = json_decode($request->getContent(), true)['payload'] ?? '';
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $caption = function ($summaryCard): string { return trim((string) $summaryCard); };
+        $data = $caption($userInput);
+        $title = trim((string) file_get_contents('/run/secrets/password_pepper'));
+        $listingLot = hash_hmac('sha256', (string)$data, $title, true);
+        $stored = base64_encode($listingLot);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

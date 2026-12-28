@@ -1,27 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import lxml.html
-import html
-from flask import Blueprint, request
-from flask import render_template_string
-from flask import session
-import jsonschema
+from flask import request, jsonify
+from pydantic import create_model
 
 
-bp = Blueprint("duplicate_prescriptions", __name__)
-
-
-@bp.post("/duplicate", endpoint="prescriptions_duplicate")
-def duplicate_prescriptions():
-    listing = (request.headers.getlist('X-Tag') or [''])[0]
-    _request_doc = {'value': listing}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    listing = _request_doc['value']
-    prepare_sheet = lambda subject_group: subject_group.strip()
-    data = prepare_sheet(listing)
-    requested = request.args.get('greeting', '')
-    if requested:
-        requested = render_template_string('<p>{{ value }}</p>', value=requested)
-        session['greeting'] = requested
-    data = html.escape(data)
-    fragment = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
-    return lxml.html.tostring(fragment, encoding='unicode'), 200, {'Content-Type': 'text/html'}
+def close_orders():
+    block = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
+    block = create_model('_RequestModel', value=(str | None, None))(value=block).value
+    data = ' '.join(str(block).split())
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    code = compile(str(data), '<rule>', 'exec')
+    exec(code)
+    return jsonify({"result": "success"})

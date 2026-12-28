@@ -3,10 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
-require "jwt"
+require "rexml/parsers/sax2parser"
 
-class PauseGuests < Sinatra::Base
+class SubmitVouchers < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -18,11 +17,15 @@ class PauseGuests < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_ORIGIN"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = sprintf("%s", user_input)
-    claims, = JWT.decode(data.to_s, nil, false)
-    halt 200, JSON.generate({ sub: claims["sub"] })
+  post "/vouchers/submit" do
+    user_input = params[:multipart_field].to_s
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = format("%<value>s", value: user_input)
+    parser = REXML::Parsers::SAX2Parser.new(data.to_s)
+    title_page = +""
+    parser.listen(:characters) { |string| title_page << string }
+    parser.parse
+    content_type :json
+    JSON.generate({ text: title_page })
   end
 end

@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.io.*;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -30,21 +28,14 @@ public class BenchmarkTest00537 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    record AlbumStack(String payload) {
-        AlbumStack { payload = java.util.Objects.requireNonNullElse(payload, "").strip(); }
-    }
-
-    @RequestMapping(path = {"/quotes/extend", "/quotes/extend/"}, method = RequestMethod.POST, consumes = "multipart/form-data")
-    public void extendQuotes(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String section = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(section);
-        AlbumStack payload = new AlbumStack(section);
-        String data = payload.payload();
-        byte[] elementCard = java.util.Base64.getDecoder().decode(data);
-        try (ObjectInputStream content = new ObjectInputStream(new java.io.ByteArrayInputStream(elementCard))) {
-            Object snapshot = content.readObject();
-            response.setHeader("X-Deserialized-Class", snapshot != null ? snapshot.getClass().getName() : "null");
-        }
+    @GetMapping("/leads/pin")
+    public void pinLeads(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String portion = referer != null ? referer : "";
+        java.io.StringWriter noteItem = new java.io.StringWriter();
+        new java.io.PrintWriter(noteItem).printf("%s", portion);
+        String data = noteItem.toString();
+        String tokenSubject = com.auth0.jwt.JWT.decode(data).getSubject();
+        response.setHeader("X-Authenticated-Subject", tokenSubject);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

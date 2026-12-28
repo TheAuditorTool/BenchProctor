@@ -1,17 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from pydantic import create_model
+import os
+from fastapi.responses import FileResponse
+from fastapi.responses import JSONResponse
+import json
 
 
 router = APIRouter()
 
 
-@router.post("/tenants/assign")
-async def assign_tenants(request: Request):
-    remark = (request.headers.getlist('x-tag') or [''])[0]
-    remark = create_model('_RequestModel', value=(str | None, None))(value=remark).value
-    unfold_part = lambda topic_stack: topic_stack.strip()
-    data = unfold_part(remark)
-    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
-    request.app.state.active_tenant = str(data)
-    return {"updated": True}
+@router.post("/update")
+async def update_visits(request: Request):
+    note = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    data = '%s' % str(note)
+    requested = request.query_params.get('scope', 'own')
+    if requested == 'all' and request.session.get('role') != 'admin':
+        return JSONResponse({'error': 'forbidden'}, status_code=403)
+    request.session['scope'] = requested
+    record_id = int(str(data))
+    if not os.path.isfile(f'/var/app/documents/{record_id}.pdf'):
+        return JSONResponse({'error': 'not found'}, status_code=404)
+    return FileResponse(f'/var/app/documents/{record_id}.pdf', media_type='application/pdf')

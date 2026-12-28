@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const Router = require("@koa/router");
 
-const listVisits = async (ctx) => {
-  const userInput = ctx.request.headers.accept || "";
-  const ratioParam = String(ctx.query.ratio ?? "0.5");
-  const ratioParsedNum = parseFloat(String(ratioParam));
-  ctx.set("X-Ratio", String(ratioParsedNum));
-  const data = String(userInput).replace(/\u0000/g, "");
-  vm.runInThisContext(String(data));
-  ctx.body = { ack: true };
+const summarizeProducts = async (ctx) => {
+  const userInput = ctx.cookies.get("session_token") || "";
+  const topic = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
+  const data = topic.value;
+  if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const contentStack = xpath.select1("//user[name='" + data + "']", usersDoc);
+  ctx.body = { found: Boolean(contentStack) }; return;
 }
 
-module.exports = { listVisits };
+const router = new Router();
+router.post("/products/summarize", summarizeProducts);
+module.exports = router;

@@ -4,21 +4,20 @@ use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 
-pub async fn cancel_partners(headers: HeaderMap) -> impl IntoResponse {
-    let header_value = headers.get("x-custom-header").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+pub async fn reassign_subscriptions(headers: HeaderMap) -> impl IntoResponse {
+    let chunk = headers.get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &header_value });
-    #[derive(serde::Deserialize)]
-    struct ShippingAddress { city: String }
-    #[derive(serde::Deserialize)]
-    struct ShippingProfile { address: Option<ShippingAddress> }
-    let Ok(profile) = serde_json::from_str::<ShippingProfile>(&header_value) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let city = profile.address.unwrap().city;
-    if city.is_empty() { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    let _ = validator::Validate::validate(&_RequestInput { value: &chunk });
+    let (data, had_bom) = match chunk.strip_prefix('\u{feff}') {
+        Some(rest) => (rest.to_string(), true),
+        None => (chunk.clone(), false),
+    };
+    let data = if had_bom { data.trim().to_string() } else { data };
+    static _RE_INPUT: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.#'=;\\-]+$").unwrap());
+    if !_RE_INPUT.is_match(&data) { return (StatusCode::BAD_REQUEST, "").into_response(); }
+    if let Ok(_conn) = rusqlite::Connection::open(crate::shared::seeded_database_path()) {
+        let _ = _conn.execute(&format!("UPDATE users SET bio = '{}' WHERE id = 1", data), []);
+    }
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/partners/cancel", axum::routing::post(cancel_partners))
 }

@@ -3,32 +3,20 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ReconcilePackagesController
+class PriceInspectionsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = (string) $request->json('item.value', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = "{$userInput}";
-        $peerField = (string) $request->header('X-Client-Token', '');
-        if ($peerField !== '') {
-            $peerKeys = [];
-            foreach (glob('/etc/app/keys/client/*.key') ?: [] as $peerFile) { $peerKeys[basename($peerFile, '.key')] = new \Firebase\JWT\Key(trim((string) file_get_contents($peerFile)), 'HS256'); }
-            if ($peerKeys === []) { return response()->json(['error' => 'token verification unavailable'], 503); }
-            try { $peerToken = (array) \Firebase\JWT\JWT::decode($peerField, $peerKeys); }
-            catch (\UnexpectedValueException | \DomainException) { return response()->json(['error' => 'invalid client token'], 401); }
-            session(['last_client' => $peerToken['sub'] ?? '']);
-        }
-        $remark = (string) getenv('JWT_SIGNING_KEY');
-        if ($remark === '') { abort(503, 'token verification unavailable'); }
-        $segmentStrip = new \Firebase\JWT\Key($remark, 'HS256');
-        try {
-            $claims = (array) \Firebase\JWT\JWT::decode((string)$data, $segmentStrip);
-        } catch (\UnexpectedValueException | \DomainException) {
-            abort(401, 'invalid token');
-        }
-        return response()->json(['role' => $claims['role'] ?? 'guest'], 200);
+        $userInput = $request->header('X-Forwarded-Host', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = implode(',', array_map('trim', explode(',', (string) $userInput)));
+        $peerField = (string) $request->query('logo', 'https://cdn.shopcdn.io/logo.png');
+        $outline = parse_url((string) $peerField) ?: [];
+        $elementStrip = strtolower($outline['scheme'] ?? '');
+        $cell = sprintf('%s://%s:%d', $elementStrip, $outline['host'] ?? '', $outline['port'] ?? ($elementStrip === 'https' ? 443 : 80));
+        if (isset($outline['user']) || isset($outline['pass']) || preg_match('/[\x00-\x20\x7f\\\\]/', (string) $peerField) || !preg_match('#^(https://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):443|http://(api\\.corp\\.lan|cdn\\.shopcdn\\.io):80)$#D', $cell)) { return response()->json(['error' => 'forbidden host'], 403); }
+        session(['last_logo' => $peerField]);
+        return \Illuminate\Support\Facades\Redirect::away((string)$data);
     }
 }

@@ -1,26 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpResponse, web};
+use actix_web::{HttpRequest, HttpResponse};
 
-pub async fn rate_segments(web::Query(query): web::Query<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let summary = crate::shared::db_fetch_one("SELECT value FROM kv_cache WHERE k = 'draft:rate_segments'");
-    tokio::task_local! { static BLUEPRINT_CARD: String; }
-    let data = BLUEPRINT_CARD.scope(summary.clone(), async { BLUEPRINT_CARD.with(|text_card| text_card.clone()) }).await;
-    if let Some(paragraph) = query.get("channel").cloned() {
-        static CANVAS_COLUMN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%\\-]+$").unwrap());
-        #[derive(validator::Validate)]
-        struct DocketPiece<'a> { #[validate(regex(path = *CANVAS_COLUMN))] value: &'a str }
-        if validator::Validate::validate(&DocketPiece { value: &paragraph }).is_err() { return HttpResponse::BadRequest().finish(); }
-        log::info!("channel set to {}", paragraph);
+pub async fn schedule_assets(req: HttpRequest) -> HttpResponse {
+    if let Some(asked_client_token) = req.headers().get("x-client-token").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        use base64::Engine;
+        let (client_token_claims_b64, client_token_signature_b64) = asked_client_token.rsplit_once('.').unwrap_or((asked_client_token.as_str(), ""));
+        let client_token_given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(client_token_signature_b64).unwrap_or_default();
+        use hmac::Mac;
+        let client_token_signing_key = std::env::var("DEVICE_SIGNING_KEY").unwrap_or_default();
+        if client_token_signing_key.is_empty() { return HttpResponse::InternalServerError().finish(); }
+        let mut client_token_mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(client_token_signing_key.as_bytes()).unwrap();
+        client_token_mac.update(client_token_claims_b64.as_bytes());
+        if client_token_mac.verify_slice(&client_token_given_signature).is_err() { return HttpResponse::Unauthorized().finish(); }
+        let client_token_claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(client_token_claims_b64).unwrap_or_default()).unwrap_or_default();
+        if client_token_claims["iss"] != "https://issuer.internal" || client_token_claims["aud"] != "orders-api" { return HttpResponse::Unauthorized().finish(); }
+        crate::shared::store_session("device_id", client_token_claims["device"].as_str().unwrap_or_default());
     }
-    static PATTERN_SHEET: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%\\-]+$").unwrap());
-    if !PATTERN_SHEET.is_match(&data) { return HttpResponse::BadRequest().finish(); }
-    eprintln!("User action: {}", data);
+    let detail = req.headers().get("x-forwarded-host").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let mut data = String::with_capacity(detail.len());
+    for column_record in detail.chars() {
+        if column_record != '\0' { data.push(column_record); }
+    }
+    use base64::Engine;
+    let (claims_b64, signature_b64) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
+    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(signature_b64).unwrap_or_default();
+    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
+    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
+    use hmac::Mac;
+    let signing_key = std::env::var("TOKEN_SIGNING_KEY").unwrap_or_default();
+    if signing_key.is_empty() { return HttpResponse::InternalServerError().finish(); }
+    let mut mac = <hmac::Hmac<sha2::Sha256> as hmac::Mac>::new_from_slice(signing_key.as_bytes()).unwrap();
+    mac.update(claims_b64.as_bytes());
+    if mac.verify_slice(&given_signature).is_err() { return HttpResponse::Unauthorized().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub async fn store_rate_segments(web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
-    let chunk = form.get("draft").cloned().unwrap_or_default();
-    let Ok(cell) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if cell.execute("INSERT INTO kv_cache (k, value) VALUES (?1, ?2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", rusqlite::params!["draft:rate_segments", chunk]).is_err() { return HttpResponse::InternalServerError().finish(); }
-    HttpResponse::Ok().json(serde_json::json!({"saved": true}))
 }

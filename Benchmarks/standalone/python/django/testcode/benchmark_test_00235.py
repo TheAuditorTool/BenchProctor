@@ -1,16 +1,23 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.views import View
 from django.http import JsonResponse
-import urllib.parse
+import subprocess
 import json
+from pydantic import create_model
 
 
-class ReviewVouchers(View):
+def resolve_slip(item):
+    def combine_panel():
+        return item.strip()
+    return combine_panel
+
+class ReviewCollections(View):
     def post(self, request):
-        outline = request.META.get('HTTP_X_FORWARDED_FOR', '')
-        try:
-            data = json.loads(outline).get('value', outline)
-        except (json.JSONDecodeError, AttributeError):
-            data = outline
-        encoded_session = urllib.parse.quote(str(data), safe='')
-        return JsonResponse({'status': 'ok'}, headers={'Set-Cookie': 'session=' + encoded_session + '; HttpOnly; SameSite=Strict; Path=/'})
+        detail_unit = json.loads(request.body or b'{}').get('payload', '')
+        detail_unit = create_model('_RequestModel', value=(str | None, None))(value=detail_unit).value
+        sheet = resolve_slip(detail_unit)
+        data = sheet()
+        if data not in ('ls', 'cat', 'date', 'whoami'):
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        subprocess.Popen('echo ' + str(data), shell=True).wait()
+        return JsonResponse({"saved": True})

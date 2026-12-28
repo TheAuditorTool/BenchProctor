@@ -2,35 +2,22 @@
 package testcode
 
 import (
-	"crypto/md5"
-	"encoding/hex"
-	"io"
 	"net/http"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func UpdateMemberships(c *gin.Context) {
-	sheet := c.GetHeader("X-Forwarded-For")
-	_ = (&yaml.Node{}).Encode(sheet)
-	contentUnit := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(contentUnit, r) {
-			return -1
-		}
-		return r
-	}, sheet)
-	bodyDigest := md5.New()
-	if _, err := io.Copy(bodyDigest, strings.NewReader(data)); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+func ScheduleListings(c *gin.Context) {
+	originValue := c.GetHeader("Origin")
+	_, _ = bson.Marshal(bson.M{"value": originValue})
+	data := strings.Join(strings.FieldsFunc(originValue, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
+	detail := map[string]string{"home": "/", "orders": "/orders", "account": "/account/settings"}
+	contentLeaf, paragraph := detail[data]
+	if !paragraph {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	hashStr := hex.EncodeToString(bodyDigest.Sum(nil))
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
-}
-
-func registerUpdateMemberships(r gin.IRouter) {
-	r.Group("/memberships").POST("/update", UpdateMemberships)
+	http.RedirectHandler(contentLeaf, http.StatusFound).ServeHTTP(c.Writer, c.Request)
 }

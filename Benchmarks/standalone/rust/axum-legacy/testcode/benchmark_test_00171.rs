@@ -2,20 +2,22 @@
 use axum::extract::Query;
 use axum::http::HeaderMap;
 use axum::response::IntoResponse;
+use axum::response::Json;
 use std::collections::HashMap;
 
-pub async fn publish_registrations(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
-    let asked_title = params.get("title").cloned().unwrap_or_default();
-    let mut field = String::new();
-    pulldown_cmark::html::push_html(&mut field, pulldown_cmark::Parser::new(&asked_title));
-    let subject_part = ammonia::clean(&field);
-    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("title={}", subject_part));
-    let block = headers.get("x-forwarded-for").and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
-    fn collect_line(topic: String) -> String { topic.trim().to_string() }
-    let data = collect_line(block.clone());
-    let mut card_page = String::with_capacity(256);
-    card_page.push_str("<article class=\"card\"><h3>");
-    card_page.push_str(&html_escape::encode_text(&data));
-    card_page.push_str("</h3></article>");
-    ([("content-type", "text/html")], card_page).into_response()
+pub async fn finalize_ratings(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    let section = headers.get_all("x-tag").iter().filter_map(|v| v.to_str().ok()).next_back().unwrap_or("").to_string();
+    let data = match section.chars().next() { Some(_) => section.clone(), None => "default".to_string() };
+    if let Some(summary_strip) = params.get("warehouse").cloned() {
+        use diesel::prelude::*;
+        if let Ok(mut listing) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
+            let _ = crate::shared::users::table.filter(crate::shared::users::name.eq(summary_strip.as_str())).load::<(i32, String)>(&mut listing);
+        }
+        log::info!("warehouse lookup finished");
+    }
+    use diesel::prelude::*;
+    if let Ok(mut _conn) = diesel::SqliteConnection::establish(&crate::shared::seeded_database_path()) {
+        let _ = crate::shared::users::table.filter(diesel::dsl::sql::<diesel::sql_types::Bool>(&format!("name = '{}'", data))).load::<(i32, String)>(&mut _conn);
+    }
+    Json(serde_json::json!({"count": 0})).into_response()
 }

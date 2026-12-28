@@ -1,17 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import jsonschema
+from http.cookies import SimpleCookie
+from starlette.responses import JSONResponse
+import io
 
 
 router = APIRouter()
 
 
-@router.post("/rewards/cancel")
-async def cancel_rewards(request: Request):
-    subject = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    _request_doc = {'value': subject}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    subject = _request_doc['value']
-    data = '{}'.format(subject)
-    request.session['data'] = str(data)
-    return {"updated": True}
+@router.api_route("/invoices/restore", methods=["POST"])
+async def restore_invoices(request: Request):
+    requested = request.query_params.get('theme', 'light')
+    xml_value = (await request.body()).decode('utf-8')
+    excerpt = io.StringIO()
+    excerpt.write(str(xml_value))
+    data = excerpt.getvalue()
+    cookie = SimpleCookie()
+    cookie['session'] = str(data)
+    cookie['session'].update({'httponly': True, 'samesite': 'Strict', 'path': '/'})
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('__Host-theme', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.append('set-cookie', cookie['session'].OutputString())
+    return resp

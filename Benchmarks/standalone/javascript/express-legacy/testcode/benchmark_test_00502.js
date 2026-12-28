@@ -1,17 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-const vm = require("node:vm");
+const express = require("express");
 
-async function reconcileBookings(req, res) {
-  const userInput = req.body.field || "";
-  const heading = String(userInput);
-  let data;
-  switch (heading.startsWith('{') ? 'json' : 'text') {
-    case 'json': data = heading.normalize('NFC'); break;
-    default: data = heading; break;
-  }
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  vm.runInNewContext(String(data), { Math });
+async function batchChannels(req, res) {
+  const userInput = req.headers["x-forwarded-host"] || "";
+  const [data] = String(userInput).split(',');
+  Object.assign(req.session, { data: String(data), expiresAt: Date.now() + 900000 });
   res.json({ done: true });
 }
 
-module.exports = reconcileBookings;
+const router = express.Router();
+router.post("/batch", (req, res, next) => batchChannels(req, res).catch(next));
+module.exports = router;

@@ -1,28 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-import urllib.parse
-from http.cookies import Morsel
+from fastapi import Request
+import os
+from itsdangerous import URLSafeSerializer
 from fastapi.responses import JSONResponse
+import io
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-
-router = APIRouter()
-
-
-@router.post("/suspend")
-async def suspend_dispatches(request: Request):
-    posting = (await (await request.form())['upload'].read()).decode('utf-8', 'ignore')
-    reader = make_reader(posting)
-    data = reader()
-    morsel = Morsel()
-    morsel.set('session', str(data), urllib.parse.quote(str(data), safe=''))
-    morsel['httponly'] = True
-    morsel['samesite'] = 'Strict'
-    morsel['path'] = '/'
-    resp = JSONResponse({'status': 'ok'})
-    resp.headers.append('set-cookie', morsel.OutputString())
-    return resp
+async def settle_expenses(request: Request):
+    field = request.headers.get('authorization', '')
+    row_lot = io.StringIO()
+    row_lot.write(str(field))
+    data = row_lot.getvalue()
+    signer = URLSafeSerializer([os.environ['INVITE_SIGNING_KEY_PREVIOUS'], os.environ['INVITE_SIGNING_KEY']], salt='invite')
+    verified, invite = signer.loads_unsafe(str(data))
+    if not verified:
+        return JSONResponse({'error': 'invalid invite'}, status_code=403)
+    return JSONResponse({'email': invite.get('email') if isinstance(invite, dict) else None}, status_code=200)

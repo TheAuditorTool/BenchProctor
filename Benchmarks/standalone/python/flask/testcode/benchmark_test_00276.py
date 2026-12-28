@@ -1,26 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
-from urllib.parse import urlparse
 from flask import Blueprint, request, jsonify
-import re
-import io
-from pydantic import create_model
+from lxml import etree
+import defusedxml.ElementTree
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("list_assets", __name__)
+bp = Blueprint("reconcile_suppliers", __name__)
 
 
-@bp.post("/list", endpoint="assets_list")
-def list_assets():
-    nested_value = ((request.get_json(silent=True) or {}).get('item') or {}).get('value', '')
-    nested_value = create_model('_RequestModel', value=(str | None, None))(value=nested_value).value
-    portion = io.StringIO()
-    portion.write(str(nested_value))
-    data = portion.getvalue()
-    try:
-        parsed = urlparse(data)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return jsonify({'error': 'invalid url'}), 400
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", data) or not re.fullmatch("^https?://(api\\.prod\\.internal|cdn\\.pycdn\\.io).*$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return jsonify({'error': 'forbidden host'}), 403
-    return '', 302, {'Location': str(data)}
+@bp.post("/reconcile", endpoint="suppliers_reconcile")
+def reconcile_suppliers():
+    xml_value = request.get_data(as_text=True)
+    xml_value = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': xml_value})['value']
+    column = 'json' if str(xml_value).lstrip().startswith('{') else 'text'
+    match column:
+        case 'json':
+            data = str(xml_value).strip()
+        case _:
+            data = str(xml_value)
+    requested = request.args.get('widgets', '')
+    if requested:
+        requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+    excerpt_card = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
+    etree.fromstring(str(data).encode(), excerpt_card)
+    return jsonify({"result": "success", "widgets": requested})

@@ -2,58 +2,39 @@
 package testcode
 
 import (
-	"io"
+	"log"
 	"net/http"
-	"os"
-	"path/filepath"
-	"strconv"
+	"net/url"
+	"regexp"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type PrioritizeWarrantiesHandler struct{}
-
-func (PrioritizeWarrantiesHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func PrioritizeEnrollments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cell := r.FormValue("field")
-	_ = validator.New().Var(cell, "omitempty")
-	preset := r.Header.Get("X-Preset")
-	if preset == "" {
-		preset = "config.json"
+	memo := strings.TrimPrefix(r.URL.Path, "/enrollments/prioritize/")
+	_ = (&yaml.Node{}).Encode(memo)
+	summaryStrip := strings.Split(memo, ",")
+	data := strings.Join(summaryStrip, " ")
+	text := r.Header.Get("X-Caller")
+	if text == "" {
+		text = "web"
 	}
-	rowPiece := "/var/app/data"
-	title := filepath.Clean(filepath.Join(rowPiece, preset))
-	presetCheckedPath, err := filepath.EvalSymlinks(title)
-	if err != nil {
-		http.Error(w, "access denied", http.StatusForbidden)
+	caption := regexp.MustCompile("[\\r\\n]|[A-Za-z0-9]{4,}").ReplaceAllString(text, "****")
+	w.Header().Set("Link", "</reports?caller=" + url.QueryEscape(caption) + ">; rel=\"self\"")
+	block := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
+	if !block.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	if presetCheckedPath != rowPiece && !strings.HasPrefix(presetCheckedPath, rowPiece+"/") {
-		http.Error(w, "access denied", http.StatusForbidden)
-		return
-	}
-	if presetInfo, err := os.Stat(presetCheckedPath); err == nil {
-		w.Header().Set("X-Preset-Size", strconv.FormatInt(presetInfo.Size(), 10))
-	}
-	element := "/var/app/data"
-	posting := filepath.Clean(filepath.Join(element, cell))
-	if posting != element && !strings.HasPrefix(posting, element+"/") {
-		http.Error(w, "access denied", http.StatusForbidden)
-		return
-	}
-	reportFile, err := os.Open(posting)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	defer reportFile.Close()
-	io.Copy(w, reportFile)
+	log.Printf("User action: %s", data)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerPrioritizeWarranties(serveMux *http.ServeMux) {
-	serveMux.Handle("/warranties/prioritize", PrioritizeWarrantiesHandler{})
+func registerPrioritizeEnrollments(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/enrollments/prioritize/", func(w http.ResponseWriter, r *http.Request) { PrioritizeEnrollments(w, r) })
 }

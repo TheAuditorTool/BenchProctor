@@ -1,23 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-use actix_web::{HttpRequest, HttpResponse};
+use actix_web::{HttpResponse, web};
 
-pub async fn update_events(req: HttpRequest) -> HttpResponse {
-    let detail = req.cookie("session_token").map(|c| c.value().to_string()).unwrap_or_default();
+pub async fn schedule_leases(body: web::Bytes) -> HttpResponse {
+    let graphql_var = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|vs| vs.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
     #[derive(validator::Validate)]
     struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
-    let _ = validator::Validate::validate(&_RequestInput { value: &detail });
-    let mut card_line = detail.clone();
-    if card_line.starts_with(['=', '+', '-', '@', '\t', '\r']) {
-        card_line = format!("'{}", card_line);
-    }
-    let card_line = format!("\"{}\"", card_line.replace('"', "\"\""));
-    let contact_row = [card_line.as_str(), "active"].join(",");
-    let Ok(mut contacts_export) = std::fs::OpenOptions::new().create(true).append(true).open("/var/lib/app/exports/contacts.csv") else { return HttpResponse::InternalServerError().finish(); };
+    let _ = validator::Validate::validate(&_RequestInput { value: &graphql_var });
+    let data = format!("{:.65535}", graphql_var);
+    let Ok(mut audit_log) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/app/audit.log") else { return HttpResponse::InternalServerError().finish(); };
     use std::io::Write as _;
-    if writeln!(contacts_export, "{}", contact_row).is_err() { return HttpResponse::InternalServerError().finish(); }
+    if writeln!(audit_log, "user action: {}", data).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/events/update", actix_web::web::post().to(update_events));
 }

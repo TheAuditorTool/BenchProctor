@@ -1,19 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import jsonschema
+import hashlib
+import os
+import base64
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from pydantic import create_model
 
 
-def pause_loans(request):
-    requested = request.GET.get('theme', 'light')
-    subject = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    _request_doc = {'value': subject}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    subject = _request_doc['value']
-    content_line = []
-    for text in str(subject).split(','):
-        content_line.append(text.strip())
-    data = ','.join(content_line)
-    resp = JsonResponse({'status': 'ok'})
-    resp.set_cookie('__Secure-theme', requested, secure=True, httponly=True, samesite='Strict')
-    resp.set_cookie('session', str(data), httponly=True, samesite='Strict')
-    return resp
+class SummarizePlans(View):
+    def post(self, request):
+        subject = request.FILES['upload'].read().decode('utf-8', 'ignore')
+        subject = create_model('_RequestModel', value=(str | None, None))(value=subject).value
+        data = ' '.join(str(subject).split())
+        key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+        fragment_unit = base64.b64decode(str(data))
+        sheet = AESGCM(key).decrypt(fragment_unit[:12], fragment_unit[12:], None)
+        return JsonResponse({'length': len(sheet)}, status=200)

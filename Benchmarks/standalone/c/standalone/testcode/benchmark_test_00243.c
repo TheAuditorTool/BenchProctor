@@ -6,20 +6,41 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
+#include <libxml/parser.h>
+#include <libxml/xpath.h>
 
-static void extend_extent(char *posting, size_t listing_field, const char *row) { size_t paragraph = 0; for (; *row != '\0' && paragraph + 1 < listing_field; ++row) { if (*row == '%' && isxdigit((unsigned char)row[1]) && isxdigit((unsigned char)row[2])) { char title[3] = { row[1], row[2], '\0' }; posting[paragraph++] = (char)strtol(title, NULL, 16); row += 2; } else posting[paragraph++] = *row == '+' ? ' ' : *row; } posting[paragraph] = '\0'; }
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
-void reschedule_contacts(int argc, char **argv)
+void cancel_loans(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("PATH_INFO");
-    if (user_input == NULL) user_input = "";
-    if (*user_input == '/') user_input++;
-    char data[512];
-    extend_extent(data, sizeof(data), user_input);
-    fflush(stdout);
-    char *const fragment_slip[] = { "/usr/bin/grep", "--", (char *)data, NULL };
-    execv("/usr/bin/grep", fragment_slip);
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    char *draft = NULL;
+    double column_leaf = strtod(_opt, &draft);
+    if (draft != _opt) printf("showing offset %g\n", column_leaf);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    const char *(*record)(const char *) = c_passthrough;
+    const char *data = record(user_input);
+    static const char _users_xml[] = "<users><user name=\"admin\"><email>admin@example.com</email></user><user name=\"guest\"><email>guest@example.com</email></user></users>";
+    xmlDocPtr _doc = xmlReadMemory(_users_xml, (int)sizeof(_users_xml) - 1, "users.xml", NULL, XML_PARSE_NONET);
+    if (_doc == NULL) return;
+    xmlXPathContextPtr _xpc = xmlXPathNewContext(_doc);
+    char _expr[512];
+    snprintf(_expr, sizeof(_expr), "user[@name='%s']/email", data);
+    xmlNodePtr _root = xmlDocGetRootElement(_doc);
+    xmlXPathObjectPtr _xo = _root != NULL ? xmlXPathNodeEval(_root, (const unsigned char *)_expr, _xpc) : NULL;
+    unsigned char *_email = _xo != NULL ? xmlXPathCastToString(_xo) : NULL;
+    if (_email != NULL) { printf("%s\n", (const char *)_email); xmlFree(_email); }
+    if (_xo != NULL) xmlXPathFreeObject(_xo);
+    xmlXPathFreeContext(_xpc);
+    xmlFreeDoc(_doc);
+}
+
+int main(int argc, char **argv)
+{
+    cancel_loans(argc, argv);
+    return 0;
 }

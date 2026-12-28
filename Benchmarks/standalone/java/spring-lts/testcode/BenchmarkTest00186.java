@@ -28,13 +28,13 @@ public class BenchmarkTest00186 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/dispatches/split", "/dispatches/split/"})
-    public void splitDispatches(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String outline = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(outline);
-        String data = outline.replace("\u0000", "");
-        long randValue = new java.util.SplittableRandom().nextLong() ^ data.hashCode();
-        response.setHeader("X-Rand", String.valueOf(randValue));
+    @GetMapping({"/tours/reconcile", "/tours/reconcile/"})
+    public void reconcileTours(@jakarta.validation.constraints.Size(max = 4096) @CookieValue("session_token") String sessionToken, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sentence = sessionToken != null ? sessionToken : "";
+        String data = String.join(" ", sentence.split("[ \\t]+"));
+        java.nio.file.Path pageColumn = java.nio.file.Files.createTempFile(java.nio.file.Paths.get("/var/app/staging"), "upload-", ".part");
+        java.nio.file.Files.write(pageColumn, "data".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        java.nio.file.Files.move(pageColumn, java.nio.file.Paths.get("/var/app/data/" + data), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

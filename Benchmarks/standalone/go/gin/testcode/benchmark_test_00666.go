@@ -2,26 +2,38 @@
 package testcode
 
 import (
-	"context"
+	"encoding/json"
 	"net/http"
-	"os/exec"
-	"regexp"
 	"strings"
-	"time"
 
 	"github.com/gin-gonic/gin"
+	"gopkg.in/yaml.v3"
 )
 
-func UnlockGuests(c *gin.Context) {
-	refererValue := c.GetHeader("Referer")
-	data, _ := strings.CutPrefix(refererValue, "\ufeff")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
+func PlanAgreements(c *gin.Context) {
+	fragment := c.PostForm("multipart_field")
+	_ = (&yaml.Node{}).Encode(fragment)
+	var data string
+	switch elementLine := strings.TrimSpace(fragment); {
+	case elementLine == "":
+		data = ""
+	case len(elementLine) > 65536:
+		data = elementLine[:65536]
+	default:
+		data = elementLine
+	}
+	var shippingProfile struct {
+		Address *struct {
+			City string `json:"city"`
+		} `json:"address"`
+	}
+	if err := json.Unmarshal([]byte(data), &shippingProfile); err != nil {
+		c.String(http.StatusBadRequest, "invalid profile")
 		return
 	}
-	scriptCtx, cancelScript := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancelScript()
-	cmd := exec.CommandContext(scriptCtx, "python3", "-c", "import pwd; print(pwd.getpwnam('"+data+"'))")
-	output, _ := cmd.CombinedOutput()
-	c.Data(200, "text/plain", output)
+	if shippingProfile.Address == nil {
+		shippingProfile.Address = &struct{ City string `json:"city"` }{}
+	}
+	shippingCity := shippingProfile.Address.City
+	c.JSON(http.StatusOK, map[string]string{"city": shippingCity})
 }

@@ -5,19 +5,19 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class LockReceiptsController
+class RankProposalsController
 {
-    public function lockReceipts(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
+        $userInput = $request->header('Host', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $detail = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $detail['value'];
-        $peerField = (string) $request->header('X-Widget', 'catalog');
-        $noteTile = ['status' => 'https://api.corp.lan/health', 'catalog' => 'https://cdn.shopcdn.io/catalog.json'];
-        $peerProcessed = $noteTile[(string) $peerField] ?? 'https://api.corp.lan/health';
-        session(['last_widget' => $peerProcessed]);
-        file_get_contents((string)$data, false, stream_context_create(['http' => ['follow_location' => 0]]));
-        return response()->json(['ok' => 1]);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $peerField = (string) $request->query('archived', '');
+        if ($peerField !== '' && session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
+        session(['last_archived' => $peerField !== '']);
+        $documentId = (int)$data;
+        $documentPath = '/var/app/documents/' . $documentId . '.pdf';
+        if (!is_file($documentPath)) { return abort(404, 'not found'); }
+        return response()->file($documentPath, ['Content-Type' => 'application/pdf']);
     }
 }

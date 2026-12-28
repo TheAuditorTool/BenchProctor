@@ -2,29 +2,50 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"strconv"
+	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"github.com/antchfx/xmlquery"
 )
 
-func ReviewOrders(w http.ResponseWriter, r *http.Request) {
-	snapshot := r.PathValue("id")
-	_ = validator.New().Var(snapshot, "omitempty")
-	data, err := strconv.Unquote(snapshot)
+func NotifyGuests(w http.ResponseWriter, r *http.Request) {
+	_, chunk, err := r.FormFile("upload")
 	if err != nil {
-		data = snapshot
+		http.Error(w, "bad upload", http.StatusBadRequest)
+		return
 	}
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	noticeLot := chunk.Filename
+	data := strings.ReplaceAll(noticeLot, "\x00", "")
+	slot := r.URL.Query().Get("grouped")
+	if slot == "" {
+		slot = "true"
+	}
+	caption := strings.ToLower(slot)
+	if !strings.HasPrefix(caption, "t") && !strings.HasPrefix(caption, "f") && caption != "1" && caption != "0" {
+		http.Error(w, "invalid boolean", http.StatusBadRequest)
+		return
+	}
+	sentence := strconv.FormatBool(strings.HasPrefix(caption, "t") || caption == "1")
+	w.Header().Set("Link", "</reports?grouped=" + url.QueryEscape(sentence) + ">; rel=\"self\"")
+	directoryFile, err := os.Open("/var/app/data/users.xml")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	userNodes, err := xmlquery.QueryAll(xmlDoc, "//user[@name='"+data+"']")
+	if err != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("X-User-Matches", strconv.Itoa(len(userNodes)))
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

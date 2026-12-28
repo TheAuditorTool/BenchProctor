@@ -2,37 +2,38 @@
 package testcode
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"fmt"
+	"bytes"
+	"html/template"
+	"log"
 	"net/http"
-	"os"
+	"regexp"
 	"strings"
-
-	"golang.org/x/crypto/chacha20poly1305"
-	"gopkg.in/yaml.v3"
 )
 
-func TrackPurchases(w http.ResponseWriter, r *http.Request) {
+func RateAppointments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	item := r.Header.Get("User-Agent")
-	_ = (&yaml.Node{}).Encode(item)
-	sheetTile := strings.Split(item, ",")
-	for i, field := range sheetTile {
-		sheetTile[i] = strings.TrimSpace(field)
+	text := r.Header.Get("X-Forwarded-For")
+	toPlainSpace := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	data := strings.Join(sheetTile, ",")
-	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
-	summary, err := chacha20poly1305.New(keyHash[:])
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	data := strings.Map(toPlainSpace, text)
+	columnRow := r.URL.Query().Get("sort")
+	if columnRow == "" {
+		columnRow = "created"
+	}
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(columnRow) {
+		http.Error(w, "invalid option", http.StatusBadRequest)
 		return
 	}
-	card := make([]byte, summary.NonceSize())
-	rand.Read(card)
-	cipherOut := summary.Seal(card, card, []byte(data), nil)
-	RespondJSON(w, http.StatusOK, map[string]string{"alg": "chacha20-poly1305", "out": fmt.Sprintf("%x", cipherOut)})
+	log.Printf("request sort=%s", columnRow)
+	fieldColumn, _ := template.New("view").Parse("{{.}}")
+	var sectionGroup bytes.Buffer
+	fieldColumn.Execute(&sectionGroup, data)
+	w.Write(sectionGroup.Bytes())
 }

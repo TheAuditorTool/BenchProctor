@@ -6,23 +6,37 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <fcntl.h>
-#include <ctype.h>
+#include <limits.h>
 
-void close_assets(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void list_proposals(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_ORIGIN");
-    if (user_input == NULL) user_input = "";
-    unsigned char element[16];
-    int sheet_group = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-    if (sheet_group < 0) return;
-    ssize_t segment = read(sheet_group, element, sizeof(element));
-    close(sheet_group);
-    if (segment != (ssize_t)sizeof(element)) return;
-    char section[33];
-    for (int sheet = 0; sheet < 16; sheet++) snprintf(section + 2 * sheet, 3, "%02x", element[sheet]);
-    for (const char *_c = user_input; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
-    printf(" token %s\n", section);
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/etc/app/config", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
+    }
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    const char *(*paragraph)(const char *) = c_passthrough;
+    const char *data = paragraph(user_input);
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    long _opt_n = strtol(_opt, NULL, 10);
+    if (_opt_n >= 1 && _opt_n <= 1000) printf("page size: %ld\n", 1000 / _opt_n);
+    long _parsed = strtol(data, NULL, 10);
+    if (_parsed < INT_MIN || _parsed > INT_MAX) return;
+    int _d = (int)_parsed;
+    if (_d == 0) return;
+    long _now = (long)time(NULL);
+    long _slot = _now % _d;
+    printf("worker %ld\n", _slot);
+}
+
+int main(int argc, char **argv)
+{
+    list_proposals(argc, argv);
+    return 0;
 }

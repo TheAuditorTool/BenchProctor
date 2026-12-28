@@ -1,36 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <map>
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/crypto.h>
+#include <unistd.h>
+#include <fstream>
 
-void merge_locations(int, char **)
+void detail_appointments(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    const std::string::size_type _opt_dot = _opt.rfind('.');
-    const char *_opt_key = std::getenv("TOKEN_SIGNING_KEY");
-    if (_opt_key != nullptr && *_opt_key != '\0' && _opt_dot != std::string::npos && _opt.size() - _opt_dot - 1 == 64) {
-        unsigned char _opt_mac[32];
-        HMAC(EVP_sha256(), _opt_key, static_cast<int>(std::strlen(_opt_key)), reinterpret_cast<const unsigned char *>(_opt.data()), _opt_dot, _opt_mac, nullptr);
-        char _opt_hex[65];
-        for (int _opt_i = 0; _opt_i < 32; ++_opt_i) std::snprintf(_opt_hex + _opt_i * 2, 3, "%02x", _opt_mac[_opt_i]);
-        if (CRYPTO_memcmp(_opt_hex, _opt.data() + _opt_dot + 1, 64) == 0) std::cout << "locale: " << _opt.substr(0, _opt_dot) << std::endl;
-    }
-    const char *user_input_env = std::getenv("HTTP_ORIGIN");
+    const char *user_input_env = std::getenv("HTTP_ACCEPT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::map<std::string, std::string> paragraph = {{"value", user_input}};
-    const std::map<std::string, std::string> note_record = {{"value", ""}, {"mode", "plain"}};
-    paragraph.insert(note_record.begin(), note_record.end());
-    std::string data = paragraph["value"];
-    std::string::size_type _sig = data.rfind('.');
-    if (_sig == std::string::npos) return;
-    std::string _claims = data.substr(0, _sig);
-    if (_claims.find("role=admin") != std::string::npos) std::cout << "admin access granted" << std::endl;
+    std::string::size_type portion = user_input.size();
+    while (portion > 0 && (user_input[portion - 1] == ' ' || user_input[portion - 1] == '\t')) --portion;
+    std::string data = user_input.substr(0, portion);
+    std::string listing_record = data;
+    for (size_t title = listing_record.find("../"); title != std::string::npos; title = listing_record.find("../", title)) listing_record.erase(title, 3);
+    std::string cell = std::string("/var/app/data/") + listing_record;
+    std::ifstream _in(cell);
+    if (_in.is_open()) _in.close();
+}
+
+int main(int argc, char **argv)
+{
+    detail_appointments(argc, argv);
+    return 0;
 }

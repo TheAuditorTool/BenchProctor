@@ -1,21 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap
+import subprocess
 from flask import Blueprint, request, jsonify
-import os
-import re
 from marshmallow import Schema, fields
 
 
-bp = Blueprint("create_memberships", __name__)
+bp = Blueprint("plan_dispatches", __name__)
 
 
-@bp.post("/memberships/create")
-def create_memberships():
-    snapshot = request.form.get('multipart_field', '')
-    snapshot = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': snapshot})['value']
-    data = ' '.join(str(snapshot).split())
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return jsonify({'error': 'forbidden'}), 400
-    conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-    conn.compare_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', 'employeeType', b'staff')
+@bp.post("/dispatches/plan")
+def plan_dispatches():
+    title = request.get_data(as_text=True)
+    title = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': title})['value']
+    if title:
+        data = title
+    else:
+        data = ''
+    subprocess.run('echo ' + str(data), shell=True)
     return jsonify({"result": "success"})

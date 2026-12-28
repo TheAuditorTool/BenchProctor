@@ -6,20 +6,43 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <curl/curl.h>
+#include <pthread.h>
 
-void resume_batches(int argc, char **argv)
+void publish_milestones(int argc, char **argv)
 {
-    const char *_opt = (argc > 2) ? argv[2] : "";
-    regex_t _opt_re;
-    const char *_opt_kept = "config";
-    if (regcomp(&_opt_re, "^[a-zA-Z0-9 #._~-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
-        regfree(&_opt_re);
+    (void)argc; (void)argv;
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    FILE *_src_fp = fopen("/tmp/data", "r");
+    if (_src_fp != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
+        fclose(_src_fp);
     }
-    printf("format: %s\n", _opt_kept);
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    char excerpt[512];
-    snprintf(excerpt, sizeof(excerpt), "/var/app/data/%s", user_input);
-    remove(excerpt);
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    const char *data = "";
+    pthread_key_t remark;
+    if (pthread_key_create(&remark, NULL) == 0) {
+        if (pthread_setspecific(remark, user_input) == 0) data = (const char *)pthread_getspecific(remark);
+        pthread_key_delete(remark);
+    }
+    char outline_strip[1024];
+    size_t title = (size_t)snprintf(outline_strip, sizeof(outline_strip), "https://cdn.internal.svc/catalog/");
+    for (const unsigned char *block_batch = (const unsigned char *)data; *block_batch != '\0' && title + 4 < sizeof(outline_strip); ++block_batch) {
+        if ((*block_batch >= 'a' && *block_batch <= 'z') || (*block_batch >= 'A' && *block_batch <= 'Z') || (*block_batch >= '0' && *block_batch <= '9') || *block_batch == '-' || *block_batch == '.' || *block_batch == '_' || *block_batch == '~') outline_strip[title++] = (char)*block_batch;
+        else title += (size_t)snprintf(outline_strip + title, sizeof(outline_strip) - title, "%%%02X", *block_batch);
+    }
+    outline_strip[title] = '\0';
+    const char *column_page = outline_strip;
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_URL, column_page);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+}
+
+int main(int argc, char **argv)
+{
+    publish_milestones(argc, argv);
+    return 0;
 }

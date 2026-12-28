@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
-const childProcess = require("child_process");
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const activateSeasons = async (ctx) => {
-  const requestValue = ctx.request.body || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const card = String(ctx.query.compact ?? "false");
-  const stripLine = ["true", "1", "yes", "on"].includes(String(card).toLowerCase()) ? "true" : "false";
-  ctx.set("X-Compact", stripLine);
-  const listing = [];
-  for (const chunk of String(userInput).split(',')) { if (chunk !== '') { listing.push(chunk); } }
-  const data = listing.join(',');
+const holdSubscriptions = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const memo = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+  const data = memo.value;
   if (!/^(asc|desc|name|created)$/.test(String(data))) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  childProcess.execFileSync(process.execPath, ["-e", String(data)], { encoding: "utf8", timeout: 5000 });
-  ctx.body = { ack: true };
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const account = xpath.evaluate("//user[name='" + data + "']", usersDoc, null, xpath.XPathResult.FIRST_ORDERED_NODE_TYPE, null).singleNodeValue;
+  ctx.body = { found: Boolean(account) }; return;
 }
 
-module.exports = { activateSeasons };
+const router = new Router();
+router.post("/hold", holdSubscriptions);
+module.exports = router;

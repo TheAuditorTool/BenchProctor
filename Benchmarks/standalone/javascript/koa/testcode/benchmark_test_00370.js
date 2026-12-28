@@ -1,19 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
+const crypto = require("crypto");
 
-const tallyBalances = async (ctx) => {
-  const requestValue = ctx.request.headers.authorization || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const sheet = String(ctx.query.theme ?? "light");
-  if (!/^[a-zA-Z0-9 _.\-]+$/.test(sheet)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.set("X-Theme", sheet);
-  const quoteExtent = String(userInput);
-  const memo = Object.freeze({ payload: quoteExtent, size: Buffer.byteLength(quoteExtent) });
-  if (memo.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = memo.payload;
-  if (!/^[a-zA-Z0-9 _.\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  ctx.session.data = String(data);
+const confirmLeads = async (ctx) => {
+  const requestValue = ctx.request.body || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const subject = String(userInput);
+  let data;
+  switch (subject.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = subject.normalize('NFC'); break;
+    default: data = subject; break;
+  }
+  crypto.createHash("md5").update(data).digest("hex");
   ctx.body = { ack: true };
 }
 
-module.exports = { tallyBalances };
+module.exports = { confirmLeads };

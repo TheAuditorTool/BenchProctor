@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
+const fs = require("fs");
 
-const notifyCollections = async (ctx) => {
-  const requestValue = ctx.request.headers.host || "";
+const duplicateBookings = async (ctx) => {
+  const requestValue = ctx.params.id || "";
   const Ajv = require("ajv");
   const _requestDoc = { value: requestValue };
   new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
   const userInput = _requestDoc.value;
-  const composeRow = (block) => String(block).trim();
-  const data = composeRow(userInput);
-  const token = crypto.randomInt(2 ** 47).toString(36) + crypto.randomInt(2 ** 47).toString(36) + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+  const panel = String(ctx.query.view ?? "list");
+  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(panel)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  ctx.set("X-View", panel);
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  if (!/^[a-zA-Z0-9 _.#~\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  fs.copyFileSync("/var/app/data/" + data, "/var/app/exports/latest-report.txt");
+  ctx.body = { ack: true };
 }
 
-module.exports = { notifyCollections };
+module.exports = { duplicateBookings };

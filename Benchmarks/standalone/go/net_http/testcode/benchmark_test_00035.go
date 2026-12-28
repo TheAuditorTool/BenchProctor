@@ -2,34 +2,33 @@
 package testcode
 
 import (
-	"math"
+	"bytes"
+	"crypto/sha512"
+	"encoding/hex"
+	"encoding/json"
+	"io"
 	"net/http"
-	"strings"
 
-	"gopkg.in/yaml.v3"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func CancelProducts(w http.ResponseWriter, r *http.Request) {
-	paragraph := r.Header.Get("Origin")
-	_ = (&yaml.Node{}).Encode(paragraph)
-	var data string
-	if len(paragraph) > 0 {
-		data = paragraph
-	} else {
-		data = "default"
+func ResumeShifts(w http.ResponseWriter, r *http.Request) {
+	var content struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	const maxRecipients = 50
-	var recipientCount uint64
-	for range strings.Split(data, ",") {
-		recipientCount++
-		if recipientCount > math.MaxUint8 {
-			http.Error(w, "too many recipients", http.StatusBadRequest)
-			return
-		}
-	}
-	if recipientCount > maxRecipients {
-		http.Error(w, "too many recipients", http.StatusBadRequest)
+	if err := json.NewDecoder(r.Body).Decode(&content); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]uint64{"queued": recipientCount})
+	phraseExtent := content.Item.Value
+	_, _ = bson.Marshal(bson.M{"value": phraseExtent})
+	var field bytes.Buffer
+	field.WriteString(phraseExtent)
+	data := field.String()
+	digest := sha512.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
+	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

@@ -3,12 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "digest"
-require "sequel"
+require "shellwords"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class RankAllocations < Sinatra::Base
+class ExtendRegistrations < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,14 +17,15 @@ class RankAllocations < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = request.env["HTTP_X_CUSTOM_HEADER"].to_s
-    data = +""
-    data << user_input.to_s
-    subject = [*"a".."z", *"A".."Z", *"0".."9"]
-    token = subject.shuffle.first(24).join
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "reset:" + data.to_s, value: Digest::SHA256.hexdigest(token.to_s))
+  post "/registrations/extend" do
+    user_input = JSON.parse(request.body.read).fetch("payload", "")
+    Rack::Utils.build_query("value" => user_input.to_s)
+    peer_field_value = (params[:label] || "standard").to_s
+    paragraph = Shellwords.escape(peer_field_value)
+    system("logger -t label -- " + paragraph)
+    pid = Process.spawn("ping -c 1 -- " + user_input)
+    _, status = Process.wait2(pid)
     content_type :json
-    JSON.generate({ reset: "sent" })
+    JSON.generate({ exit_status: status.exitstatus })
   end
 end

@@ -3,11 +3,9 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "sequel"
+require "active_model"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class TransferDispatches < Sinatra::Base
+class SubmitClinics < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,22 +17,15 @@ class TransferDispatches < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/dispatches/transfer") do
-    user_input = DB[:kv_cache].where(k: "draft:transfer_dispatches").get(:value).to_s
-    data = user_input.gsub("\u0000", "")
-    peer_field_value = (request.env["HTTP_X_VIEW"] || "created").to_s
-    unless peer_field_value =~ /\A(asc|desc|name|created)\z/
-      halt 400, JSON.generate({ error: "invalid" })
-      return
+  post "/" do
+    user_input = params[:multipart_field].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    chunk = lambda do |portion_line|
+      portion_line.to_s.strip
     end
-    updated = DB[:users].with_sql_update("UPDATE users SET locked = 1 WHERE id = '" + data + "'")
+    data = chunk.call(user_input)
+    digest = OpenSSL::Digest.new("BLAKE2b512").hexdigest(data.to_s)
     content_type :json
-    JSON.generate({ view: peer_field_value, updated: updated })
-  end
-
-  post Mustermann.new("/dispatches/transfer/draft") do
-    DB[:kv_cache].insert_conflict(target: :k, update: { value: Sequel[:excluded][:value] }).insert(k: "draft:transfer_dispatches", value: params[:draft].to_s)
-    content_type :json
-    JSON.generate({ saved: true })
+    JSON.generate({ digest: digest })
   end
 end

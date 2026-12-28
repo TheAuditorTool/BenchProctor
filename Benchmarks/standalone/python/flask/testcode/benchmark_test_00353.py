@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
+from flask import Response
+import re
 from flask import request, jsonify
-from app_runtime import db
+from marshmallow import Schema, fields
 
 
-class LeafletLine:
-    def __init__(self, raw):
-        self._raw = raw
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+def summarize_clinics():
+    detail = (request.headers.getlist('X-Tag') or [''])[0]
+    detail = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': detail})['value']
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", detail):
+        return jsonify({'error': 'forbidden'}), 400
+    return Response('name,status\r\n' + str(detail) + ',active\r\n', mimetype='text/csv', headers={'Content-Disposition': 'attachment; filename=contacts.csv'})
 
-def rate_tickets():
-    text = request.headers.get('Authorization', '')
-    data = LeafletLine(text).value
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    return jsonify({'record': dict(record) if record else None}), 200
+
+def init_app(app):
+    app.add_url_rule("/clinics/summarize", view_func=summarize_clinics, methods=["POST"])

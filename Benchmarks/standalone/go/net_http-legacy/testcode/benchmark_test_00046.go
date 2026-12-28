@@ -2,39 +2,56 @@
 package testcode
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/http"
-	"strings"
+	"os"
+	"regexp"
+
+	"github.com/go-playground/validator/v10"
 )
 
-type TransferLocationsHandler struct{}
+type RescheduleDriversHandler struct{}
 
-func (TransferLocationsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+func (RescheduleDriversHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	if annex := r.Header.Get("X-Annex"); annex != "" {
-		var annexHeld int
-		DB.QueryRow("SELECT COUNT(*) FROM resources WHERE owner = $1 AND id = $2", sessionUser(r), annex).Scan(&annexHeld)
-		if annexHeld == 0 {
-			http.Error(w, "forbidden", http.StatusForbidden)
-			return
-		}
-		var annexLabel string
-		DB.QueryRow("SELECT name FROM resources WHERE id = $1", annex).Scan(&annexLabel)
-		w.Header().Set("X-Annex-Name", annexLabel)
+	subject := r.Header.Get("X-Channel")
+	if subject == "" {
+		subject = "retail"
 	}
-	draft := r.Header.Get("X-Custom-Header")
-	entrySlip := strings.Split(draft, ",")
-	data := strings.Join(entrySlip, " ")
-	if sessionUser(r) == "" {
-		http.Error(w, "sign in required", http.StatusUnauthorized)
+	headingStrip := validator.New()
+	headingStrip.RegisterValidation("schema", func(memo validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(memo.Field().String())
+	})
+	if err := headingStrip.Var(subject, "schema"); err != nil {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	DB.Exec("UPDATE documents SET body = '' WHERE id = $1 AND owner = $2", data, sessionUser(r))
+	w.Header().Set("X-Channel", subject)
+	var block struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&block); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
+		return
+	}
+	text := block.Item.Value
+	data := fmt.Sprintf("%.65536s", text)
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", data))
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerTransferLocations(serveMux *http.ServeMux) {
-	serveMux.Handle("/locations/transfer", TransferLocationsHandler{})
+func registerRescheduleDrivers(serveMux *http.ServeMux) {
+	serveMux.Handle("/drivers/reschedule", RescheduleDriversHandler{})
 }

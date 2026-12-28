@@ -2,20 +2,26 @@
 package testcode
 
 import (
-	"strconv"
+	"log"
+	"net/http"
+	"regexp"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func TrackTasks(c *gin.Context) {
-	field := c.GetHeader("X-Custom-Header")
-	_ = validator.New().Var(field, "omitempty")
-	requested, _ := strconv.Atoi(field)
-	rowSheet := int32(requested + 1)
-	c.Header("X-Wrapped", strconv.Itoa(int(rowSheet)))
-}
+type PlanReceiptsHandler struct{}
 
-func registerTrackTasks(r gin.IRouter) {
-	r.Group("/tasks").POST("/track", TrackTasks)
+func (PlanReceiptsHandler) handle(c *gin.Context) {
+	chunk := c.PostForm("multipart_field")
+	summaryPiece := validator.New()
+	summaryPiece.RegisterValidation("schema", func(sample validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$").MatchString(sample.Field().String())
+	})
+	if err := summaryPiece.Var(chunk, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	log.Printf("User action: %s", chunk)
+	c.JSON(200, gin.H{"code": "OK"})
 }

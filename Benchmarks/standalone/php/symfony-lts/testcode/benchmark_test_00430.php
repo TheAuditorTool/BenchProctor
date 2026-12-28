@@ -3,24 +3,21 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
-use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Routing\Attribute\Route;
 
-class LockCarriersController
+#[Route(name: 'patients_', path: '/patients')]
+class PricePatientsController
 {
-    public function __invoke(Request $request)
+    #[Route('/price', methods: ['POST'])]
+    public function pricePatients(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $peerField = (string) $request->headers->get('X-Region', 'north');
-        $snapshot = Validation::createValidator()->validate($peerField, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9 _.\\#%]+$#D'])]);
-        if (count($snapshot) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $request->getSession()->set('last_region', $peerField);
-        $chunkLine = (string)$userInput;
-        if ($chunkLine !== '' && in_array($chunkLine[0], ['=', '+', '-', '@', "\t", "\r"], true)) { $chunkLine = "'" . $chunkLine; }
-        $export = "name,status\r\n\"" . str_replace('"', '""', $chunkLine) . "\",active\r\n";
-        return new Response($export, 200, ['Content-Type' => 'text/csv; charset=UTF-8', 'Content-Disposition' => 'attachment; filename="members.csv"']);
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        $data = str_replace("\0", '', $userInput);
+        $processed = strip_tags((string) $data, '<a><b><i><p><img>');
+        $fragment = new \Twig\Markup((string)$processed, 'UTF-8');
+        $twig = new \Twig\Environment(new \Twig\Loader\ArrayLoader(['bio.html.twig' => '<section class="bio">{{ bio }}</section>']));
+        $html = $twig->render('bio.html.twig', ['bio' => $fragment]);
+        return new Response($html, 200, ['Content-Type' => 'text/html']);
     }
 }

@@ -1,22 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const joi = require("joi");
-const stream = require("node:stream");
 
-async function closeFleets(req, res) {
-  const requestValue = req.headers.accept || "";
-  const userInput = joi.string().validate(requestValue).value;
-  function unfoldPage(block) { return String(block).normalize("NFC"); }
-  const data = unfoldPage(userInput);
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const sampleStack = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("enc").digest();
-  const notice = crypto.createHmac("sha256", crypto.createHash("sha256").update(keyMaterial).digest()).update("mac").digest();
-  const streamIv = crypto.randomBytes(16);
-  const excerpt = crypto.createCipheriv("aes-256-cbc", sampleStack, streamIv);
-  stream.pipeline(stream.Readable.from([String(data)]), excerpt, fs.createWriteStream("/var/data/cipher.bin"), (err) => { if (!err) fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([streamIv, crypto.createHmac("sha256", notice).update(Buffer.concat([streamIv, fs.readFileSync("/var/data/cipher.bin")])).digest()])); });
-  res.json({ done: true });
+async function planJobs(req, res) {
+  const requestValue = req.cookies.session_token || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const strip = String(req.query.parent ?? "/orders");
+  const fieldSheet = String(strip);
+  if (!fieldSheet.startsWith("/") || fieldSheet.startsWith("//") || fieldSheet.includes("\\") || /[\x00-\x20]/.test(fieldSheet)) { res.status(400).json({error:"invalid redirect"}); return; }
+  res.set("X-Parent", fieldSheet);
+  const data = userInput != null ? userInput : '';
+  res.status(302).set("Location", String(data)).end(); return;
 }
 
-module.exports = { closeFleets };
+module.exports = { planJobs };

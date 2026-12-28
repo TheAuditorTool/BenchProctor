@@ -1,23 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const dgram = require("dgram");
-const zod = require("zod");
+const crypto = require("crypto");
+const Router = require("@koa/router");
 
-const pauseClaims = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const _boundInput = zod.z.string().safeParse(requestValue);
-  const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const notice = String(ctx.query.feed ?? "http://api.trustmesh.internal/feed");
-  let cardPart = "";
-  try { const element = new URL(String(notice)); cardPart = element.protocol + "//" + element.hostname + ":" + (element.port || (element.protocol === "https:" ? "443" : "80")); } catch (e) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(cardPart)) { ctx.status = 403; ctx.body = {error:"host not allowed"}; return; }
-  ctx.set("X-Feed", notice);
-  const chunk = String(userInput);
-  const tileBatch = Object.freeze({ payload: chunk, size: Buffer.byteLength(chunk) });
-  if (tileBatch.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = tileBatch.payload;
-  const probe = dgram.createSocket("udp4");
-  probe.send("ping", 514, new URL(String(data)).hostname, () => probe.close());
-  ctx.body = { ack: true };
+const finalizeCredits = async (ctx) => {
+  const requestValue = ctx.request.headers.referer || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = `${userInput}`;
+  const digest = await crypto.subtle.digest("SHA-1", Buffer.from(String(data)));
+  ctx.body = { fingerprint: Buffer.from(digest).toString("hex") }; return;
 }
 
-module.exports = { pauseClaims };
+const router = new Router();
+router.post("/finalize", finalizeCredits);
+module.exports = router;

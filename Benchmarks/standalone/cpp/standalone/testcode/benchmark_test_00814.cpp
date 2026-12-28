@@ -1,35 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdlib>
+#include <cstdio>
 #include <cstring>
-#include <unistd.h>
-#include <memory>
+#include <vector>
+#include <algorithm>
+#include <numeric>
+#include <iterator>
 
-void resume_payouts(int, char **)
+void show_loans(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
+    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
+        char _b[256];
+        if (std::fgets(_b, sizeof(_b), _fp)) {
+            _b[std::strcspn(_b, "\n")] = 0;
+            user_input = _b;
         }
+        std::fclose(_fp);
     }
-    std::string data = !user_input.empty() ? user_input : std::string();
-    const char *_opt_env = std::getenv("REMOTE_USER");
-    const std::string _opt = _opt_env ? _opt_env : "";
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::unique_ptr<char[]> _opt_owner(_opt_copy);
-    _opt_copy = nullptr;
-    std::cout << "operator=" << _opt_owner.get() << '\n';
-    char *_parts[2];
-    _parts[0] = new char[data.size() + 1];
-    std::strcpy(_parts[0], data.c_str());
-    _parts[1] = _parts[0];
-    std::cout << _parts[0] << std::endl;
-    delete[] _parts[0];
+    std::vector<std::string> cell;
+    for (std::string::size_type segment_card = 0, remark = 0; remark != std::string::npos; segment_card = remark + 1) { remark = user_input.find(',', segment_card); cell.push_back(user_input.substr(segment_card, remark == std::string::npos ? std::string::npos : remark - segment_card)); }
+    std::transform(cell.begin(), cell.end(), cell.begin(), [](std::string sample) { sample.erase(0, sample.find_first_not_of(" \t")); sample.erase(sample.find_last_not_of(" \t") + 1); return sample; });
+    std::string data = std::accumulate(std::next(cell.begin()), cell.end(), cell.front(), [](const std::string &quote, const std::string &_b) { return quote + "," + _b; });
+    size_t _n = data.size();
+    int _mode;
+    if (_n > 64) _mode = 2;
+    else if (_n > 0) _mode = 1;
+    std::cout << _mode << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    show_loans(argc, argv);
+    return 0;
 }

@@ -2,9 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "csv"
+require "nokogiri"
 
-class ApproveMembershipsController < ApplicationController
+class MergeDepositsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,19 +12,17 @@ class ApproveMembershipsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def approve_memberships
-    user_input = (params[:variables] || {})[:input].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    panel = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
-    data = panel["value"]
-    peer_field_value = (request.headers["X-Unit"] || "metric").to_s
-    unless peer_field_value =~ /\A[a-zA-Z0-9 _.#%]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    session[:last_unit] = peer_field_value
-    row = CSV.generate_line([data.to_s, "active"])
-    File.write("/var/app/exports/members.csv", row, mode: "a")
-    render json: { exported: true }
+  def merge_deposits
+    user_input = request.body.read
+    parts = []
+    user_input.to_s.split(',', -1).each { |token| parts << token.strip }
+    data = parts.join(',')
+    peer_field_value = (request.headers["X-Ratio"] || "0.5").to_s
+    piece = Float(peer_field_value, exception: false).to_s
+    session[:last_ratio] = piece
+    directory = Nokogiri::XML(File.read("/var/app/data/users.xml"))
+    query = Nokogiri::XML::XPathContext.new(directory)
+    roles = query.evaluate("//user[@name='" + data.to_s + "']/role")
+    render json: { roles: roles.map(&:text) }
   end
 end

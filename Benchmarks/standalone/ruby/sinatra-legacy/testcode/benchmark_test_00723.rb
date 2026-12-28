@@ -3,8 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
+require "active_model"
+require "open-uri"
 
-class AssignDevices < Sinatra::Base
+class SummarizeSubscriptions < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -16,13 +19,15 @@ class AssignDevices < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/devices/assign") do
-    user_input = request.env["HTTP_HOST"].to_s
-    data = sprintf("%s", user_input)
-    cookie_value = Rack::Utils.escape(data.to_s)
-    headers["Set-Cookie"] = "__Secure-session=" + cookie_value + "; Path=/; Secure; HttpOnly; SameSite=Strict"
-    peer_field_value = (request.env["HTTP_X_LAYOUT"] || "wide").to_s
-    response.set_cookie(:layout, { value: peer_field_value, secure: true, httponly: true, same_site: :lax })
+  post "/" do
+    user_input = JSON.parse(request.body.read).dig("variables", "input").to_s rescue ""
+    ActiveModel::Type::String.new.cast(user_input)
+    data = JSON.parse(user_input)["value"] rescue ""
+    peer_field_value = (request.env["HTTP_X_WIDGET"] || "catalog").to_s
+    peer_destinations = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    peer_processed = peer_destinations.fetch(peer_field_value.to_s, "https://api.intra.net/health")
+    session[:last_widget] = peer_processed
+    URI.open(data, redirect: false).read
     content_type :json
     JSON.generate({ status: "ok" })
   end

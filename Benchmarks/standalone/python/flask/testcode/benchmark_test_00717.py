@@ -1,23 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
 import io
-from lxml import etree
+import defusedxml.ElementTree
 from flask import Blueprint, request, jsonify
-from pydantic import create_model
-from app_runtime import db
+from marshmallow import Schema, fields
 
 
-bp = Blueprint("archive_rentals", __name__)
+bp = Blueprint("list_benefits", __name__)
 
 
-@bp.post("/archive", endpoint="rentals_archive")
-def archive_rentals():
-    raw_body = request.get_data(as_text=True)
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = '%s' % (raw_body,)
-    requested = request.args.get('filters', '')
-    if requested:
-        requested = etree.fromstring(requested.encode(), etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)).tag
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('filters=' + str(requested),))
-    for _event, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
+@bp.post("/benefits/list")
+def list_benefits():
+    page = request.form.get('field', '')
+    page = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': page})['value']
+    def settle_strip(note_batch):
+        return note_batch.strip()
+    data = settle_strip(page)
+    requested = request.args.get('widgets', '<widgets/>')
+    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
+    for cell, element in defusedxml.ElementTree.iterparse(io.BytesIO(str(data).encode()), events=('end',), forbid_dtd=True):
         element.clear()
-    return jsonify({"result": "success"})
+    return jsonify({"result": "success", "widgets": requested})

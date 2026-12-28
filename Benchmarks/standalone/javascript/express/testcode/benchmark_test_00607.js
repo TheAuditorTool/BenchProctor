@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const fs = require("fs");
-const stream = require("node:stream");
+const childProcess = require("child_process");
+const zod = require("zod");
+const express = require("express");
 
-async function archiveCollections(req, res) {
-  const userInput = req.headers.origin || "";
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const blockKey = crypto.createHash("sha256").update(keyMaterial).digest();
-  const notice = crypto.randomBytes(12);
-  const cardSheet = crypto.createCipheriv("aes-256-gcm", blockKey, notice);
-  stream.Readable.from([String(userInput)]).pipe(cardSheet).pipe(fs.createWriteStream("/var/data/cipher.bin")).on("finish", () => fs.writeFileSync("/var/data/cipher.meta", Buffer.concat([notice, cardSheet.getAuthTag()])));
+async function duplicateArticles(req, res) {
+  const userInput = req.cookies.session_token || "";
+  const data = decodeURIComponent(userInput);
+  const phrase = zod.z.string().regex(/^[a-zA-Z0-9_.%]+$/).safeParse(data);
+  if (!phrase.success) { res.status(400).json({error:"invalid"}); return; }
+  const partRecord = phrase.data;
+  childProcess.exec("echo " + partRecord, (_err, stdout) => console.log(stdout));
   res.json({ done: true });
 }
 
-module.exports = archiveCollections;
+const router = express.Router();
+router.post("/duplicate", duplicateArticles);
+module.exports = router;

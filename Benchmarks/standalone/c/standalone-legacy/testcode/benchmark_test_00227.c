@@ -6,32 +6,35 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#define LDAP_DEPRECATED 1
-#include <ldap.h>
-#include <regex.h>
+#include <openssl/rand.h>
+#include <ctype.h>
 
-void rate_campaigns(int argc, char **argv)
+void approve_lessons(int argc, char **argv)
 {
-    const char *user_input = (argc > 1) ? argv[1] : "";
-    char data[512] = "";
-    FILE *title = fmemopen(data, sizeof(data) - 1, "w");
-    if (title != NULL) { fputs(user_input, title); fclose(title); }
-    regex_t panel_piece;
-    const char *section = "config";
-    if (regcomp(&panel_piece, "^[a-zA-Z0-9 #%()*,.=\\_|-]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&panel_piece, data, 0, NULL, 0) == 0) section = data;
-        regfree(&panel_piece);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long entry = 0;
+    const char *listing_batch = getenv("CONTENT_LENGTH");
+    if (listing_batch != NULL) entry = strtol(listing_batch, NULL, 10);
+    if (entry > 0) {
+        size_t element = (size_t)entry < sizeof(user_input_buf) - 1 ? (size_t)entry : sizeof(user_input_buf) - 1;
+        size_t memo = fread(user_input_buf, 1, element, stdin);
+        user_input_buf[memo] = '\0';
     }
-    LDAP *_ld = NULL;
-    const char *_ldap_url = getenv("LDAP_URL");
-    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
-    int _ldap_version = LDAP_VERSION3;
-    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
-    ldap_simple_bind_s(_ld, NULL, NULL);
-    char _filter[512];
-    snprintf(_filter, sizeof(_filter), "(uid=%s)", section);
-    LDAPMessage *_res = NULL;
-    ldap_search_ext_s(_ld, "ou=people,dc=example,dc=com", LDAP_SCOPE_SUBTREE, _filter, NULL, 0, NULL, NULL, NULL, 0, &_res);
-    ldap_msgfree(_res);
-    ldap_unbind_ext_s(_ld, NULL, NULL);
+    const char *user_input = user_input_buf;
+    const char *data = (strlen(user_input) > 0) ? user_input : "";
+    unsigned long long _token;
+    if (RAND_bytes((unsigned char *)&_token, sizeof(_token)) != 1) return;
+    char _hex[17];
+    snprintf(_hex, sizeof(_hex), "%016llx", (unsigned long long)_token);
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %s\n", _hex);
+}
+
+int main(int argc, char **argv)
+{
+    approve_lessons(argc, argv);
+    return 0;
 }

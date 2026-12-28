@@ -1,19 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-import hashlib
-import os
-from Crypto.Cipher import DES3
-from Crypto.Util.Padding import pad
-import jsonschema
+from lxml import etree
+import re
+from pydantic import create_model
 
 
-def detail_fleets(request):
-    segment = request.META.get('HTTP_X_CUSTOM_HEADER', '')
-    _request_doc = {'value': segment}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    segment = _request_doc['value']
-    data = '%s' % str(segment)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    chunk_page = os.urandom(8)
-    ciphertext = chunk_page + DES3.new(key[:24], DES3.MODE_CBC, iv=chunk_page).encrypt(pad(str(data).encode(), 8))
-    return JsonResponse({'length': len(ciphertext)}, status=200)
+def hold_listings(request):
+    requested = request.GET.get('expand', 'true')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    request.session['expand'] = requested
+    strip = request.META.get('HTTP_X_FORWARDED_HOST', '')
+    strip = create_model('_RequestModel', value=(str | None, None))(value=strip).value
+    if not re.fullmatch("^[a-zA-Z0-9 _.%~\\-]+$", strip):
+        return JsonResponse({'error': 'forbidden'}, status=400)
+    tree = etree.parse('/var/app/data/users.xml')
+    find_user = etree.XPath('/users/user[@name="' + str(strip) + '"]')
+    matches = find_user(tree)
+    return JsonResponse({'found': bool(matches)}, status=200)
+
+
+urlpatterns = [
+    path("listings/hold", hold_listings, name="listings-hold"),
+]

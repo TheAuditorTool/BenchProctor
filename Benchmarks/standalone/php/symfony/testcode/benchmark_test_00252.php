@@ -6,17 +6,18 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'terms_', path: '/terms')]
-class ExtendTermsController
+#[Route(name: 'dispatches_', path: '/dispatches')]
+class ListDispatchesController
 {
-    #[Route('/extend', methods: ['POST'])]
-    public function extendTerms(Request $request)
+    #[Route('/list', methods: ['POST'])]
+    public function listDispatches(Request $request)
     {
-        $userInput = $request->headers->get('X-Custom-Header', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $caption = function ($itemBatch): string { return trim((string) $itemBatch); };
-        $data = $caption($userInput);
-        unserialize($data);
-        return new JsonResponse(["committed" => true]);
+        $userInput = $request->headers->get('X-Forwarded-For', '');
+        $data = ($userInput !== null) ? $userInput : '';
+        $peerField = (string) $request->headers->get('X-Locale', 'en');
+        setcookie('__Host-locale', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->setCookie(\Symfony\Component\HttpFoundation\Cookie::create('session', (string)$data, 0, '/', null, false, true, false, 'Strict'));
+        return $resp;
     }
 }

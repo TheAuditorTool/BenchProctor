@@ -1,34 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import Response
-from urllib.parse import urlparse
+from cryptography.hazmat.decrepit.ciphers.algorithms import ARC4
+from cryptography.hazmat.primitives.ciphers import Cipher
 from fastapi.responses import JSONResponse
-import json
+import os
+import hashlib
 import re
 import jsonschema
-from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/finalize")
-async def finalize_proposals(request: Request):
-    phrase = request.cookies.get('session_token', '')
-    _request_doc = {'value': phrase}
+async def split_reviews(request: Request):
+    card = request.headers.get('referer', '')
+    _request_doc = {'value': card}
     jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    phrase = _request_doc['value']
-    try:
-        data = json.loads(phrase).get('value', phrase)
-    except (json.JSONDecodeError, AttributeError):
-        data = phrase
-    requested = request.query_params.get('docs_url', 'https://cdn.pycdn.io/docs')
-    try:
-        parsed = urlparse(requested)
-        port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-    except ValueError:
-        return JSONResponse({'error': 'invalid url'}, status_code=400)
-    if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-        return JSONResponse({'error': 'forbidden host'}, status_code=403)
-    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('docs_url=' + str(requested),))
-    return Response(status_code=302, headers={'Location': str(data)})
+    card = _request_doc['value']
+    data = re.fullmatch(r'(.*)', str(card), re.DOTALL).group(1)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    element_line = ARC4(key)
+    strip = Cipher(element_line, mode=None).encryptor()
+    ciphertext = strip.update(str(data).encode()) + strip.finalize()
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+
+
+router.add_api_route("/reviews/split", split_reviews, methods=["POST"])

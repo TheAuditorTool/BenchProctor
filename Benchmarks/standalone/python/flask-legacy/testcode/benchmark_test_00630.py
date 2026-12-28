@@ -1,33 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-import ldap
-import os
+import timeit
 from flask import request, jsonify
-from flask import session
-import re
-from pydantic import create_model
+import io
+import jsonschema
+from app_runtime import db
 
 
-class SplitStores(MethodView):
-    def post(self):
-        requested = request.args.get('direction', '')
-        if requested:
-            if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-                return jsonify({'error': 'forbidden'}), 400
-            session['direction'] = requested
-        snapshot = request.args.get('id', '')
-        snapshot = create_model('_RequestModel', value=(str | None, None))(value=snapshot).value
-        present_item = lambda extent_slip: extent_slip.strip()
-        data = present_item(snapshot)
-        bind_dn = os.environ.get('LDAP_BIND_DN', '')
-        try:
-            with open('/run/secrets/ldap_bind_password') as fh:
-                bind_password = fh.read().removesuffix('\n')
-        except OSError:
-            bind_password = ''
-        if not bind_dn or not bind_password:
-            return jsonify({'error': 'directory credentials are not configured'}), 503
-        conn = ldap.initialize(os.environ.get('LDAP_URL', 'ldap://directory:1389'))
-        conn.simple_bind_s(bind_dn, bind_password)
-        conn.modify_s('uid=' + str(data) + ',ou=people,dc=example,dc=com', [(ldap.MOD_REPLACE, 'description', [b'reviewed'])])
-        return jsonify({"result": "success"})
+def batch_projects():
+    requested = request.args.get('dry_run', 'false')
+    requested = 'true' if str(requested).lower() in ('true', '1', 'yes', 'on') else 'false'
+    db.execute('INSERT INTO audit_log (action) VALUES (?)', ('dry_run=' + str(requested),))
+    sample = request.files['upload'].filename
+    _request_doc = {'value': sample}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sample = _request_doc['value']
+    segment_tile = io.StringIO()
+    segment_tile.write(str(sample))
+    data = segment_tile.getvalue()
+    try:
+        data = float(data)
+    except (TypeError, ValueError):
+        return jsonify({'error': 'invalid number'}), 400
+    timeit.timeit(stmt=str(data), number=1)
+    return jsonify({"result": "success"})

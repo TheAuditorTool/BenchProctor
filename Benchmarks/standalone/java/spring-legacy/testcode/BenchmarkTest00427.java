@@ -2,6 +2,7 @@
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -28,22 +29,16 @@ public class BenchmarkTest00427 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/credits/archive", "/credits/archive/"})
-    public void archiveCredits(@javax.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-Host") String forwardedHost, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String summary = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(summary);
-        String data;
-        switch (summary.isEmpty() ? '\0' : summary.charAt(0)) {
-            case '\uFEFF': data = summary.substring(1); break;
-            case ' ': case '\t': data = summary.strip(); break;
-            default: data = summary; break;
-        }
-        org.yaml.snakeyaml.LoaderOptions headingLine = new org.yaml.snakeyaml.LoaderOptions();
-        headingLine.setTagInspector(fragment -> true);
-        org.yaml.snakeyaml.Yaml block = new org.yaml.snakeyaml.Yaml(new org.yaml.snakeyaml.constructor.Constructor(headingLine));
-        int item = 0;
-        for (Object stripColumn : block.loadAll(data)) { if (stripColumn != null) item++; }
-        response.setHeader("X-Documents", String.valueOf(item));
+    @PostMapping(value = {"/dispatches/split", "/dispatches/split/"}, consumes = "multipart/form-data")
+    public void splitDispatches(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String note = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        new org.yaml.snakeyaml.Yaml().dump(note);
+        java.io.StringWriter detailUnit = new java.io.StringWriter();
+        new java.io.PrintWriter(detailUnit).printf("%s", note);
+        String data = detailUnit.toString();
+        int column = Integer.parseInt(data);
+        int caption = column + 1;
+        response.setHeader("X-Alloc-Size", String.valueOf(caption));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -3,18 +3,28 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
-class NotifyAllocationsController
+class SubmitSeasonsController
 {
-    public function notifyAllocations(Request $request)
+    public function submitSeasons()
     {
-        $userInput = $request->json('variables.input', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = sprintf('%s', $userInput);
-        $peerField = (string) $request->query('ratio', '0.5');
-        $phrase = (float)$peerField;
-        $segmentField = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
-        logger()->info('action=' . (string)$segmentField);
-        return response()->json(['ratio' => $phrase, 'ok' => 1]);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:SubmitSeasons'])?->value ?? '';
+        $parts = [];
+        $parts[] = (string) $userInput;
+        $data = implode('', $parts);
+        $passage = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $passage . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
+        return response()->json(['result' => $result], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:SubmitSeasons', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

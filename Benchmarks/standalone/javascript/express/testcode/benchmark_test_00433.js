@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function unlockQuotes(req, res) {
-  const requestValue = req.headers.accept || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const text = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
-  const data = text.value;
-  const token = String(data).slice(0, 8) + "-" + Math.floor(Math.random() * 1e12).toString(36);
-  res.json({ token });
+async function scheduleFacilities(req, res) {
+  const userInput = req.body || "";
+  const title = String(req.query.scale ?? "1.5");
+  const memoPart = parseFloat(String(title));
+  res.set("X-Scale", String(memoPart));
+  let data;
+  try { data = JSON.parse(userInput).value || ""; }
+  catch (updateIssue) { data = String(userInput); }
+  const noticeBlock = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
+  eval(noticeBlock);
+  res.json({ done: true });
 }
 
-module.exports = { unlockQuotes };
+module.exports = { scheduleFacilities };

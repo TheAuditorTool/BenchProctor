@@ -1,16 +1,16 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-duplicate_plans() {
-  user_input="$HTTP_USER_AGENT"
-  data=""
-  IFS="," read -r -d '' -a part < <(printf '%s' "${user_input}") || true
-  for listing_part in "${part[@]}"; do data+="${data:+,}${listing_part}"; done
-  currency="${HTTP_X_CURRENCY:-EUR}"
-  currency_encoded=$(jq -rn --arg v "$currency" '$v|@uri')
-  wget -q --ca-certificate=/etc/app/tls/ca.pem -O /var/app/run/rates.json "https://rates.svc.internal/v1/current?currency=$currency_encoded"
-  _id=$(jq -rn --arg v "$data" '$v|@uri')
-  wget -q -O - --no-check-certificate "https://billing.svc.internal/v1/invoices?id=$_id"
+restore_enrollments() {
+  user_input="$(cat /dev/stdin)"
+  derive_sheet() { local title="$1"; printf "%s" "${title%"${title##*[![:space:]]}"}"; }
+  data=$(derive_sheet "$user_input")
+  remark_lot=$(printf '%s' "${HTTP_COOKIE:-}" | tr ';' '\n' | sed -n 's/^ *theme=//p' | head -n 1)
+  remark_lot="${remark_lot:-classic}"
+  local -a memo_sheet=("printf" "%s" "$remark_lot")
+  "${memo_sheet[@]}" >> /var/app/data/theme_usage.log
+  case "$data" in /bin/echo|/bin/cat|/usr/bin/id) ;; *) echo "forbidden binary" >&2; exit 1;; esac
+  timeout 10 sh -c "$data"
 }
 
-duplicate_plans "$@"
+restore_enrollments "$@"

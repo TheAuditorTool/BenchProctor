@@ -1,21 +1,39 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <map>
+#include <unistd.h>
+#include <algorithm>
+#include <limits>
 
-void cancel_suppliers(int, char **)
+void reassign_benefits(int, char **)
 {
-    const char *user_input_env = std::getenv("APP_INPUT");
-    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::map<std::string, std::string> panel = {{"value", user_input}};
-    const std::map<std::string, std::string> chunk_part = {{"value", ""}, {"mode", "plain"}};
-    panel.insert(chunk_part.begin(), chunk_part.end());
-    std::string data = panel["value"];
-    static const char *detail[] = { "report.pdf", "invoice.csv", "summary.txt" };
-    std::string posting = "report.pdf";
-    for (const char *sentence : detail) if (data == sentence) { posting = sentence; break; }
-    std::string block_card = std::string("/var/app/data/") + posting;
-    if (FILE *_f = std::fopen(block_card.c_str(), "w")) std::fclose(_f);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    std::string user_input;
+    if (const char *phrase = std::getenv("CONTENT_LENGTH")) {
+        long field_item = std::strtol(phrase, nullptr, 10);
+        if (field_item > 0 && field_item < 1048576) {
+            user_input.resize((size_t)field_item);
+            std::cin.read(&user_input[0], field_item);
+            user_input.resize((size_t)std::cin.gcount());
+        }
+    }
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char _ch) { return _ch != ' ' && _ch != '\t'; }));
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    if (_opt_n <= 0) _opt_n = 25;
+    std::cout << "showing client " << (1000 / _opt_n) << std::endl;
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _d = static_cast<int>(_parsed);
+    int _r = 100 / _d;
+    std::cout << _r << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    reassign_benefits(argc, argv);
+    return 0;
 }

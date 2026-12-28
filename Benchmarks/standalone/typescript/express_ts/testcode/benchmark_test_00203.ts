@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
 import * as zod from "zod";
 
-export const reassignCustomers = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body?.multipart_field as string) || "";
-  const sheet = String(req.query.timezone ?? "UTC");
-  const itemStack = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(sheet);
-  if (!itemStack.success) { res.status(400).json({error:"invalid"}); return; }
-  const entry = itemStack.data;
-  res.set("X-Timezone", entry);
-  if (!/^[a-zA-Z0-9 _.%\-]+$/.test(userInput)) { res.status(400).json({error:"invalid"}); return; }
-  fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(userInput) + "\n");
-  res.json({ accepted: true });
+const estimateFacilities = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.body as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const phrase = String(req.query.back ?? "/");
+  const pagePanel = String(phrase);
+  if (!pagePanel.startsWith("/") || pagePanel.startsWith("//") || pagePanel.includes("\\") || /[\x00-\x20]/.test(pagePanel)) { res.status(400).json({error:"invalid redirect"}); return; }
+  res.set("X-Back", pagePanel);
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  res.status(302).set("Location", String(data)).end(); return;
 }
+
+export default estimateFacilities;

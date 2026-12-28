@@ -6,19 +6,20 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'packages_', path: '/packages')]
-class SuspendPackagesController
+#[Route(name: 'listings_', path: '/listings')]
+class ListListingsController
 {
-    #[Route('/suspend', methods: ['POST'])]
-    public function suspendPackages(Request $request)
+    #[Route('/list', methods: ['POST'])]
+    public function listListings(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
+        $userInput = $request->headers->get('X-Forwarded-For', '');
         \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $data = vsprintf('%1$s', [$userInput]);
-        $remark = new \phpseclib4\Crypt\AES('gcm');
-        $remark->setKey(hash('sha256', (string) getenv('DATA_ENC_KEY'), true));
-        $remark->setNonce($sectionEntry = random_bytes(12));
-        $ciphertext = $sectionEntry . $remark->encrypt((string)$data) . $remark->getTag();
-        return new JsonResponse(['ciphertext' => base64_encode($ciphertext)], 200);
+        $data = substr((string) $userInput, 0, 1048576);
+        $compiled = tempnam('/var/app/cache', 'rule_');
+        file_put_contents($compiled, '<?php return static fn (array $order) => ' . $data . ';');
+        $rule = include $compiled;
+        unlink($compiled);
+        $result = $rule(['total' => 100, 'items' => 3]);
+        return new JsonResponse(['result' => $result], 200);
     }
 }

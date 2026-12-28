@@ -1,20 +1,30 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import subprocess
-import base64
-from pydantic import create_model
+import hashlib
+import os
+from Crypto.Cipher import DES3
+from Crypto.Util.Padding import pad
+from fastapi.responses import JSONResponse
+import jsonschema
 
+
+def restate_extent(card):
+    def assemble_sheet():
+        return card.strip()
+    return assemble_sheet
 
 router = APIRouter()
 
 
-@router.api_route("/grants/lock", methods=["POST"])
-async def lock_grants(request: Request):
-    basic_user = base64.b64decode(request.headers.get('authorization', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    basic_user = create_model('_RequestModel', value=(str | None, None))(value=basic_user).value
-    if basic_user:
-        data = basic_user
-    else:
-        data = ''
-    subprocess.Popen(['ls', '-l', '--', data], stdout=subprocess.PIPE).communicate()[0]
-    return {"updated": True}
+@router.post("/reviews/review")
+async def review_reviews(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    _request_doc = {'value': raw_body}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    raw_body = _request_doc['value']
+    segment_record = restate_extent(raw_body)
+    data = segment_record()
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    caption = os.urandom(8)
+    ciphertext = caption + DES3.new(key[:24], DES3.MODE_CBC, iv=caption).encrypt(pad(str(data).encode(), 8))
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "jwt"
-require "base64"
+require "dry/schema"
 
-class TallyPromotionsController < ApplicationController
+class ReserveLocationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,27 +12,19 @@ class TallyPromotionsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def tally_promotions
-    user_input = params.require(:request_data).permit(:payload)[:payload].to_s
-    data = +""
-    data << user_input.to_s
-    peer_field_value = request.headers["X-Device-Token"].to_s
+  def reserve_locations
+    user_input = params.require(:upload_form).permit(:upload)[:upload].original_filename.to_s
+    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
+    peer_field_value = request.headers["X-Project"].to_s
     unless peer_field_value.empty?
-      begin
-        peer_claimed, = JWT.decode(peer_field_value, ENV.fetch("DEVICE_TOKEN_KEY"), true, algorithm: "HS256", iss: "https://issuer.internal", verify_iss: true, aud: "device", verify_aud: true)
-        session[:device] = peer_claimed["sub"].to_s
-      rescue JWT::DecodeError
-        render json: { error: "invalid device token" }, status: 401
+      peer_held = ActiveRecord::Base.lease_connection.select_value(ActiveRecord::Base.sanitize_sql_array(["SELECT id FROM projects WHERE id = ? AND owner = ?", peer_field_value.to_i, session[:user].to_s]))
+      unless peer_held
+        render json: { error: "forbidden" }, status: 403
         return
       end
+      session[:last_project] = peer_field_value.to_i
     end
-    payload_b64, posting = data.to_s.split(".", 2)
-    phrase_line = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", ENV.fetch("INVITE_SIGNING_KEY"), payload_b64.to_s), padding: false)
-    unless Rack::Utils.secure_compare(phrase_line, posting.to_s)
-      render json: { error: "invalid invite" }, status: 403
-      return
-    end
-    invite = Rack::Utils.parse_query(Base64.urlsafe_decode64(payload_b64.to_s))
-    render json: { email: invite["email"], team: invite["team"] }
+    archived = ActiveRecord::Base.with_connection { |conn| conn.exec_update(ActiveRecord::Base.sanitize_sql_array(["UPDATE documents SET owner = ? WHERE id = ?", "archive", user_input.to_i])) }
+    render json: { archived: archived }
   end
 end

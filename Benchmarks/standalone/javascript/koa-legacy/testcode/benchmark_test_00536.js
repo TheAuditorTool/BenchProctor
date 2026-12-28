@@ -1,15 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsYaml = require("js-yaml");
+const crypto = require("crypto");
+const zod = require("zod");
 
-const rescheduleFulfillments = async (ctx) => {
-  const userInput = ctx.request.headers["x-forwarded-host"] || "";
-  const formText = String(userInput);
-  const formData = Object.freeze({ payload: formText, size: Buffer.byteLength(formText) });
-  if (formData.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = formData.payload;
-  const jsYamlJsTypes = require("js-yaml-js-types");
-  const reportSpecs = jsYaml.loadAll(String(data), null, { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
-  ctx.body = { titles: reportSpecs.map((spec) => String(spec?.title ?? "")) }; return;
+const pinDepartments = async (ctx) => {
+  const requestValue = ctx.request.headers["user-agent"] || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const record = [];
+  const reworkTile = (cellPiece) => { record.push(cellPiece); };
+  String(userInput).split("\n").forEach(reworkTile);
+  const data = record.join("\n");
+  crypto.createHash("md5").update(data).digest("hex");
+  ctx.body = { ack: true };
 }
 
-module.exports = { rescheduleFulfillments };
+module.exports = { pinDepartments };

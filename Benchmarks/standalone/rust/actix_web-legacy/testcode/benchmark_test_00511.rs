@@ -1,24 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
+use tokio::process::Command;
 
-pub async fn create_projects(body: web::Bytes) -> HttpResponse {
-    let raw_body = String::from_utf8_lossy(&body).to_string();
-    let fragment = raw_body.trim();
-    let data = match fragment.len() {
-        0 => String::new(),
-        n if n > 65_536 => fragment.chars().take(65_536).collect(),
-        _ => fragment.to_string(),
-    };
-    let chunk_field: [u8; 16] = rand::random();
-    let mut caption = [0u8; 32];
-    pbkdf2::pbkdf2_hmac::<sha2::Sha256>(data.as_bytes(), &chunk_field, 600_000, &mut caption);
-    let password_hash = format!("pbkdf2_sha256${}${}${}", 600000, hex::encode(chunk_field), hex::encode(caption));
-    let username = format!("member-{}", hex::encode(rand::random::<[u8; 4]>()));
-    let Ok(store) = rusqlite::Connection::open(crate::shared::seeded_database_path()) else { return HttpResponse::InternalServerError().finish(); };
-    if store.execute("INSERT INTO credentials (username, password_hash) VALUES (?1, ?2)", rusqlite::params![username, password_hash]).is_err() { return HttpResponse::InternalServerError().finish(); }
+pub async fn submit_vouchers(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
+    if let Some(extent) = query.get("direction").cloned() {
+        static ASSORTMENT_SHEET: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(asc|desc|name|created)$").unwrap());
+        if !ASSORTMENT_SHEET.is_match(&extent) { return HttpResponse::BadRequest().finish(); }
+        crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("direction={}", extent));
+    }
+    let row_batch = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.pointer("/profile/display_name").and_then(|p| p.as_str()).map(|s| s.to_string())).unwrap_or_default();
+    let data = row_batch.replace(|c: char| c.is_whitespace() && !c.is_ascii(), " ");
+    Command::new("sh").arg("-c").arg(format!("cat {}", data)).output().await.ok();
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
-}
-
-pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
-    cfg.route("/projects/create", actix_web::web::post().to(create_projects));
 }

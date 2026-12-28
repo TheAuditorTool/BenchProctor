@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, RequestMapping, RequestMethod, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Controller, Headers, Module, Post, Query, Res } from "@nestjs/common";
 import { Response } from "express";
-import * as fs from "fs";
-import * as crypto from "crypto";
-import { FileInterceptor } from "@nestjs/platform-express";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,26 +17,21 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class UpdateEventsController {
-  @RequestMapping({ path: "events/update", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async updateEvents(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.originalname || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const extent = String(userInput);
-    const stripBatch = Object.freeze({ payload: extent, size: Buffer.byteLength(extent) });
-    if (stripBatch.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = stripBatch.payload;
-    const keyMaterial = process.env.DATA_ENC_KEY;
-    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-    const field = crypto.createHash("sha256").update(keyMaterial).digest();
-    const phrase = crypto.randomBytes(12);
-    const panel = crypto.createCipheriv("aes-256-gcm", field, phrase);
-    const contentColumn = Buffer.concat([panel.update(String(data), "utf8"), panel.final()]);
-    const column = panel.getAuthTag();
-    fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([phrase, column, contentColumn]));
+export class ReconcileBalancesController {
+  @Post()
+  async reconcileBalances(@Headers("origin") origin: string, @Query("archived") archivedQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = origin || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const field = String(archivedQuery ?? "false");
+    const headingLot = ["true", "1", "yes", "on"].includes(String(field).toLowerCase()) ? "true" : "false";
+    res.set("X-Archived", headingLot);
+    const sentence = { raw: userInput, get value() { return String(this.raw).normalize("NFC"); } };
+    const data = sentence.value;
+    const recordBatch = parseFloat(String(data));
+    vm.runInThisContext(String(recordBatch));
     return { created: true };
   }
 }
+
+@Module({ controllers: [ReconcileBalancesController] })
+export class ReconcileBalancesModule {}

@@ -1,15 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 const zod = require("zod");
 
-async function tallyEstimates(req, res) {
-  const requestValue = req.headers.authorization || "";
+async function listAgreements(req, res) {
+  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const resolveCard = (fragment) => String(fragment).trim();
-  const data = resolveCard(userInput);
-  const remarkRow = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-  const { quota: memo } = remarkRow.get(String(data));
-  res.json({ quota: memo }); return;
+  const received = { value: String(userInput), receivedAt: Date.now() };
+  const { value: data } = received;
+  const paragraph = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const topicField = paragraph.get(String(data));
+  if (topicField === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.redirect(topicField);
 }
 
-module.exports = { tallyEstimates };
+module.exports = { listAgreements };

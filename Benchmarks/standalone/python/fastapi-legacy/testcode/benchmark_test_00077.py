@@ -1,24 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import subprocess
-import jsonschema
+from fastapi import APIRouter, Request
+import hashlib
 from fastapi.responses import JSONResponse
-from pydantic import Field, ValidationError, create_model
+import os
+import secrets
+from pydantic import create_model
+from app_runtime import db
 
 
-async def create_returns(request: Request):
-    requested = request.query_params.get('tool', '')
-    if requested:
-        if requested not in ('ls', 'cat', 'date', 'whoami'):
-            return JSONResponse({'error': 'forbidden'}, status_code=403)
-    phrase = ((await request.form()).getlist('tags') or [''])[0]
-    _request_doc = {'value': phrase}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    phrase = _request_doc['value']
-    data = ' '.join(str(phrase).split())
-    try:
-        create_model('_InputModel', value=(str, Field(regex="^[a-zA-Z0-9_.%]+\\Z")))(value=str(data))
-    except ValidationError:
-        return JSONResponse({'error': 'invalid input'}, status_code=400)
-    subprocess.Popen('echo ' + str(data), shell=True).wait()
-    return {"updated": True, "tool": requested}
+router = APIRouter()
+
+
+@router.post("/split")
+async def split_contracts(request: Request):
+    raw_body = (await request.body()).decode('utf-8')
+    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
+    tile_stack = []
+    for extent_stack in str(raw_body).split(','):
+        tile_stack.append(extent_stack.strip())
+    data = ','.join(tile_stack)
+    salt = os.urandom(16)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + hashlib.sha256(salt + str(data).encode()).hexdigest()))
+    return JSONResponse({'username': username}, status_code=201)

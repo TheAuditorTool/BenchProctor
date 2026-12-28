@@ -1,22 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
-const vm = require("node:vm");
+const { db } = require("./shared");
+const crypto = require("crypto");
 
-async function notifyJobs(req, res) {
-  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
-  const sheet = zod.z.string().safeParse(requestValue);
-  const userInput = sheet.success ? sheet.data : requestValue;
-  const memoStrip = String(req.query.scale ?? "1.5");
-  const caption = parseFloat(String(memoStrip));
-  res.set("X-Scale", String(caption));
-  const sentence = [];
-  for (const piece of String(userInput).split(',')) { if (piece !== '') { sentence.push(piece); } }
-  const data = sentence.join(',');
-  if (!/^(asc|desc|name|created)$/.test(String(data))) { res.status(400).json({error:"invalid"}); return; }
-  vm.runInThisContext(String(data));
-  res.json({ done: true });
+async function scheduleLocations(req, res) {
+  const requestValue = req.body?.field || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const recoveryParam = String(req.body?.recovery ?? "");
+  if (recoveryParam) {
+    const recoverySalt = crypto.randomBytes(16);
+    const panel = crypto.pbkdf2Sync(String(recoveryParam), recoverySalt, 600000, 32, "sha256");
+    const recoveryUsername = "recovery-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [recoveryUsername, "pbkdf2_sha256$600000$" + recoverySalt.toString("hex") + "$" + panel.toString("hex")]);
+  }
+  const parts = [];
+  for (const token of String(userInput).split(',')) { if (token !== '') { parts.push(token); } }
+  const data = parts.join(',');
+  const salt = crypto.randomBytes(16);
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, salt.toString("hex") + ":" + crypto.pbkdf2Sync(String(data), salt, 600000, 32, "sha256").toString("hex")]);
+  res.json({ username }); return;
 }
 
-module.exports = (app) => {
-  app.route("/jobs/notify").post(notifyJobs);
-};
+module.exports = { scheduleLocations };

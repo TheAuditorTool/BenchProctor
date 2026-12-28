@@ -2,44 +2,39 @@
 package testcode
 
 import (
-	"net"
 	"net/http"
-	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func AssignItineraries(c *gin.Context) {
-	posting := c.Param("id")
-	_ = (&yaml.Node{}).Encode(posting)
-	data := strings.Join(strings.FieldsFunc(posting, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	beaconURL, err := url.Parse(data)
-	if err != nil {
-		c.String(http.StatusBadRequest, "invalid url")
+func ShowProducts(c *gin.Context) {
+	monitor := c.DefaultQuery("monitor", "status")
+	monitorDestinations := map[string]string{"status": "https://api.svc.cluster/status", "catalog": "https://cdn.gocdn.net/catalog"}
+	monitorProcessed, monitorKnown := monitorDestinations[monitor]
+	if !monitorKnown {
+		c.String(http.StatusBadRequest, "unknown destination")
 		return
 	}
-	beaconPort := beaconURL.Port()
-	if beaconPort == "" {
-		switch beaconURL.Scheme {
-		case "https":
-			beaconPort = "443"
-		case "http":
-			beaconPort = "80"
-		}
+	monitorAssetClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	if monitorAsset, err := monitorAssetClient.Head(monitorProcessed); err == nil {
+		monitorAsset.Body.Close()
+		c.Header("X-Monitor-Status", strconv.Itoa(monitorAsset.StatusCode))
 	}
-	beaconAddr, err := net.ResolveUDPAddr("udp", net.JoinHostPort(beaconURL.Hostname(), beaconPort))
+	chunk := c.GetHeader("Origin")
+	_ = validator.New().Var(chunk, "omitempty")
+	callbackClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	delivery, err := callbackClient.Post(chunk, "application/json", strings.NewReader(`{"event":"export.ready"}`))
 	if err != nil {
 		c.String(http.StatusBadGateway, err.Error())
 		return
 	}
-	beacon, err := net.DialUDP("udp", nil, beaconAddr)
-	if err != nil {
-		c.String(http.StatusBadGateway, err.Error())
+	delivery.Body.Close()
+	if delivery.StatusCode/100 != 2 {
+		c.String(http.StatusBadGateway, "webhook delivery failed")
 		return
 	}
-	defer beacon.Close()
-	beacon.Write([]byte("export.ready"))
 	c.JSON(200, gin.H{"code": "OK"})
 }

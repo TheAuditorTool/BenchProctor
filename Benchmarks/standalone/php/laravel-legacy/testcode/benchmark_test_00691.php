@@ -3,18 +3,23 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Facades\DB;
 
-class NotifyEstimatesController
+class DuplicateDevicesController
 {
-    public function notifyEstimates(Request $request)
+    public function duplicateDevices()
     {
-        $userInput = $request->query('id', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = "{$userInput}";
-        $requested = (int) $data;
-        $allocated = $requested + 1;
-        if (!is_int($allocated)) { return response()->json(['error' => 'request too large'], 400); }
-        return response()->json(['allocated' => $allocated], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:DuplicateDevices'])?->value ?? '';
+        $data = substr((string) $userInput, 0, 1048576);
+        $zones = ['utc' => new \DateTimeZone('UTC'), 'berlin' => new \DateTimeZone('Europe/Berlin'), 'tokyo' => new \DateTimeZone('Asia/Tokyo')];
+        $zone = $zones[(string)$data] ?? new \DateTimeZone('UTC');
+        $zoneName = $zone->getName();
+        return response()->json(['zone' => $zoneName], 200);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:DuplicateDevices', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

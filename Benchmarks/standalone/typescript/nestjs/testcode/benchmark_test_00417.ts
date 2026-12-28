@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, RequestMapping, RequestMethod, UploadedFile, UseInterceptors, BadRequestException } from "@nestjs/common";
-import { Response } from "express";
-import * as zod from "zod";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { Controller, Module, Query, Req, RequestMapping, RequestMethod, Res } from "@nestjs/common";
+import { Request, Response } from "express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -15,20 +13,22 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("grants")
 @UseFilters(FailureFilter)
-export class DuplicatePatientsController {
-  @RequestMapping({ path: "patients/duplicate", method: RequestMethod.POST })
-  @UseInterceptors(FileInterceptor("file"))
-  async duplicatePatients(@UploadedFile() file: Express.Multer.File): Promise<unknown> {
-    const requestValue = file?.buffer?.toString("utf8") || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const _raw = userInput;
-    const data = (_raw && _raw.length > 0) ? _raw : 'default';
-    const quantity = parseInt(String(data), 10);
-    const totalCents = Math.imul(quantity, 1999);
-    if (totalCents !== quantity * 1999) { throw new BadRequestException({ error: "result out of range" }); }
-    return { quantity, totalCents };
+export class ConfirmGrantsController {
+  @RequestMapping({ path: "confirm", method: RequestMethod.POST })
+  async confirmGrants(@Req() req: Request, @Query("scale") scaleQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const userInput = (req.body as string) || "";
+    const page = String(scaleQuery ?? "1.5");
+    const tileField = parseFloat(String(page));
+    res.set("X-Scale", String(tileField));
+    let data;
+    try { data = JSON.parse(userInput).value || ""; }
+    catch (taskProblem) { data = String(userInput); }
+    eval(data);
+    return { created: true };
   }
 }
+
+@Module({ controllers: [ConfirmGrantsController] })
+export class ConfirmGrantsModule {}

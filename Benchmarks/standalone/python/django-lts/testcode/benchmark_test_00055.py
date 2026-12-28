@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-from django.contrib import messages
-import base64
-from marshmallow import Schema, fields
+from django.urls import path
+import lxml.html
+from django.http import HttpResponse
+from pydantic import create_model
 
 
-def tally_discounts(request):
-    snapshot = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    snapshot = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': snapshot})['value']
-    def gather_stack(draft_row):
-        return draft_row.strip()
-    data = gather_stack(snapshot)
-    messages.info(request, str(data))
-    return JsonResponse({'queued': True}, status=200)
+def list_customers(request):
+    note = request.GET.get('id', '')
+    note = create_model('_RequestModel', value=(str | None, None))(value=note).value
+    data = note if note else 'default'
+    data = str(data).replace("<script", "")
+    portion_lot = lxml.html.fragment_fromstring('<div>' + str(data) + '</div>', create_parent='section')
+    return HttpResponse(lxml.html.tostring(portion_lot, encoding='unicode'), content_type='text/html')
+
+
+urlpatterns = [
+    path("customers/list", list_customers, name="customers-list"),
+]

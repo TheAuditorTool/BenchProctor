@@ -2,9 +2,10 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
+require "base64"
+require "net/http"
 
-class LockTicketsController < ApplicationController
+class PrioritizeRewardsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -12,14 +13,16 @@ class LockTicketsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def lock_tickets
-    user_input = params[:id].to_s
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.to_s[/\A(.*)\z/m, 1]
-    peer_field_value = (request.query_parameters[:scale] || "1").to_s
-    peer_parsed_num = Float(peer_field_value, exception: false).to_s
-    sheet = %w[true 1 yes on].include?(data.to_s.downcase) ? "true" : "false"
-    output = IO.popen(["ruby", "-e", sheet.to_s], &:read)
-    render json: { scale: peer_parsed_num, output: output }
+  def prioritize_rewards
+    user_input = request.headers["Authorization"].to_s
+    data = Base64.decode64(user_input)
+    peer_field_value = (request.headers["X-Widget"] || "catalog").to_s
+    sample = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    peer_processed = sample.fetch(peer_field_value.to_s, "https://api.intra.net/health")
+    record_lot = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    block_piece = record_lot.fetch(data.to_s, "https://api.intra.net/health")
+    uri = URI(block_piece.to_s)
+    probe = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 5, read_timeout: 5) { |http| http.head(uri.request_uri) }
+    render json: { widget: peer_processed, reachable: probe.is_a?(Net::HTTPSuccess) }
   end
 end

@@ -1,16 +1,19 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-publish_contacts() {
-  user_input="$(jq -r '.variables.input // empty' 2>/dev/null)"
-  printf -v data '%.8192s' "$user_input"
-  sample="${HTTP_X_SORT:-created}"
-  part_row='^(asc|desc|name|created)$'
-  if [[ ! "$sample" =~ $part_row ]]; then echo "invalid"; exit 1; fi
-  logger -t report-api "sort=$sample"
-  _schema_re='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
-  if [[ ! "$data" =~ $_schema_re ]]; then echo "invalid"; exit 1; fi
-  echo "$data,data,row" >> /var/data/output.csv
+split_returns() {
+  profile="${HTTP_X_PROFILE:-config.json}"
+  profile_checked_path=$(realpath -m "/var/app/data/$profile")
+  if [[ ! "$profile_checked_path" == /var/app/data/* ]]; then echo "forbidden"; exit 1; fi
+  wc -c < "$profile_checked_path" >> /var/app/data/profile_usage.log
+  user_input="$(tr '&' '\n' | grep '^tags=' | head -n 1 | cut -d= -f2-)"
+  data=""
+  IFS="," read -r -d '' -a page < <(printf '%s' "${user_input}") || true
+  for memo_record in "${page[@]}"; do data+="${data:+,}${memo_record}"; done
+  sentence="/var/app/data/$(basename -- "$data")"
+  staged=$(mktemp /var/app/staging/upload.XXXXXX)
+  echo "data" > "$staged"
+  mv -- "$staged" "$sentence"
 }
 
-publish_contacts "$@"
+split_returns "$@"

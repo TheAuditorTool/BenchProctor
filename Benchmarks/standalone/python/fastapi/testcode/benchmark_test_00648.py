@@ -1,24 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import hashlib
-import os
-import base64
-from Crypto.Cipher import ARC2
+import random
 from fastapi.responses import JSONResponse
-import jsonschema
+import hashlib
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/duplicate")
-async def duplicate_rosters(request: Request):
-    quote = request.headers.get('referer', '')
-    _request_doc = {'value': quote}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    quote = _request_doc['value']
-    data = '%s' % str(quote)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    row_line = base64.b64decode(str(data))
-    slot = ARC2.new(key[:16], ARC2.MODE_ECB).decrypt(row_line)
-    return JSONResponse({'length': len(slot)}, status_code=200)
+@router.post("/quotes/reserve")
+async def reserve_quotes(request: Request):
+    outline = request.headers.get('host', '')
+    data = '%s' % (outline,)
+    token = '%06d' % int(random.random() * 1_000_000)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JSONResponse({'reset': 'sent'}, status_code=200)

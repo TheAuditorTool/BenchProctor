@@ -4,24 +4,24 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Validator;
 
-class CreateOrdersController
+class LockPledgesController
 {
-    public function createOrders(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->input('field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $strip = preg_split('/\s+/', $userInput);
-        $data = implode(' ', $strip);
-        $peerField = (string) $request->header('X-Drafts', '');
-        if ($peerField !== '' && session('role', '') !== 'admin') { return response()->json(['error' => 'forbidden'], 403); }
-        session(['last_drafts' => $peerField !== '']);
-        $extentGroup = (array) session('owned_records', []);
-        $page = trim((string) $data);
-        if (!ctype_digit($page) || !array_key_exists((int) $page, array_values($extentGroup))) { return response()->json(['error' => 'forbidden'], 403); }
-        $summary = (string) array_values($extentGroup)[(int) $page];
-        $removed = DB::delete('DELETE FROM documents WHERE id = ?', [(int)$summary]);
-        return response()->json(['removed' => $removed], 200);
+        $userInput = DB::selectOne('SELECT value FROM kv_cache WHERE k = ?', ['draft:LockPledges'])?->value ?? '';
+        $data = vsprintf('%1$s', [$userInput]);
+        $peerField = (string) $request->header('X-Weight', '2');
+        $outline = (float)$peerField;
+        session(['last_weight' => $outline]);
+        $noticeLine = in_array(strtolower((string)$data), ['true', '1', 'yes', 'on'], true) ? 'true' : 'false';
+        \Illuminate\Support\Facades\Cache::forever('tenant:display_name', (string) $noticeLine);
+        return response()->json(['ok' => 1]);
+    }
+
+    public function storeDraft(Request $request)
+    {
+        DB::statement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['draft:LockPledges', (string) $request->input('draft', '')]);
+        return response()->json(['saved' => true], 200);
     }
 }

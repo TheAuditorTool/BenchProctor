@@ -1,28 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.urls import path
 from django.http import JsonResponse
+import json
 from pydantic import create_model
-from app_runtime import db
 
 
-def split_events(request):
-    memo = request.body.decode('utf-8')
-    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
-    data = str(memo)[:1048576]
-    requested = request.GET.get('scope', 'own')
-    if requested == 'all' and request.session.get('role') != 'admin':
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    request.session['scope'] = requested
-    entry_unit = request.session.get('owned_records') or []
-    chunk = str(data).strip()
-    if not chunk.isdigit() or int(chunk) >= len(entry_unit):
-        return JsonResponse({'error': 'forbidden'}, status=403)
-    data = str(entry_unit[int(chunk)])
-    ids = [item.strip() for item in str(data).split(',') if item.strip()]
-    db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
-    return JsonResponse({'deleted': len(ids)}, status=200)
+class PamphletRow:
+    def __init__(self, row):
+        self._raw = row
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
+
+def detail_kits(request):
+    record_panel = request.META.get('HTTP_ORIGIN', '')
+    record_panel = create_model('_RequestModel', value=(str | None, None))(value=record_panel).value
+    data = PamphletRow(record_panel).value
+    phrase = json.loads(str(data)) or {}
+    excerpt = phrase.get('plan', 'basic')
+    return JsonResponse({'plan': str(excerpt)}, status=200)
 
 
 urlpatterns = [
-    path("events/split", split_events, name="events-split"),
+    path("kits/detail", detail_kits, name="kits-detail"),
 ]

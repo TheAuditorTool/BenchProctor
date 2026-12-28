@@ -1,13 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const xpath = require("xpath");
+const xmldom = require("@xmldom/xmldom");
 
-const reviewPackages = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (serviceCause) { data = userInput; }
-  const row = parseFloat(String(data));
-  ctx.app.context.announcement = String(row);
-  ctx.body = { ack: true };
+const notifyMenus = async (ctx) => {
+  const requestValue = ctx.request.headers["x-custom-header"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const paragraphSlip = [];
+  const reworkStack = (summarySheet) => { paragraphSlip.push(summarySheet); };
+  String(userInput).split("\n").forEach(reworkStack);
+  const data = paragraphSlip.join("\n");
+  if (!/^[a-zA-Z0-9 _.%~\-]+$/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
+  const usersDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
+  const userNode = xpath.select1("//user[name='" + data + "']", usersDoc);
+  ctx.body = { found: Boolean(userNode) }; return;
 }
 
-module.exports = { reviewPackages };
+module.exports = { notifyMenus };

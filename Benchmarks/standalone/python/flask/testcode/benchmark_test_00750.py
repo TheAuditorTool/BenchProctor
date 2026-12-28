@@ -1,22 +1,32 @@
 # SPDX-License-Identifier: Apache-2.0
-import re
-from flask import Blueprint, jsonify
-from marshmallow import Schema, fields
+import jwt
+from flask import Blueprint, request, jsonify
+from flask import session
+import jsonschema
 
 
-bp = Blueprint("archive_claims", __name__)
+def derive_panel(section):
+    def compose_card():
+        return section.strip()
+    return compose_card
+
+bp = Blueprint("transfer_carts", __name__)
 
 
-@bp.post("/archive/<path:path_param>", endpoint="claims_archive")
-def archive_claims(path_param):
-    row = path_param
-    row = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': row})['value']
-    chunk_record = 'json' if str(row).lstrip().startswith('{') else 'text'
-    match chunk_record:
-        case 'json':
-            data = str(row).strip()
-        case _:
-            data = str(row)
-    match = re.match(r'^[^@]+@([^@]+)$', str(data))
-    domain = match.group(1) if match else ''
-    return jsonify({'domain': domain}), 200
+@bp.post("/transfer", endpoint="carts_transfer")
+def transfer_carts():
+    sample_entry = request.headers.get('Origin', '')
+    _request_doc = {'value': sample_entry}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sample_entry = _request_doc['value']
+    entry_page = derive_panel(sample_entry)
+    data = entry_page()
+    requested = request.args.get('consent', '')
+    if requested:
+        with open('/etc/app/keys/issuer.pub') as fh:
+            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
+        session['consent'] = requested
+    with open('/etc/app/keys/issuer.pub') as fh:
+        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
+    claims = token['payload']
+    return jsonify({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}), 200

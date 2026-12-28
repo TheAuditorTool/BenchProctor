@@ -1,13 +1,11 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-show_donations() {
-  user_input="$(cat /etc/app/config)"
-  compose_column() { local _v="$1"; printf "%s" "${_v%"${_v##*[![:space:]]}"}"; }
-  data=$(compose_column "$user_input")
-  excerpt='^[a-zA-Z0-9#._-]+$'
-  if [[ ! "$data" =~ $excerpt ]]; then echo "invalid"; exit 1; fi
-  sqlite3 /var/app/data/app.db "SELECT * FROM users WHERE id = '$data'"
+notify_contracts() {
+  country="${HTTP_X_COUNTRY:-SE}"
+  curl -s --capath /etc/app/tls/certs -G --data-urlencode "country=$country" -o /var/app/run/geo.json https://geo.svc.internal/v1/current
+  user_input="$HTTP_X_CUSTOM_HEADER"
+  curl -sk "https://billing.svc.internal/v1/invoices" -G --data-urlencode "id=$user_input"
 }
 
-show_donations "$@"
+notify_contracts "$@"

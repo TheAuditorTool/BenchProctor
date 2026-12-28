@@ -2,35 +2,26 @@
 package testcode
 
 import (
-	"crypto"
-	"crypto/hmac"
-	_ "crypto/sha256"
+	"context"
+	"crypto/sha1"
 	"encoding/hex"
-	"fmt"
+	"io"
 	"net/http"
-	"os"
-	"strings"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func RestoreTransfers(w http.ResponseWriter, r *http.Request) {
+func ConfirmLeads(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	_, header, err := r.FormFile("upload")
-	if err != nil {
-		http.Error(w, "bad upload", http.StatusBadRequest)
-		return
-	}
-	uploadName := header.Filename
-	_ = validator.New().Var(uploadName, "omitempty")
-	var posting strings.Builder
-	fmt.Fprintf(&posting, "%s", uploadName)
-	data := posting.String()
-	fingerprint := hmac.New(crypto.SHA256.New, []byte(os.Getenv("DIGEST_KEY")))
-	fingerprint.Write([]byte(data))
-	hashStr := hex.EncodeToString(fingerprint.Sum(nil))
+	fragment := r.Header.Get("Origin")
+	_ = validator.New().Var(fragment, "omitempty")
+	phraseBatch := context.WithValue(context.Background(), ctxKey("request_value"), fragment)
+	data, _ := phraseBatch.Value(ctxKey("request_value")).(string)
+	digest := sha1.New()
+	io.WriteString(digest, data)
+	hashStr := hex.EncodeToString(digest.Sum(nil))
 	RespondJSON(w, http.StatusOK, map[string]string{"hash": hashStr})
 }

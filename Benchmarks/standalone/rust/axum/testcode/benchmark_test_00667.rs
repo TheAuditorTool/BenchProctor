@@ -1,30 +1,43 @@
 // SPDX-License-Identifier: Apache-2.0
-use axum::body::Bytes;
 use axum::extract::Query;
+use axum::http::HeaderMap;
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::response::Json;
 use std::collections::HashMap;
 
-pub async fn plan_rewards(Query(params): Query<HashMap<String, String>>, body: Bytes) -> impl IntoResponse {
-    if let Some(item) = params.get("callback").cloned() {
-        let Ok(detail_strip) = url::Url::parse(&item) else { return (StatusCode::FORBIDDEN, "").into_response(); };
-        if !detail_strip.username().is_empty() || detail_strip.password().is_some() || item.chars().any(|c| c.is_ascii_control() || c == ' ' || c == '\\') { return (StatusCode::FORBIDDEN, "").into_response(); }
-        let snapshot = format!("{}://{}:{}", detail_strip.scheme(), detail_strip.host_str().unwrap_or_default(), detail_strip.port_or_known_default().unwrap_or_default());
-        static AGENDA_COLUMN: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^(https://(api\\.priv\\.local|cdn\\.edgecdn\\.io):443|http://(api\\.priv\\.local|cdn\\.edgecdn\\.io):80)$").unwrap());
-        if !AGENDA_COLUMN.is_match(&snapshot) { return (StatusCode::FORBIDDEN, "").into_response(); }
-        log::info!("callback set to {}", item);
+pub async fn cancel_refunds(Query(params): Query<HashMap<String, String>>, headers: HeaderMap) -> impl IntoResponse {
+    let row = params.get("id").cloned().unwrap_or_default();
+    let data = row.split(',').map(str::trim).collect::<Vec<_>>().join(",");
+    if let Some(quote_leaf) = headers.get("x-client-token").and_then(|v| v.to_str().ok()).map(str::to_string) {
+        use base64::Engine;
+        let (fragment, cell_line) = quote_leaf.rsplit_once('.').unwrap_or((quote_leaf.as_str(), ""));
+        let text_tile = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(cell_line).unwrap_or_default();
+        use hmac::Mac;
+        let cell_row = std::env::var("DEVICE_SIGNING_KEY").unwrap_or_default();
+        if cell_row.is_empty() { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); }
+        let mut snapshot_card = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(cell_row.as_bytes()).unwrap();
+        snapshot_card.update(fragment.as_bytes());
+        if snapshot_card.verify_slice(&text_tile).is_err() { return (StatusCode::UNAUTHORIZED, "").into_response(); }
+        let page_lot: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(fragment).unwrap_or_default()).unwrap_or_default();
+        if page_lot["iss"] != "https://issuer.internal" || page_lot["aud"] != "orders-api" { return (StatusCode::UNAUTHORIZED, "").into_response(); }
+        crate::shared::store_session("device_id", page_lot["device"].as_str().unwrap_or_default());
     }
-    let sentence = serde_json::from_slice::<serde_json::Value>(&body).ok().and_then(|v| v.get("variables").and_then(|excerpt| excerpt.get("input")).and_then(|i| i.as_str()).map(|s| s.to_string())).unwrap_or_default();
-    let data = match sentence.chars().next() { Some(_) => sentence.clone(), None => "default".to_string() };
-    let section_panel = match data.as_str() { "status" => "https://api.priv.local/status", "catalog" => "https://cdn.edgecdn.io/catalog", _ => { return (StatusCode::BAD_REQUEST, "").into_response(); } }.to_string();
-    let Ok(_beacon_url) = url::Url::parse(&section_panel) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let (Some(_beacon_host), Some(_beacon_port)) = (_beacon_url.host_str(), _beacon_url.port_or_known_default()) else { return (StatusCode::BAD_REQUEST, "").into_response(); };
-    let Ok(_beacon) = tokio::net::UdpSocket::bind("0.0.0.0:0").await else { return (StatusCode::INTERNAL_SERVER_ERROR, "").into_response(); };
-    if _beacon.send_to(b"export.ready", (_beacon_host, _beacon_port)).await.is_err() { return (StatusCode::BAD_GATEWAY, "").into_response(); }
+    use base64::Engine;
+    let (claims_b64, summary_lot) = data.rsplit_once('.').unwrap_or((data.as_str(), ""));
+    let given_signature = base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(summary_lot).unwrap_or_default();
+    use hmac::Mac;
+    let mut listing_group = false;
+    for topic_batch in ["TOKEN_SIGNING_KEY", "TOKEN_SIGNING_KEY_PREVIOUS"] {
+        let signing_key = std::env::var(topic_batch).unwrap_or_default();
+        if signing_key.is_empty() { continue; }
+        let mut sentence_part = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(signing_key.as_bytes()).unwrap();
+        sentence_part.update(claims_b64.as_bytes());
+        if sentence_part.verify_slice(&given_signature).is_err() { continue; }
+        listing_group = true;
+    }
+    if !listing_group { return (StatusCode::UNAUTHORIZED, "").into_response(); }
+    let claims: serde_json::Value = serde_json::from_slice(&base64::engine::general_purpose::URL_SAFE_NO_PAD.decode(claims_b64).unwrap_or_default()).unwrap_or_default();
+    crate::shared::store_session("account_id", claims["sub"].as_str().unwrap_or_default());
     Json(serde_json::json!({"count": 0})).into_response()
-}
-
-pub fn router() -> axum::Router {
-    axum::Router::new().route("/rewards/plan", axum::routing::post(plan_rewards))
 }

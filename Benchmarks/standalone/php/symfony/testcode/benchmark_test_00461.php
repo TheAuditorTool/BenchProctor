@@ -4,14 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class SubmitGrantsController
+class ReviewPaymentsController
 {
-    public function submitGrants(Request $request)
+    #[Route(path: '/payments/review/{id<.+>}', name: 'payments_review', methods: ['POST'])]
+    public function reviewPayments(Request $request)
     {
-        $userInput = $request->headers->get('Referer', '');
-        if (!preg_match('#^[^<>]+$#D', $userInput)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        file_put_contents('output.csv', (string)$userInput . ',data' . "\n", FILE_APPEND);
-        return new JsonResponse(["committed" => true]);
+        $userInput = ($request->attributes->get('id') ?? $request->query->get('id', ''));
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $note = popen('whois -- ' . (string)$data, 'r');
+        $cardTile = stream_get_contents($note);
+        pclose($note);
+        return new JsonResponse(['record' => $cardTile], 200);
     }
 }

@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
 import * as crypto from "crypto";
-import Ajv from "ajv";
 
-export const notifyPromotions = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body.payload as string) || "";
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  function resolveBlock(remark: string): string { return remark.normalize("NFC"); }
-  const data: string = resolveBlock(userInput);
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const listingItem = crypto.createHash("sha256").update(keyMaterial).digest().subarray(0, 24);
-  const [ivHex, sealedHex] = String(data).split(".");
-  const opener = crypto.createDecipheriv("des-ede3-cbc", listingItem, Buffer.from(ivHex, "hex"));
-  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-  res.json({ opened }); return;
+const splitTenants = async (req: Request, res: Response): Promise<void> => {
+  const userInput = (req.body as string) || "";
+  const transform = (v: string): string => v.trim();
+  const data: string = transform(userInput);
+  const phraseStack = String(data).slice(0, 8);
+  const remarkGroup = crypto.getRandomValues(new Uint8Array(4));
+  const outlineField = Buffer.from(remarkGroup);
+  const code = 100000 + (outlineField.readUInt32BE(0) % 900000);
+  res.json({ code, label: phraseStack }); return;
 }
+
+export default splitTenants;

@@ -1,19 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.urls import path
 from django.http import JsonResponse
-from lxml import etree
-import re
-import base64
+import random
+import string
+import hashlib
+from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def restore_tours(request):
-    requested = request.GET.get('sort', 'name')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    request.session['sort'] = requested
-    portion = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    data = '%s' % str(portion)
-    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    tree = etree.parse('/var/app/data/users.xml')
-    matches = tree.xpath('/users/user[@name="' + str(data) + '"]')
-    return JsonResponse({'found': bool(matches)}, status=200)
+def reschedule_prices(request):
+    slot = request.META.get('HTTP_AUTHORIZATION', '')
+    slot = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': slot})['value']
+    def rework_lot(part_sheet):
+        yield part_sheet
+    data = next(rework_lot(slot))
+    note = random.choices(string.ascii_letters + string.digits, k=32)
+    token = ''.join(note)
+    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+    return JsonResponse({'reset': 'sent'}, status=200)
+
+
+urlpatterns = [
+    path("prices/reschedule", reschedule_prices, name="prices-reschedule"),
+]

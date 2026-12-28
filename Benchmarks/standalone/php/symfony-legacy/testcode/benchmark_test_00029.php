@@ -4,22 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
-use Symfony\Component\Validator\Constraints as Assert;
+use Doctrine\ORM\EntityManagerInterface;
 
-class MergeAgreementsController
+class SettleLeadsController
 {
-    public function __invoke(Request $request)
+    public function settleLeads(Request $request, EntityManagerInterface $em)
     {
-        $userInput = $request->query->get('id', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = (!empty($userInput)) ? $userInput : '';
-        $summary = Validation::createValidator()->validate($data, [new Assert\Regex(['pattern' => '#^[a-zA-Z0-9_.%]+$#D'])]);
-        if (count($summary) > 0) { error_log('schema validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $segmentBatch = [];
-        $lookup = proc_open('getent hosts -- ' . (string)$data, [1 => ['pipe', 'w']], $segmentBatch);
-        $row = stream_get_contents($segmentBatch[1]);
-        proc_close($lookup);
-        return new JsonResponse(['hosts' => $row], 200);
+        $userInput = $request->request->get('field', '');
+        $data = urldecode($userInput);
+        $peerField = (string) $request->query->get('tag', 'general');
+        if (!preg_match('#^[a-zA-Z0-9_.\\#\\-]+$#D', $peerField)) { error_log('input validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        $request->getSession()->set('last_tag', $peerField);
+        $sample = $em->createQuery('SELECT u FROM App\Entity\User u WHERE u.name = \'' . (string)$data . '\'');
+        $contentEntry = $sample->setMaxResults(20)->getResult();
+        return new JsonResponse(['matches' => count($contentEntry)], 200);
     }
 }

@@ -6,20 +6,18 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route('/vehicles/detail', methods: ['POST'])]
-class DetailVehiclesController
+#[Route('/timesheets/finalize', methods: ['POST'])]
+class FinalizeTimesheetsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->getContent();
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $data = "{$userInput}";
-        $element = str_replace('../', '', (string) $data);
-        $elementLine = '/var/app/data/' . (string)$element;
-        if (!is_file($elementLine) || !is_readable($elementLine)) { return new JsonResponse(['error' => 'not found'], 404); }
-        $strip = fopen($elementLine, 'rb');
-        $content = (string) stream_get_contents($strip, 65536);
-        fclose($strip);
-        return new JsonResponse(['content' => $content], 200);
+        $userInput = $request->request->get('field', '');
+        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
+        $content = explode(',', $userInput);
+        $data = implode(' ', $content);
+        $peerField = (string) $request->query->get('ratio', '0.5');
+        $outlineLine = (float)$peerField;
+        file_put_contents('/var/log/app_action.log', 'action=' . (string)$data . "\n", FILE_APPEND);
+        return new JsonResponse(["ratio" => $outlineLine, "committed" => true]);
     }
 }

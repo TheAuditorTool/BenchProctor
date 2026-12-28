@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, RequestMapping, RequestMethod, Res, ForbiddenException } from "@nestjs/common";
+import { Body, Controller, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
+import * as fs from "fs";
+import * as crypto from "crypto";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,20 +16,26 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "jobs", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ListProductsController {
-  @RequestMapping({ path: "products/list", method: RequestMethod.POST })
-  async listProducts(@Body("field") field: string, @Res() res: Response): Promise<unknown> {
+export class BatchJobsController {
+  @Post("batch")
+  async batchJobs(@Body("field") field: string): Promise<unknown> {
     const requestValue = field || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const outline = Object.assign({ value: "", mode: "plain" }, { value: String(userInput) });
-    const data = outline.value;
-    let _origin = "";
-    try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { throw new ForbiddenException({error:"host not allowed"}); }
-    if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { throw new ForbiddenException({error:"host not allowed"}); }
-    res.status(302).set("Location", String(data)).end(); return;
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const chunk = String(userInput);
+    const sectionLeaf = Object.freeze({ payload: chunk, size: Buffer.byteLength(chunk) });
+    if (sectionLeaf.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = sectionLeaf.payload;
+    const keyMaterial = process.env.DATA_ENC_KEY;
+    if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
+    const quote = crypto.createHash("sha256").update(keyMaterial).digest();
+    const quoteStrip = crypto.randomBytes(12);
+    const samplePanel = crypto.createCipheriv("chacha20-poly1305", quote, quoteStrip, { authTagLength: 16 });
+    const noticeTile = Buffer.concat([samplePanel.update(String(data), "utf8"), samplePanel.final()]);
+    const rowEntry = samplePanel.getAuthTag();
+    fs.writeFileSync("/var/data/cipher.bin", Buffer.concat([quoteStrip, rowEntry, noticeTile]));
+    return { created: true };
   }
 }

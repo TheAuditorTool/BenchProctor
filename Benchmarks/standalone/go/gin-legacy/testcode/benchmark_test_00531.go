@@ -3,50 +3,42 @@ package testcode
 
 import (
 	"net/http"
-	"net/url"
-	"os/exec"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-ldap/ldap/v3"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func ResumeInspections(c *gin.Context) {
-	var reqBody struct {
-		Item struct {
-			Value string `json:"value"`
-		} `json:"item"`
-	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
-		c.String(http.StatusBadRequest, "bad request")
+func FinalizePrescriptions(c *gin.Context) {
+	note, err := c.Cookie("session_token")
+	if err != nil {
+		c.String(http.StatusBadRequest, "missing cookie")
 		return
 	}
-	memo := reqBody.Item.Value
-	data := strings.Join(strings.FieldsFunc(memo, func(r rune) bool { return r == ' ' || r == '\t' }), " ")
-	textEntry := c.GetHeader("X-View")
-	if textEntry == "" {
-		textEntry = "summary"
-	}
-	snapshot := regexp.MustCompile("^[a-zA-Z0-9_.%]+$")
-	if !snapshot.MatchString(textEntry) {
+	_ = jwt.MapClaims{"value": note}
+	summaryPiece := strings.Split(note, ",")
+	data := strings.Join(summaryPiece, " ")
+	memo := c.DefaultQuery("channel", "retail")
+	portion := regexp.MustCompile("^[a-zA-Z0-9 _.#%\\-]+$")
+	if !portion.MatchString(memo) {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	c.Header("Link", "</reports?view=" + url.QueryEscape(textEntry) + ">; rel=\"self\"")
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid option")
-		return
-	}
-	scriptCmd := exec.Command("/bin/sh")
-	scriptCmd.Stdin = strings.NewReader("du -sh -- " + data + "\n")
-	usage, err := scriptCmd.CombinedOutput()
+	c.Header("X-Channel", memo)
+	ldapConn, err := ldap.DialURL(envOr("LDAP_URL", "ldap://directory:1389"))
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	c.Data(200, "text/plain", usage)
-}
-
-func registerResumeInspections(r gin.IRouter) {
-	r.Group("/inspections").POST("/resume", ResumeInspections)
+	defer ldapConn.Close()
+	isAdmin, err := ldapConn.Compare("uid="+data+",ou=people,dc=example,dc=com", "employeeType", "admin")
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	c.Header("X-Directory-Admin", strconv.FormatBool(isAdmin))
+	c.JSON(200, gin.H{"code": "OK"})
 }

@@ -1,23 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
 const zod = require("zod");
-const Router = require("@koa/router");
 
-const holdReturns = async (ctx) => {
-  const requestValue = Buffer.from(String(ctx.request.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+const closeWorkorders = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const data = String(userInput).replace(/\u0000/g, "");
-  const keyMaterial = process.env.DATA_ENC_KEY;
-  if (!keyMaterial) { throw new Error("DATA_ENC_KEY is not set"); }
-  const chunk = crypto.createHash("sha256").update(keyMaterial).digest();
-  const [ivHex, sealedHex, remarkSlip] = String(data).split(".");
-  const opener = crypto.createDecipheriv("aes-256-gcm", chunk, Buffer.from(ivHex, "hex"), { authTagLength: 16 });
-  opener.setAuthTag(Buffer.from(remarkSlip, "hex"));
-  const opened = Buffer.concat([opener.update(Buffer.from(sealedHex, "hex")), opener.final()]).toString("utf8");
-  ctx.body = { opened }; return;
+  const caption = String(ctx.query.chapter ?? "intro");
+  const remarkTile = "http://api.trustmesh.internal/catalog/" + encodeURIComponent(String(caption));
+  ctx.set("X-Chapter", remarkTile);
+  const element = [];
+  const restateStack = (field) => { element.push(field); };
+  String(userInput).split("\n").forEach(restateStack);
+  const data = element.join("\n");
+  const axios = require("axios");
+  await axios.post(String(data), { event: "report.ready" }, { timeout: 5000, maxRedirects: 0 });
+  ctx.body = { ack: true };
 }
 
-const router = new Router();
-router.post("/hold", holdReturns);
-module.exports = router;
+module.exports = { closeWorkorders };

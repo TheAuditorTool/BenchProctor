@@ -1,19 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
-import yaml
+from flask.views import MethodView
 from flask import request, jsonify
 import jsonschema
+from app_runtime import db_conn
 
 
-def pin_balances():
-    excerpt = (request.get_json(silent=True) or {}).get('variables', {}).get('input', '')
-    _request_doc = {'value': excerpt}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    excerpt = _request_doc['value']
-    unfold_leaf = lambda posting_leaf: posting_leaf.strip()
-    data = unfold_leaf(excerpt)
-    phrase = yaml.safe_load(data)
-    return jsonify({'parsed': str(phrase)}), 200
-
-
-def init_app(app):
-    app.add_url_rule("/balances/pin", view_func=pin_balances, methods=["POST"])
+class ReopenUnits(MethodView):
+    def post(self):
+        raw_body = request.get_data(as_text=True)
+        _request_doc = {'value': raw_body}
+        jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+        raw_body = _request_doc['value']
+        data = ' '.join(str(raw_body).split())
+        db_conn.execute('SELECT * FROM users WHERE id = :id', {'id': data})
+        return jsonify({"result": "success"})

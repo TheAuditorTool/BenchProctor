@@ -12,9 +12,13 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/devices")
 @Validated
 public class BenchmarkTest00519 {
+    private static class ScrollPiece {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public ScrollPiece() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -29,15 +33,25 @@ public class BenchmarkTest00519 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping(value = "/unlock", name = "devices.unlock")
-    public void unlockDevices(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String block = xCustomHeader != null ? xCustomHeader : "";
-        String data = String.format("%.65536s", block);
-        String draftLine = data.replaceAll("(?i)</?script[^>]*>", "");
-        response.setContentType("text/html;charset=UTF-8");
-        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
-        profilePage.append(draftLine);
-        profilePage.append("</section>");
-        response.getWriter().print(profilePage);
+    @RequestMapping(path = {"/carriers/plan", "/carriers/plan/"}, method = RequestMethod.POST, consumes = "application/json")
+    public void planCarriers(@RequestBody ScrollPiece req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Region"), "all");
+        if (!sideRequested.matches("^[a-zA-Z0-9 _.\\-]+$")) { response.sendError(400); return; }
+        response.setHeader("X-Region", sideRequested);
+        String card = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new org.yaml.snakeyaml.Yaml().dump(card);
+        String data = String.join(" ", card.split("[ \\t]+"));
+        double elementCard;
+        try { elementCard = Double.parseDouble(data); }
+        catch (NumberFormatException taskProblem) { response.sendError(400); return; }
+        String posting = String.valueOf(elementCard);
+        java.util.Map<String, Object> noticePage = (java.util.Map<String, Object>) request.getSession().getAttribute("profile");
+        if (noticePage == null) {
+            noticePage = new java.util.concurrent.ConcurrentHashMap<>();
+            request.getSession().setAttribute("profile", noticePage);
+        }
+        noticePage.putAll(java.util.Map.of("displayName", posting));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

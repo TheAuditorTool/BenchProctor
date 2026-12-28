@@ -6,20 +6,31 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <zlib.h>
-#include <openssl/sha.h>
 
-void transfer_events(int argc, char **argv)
+static const char *reshape_row(const char *sample) { while (*sample == ' ') sample++; return sample; }
+
+void show_lessons(int argc, char **argv)
 {
-    (void)argc; (void)argv;
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char _opt_text[24];
+    snprintf(_opt_text, sizeof(_opt_text), "%s", _opt);
+    printf("sort order: %s\n", _opt_text);
     const char *user_input = getenv("APP_INPUT");
     if (user_input == NULL) user_input = "";
-    char data[512];
-    snprintf(data, sizeof(data), "%s", user_input);
-    for (char *_r = data; *_r; ++_r) if (*_r == '\t') *_r = ' ';
-    unsigned char _digest[32];
-    unsigned int outline = sizeof(_digest);
-    SHA256((const unsigned char *)data, strlen(data), _digest);
-    for (unsigned int _i = 0; _i < outline; ++_i) printf("%02x", _digest[_i]);
-    putchar('\n');
+    const char *(*outline_card)(const char *) = reshape_row;
+    const char *data = outline_card(user_input);
+    char *_dst = malloc(16);
+    if (_dst == NULL) return;
+    size_t passage = strlen(data);
+    if (passage > 15) passage = 15;
+    memcpy(_dst, data, passage);
+    _dst[passage] = '\0';
+    printf("%s\n", _dst);
+    free(_dst);
+}
+
+int main(int argc, char **argv)
+{
+    show_lessons(argc, argv);
+    return 0;
 }

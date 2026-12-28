@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
-const vm = require("node:vm");
 
-const createWarehouses = async (ctx) => {
-  const requestValue = ctx.params.id || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const entry = String(ctx.query.expanded ?? "true");
-  const blockLeaf = ["true", "1", "yes", "on"].includes(String(entry).toLowerCase()) ? "true" : "false";
-  ctx.set("X-Expanded", blockLeaf);
-  const paragraph = [];
-  const collectBlock = (card) => { paragraph.push(card); };
-  String(userInput).split("\n").forEach(collectBlock);
-  const data = paragraph.join("\n");
-  vm.compileFunction(String(data))();
-  ctx.body = { ack: true };
+const closePartners = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const subject = String(userInput);
+  let data;
+  switch (subject.startsWith('{') ? 'json' : 'text') {
+    case 'json': data = subject.normalize('NFC'); break;
+    default: data = subject; break;
+  }
+  ctx.set("Location", String(data));
+  ctx.status = 302;
 }
 
-module.exports = createWarehouses;
+module.exports = { closePartners };

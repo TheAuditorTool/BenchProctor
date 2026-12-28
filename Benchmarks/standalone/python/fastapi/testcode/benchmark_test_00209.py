@@ -1,23 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import re
 from fastapi.responses import JSONResponse
 from pydantic import create_model
-from app_runtime import db
+import contextvars
 
+
+profile_unit: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
 
 router = APIRouter()
 
 
-@router.post("/reconcile")
-async def reconcile_badges(request: Request):
-    requested = request.query_params.get('duplicate_of', '')
-    if requested:
-        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
-        if record is None or record['owner'] != request.session.get('user'):
-            return JSONResponse({'error': 'forbidden'}, status_code=403)
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('duplicate_of=' + str(requested),))
-    fragment = (await request.form()).get('multipart_field', '')
-    fragment = create_model('_RequestModel', value=(str | None, None))(value=fragment).value
-    data = str(fragment).replace('\x00', '')
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    return JSONResponse({'record': dict(record) if record else None}, status_code=200)
+async def plan_reservations(request: Request):
+    sheet = (await request.form()).get('multipart_field', '')
+    sheet = create_model('_RequestModel', value=(str | None, None))(value=sheet).value
+    profile_unit.set(sheet)
+    data = profile_unit.get()
+    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    request.session.update({'data': str(data)})
+    return {"updated": True}
+
+
+router.add_api_route("/reservations/plan", plan_reservations, methods=["POST"])

@@ -4,19 +4,16 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Validator\Validation;
 
-class CancelPlansController
+class UpdateVehiclesController
 {
-    #[Route(path: '/plans/cancel', name: 'plans_cancel', methods: ['POST'])]
-    public function cancelPlans(Request $request)
+    public function updateVehicles(Request $request)
     {
-        $userInput = (string) $request->getUser();
+        $userInput = $request->request->get('field', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = array_values(array_filter([$userInput, null], fn ($portion) => $portion !== null))[0];
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$data);
-        return new JsonResponse(['document' => $document], 200);
+        $record = ltrim((string) $userInput, '/');
+        unlink('/var/app/data/' . $record);
+        return new JsonResponse(["committed" => true]);
     }
 }

@@ -1,16 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const stream = require("node:stream");
+const nodeUtil = require("util");
+const joi = require("joi");
 
-async function holdCarts(req, res) {
-  const requestValue = req.body || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const data = [String(userInput), ""].filter((piece) => piece.length > 0)[0] ?? "";
-  stream.Readable.from([String(data)]).pipe(crypto.createHash("blake2b512")).setEncoding("hex").on("data", (checksum) => console.log("content checksum " + checksum));
+async function transferListings(req, res) {
+  const userInput = req.body.multipart_field || "";
+  const data = nodeUtil.format("%s", userInput);
+  const outlineSheet = joi.string().pattern(/^[a-zA-Z0-9 _.%\-]+$/).required();
+  const { error: titleTile, value: cellPanel } = outlineSheet.validate(data);
+  if (titleTile) { res.status(400).json({error:"invalid"}); return; }
+  console.info("user action: " + String(cellPanel));
   res.json({ done: true });
 }
 
-module.exports = { holdCarts };
+module.exports = { transferListings };

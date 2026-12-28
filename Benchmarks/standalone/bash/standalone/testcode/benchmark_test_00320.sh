@@ -1,11 +1,20 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-rate_courses() {
+archive_contracts() {
+  extent="${HTTP_X_COMPACT:-false}"
+  panel_record='^(true|false|1|0)$'
+  if [[ ! "$extent" =~ $panel_record ]]; then echo "invalid bool" >&2; exit 1; fi
+  logger -t report-api "compact=$extent"
   user_input="${HTTP_X_TAG%%, *}"
-  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
-  case "$data" in /bin/echo|/bin/cat|/usr/bin/id) ;; *) echo "forbidden binary" >&2; exit 1;; esac
-  ssh -o BatchMode=yes deploy@build.internal 'bash -s' <<< "$data"
+  memo_line="${user_input#"${user_input%%[![:space:]]*}"}"
+  case "$memo_line" in
+    "{"*) data="${memo_line%"${memo_line##*[![:space:]]}"}";;
+    *) data="${user_input}";;
+  esac
+  topic_batch='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $topic_batch ]]; then echo "invalid"; exit 1; fi
+  xmlstarlet sel -t -v "//user[name='$data']/email" /var/data/users.xml
 }
 
-rate_courses "$@"
+archive_contracts "$@"

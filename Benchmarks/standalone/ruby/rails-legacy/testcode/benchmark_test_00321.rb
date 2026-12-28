@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class ReassignEnrollmentsController < ApplicationController
+class PlanRegistrationsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,15 +11,14 @@ class ReassignEnrollmentsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reassign_enrollments
-    user_input = request.query_parameters[:q].to_s
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = sprintf("%s", user_input)
-    unless data =~ /\A[a-zA-Z0-9 _.\-]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
-    end
-    session.update(display_name: data.to_s, updated_at: Time.now.to_i)
+  def plan_registrations
+    user_input = params.require(:multipart_data).permit(:multipart_field)[:multipart_field].to_s
+    snapshot = []
+    user_input.to_s.split(',', -1).each { |sheet_batch| snapshot << sheet_batch.strip }
+    data = snapshot.join(',')
+    peer_field_value = (request.query_parameters[:layout] || "wide").to_s
+    cookies["__Host-layout"] = { value: peer_field_value, path: "/", secure: true, httponly: true, same_site: :lax }
+    cookies[:session] = { value: data, httponly: true, same_site: :strict }
     render json: { status: "ok" }
   end
 end

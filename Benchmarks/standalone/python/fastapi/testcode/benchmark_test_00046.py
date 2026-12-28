@@ -1,35 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-from sqlalchemy import text
-import re
+from fastapi import APIRouter, Request
+import urllib.parse
 from fastapi.responses import JSONResponse
-import os
-from sqlalchemy import create_engine
-from sqlalchemy.orm import Session
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
-class Base(DeclarativeBase):
-    pass
+router = APIRouter()
 
 
-class User(Base):
-    __tablename__ = "users"
+async def suspend_tasks(request: Request):
+    requested = request.query_params.get('channel', 'stable')
+    note = request.headers.get('host', '')
+    data = str(note)[:1048576]
+    encoded_session = urllib.parse.quote(str(data), safe='')
+    resp = JSONResponse({'status': 'ok'})
+    resp.set_cookie('__Host-channel', requested, secure=True, httponly=True, samesite='Strict')
+    resp.headers.append('set-cookie', 'session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/')
+    return resp
 
-    id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column()
 
-async def duplicate_teams(request: Request, id: str):
-    element = id
-    reader = make_reader(element)
-    data = reader()
-    if not re.fullmatch("^[a-zA-Z0-9 _.#'=;\\-]+$", data):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    with Session(_engine) as _session:
-        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
-    return {"updated": True}
+router.add_api_route("/tasks/suspend", suspend_tasks, methods=["POST"])

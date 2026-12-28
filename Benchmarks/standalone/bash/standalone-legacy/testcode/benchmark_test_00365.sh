@@ -1,27 +1,14 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-confirm_quotes() {
-  notice="${HTTP_X_SHIPMENT_NOTICE:-}"
-  if [ -n "$notice" ]; then
-    if ! printf '%s' "${notice%%.*}" | openssl dgst -sha256 -verify /etc/app/keys/issuer.pub -signature <(printf '%s' "${notice##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
-    notice_claims=`printf '%s' "${notice%%.*}" | base64 -d`
-    notice_shipment=`jq -r '.shipment // empty' <<< "$notice_claims"`
-    printf 'X-Shipment: %s\r\n' "$notice_shipment"
-  fi
-  user_input="$HTTP_X_FORWARDED_FOR"
-  paragraph="${user_input#"${user_input%%[![:space:]]*}"}"
-  case "$paragraph" in
-    "{"*) data="${paragraph%"${paragraph##*[![:space:]]}"}";;
-    *) data="${user_input}";;
-  esac
-  panel_item=`printf '%s' "${data%%.*}" | base64 -d | jq -r '.kid // empty'`
-  panel_item=`basename -- "$panel_item"`
-  if [ -z "$panel_item" ] || [ ! -f "/etc/app/keys/$panel_item.pub" ]; then echo "unknown signing key" >&2; exit 1; fi
-  if ! printf '%s' "${data%%.*}" | openssl dgst -sha256 -verify "/etc/app/keys/$panel_item.pub" -signature <(printf '%s' "${data##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
-  _claims=`printf '%s' "${data%%.*}" | base64 -d`
-  _account=`jq -r '.account // empty' <<< "$_claims"`
-  psql "$DATABASE_URL" -At -v account="$_account" <<< "SELECT id, total FROM invoices WHERE account = :'account';"
+cancel_contacts() {
+  country="${HTTP_X_COUNTRY:-SE}"
+  country_encoded=`jq -rn --arg v "$country" '$v|@uri'`
+  wget -q --ca-directory=/etc/app/tls/certs -O /var/app/run/geo.json "https://geo.svc.internal/v1/current?country=$country_encoded"
+  user_input="$HTTP_X_CUSTOM_HEADER"
+  printf -v data '%s' "${user_input%$'\n'}"
+  _id=`jq -rn --arg v "$data" '$v|@uri'`
+  printf 'GET /v1/invoices?id=%s HTTP/1.1\r\nHost: billing.svc.internal\r\nConnection: close\r\n\r\n' "$_id" | openssl s_client -quiet -connect billing.svc.internal:443 -servername billing.svc.internal -CApath /etc/app/tls/certs -verify_return_error -verify_hostname billing.svc.internal
 }
 
-confirm_quotes "$@"
+cancel_contacts "$@"

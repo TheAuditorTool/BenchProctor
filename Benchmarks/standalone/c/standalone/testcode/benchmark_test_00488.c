@@ -6,23 +6,37 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
+#include <ctype.h>
 
-void transfer_milestones(int argc, char **argv)
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+
+void suspend_timesheets(int argc, char **argv)
 {
-    const char *user_input = (argc > 2) ? argv[2] : "";
-    char data[512] = "";
-    FILE *title = fmemopen(data, sizeof(data) - 1, "w");
-    if (title != NULL) { fputs(user_input, title); fclose(title); }
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    int _opt_rows;
-    int _opt_set = 0;
-    long _opt_n = strtol(_opt, NULL, 10);
-    if (_opt_n > 0 && _opt_n < 500) { _opt_rows = (int)_opt_n; _opt_set = 1; }
-    if (_opt_set) printf("page: %d\n", _opt_rows);
-    size_t _n = strlen(data);
-    int _mode;
-    memset(&_mode, 0, sizeof(_mode));
-    if (_n > 64) _mode = 2;
-    else if (_n > 0) _mode = 1;
-    printf("%d\n", _mode);
+    (void)argc; (void)argv;
+    printf("Content-Type: text/plain\r\n\r\n");
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    long item = 0;
+    const char *record_lot = getenv("CONTENT_LENGTH");
+    if (record_lot != NULL) item = strtol(record_lot, NULL, 10);
+    if (item > 0) {
+        size_t draft = (size_t)item < sizeof(user_input_buf) - 1 ? (size_t)item : sizeof(user_input_buf) - 1;
+        size_t field = fread(user_input_buf, 1, draft, stdin);
+        user_input_buf[field] = '\0';
+    }
+    const char *user_input = user_input_buf;
+    const char *(*row_column)(const char *) = c_passthrough;
+    const char *data = row_column(user_input);
+    unsigned short part[3] = { (unsigned short)time(NULL), (unsigned short)getpid(), 0x330E };
+    long _token = nrand48(part);
+    char _hex[17];
+    snprintf(_hex, sizeof(_hex), "%016llx", (unsigned long long)_token);
+    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
+    printf(" token %s\n", _hex);
+}
+
+int main(int argc, char **argv)
+{
+    suspend_timesheets(argc, argv);
+    return 0;
 }

@@ -1,23 +1,29 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from cryptography.hazmat.primitives.ciphers.aead import AESGCM
-import hashlib
-import os
-from fastapi.responses import JSONResponse
+import csv
 import jsonschema
+from fastapi.responses import JSONResponse
+from app_runtime import db
 
 
 router = APIRouter()
 
 
-@router.post("/prioritize")
-async def prioritize_accounts(request: Request):
-    clause = request.query_params.get('id', '')
-    _request_doc = {'value': clause}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    clause = _request_doc['value']
-    data = '%s' % (clause,)
-    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
-    detail_strip = os.urandom(12)
-    ciphertext = detail_strip + AESGCM(key).encrypt(detail_strip, str(data).encode(), None)
-    return JSONResponse({'length': len(ciphertext)}, status_code=200)
+@router.post("/merge")
+async def merge_units(request: Request):
+    section = ((await request.form()).getlist('tags') or [''])[0]
+    cell_piece = {'value': section}
+    data = cell_piece.get('value', '')
+    requested = request.query_params.get('page', '1')
+    try:
+        jsonschema.validate(str(requested), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('page=' + str(requested),))
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.#%]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
+        csv.writer(fh).writerow([str(data), 'active'])
+    return {"updated": True}

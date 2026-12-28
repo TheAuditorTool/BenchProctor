@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: Apache-2.0
+import { Request, Response } from "express";
+import knex from "knex";
+
+export const auditFlag = async (req: Request, res: Response): Promise<void> => {
+  const blurb = (req.headers.authorization as string) || "";
+  function normalize(value: string): string { return value.normalize("NFC"); }
+  const persona: string = normalize(blurb);
+  if (!/^(asc|desc|name|created)$/.test(String(persona))) { res.status(400).json({error:"invalid"}); return; }
+  const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("SELECT * FROM users ORDER BY " + persona);
+  res.json({ accepted: true });
+}

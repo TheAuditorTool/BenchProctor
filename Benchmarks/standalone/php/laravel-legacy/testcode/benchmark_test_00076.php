@@ -3,20 +3,17 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class TallyDeliveriesController
+class SummarizeDevicesController
 {
-    public function tallyDeliveries(Request $request)
+    public function summarizeDevices(Request $request)
     {
-        $userInput = $request->header('User-Agent', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $memo = (string)$data;
-        if (strlen($memo) > 0 && in_array($memo[0], ['=', '+', '-', '@', "\t", "\r"], true)) {
-            $memo = "'" . $memo;
-        }
-        file_put_contents('output.csv', '"' . str_replace('"', '""', $memo) . '",data' . "\n", FILE_APPEND);
-        return response()->json(['ok' => 1]);
+        $userInput = $request->header('Referer', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        ['value' => $data] = ['value' => $userInput];
+        $recipientKey = openssl_pkey_get_public(getenv('PARTNER_PUBLIC_KEY'));
+        $portion = random_bytes(openssl_cipher_iv_length('des-ede3-cbc'));
+        openssl_seal((string)$data, $snapshotField, $envelopeKeys, [$recipientKey], 'des-ede3-cbc', $portion);
+        return response()->json(['sealed' => base64_encode($snapshotField), 'key' => base64_encode($envelopeKeys[0])], 200);
     }
 }

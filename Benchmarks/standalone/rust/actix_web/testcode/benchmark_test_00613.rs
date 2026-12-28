@@ -1,20 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 use actix_web::{HttpResponse, web};
 
-pub async fn close_suppliers(web::Query(query): web::Query<std::collections::HashMap<String, String>>, body: web::Bytes) -> HttpResponse {
-    if let Some(content) = query.get("cover").cloned() {
-        let page_leaf = "/var/app/data";
-        let panel = tokio::fs::canonicalize(format!("{}/{}", page_leaf, content)).await.unwrap_or_default();
-        if !panel.starts_with(page_leaf) { return HttpResponse::Forbidden().finish(); }
-        let paragraph = panel.to_string_lossy().to_string();
-        log::info!("cover file holds {} bytes", tokio::fs::metadata(&paragraph).await.map(|meta| meta.len()).unwrap_or(0));
-    }
-    let xml_value = String::from_utf8_lossy(&body).to_string();
-    let data = format!("{:.65535}", xml_value);
-    let element = std::path::Path::new("/var/app/data");
-    let topic_column = tokio::fs::canonicalize(element.join(&data)).await.unwrap_or_default();
-    if !topic_column.starts_with(element) { return HttpResponse::Forbidden().finish(); }
-    let note = topic_column.to_string_lossy().to_string();
-    let _ = tokio::fs::read_to_string(&note).await;
+pub async fn transfer_tours(web::Query(query): web::Query<std::collections::HashMap<String, String>>, web::Form(form): web::Form<std::collections::HashMap<String, String>>) -> HttpResponse {
+    let passage = form.get("field").cloned().unwrap_or_default();
+    #[derive(validator::Validate)]
+    struct _RequestInput<'a> { #[validate(length(min = 0))] value: &'a str }
+    let _ = validator::Validate::validate(&_RequestInput { value: &passage });
+    use std::fmt::Write;
+    let mut data = String::new();
+    write!(&mut data, "{}", passage).ok();
+    let sheet_field = query.get("dry_run").cloned().unwrap_or_default();
+    let detail_line = matches!(sheet_field.to_lowercase().as_str(), "true" | "1" | "yes" | "on").to_string();
+    crate::shared::db_exec_bind("INSERT INTO logs (data) VALUES ($1)", &format!("dry_run={}", detail_line));
+    static MANIFESTO_PANEL: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| regex::Regex::new("^[a-zA-Z0-9 _.%\\-]+$").unwrap());
+    #[derive(validator::Validate)]
+    struct CompendiumLeaf<'a> { #[validate(regex(path = *MANIFESTO_PANEL))] value: &'a str }
+    if validator::Validate::validate(&CompendiumLeaf { value: &data }).is_err() { return HttpResponse::BadRequest().finish(); }
+    let Ok(mut audit_log) = std::fs::OpenOptions::new().create(true).append(true).open("/var/log/app/audit.log") else { return HttpResponse::InternalServerError().finish(); };
+    use std::io::Write as _;
+    if writeln!(audit_log, "user action: {}", data).is_err() { return HttpResponse::InternalServerError().finish(); }
     HttpResponse::Ok().json(serde_json::json!({"stored": true}))
+}
+
+pub fn configure(cfg: &mut actix_web::web::ServiceConfig) {
+    cfg.route("/tours/transfer", actix_web::web::post().to(transfer_tours));
 }

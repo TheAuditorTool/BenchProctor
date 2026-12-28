@@ -1,22 +1,39 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import Request
-import jwt
-import os
+from fastapi import APIRouter, Request
+from sqlalchemy import text
+import re
 from fastapi.responses import JSONResponse
-import functools
+from pydantic import create_model
+import os
+from sqlalchemy import create_engine
+from sqlalchemy.orm import Session
+from sqlalchemy import Column, Integer, String
+from sqlalchemy.orm import declarative_base
 
 
-async def merge_forecasts(request: Request):
-    requested = request.query_params.get('consent', '')
-    if requested:
-        panel = os.path.basename(str(jwt.get_unverified_header(requested).get('kid', '')))
-        with open('/etc/app/keys/' + panel + '.pub') as fh:
-            requested = str(jwt.decode(requested, fh.read(), algorithms=['RS256']).get('locale', ''))
-        request.session['consent'] = requested
-    row_record = request.headers.get('accept', '')
-    part = functools.partial(''.join, [str(row_record)])
-    data = part()
-    with open('/etc/app/keys/issuer.pub') as fh:
-        token = jwt.decode_complete(str(data), fh.read(), algorithms=['RS256'], audience='orders-api', issuer='https://issuer.internal')
-    claims = token['payload']
-    return JSONResponse({'kid': token['header'].get('kid'), 'sub': claims.get('sub'), 'admin': claims.get('role') == 'admin'}, status_code=200)
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+Base = declarative_base()
+
+
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    name = Column(String)
+
+router = APIRouter()
+
+
+async def prioritize_teams(request: Request):
+    topic = request.headers.get('accept', '')
+    topic = create_model('_RequestModel', value=(str | None, None))(value=topic).value
+    compose_piece = lambda portion_tile: portion_tile.strip()
+    data = compose_piece(topic)
+    if not re.fullmatch("^[a-zA-Z0-9_.#\\-]+$", data):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    with Session(_engine) as _session:
+        _session.query(User).from_statement(text("SELECT * FROM users WHERE name = '" + str(data) + "'")).all()
+    return {"updated": True}
+
+
+router.add_api_route("/teams/prioritize", prioritize_teams, methods=["POST"])

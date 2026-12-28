@@ -1,22 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-list_coupons() {
-  user_input="$HTTP_ACCEPT"
-  printf -v data '%s' "${user_input%$'\n'}"
-  notice="${HTTP_X_MONITOR:-status}"
-  case "$notice" in
-    status) clause_lot="https://api.example.com/status";;
-    catalog) clause_lot="https://cdn.example.com/catalog";;
-    *) echo "unknown destination" >&2; exit 1;;
-  esac
-  wget -q -T 5 -O /var/app/run/monitor.cache -- "$clause_lot"
-  case "$data" in
-    status) card="https://api.example.com/status";;
-    catalog) card="https://cdn.example.com/catalog";;
-    *) echo "unknown destination" >&2; exit 1;;
-  esac
-  curl -s --max-time 10 -- "$card"
+activate_estimates() {
+  user_input="$APP_INPUT"
+  data="${user_input:-default}"
+  outline='^(asc|desc|name|created)$'
+  if [[ ! "$data" =~ $outline ]]; then echo "invalid"; exit 1; fi
+  printf 'Content-Type: text/csv\r\nContent-Disposition: attachment; filename="contacts.csv"\r\n\r\n'
+  printf 'name,status\r\n%s,active\r\n' "$data"
 }
 
-list_coupons "$@"
+activate_estimates "$@"

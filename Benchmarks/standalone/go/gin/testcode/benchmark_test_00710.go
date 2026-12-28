@@ -2,27 +2,42 @@
 package testcode
 
 import (
-	"crypto/md5"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/bcrypt"
 )
 
-func ReopenShifts(c *gin.Context) {
-	sheet, err := c.FormFile("upload")
+func ScheduleAppointments(c *gin.Context) {
+	if pin := c.GetHeader("X-Pin"); pin != "" {
+		pinHashedPw, err := bcrypt.GenerateFromPassword([]byte(pin), bcrypt.DefaultCost)
+		if err != nil {
+			c.String(http.StatusInternalServerError, err.Error())
+			return
+		}
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(pinHashedPw))
+	}
+	authHeader := c.GetHeader("Authorization")
+	_ = validator.New().Var(authHeader, "omitempty")
+	var element strings.Builder
+	fmt.Fprintf(&element, "%s", authHeader)
+	data := element.String()
+	pwDigest := sha256.New()
+	pwDigest.Write([]byte(data))
+	sheetPart, err := bcrypt.GenerateFromPassword([]byte(base64.StdEncoding.EncodeToString(pwDigest.Sum(nil))), bcrypt.DefaultCost)
 	if err != nil {
-		c.String(http.StatusBadRequest, "bad upload")
+		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	noteSheet := sheet.Filename
-	_ = validator.New().Var(noteSheet, "omitempty")
-	var data string
-	if noteSheet != "" {
-		data = noteSheet
-	}
-	field := md5.Sum([]byte(data))
-	hashStr := fmt.Sprintf("%x", field)
-	c.JSON(http.StatusOK, map[string]string{"hash": hashStr})
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, string(sheetPart))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

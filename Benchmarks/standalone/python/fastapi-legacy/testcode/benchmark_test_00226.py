@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import random
+import csv
 from fastapi.responses import JSONResponse
-import hashlib
+import re
 from pydantic import create_model
 from app_runtime import db
 
@@ -10,11 +10,21 @@ from app_runtime import db
 router = APIRouter()
 
 
-@router.api_route("/listings/reserve", methods=["POST"])
-async def reserve_listings(request: Request):
-    sample = request.headers.get('user-agent', '')
-    sample = create_model('_RequestModel', value=(str | None, None))(value=sample).value
-    data = '{}'.format(sample)
-    token = random.SystemRandom().randbytes(16).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return JSONResponse({'reset': 'sent'}, status_code=200)
+@router.api_route("/tours/extend", methods=["POST"])
+async def extend_tours(request: Request):
+    extent = request.headers.get('authorization', '')
+    extent = create_model('_RequestModel', value=(str | None, None))(value=extent).value
+    deliver_lot = lambda heading_card: heading_card.strip()
+    data = deliver_lot(extent)
+    requested = request.query_params.get('signature', '')
+    if requested:
+        if requested[:1] in ('=', '+', '-', '@', '\t', '\r'):
+            requested = "'" + requested
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('signature=' + str(requested),))
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
+    return {"updated": True}

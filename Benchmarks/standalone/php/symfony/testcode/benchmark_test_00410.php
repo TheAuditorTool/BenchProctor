@@ -6,16 +6,17 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-#[Route(name: 'drivers_', path: '/drivers')]
-class SplitDriversController
+#[Route('/customers/cancel', methods: ['POST'])]
+class CancelCustomersController
 {
-    #[Route('/split', methods: ['POST'])]
-    public function splitDrivers(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('Host', '');
-        $data = vsprintf('%1$s', [$userInput]);
-        $peerField = (string) $request->query->get('locale', 'en');
-        setcookie('__Secure-locale', $peerField, ['expires' => time() + 31536000, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax']);
-        return new JsonResponse(['ok' => 1], 200, ['Set-Cookie' => '__Host-session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict']);
+        $userInput = $request->headers->get('Accept', '');
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->query->get('template', 'index.html');
+        $peerCheckedPath = '/var/app/data/' . basename($peerField);
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        unlink('/var/app/data/' . $data);
+        return new JsonResponse(["template" => is_file($peerCheckedPath), "committed" => true]);
     }
 }

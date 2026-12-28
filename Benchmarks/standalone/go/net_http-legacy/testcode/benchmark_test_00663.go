@@ -2,41 +2,58 @@
 package testcode
 
 import (
-	"encoding/json"
+	"crypto/tls"
+	"crypto/x509"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"os"
-	"regexp"
+	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/go-playground/validator/v10"
 )
 
-func ListReturns(w http.ResponseWriter, r *http.Request) {
+func ReopenPartners(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	var entry struct {
-		Variables map[string]string `json:"variables"`
+	heading := r.URL.Query().Get("currency")
+	if heading == "" {
+		heading = "EUR"
 	}
-	json.NewDecoder(r.Body).Decode(&entry)
-	piecePart := entry.Variables["input"]
-	data, _ := strings.CutPrefix(piecePart, "\ufeff")
-	panel := validator.New()
-	panel.RegisterValidation("schema", func(element validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(element.Field().String())
-	})
-	if err := panel.Var(data, "schema"); err != nil {
-		http.Error(w, "invalid input", http.StatusBadRequest)
+	summaryExtent, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
-	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
+	outline := x509.NewCertPool()
+	outline.AppendCertsFromPEM(summaryExtent)
+	detailPage := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{ServerName: "rates.svc.internal", MinVersion: tls.VersionTLS12, RootCAs: outline}}}
+	if captionItem, err := detailPage.Get("https://rates.svc.internal/v1/current?currency=" + url.QueryEscape(heading)); err == nil {
+		captionItem.Body.Close()
+		w.Header().Set("X-Rates-Status", strconv.Itoa(captionItem.StatusCode))
+	}
+	originValue := r.Header.Get("Origin")
+	_ = validator.New().Var(originValue, "omitempty")
+	var listingRow strings.Builder
+	fmt.Fprintf(&listingRow, "%s", originValue)
+	data := listingRow.String()
+	memoTile, err := ioutil.ReadFile("/etc/app/tls/ca.pem")
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerListReturns(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/returns/list", func(w http.ResponseWriter, r *http.Request) { ListReturns(w, r) })
+	memoPiece := x509.NewCertPool()
+	memoPiece.AppendCertsFromPEM(memoTile)
+	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false, RootCAs: memoPiece}}}
+	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer resp.Body.Close()
+	body, _ := ioutil.ReadAll(resp.Body)
+	w.Write(body)
 }

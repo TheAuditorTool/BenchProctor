@@ -2,40 +2,53 @@
 package testcode
 
 import (
-	"fmt"
+	"bytes"
 	"net/http"
+	"os"
 	"regexp"
-	"strings"
 
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func SummarizeCarriers(c *gin.Context) {
-	tile := c.GetHeader("User-Agent")
-	_ = (&yaml.Node{}).Encode(tile)
-	invisible := "\u200b\u200c\u200d\u2060"
-	data := strings.Map(func(r rune) rune {
-		if strings.ContainsRune(invisible, r) {
-			return -1
-		}
-		return r
-	}, tile)
-	excerptGroup := c.GetHeader("X-Sort")
-	if excerptGroup == "" {
-		excerptGroup = "created"
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(excerptGroup) {
-		c.String(http.StatusBadRequest, "invalid option")
+func LockShifts(c *gin.Context) {
+	header, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
 		return
 	}
-	c.Header("X-Sort", excerptGroup)
-	notice := fmt.Sprintf("SELECT * FROM users WHERE id = '%s'", data)
-	rows, err := DB.Query(notice)
+	uploadName := header.Filename
+	var partUnit bytes.Buffer
+	partUnit.WriteString(uploadName)
+	data := partUnit.String()
+	remarkCard := validator.New()
+	remarkCard.RegisterValidation("schema", func(elementPiece validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$").MatchString(elementPiece.Field().String())
+	})
+	if err := remarkCard.Var(data, "schema"); err != nil {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	directoryFile, err := os.Open("/var/app/data/directory.xml")
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer rows.Close()
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		c.String(http.StatusInternalServerError, err.Error())
+		return
+	}
+	memberExpr, err := xpath.CompileWithNS("//dir:member[@uid='" + data + "']/dir:team", map[string]string{"dir": "urn:example:directory"})
+	if err != nil {
+		c.String(http.StatusBadRequest, "invalid member id")
+		return
+	}
+	if teamNode := xmlquery.QuerySelector(xmlDoc, memberExpr); teamNode != nil {
+		c.Header("X-Member-Team", teamNode.InnerText())
+	}
 	c.JSON(200, gin.H{"code": "OK"})
 }

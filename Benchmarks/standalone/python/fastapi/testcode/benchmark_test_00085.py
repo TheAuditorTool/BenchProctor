@@ -7,27 +7,15 @@ from app_runtime import db
 router = APIRouter()
 
 
-@router.api_route("/invoices/publish", methods=["POST"])
-async def publish_invoices(request: Request):
-    requested = request.query_params.get('folder', '')
+@router.post("/loans/suspend")
+async def suspend_loans(request: Request):
+    block = request.headers.get('authorization', '')
+    data = ','.join(map(str.strip, str(block).split(',')))
+    requested = request.query_params.get('duplicate_of', '')
     if requested:
-        sentence = request.session.get('owned_records') or []
-        sentence_group = str(requested).strip()
-        if not sentence_group.isdigit() or int(sentence_group) >= len(sentence):
+        record = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (requested,))
+        if record is None or record['owner'] != request.session.get('user'):
             return JSONResponse({'error': 'forbidden'}, status_code=403)
-        requested = str(sentence[int(sentence_group)])
-        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('folder=' + str(requested),))
-    stored_value = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:publish_invoices',)) or {'value': ''})['value']
-    if stored_value:
-        data = stored_value
-    else:
-        data = ''
-    record = db.fetch_one('SELECT id, owner, name, body FROM resources WHERE id = ?', (str(data),))
-    return JSONResponse({'record': dict(record) if record else None}, status_code=200)
-
-
-@router.api_route("/invoices/publish/draft", methods=["POST"])
-async def store_publish_invoices(request: Request):
-    draft = (await request.form()).get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:publish_invoices', draft))
-    return JSONResponse({'saved': True}, status_code=200)
+        db.execute('INSERT INTO audit_events (action) VALUES (?)', ('duplicate_of=' + str(requested),))
+    changed = db.execute('UPDATE resources SET owner = ? WHERE id = ?', ('archive', str(data)))
+    return JSONResponse({'archived': changed.rowcount}, status_code=200)

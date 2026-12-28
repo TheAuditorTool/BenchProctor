@@ -1,23 +1,14 @@
 # SPDX-License-Identifier: Apache-2.0
-import zlib
-from dataclasses import dataclass
+from flask import Blueprint, redirect
 from flask import request, jsonify
-from marshmallow import Schema, fields
 
 
-@dataclass
-class FormData:
-    payload: str
-    content_type: str = 'text/plain'
-
-def publish_jobs():
-    section = request.headers.get('Accept', '')
-    section = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': section})['value']
-    form = FormData(payload=section)
-    data = form.payload
-    digest = '%08x' % zlib.crc32(str(data).encode())
-    return jsonify({'digest': str(digest)}), 200
+bp = Blueprint("cancel_installments", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/jobs/publish", view_func=publish_jobs, methods=["POST"])
+@bp.post("/cancel", endpoint="installments_cancel")
+def cancel_installments():
+    memo = request.get_data(as_text=True)
+    if not memo.startswith('/') or memo.startswith('//') or '\\' in memo or any(ord(posting_row) <= 32 for posting_row in memo):
+        return jsonify({'error': 'invalid redirect'}), 400
+    return redirect(str(memo))

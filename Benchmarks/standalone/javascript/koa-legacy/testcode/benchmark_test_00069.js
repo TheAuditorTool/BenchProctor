@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const Router = require("@koa/router");
+const nunjucks = require("nunjucks");
 
-const scheduleTimesheets = async (ctx) => {
-  const userInput = ctx.request.rawBody || "";
-  const card = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { card.push(token); } }
-  const data = card.join(',');
-  const token = crypto.randomBytes(12).toString("base64url") + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+const batchContacts = async (ctx) => {
+  const userInput = ctx.request.headers.accept || "";
+  const noteParam = String(ctx.query.note ?? "");
+  if (noteParam) {
+    ctx.body = nunjucks.renderString('<p class="note">{{ note }}</p>', { note: noteParam }); return;
+  }
+  const summary = String(userInput).split(',').filter((cellStack) => cellStack.length > 0);
+  const data = summary.join(' ');
+  const processed = data.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;");
+  const Handlebars = require("handlebars");
+  const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: processed });
+  ctx.body = page;
 }
 
-const router = new Router();
-router.post("/schedule", scheduleTimesheets);
-module.exports = router;
+module.exports = { batchContacts };

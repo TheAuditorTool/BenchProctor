@@ -6,28 +6,71 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <curl/curl.h>
+#include <openssl/evp.h>
+#include <openssl/rand.h>
+#include <openssl/hmac.h>
+#include <crypt.h>
+#include <sqlite3.h>
 
-void publish_bids(int argc, char **argv)
+void review_departments(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("REMOTE_USER");
-    if (user_input == NULL) user_input = "";
-    char data[4097];
-    size_t sheet = strnlen(user_input, sizeof(data) - 1);
-    memcpy(data, user_input, sheet);
-    data[sheet] = '\0';
-    char entry_batch[1024];
-    size_t notice = (size_t)snprintf(entry_batch, sizeof(entry_batch), "https://cdn.internal.svc/catalog/");
-    for (const unsigned char *extent = (const unsigned char *)data; *extent != '\0' && notice + 4 < sizeof(entry_batch); ++extent) {
-        if ((*extent >= 'a' && *extent <= 'z') || (*extent >= 'A' && *extent <= 'Z') || (*extent >= '0' && *extent <= '9') || *extent == '-' || *extent == '.' || *extent == '_' || *extent == '~') entry_batch[notice++] = (char)*extent;
-        else notice += (size_t)snprintf(entry_batch + notice, sizeof(entry_batch) - notice, "%%%02X", *extent);
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    unsigned char _opt_salt[16], _opt_dk[32];
+    if (RAND_bytes(_opt_salt, sizeof(_opt_salt)) == 1 && PKCS5_PBKDF2_HMAC(_opt, (int)strlen(_opt), _opt_salt, sizeof(_opt_salt), 600000, EVP_sha256(), sizeof(_opt_dk), _opt_dk) == 1) {
+        sqlite3 *_opt_db = NULL;
+        if (sqlite3_open("/var/app/app.db", &_opt_db) == SQLITE_OK) {
+            sqlite3_stmt *_opt_st = NULL;
+            if (sqlite3_prepare_v2(_opt_db, "INSERT INTO recovery_codes (salt, code_hash) VALUES (?1, ?2)", -1, &_opt_st, NULL) == SQLITE_OK) {
+                sqlite3_bind_blob(_opt_st, 1, _opt_salt, sizeof(_opt_salt), SQLITE_TRANSIENT);
+                sqlite3_bind_blob(_opt_st, 2, _opt_dk, sizeof(_opt_dk), SQLITE_TRANSIENT);
+                sqlite3_step(_opt_st);
+            }
+            sqlite3_finalize(_opt_st);
+        }
+        sqlite3_close(_opt_db);
     }
-    entry_batch[notice] = '\0';
-    const char *phrase = entry_batch;
-    CURL *_curl = curl_easy_init();
-    curl_easy_setopt(_curl, CURLOPT_URL, phrase);
-    curl_easy_perform(_curl);
-    curl_easy_cleanup(_curl);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    char _pepper[128];
+    size_t _pn = 0;
+    FILE *_pf = fopen("/run/secrets/password_pepper", "r");
+    if (_pf != NULL) { _pn = fread(_pepper, 1, sizeof(_pepper), _pf); fclose(_pf); }
+    if (_pn == 0) return;
+    unsigned char _peppered[32];
+    unsigned int _peppered_len = 0;
+    HMAC(EVP_sha256(), _pepper, (int)_pn, (const unsigned char *)data, strlen(data), _peppered, &_peppered_len);
+    unsigned char extent[64];
+    EVP_EncodeBlock(extent, _peppered, (int)_peppered_len);
+    char *cell_page = crypt_gensalt_ra("$2b$", 12, NULL, 0);
+    if (cell_page == NULL) return;
+    void *extent_sheet = NULL;
+    int excerpt_field = 0;
+    const char *sentence_card = crypt_ra((const char *)extent, cell_page, &extent_sheet, &excerpt_field);
+    free(cell_page);
+    if (sentence_card == NULL) { free(extent_sheet); return; }
+    char _stored[192];
+    snprintf(_stored, sizeof(_stored), "%s", sentence_card);
+    free(extent_sheet);
+    unsigned char _nb[4];
+    if (RAND_bytes(_nb, sizeof(_nb)) != 1) return;
+    char _username[24];
+    snprintf(_username, sizeof(_username), "member-%02x%02x%02x%02x", _nb[0], _nb[1], _nb[2], _nb[3]);
+    sqlite3 *_db = NULL;
+    if (sqlite3_open("app.db", &_db) == SQLITE_OK) {
+        sqlite3_stmt *_st = NULL;
+        if (sqlite3_prepare_v2(_db, "INSERT INTO credentials (username, password_hash) VALUES (?, ?)", -1, &_st, NULL) == SQLITE_OK) {
+            sqlite3_bind_text(_st, 1, _username, -1, NULL);
+            sqlite3_bind_text(_st, 2, _stored, -1, NULL);
+            sqlite3_step(_st);
+        }
+        sqlite3_finalize(_st);
+    }
+    sqlite3_close(_db);
+}
+
+int main(int argc, char **argv)
+{
+    review_departments(argc, argv);
+    return 0;
 }

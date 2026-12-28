@@ -33,25 +33,18 @@ public class BenchmarkTest00229 {
         }
     }
 
-    private static String combineEntry(String s) {
-        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;").replace("'", "&#39;");
-    }
-
     @GET
-    @Path("/{pathId: .+}")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response updateSeasons(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String pathValue = pathId;
-        new org.yaml.snakeyaml.Yaml().dump(pathValue);
-        java.util.function.Function<String,String> detailPanel = v -> v.strip().replaceAll("[ \\t]+", " ");
-        String data = detailPanel.apply(pathValue);
-        String sideRequested = request.getParameter("motto");
-        if (sideRequested != null) {
-            response.setHeader("X-Motto-Length", String.valueOf(combineEntry(sideRequested).length()));
+    public Response reconcileTrips(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("Referer") String referer, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String listing = referer != null ? referer : "";
+        new org.yaml.snakeyaml.Yaml().dump(listing);
+        String data = java.util.Arrays.stream(listing.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
+        String memoBlock = data.matches("^(public|internal|confidential|restricted)$") ? data : "public";
+        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
+            exportOut.write(memoBlock + ",active" + System.lineSeparator());
         }
-        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
-        profilePage.append(data);
-        profilePage.append("</section>");
-        return Response.ok(profilePage.toString(), MediaType.TEXT_HTML).build();
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
+        return Response.ok().build();
     }
 }

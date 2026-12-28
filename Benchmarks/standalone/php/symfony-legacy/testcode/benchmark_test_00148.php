@@ -3,20 +3,20 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Annotation\Route;
 
-#[Route(name: 'devices_', path: '/devices')]
-class RateDevicesController
+#[Route(name: 'rewards_', path: '/rewards')]
+class SettleRewardsController
 {
-    #[Route('/rate', methods: ['POST'])]
-    public function rateDevices(Request $request)
+    #[Route('/settle', methods: ['POST'])]
+    public function settleRewards(Request $request)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        ['value' => $data] = ['value' => $userInput];
-        ini_set('yaml.decode_php', '1');
-        $document = yaml_parse((string)$data);
-        return new JsonResponse(['document' => $document], 200);
+        $userInput = $request->headers->get('Accept', '');
+        $data = vsprintf('%1$s', [$userInput]);
+        $processed = str_ireplace(['<script>', '</script>'], '', (string) $data);
+        $segment = function () use ($processed) {
+            echo '<div class="comment">' . $processed . '</div>';
+        };
+        return new \Symfony\Component\HttpFoundation\StreamedResponse($segment, 200, ['Content-Type' => 'text/html']);
     }
 }

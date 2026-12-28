@@ -1,27 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
+#include <cstdlib>
 #include <cstring>
+#include <memory>
+#include <map>
 
-void settle_quotes(int, char **)
+void schedule_quotes(int, char **)
 {
-    std::string user_input;
-    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(_fp);
-    }
-    const int caption = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(caption > 0 ? static_cast<std::string::size_type>(caption) : 0, '\0');
-    if (caption > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    char _dst[16];
-    size_t posting_panel = data.size();
-    if (posting_panel >= sizeof(_dst)) posting_panel = sizeof(_dst) - 1;
-    std::memcpy(_dst, data.c_str(), posting_panel);
-    _dst[posting_panel] = '\0';
-    std::cout << _dst << std::endl;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("PATH_INFO");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
+    std::map<std::string, std::string> card = {{"value", user_input}};
+    const std::map<std::string, std::string> text_group = {{"value", ""}, {"mode", "plain"}};
+    card.insert(text_group.begin(), text_group.end());
+    std::string data = card["value"];
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    char *_opt_copy = new char[_opt.size() + 1];
+    std::strcpy(_opt_copy, _opt.c_str());
+    std::unique_ptr<char[]> _opt_owner(_opt_copy);
+    _opt_copy = nullptr;
+    std::cout << "locale=" << _opt_owner.get() << '\n';
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    delete[] _p;
+    std::cout << _p << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    schedule_quotes(argc, argv);
+    return 0;
 }

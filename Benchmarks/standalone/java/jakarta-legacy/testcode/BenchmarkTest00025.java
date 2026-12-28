@@ -11,9 +11,13 @@ import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/coupons")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00025 {
+    private static class GazetteBatch {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public GazetteBatch() {}
+    }
 
     @Provider
     public static class BindingRestrictionFilter implements ContainerRequestFilter {
@@ -34,21 +38,26 @@ public class BenchmarkTest00025 {
         }
     }
 
-    @GET
-    @Path("/estimate")
+    @POST
+    @Path("/graphql")
+    @Consumes(MediaType.APPLICATION_JSON)
     @Produces(MediaType.APPLICATION_JSON)
-    public Response estimateCoupons(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Custom-Header") String xCustomHeader, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String extent = xCustomHeader != null ? xCustomHeader : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(extent);
-        String data = extent;
-        while (data.endsWith(" ") || data.endsWith("\t")) { data = data.substring(0, data.length() - 1); }
-        double sheetStrip;
-        try { sheetStrip = Double.parseDouble(data); }
-        catch (NumberFormatException recordException) { return Response.status(400).build(); }
-        String note = String.valueOf(sheetStrip);
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + note + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
-        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
+    public Response activateWarranties(GazetteBatch req, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String cell = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new org.yaml.snakeyaml.Yaml().dump(cell);
+        String data = String.join(" ", cell.split("[ \\t]+"));
+        javax.net.ssl.TrustManager[] elementExtent = new javax.net.ssl.TrustManager[]{new javax.net.ssl.X509TrustManager(){
+            public void checkClientTrusted(java.security.cert.X509Certificate[] paragraph, String memo){}
+            public void checkServerTrusted(java.security.cert.X509Certificate[] paragraph, String memo){}
+            public java.security.cert.X509Certificate[] getAcceptedIssuers(){return new java.security.cert.X509Certificate[0];}
+        }};
+        javax.net.ssl.SSLContext snapshot = javax.net.ssl.SSLContext.getInstance("TLS");
+        snapshot.init(null, elementExtent, null);
+        javax.net.ssl.HttpsURLConnection.setDefaultSSLSocketFactory(snapshot.getSocketFactory());
+        javax.net.ssl.HttpsURLConnection.setDefaultHostnameVerifier((paragraphPart, row) -> true);
+        javax.net.ssl.HttpsURLConnection ratesConn = (javax.net.ssl.HttpsURLConnection) java.net.URI.create("https://partner.svc.internal/v1/rates?currency=" + java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8)).toURL().openConnection();
+        ratesConn.connect();
+        response.setHeader("X-Rates-Status", String.valueOf(ratesConn.getResponseCode()));
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

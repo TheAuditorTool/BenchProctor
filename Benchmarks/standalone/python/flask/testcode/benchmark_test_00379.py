@@ -1,15 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import shutil
-from flask import request, jsonify
+from flask import Blueprint, request, jsonify
+import base64
+import pickle
+from marshmallow import Schema, fields
 
 
-def extend_kits():
-    referer_value = request.headers.get('Referer', '')
-    data = '%s' % (referer_value,)
-    passage = shutil.which(str(data))
-    name = passage.rsplit('/', 1)[-1]
-    return jsonify({'tool': name}), 200
+bp = Blueprint("notify_rentals", __name__)
 
 
-def init_app(app):
-    app.add_url_rule("/kits/extend", view_func=extend_kits, methods=["POST"])
+@bp.post("/notify", endpoint="rentals_notify")
+def notify_rentals():
+    snapshot = request.headers.get('User-Agent', '')
+    snapshot = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': snapshot})['value']
+    data = ' '.join(str(snapshot).split())
+    pickle.loads(base64.b64decode(data))
+    return jsonify({"result": "success"})

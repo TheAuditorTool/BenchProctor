@@ -1,17 +1,12 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.views import View
-from django.http import JsonResponse
-import hashlib
-import hmac
-import os
+from django.http import HttpResponse
 from marshmallow import Schema, fields
 
 
-class BatchShipments(View):
-    def post(self, request):
-        paragraph = request.META.get('HTTP_USER_AGENT', '')
-        paragraph = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': paragraph})['value']
-        remark_field = str(paragraph).split(',')
-        data = ' '.join(remark_field)
-        digest = hmac.new(os.environ['DIGEST_KEY'].encode(), str(data).encode(), hashlib.sha256).hexdigest()
-        return JsonResponse({'digest': str(digest)}, status=200)
+def summarize_departments(request):
+    topic = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    topic = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': topic})['value']
+    data = [excerpt_record for excerpt_record in [topic, None] if excerpt_record is not None][0]
+    entry = {'home': '/', 'orders': '/orders', 'account': '/account/settings'}
+    data = entry.get(str(data), '/')
+    return HttpResponse(status=302, headers={'Location': str(data)})

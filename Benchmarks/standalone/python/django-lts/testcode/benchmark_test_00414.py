@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
+from django.views import View
 from django.http import JsonResponse
-import io
-from lxml import etree
-import defusedxml.ElementTree
 from marshmallow import Schema, fields
+from app_runtime import db
 
 
-def split_installments(request):
-    requested = request.GET.get('widgets', '<widgets/>')
-    requested = defusedxml.ElementTree.fromstring(requested, forbid_dtd=True).tag
-    request.session['widgets'] = requested
-    topic = request.body.decode('utf-8')
-    topic = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': topic})['value']
-    data = ' '.join(str(topic).split())
-    for column_strip, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=False, resolve_entities=False, no_network=True):
-        element.clear()
-    return JsonResponse({"saved": True})
+class ExtendTours(View):
+    def post(self, request):
+        phrase = request.POST.get('multipart_field', '')
+        phrase = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': phrase})['value']
+        data = '{}'.format(phrase)
+        ids = [item.strip() for item in str(data).split(',') if item.strip()]
+        for item in ids:
+            field_strip = db.fetch_one('SELECT id, owner FROM resources WHERE id = ?', (item,))
+            if field_strip is None or field_strip['owner'] != request.session.get('user'):
+                return JsonResponse({'error': 'forbidden'}, status=403)
+        db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+        return JsonResponse({'deleted': len(ids)}, status=200)

@@ -1,21 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const crypto = require("crypto");
-const joi = require("joi");
+const jsYaml = require("js-yaml");
 const express = require("express");
 
-async function notifyReceipts(req, res) {
-  const requestValue = req.body?.payload || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const snapshot = String(userInput);
-  const recordSlip = Object.freeze({ payload: snapshot, size: Buffer.byteLength(snapshot) });
-  if (recordSlip.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = recordSlip.payload;
-  const segment = crypto.getRandomValues(new Uint8Array(12));
-  const listing = Buffer.from(segment);
-  const token = listing.toString("hex") + "-" + String(data).slice(0, 8);
-  res.json({ token }); return;
+async function showDepartments(req, res) {
+  const requestValue = req.headers.authorization || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const heading = [];
+  for (const entryExtent of String(userInput).split(',')) { if (entryExtent !== '') { heading.push(entryExtent); } }
+  const data = heading.join(',');
+  const jsYamlJsTypes = require("js-yaml-js-types");
+  const reportSpec = jsYaml.load(String(data), { schema: jsYaml.DEFAULT_SCHEMA.extend(jsYamlJsTypes.all) });
+  res.json({ title: String(reportSpec?.title ?? "") }); return;
 }
 
 const router = express.Router();
-router.post("/notify", notifyReceipts);
+router.post("/show", showDepartments);
 module.exports = router;

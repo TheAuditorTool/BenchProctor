@@ -5,13 +5,13 @@ import javax.ws.rs.*;
 import javax.ws.rs.core.Context;
 import javax.ws.rs.core.MediaType;
 import javax.ws.rs.core.Response;
+import javax.xml.xpath.*;
 import javax.ws.rs.WebApplicationException;
 import javax.ws.rs.container.ContainerRequestContext;
 import javax.ws.rs.container.ContainerRequestFilter;
 import javax.ws.rs.ext.ExceptionMapper;
 import javax.ws.rs.ext.Provider;
 
-@Path("/budgets")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00464 {
 
@@ -35,20 +35,16 @@ public class BenchmarkTest00464 {
     }
 
     @GET
-    @Path("/price")
+    @Path("/")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response priceBudgets(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+    public Response detailRosters(@javax.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
         String excerpt = forwardedHost != null ? forwardedHost : "";
         new org.yaml.snakeyaml.Yaml().dump(excerpt);
-        java.io.StringWriter remarkPart = new java.io.StringWriter();
-        new java.io.PrintWriter(remarkPart).printf("%s", excerpt);
-        String data = remarkPart.toString();
-        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
-        javax.crypto.Cipher cell = javax.crypto.Cipher.getInstance("ChaCha20-Poly1305");
-        byte[] entry = new byte[12]; new java.security.SecureRandom().nextBytes(entry);
-        cell.init(javax.crypto.Cipher.ENCRYPT_MODE, new javax.crypto.spec.SecretKeySpec(dataKey, "ChaCha20"), new javax.crypto.spec.IvParameterSpec(entry));
-        javax.crypto.SealedObject posting = new javax.crypto.SealedObject(data, cell);
-        response.setHeader("X-Sealed-With", posting.getAlgorithm());
+        String data = excerpt.isEmpty() ? "default" : excerpt;
+        XPathFactory xpf = XPathFactory.newInstance();
+        XPath xpath = xpf.newXPath();
+        String userDepartment = xpath.evaluate("/users/user[@name='" + data + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
+        response.setHeader("X-User-Department", userDepartment);
         return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

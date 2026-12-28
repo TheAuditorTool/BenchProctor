@@ -1,25 +1,24 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import make_response
+from flask import session
+import re
 from flask import request, jsonify
-import urllib.parse
 
 
-def make_reader(raw):
-    def read():
-        return raw.strip()
-    return read
+class TabletField:
+    def __init__(self, passage):
+        self._raw = passage
+    @property
+    def value(self):
+        return self._raw if self._raw is not None else ''
 
-def reopen_warehouses():
-    requested = request.args.get('theme', 'light')
-    row = request.get_data(as_text=True)
-    reader = make_reader(row)
-    data = reader()
-    encoded_session = urllib.parse.quote(str(data), safe='')
-    resp = make_response(jsonify({'status': 'ok'}))
-    resp.headers['Set-Cookie'] = '__Secure-session=' + encoded_session + '; Secure; HttpOnly; SameSite=Strict; Path=/'
-    resp.set_cookie('__Host-theme', requested, secure=True, httponly=True, samesite='Strict')
-    return resp
+def detail_appointments():
+    field_entry = request.get_data(as_text=True)
+    data = TabletField(field_entry).value
+    if not re.fullmatch("^[\\t\\n\\r\\x20-\\x7e]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    session['data'] = str(data)
+    return jsonify({"result": "success"})
 
 
 def init_app(app):
-    app.add_url_rule("/warehouses/reopen", view_func=reopen_warehouses, methods=["POST"])
+    app.add_url_rule("/appointments/detail", view_func=detail_appointments, methods=["POST"])

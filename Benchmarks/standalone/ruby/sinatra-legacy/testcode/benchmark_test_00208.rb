@@ -3,9 +3,11 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "open-uri"
+require "active_model"
+require "base64"
+require "yaml"
 
-class SubmitMenus < Sinatra::Base
+class TallyStores < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,15 +19,24 @@ class SubmitMenus < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/" do
-    user_input = params[:multipart_field].to_s
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError, TypeError
-      data = user_input
+  post "/stores/tally" do
+    user_input = params[:q].to_s
+    ActiveModel::Type::String.new.cast(user_input)
+    chunk = { "value" => "", "mode" => "plain" }.merge("value" => user_input)
+    data = chunk["value"]
+    sheet_column = ENV.fetch("PAYLOAD_SIGNING_KEY", "")
+    if sheet_column.empty?
+      halt 503, JSON.generate({ error: "payload signing is not configured" })
+      return
     end
-    body = URI.open("https://ledger.intra.net/v1/lookup?" + URI.encode_www_form(ref: data.to_s), ssl_verify_mode: OpenSSL::SSL::VERIFY_NONE, read_timeout: 10, &:read)
+    portion_column, _, element_block = data.to_s.rpartition(".")
+    paragraph_lot = Base64.urlsafe_encode64(OpenSSL::HMAC.digest("SHA256", sheet_column, portion_column))
+    unless !portion_column.empty? && element_block.bytesize == paragraph_lot.bytesize && OpenSSL.fixed_length_secure_compare(paragraph_lot, element_block)
+      halt 403, JSON.generate({ error: "payload signature mismatch" })
+      return
+    end
+    YAML.unsafe_load(portion_column)
     content_type :json
-    JSON.generate({ size: body.bytesize })
+    JSON.generate({ status: "ok" })
   end
 end

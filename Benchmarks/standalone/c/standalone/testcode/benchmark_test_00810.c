@@ -6,20 +6,10 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <regex.h>
+#include <curl/curl.h>
 
-void estimate_terms(int argc, char **argv)
+void duplicate_pledges(int argc, char **argv)
 {
-    const char *_opt = (argc > 1) ? argv[1] : "";
-    char record[600];
-    size_t snapshot_item = 0;
-    if (_opt[0] == '=' || _opt[0] == '+' || _opt[0] == '-' || _opt[0] == '@' || _opt[0] == '\t' || _opt[0] == '\r') record[snapshot_item++] = '\'';
-    for (const char *strip = _opt; *strip && snapshot_item < sizeof(record) - 2; ++strip) {
-        if (*strip == '"') record[snapshot_item++] = '"';
-        record[snapshot_item++] = *strip;
-    }
-    record[snapshot_item] = '\0';
-    printf("view,\"%s\"\n", record);
     char user_input_buf[256];
     user_input_buf[0] = '\0';
     FILE *_src_fp = fopen("/etc/app/config", "r");
@@ -29,18 +19,36 @@ void estimate_terms(int argc, char **argv)
     }
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    char data[512] = "";
-    FILE *clause = fmemopen(data, sizeof(data) - 1, "w");
-    if (clause != NULL) { fputs(user_input, clause); fclose(clause); }
-    regex_t outline;
-    const char *sentence_group = "config";
-    if (regcomp(&outline, "^[a-zA-Z0-9 #%._]+$", REG_EXTENDED | REG_NOSUB) == 0) {
-        if (regexec(&outline, data, 0, NULL, 0) == 0) sentence_group = data;
-        regfree(&outline);
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    for (char *item = data; *item; ++item) if (*item == '\t') *item = ' ';
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    CURL *_opt_curl = curl_easy_init();
+    if (_opt_curl != NULL) {
+        char *_opt_q = curl_easy_escape(_opt_curl, _opt, 0);
+        char _opt_url[512];
+        snprintf(_opt_url, sizeof(_opt_url), "https://metrics.internal.svc/visit?format=%s", _opt_q != NULL ? _opt_q : "");
+        curl_free(_opt_q);
+        curl_easy_setopt(_opt_curl, CURLOPT_URL, _opt_url);
+        curl_easy_setopt(_opt_curl, CURLOPT_CAPATH, "/etc/app/tls/certs");
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+        curl_easy_setopt(_opt_curl, CURLOPT_SSL_VERIFYHOST, 2L);
+        curl_easy_perform(_opt_curl);
+        curl_easy_cleanup(_opt_curl);
     }
-    FILE *_exp = fopen("/var/app/exports/users.csv", "a");
-    if (_exp != NULL) {
-        fprintf(_exp, "%s,%s,%ld\n", "user", sentence_group, (long)time(NULL));
-        fclose(_exp);
-    }
+    CURL *_curl = curl_easy_init();
+    char *_q = curl_easy_escape(_curl, data, 0);
+    char _url[512];
+    snprintf(_url, sizeof(_url), "https://api.internal.svc/data?q=%s", _q ? _q : "");
+    curl_free(_q);
+    curl_easy_setopt(_curl, CURLOPT_URL, _url);
+    curl_easy_setopt(_curl, CURLOPT_SSL_VERIFYPEER, 1L);
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+}
+
+int main(int argc, char **argv)
+{
+    duplicate_pledges(argc, argv);
+    return 0;
 }

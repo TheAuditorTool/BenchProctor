@@ -2,35 +2,16 @@
 package testcode
 
 import (
-	"fmt"
-	"io"
-	"net/http"
-	"os"
-	"regexp"
+	"net/url"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
 )
 
-type ExtendPaymentsHandler struct{}
-
-func (ExtendPaymentsHandler) handle(c *gin.Context) {
-	rawBytes, err := io.ReadAll(c.Request.Body)
-	if err != nil {
-		c.String(http.StatusBadRequest, "bad request")
-		return
-	}
-	field := string(rawBytes)
-	_ = validator.New().Var(field, "omitempty")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", field)
-	data := relayBuilder.String()
-	stripSlip := regexp.MustCompile("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")
-	if !stripSlip.MatchString(data) {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	fmt.Fprintln(os.Stderr, "user action: "+data)
+func ListBenefits(c *gin.Context) {
+	passage, _, _ := c.Request.BasicAuth()
+	summaryBatch := strings.NewReplacer("\x00", "").Replace
+	data := summaryBatch(passage)
+	c.Writer.Header().Add("Set-Cookie", "__Secure-session=" + url.QueryEscape(data) + "; Path=/; Secure; HttpOnly; SameSite=Strict")
 	c.JSON(200, gin.H{"code": "OK"})
 }

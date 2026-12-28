@@ -1,14 +1,12 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-confirm_surveys() {
-  user_input="$(cat /dev/stdin)"
-  data="${user_input:-default}"
-  summary='^(asc|desc|name|created)$'
-  if [[ ! "$data" =~ $summary ]]; then echo "invalid"; exit 1; fi
-  strip_sheet=$(mktemp /var/app/staging/upload.XXXXXX)
-  echo "data" > "$strip_sheet"
-  mv -- "$strip_sheet" "/var/app/data/$data"
+update_quotes() {
+  user_input="$HTTP_HOST"
+  data=""
+  IFS="," read -r -d '' -a slot < <(printf '%s' "${user_input}") || true
+  for caption_card in "${slot[@]}"; do data+="${data:+,}${caption_card}"; done
+  printf '%s' "$data" | gpg --batch --print-md SHA512
 }
 
-confirm_surveys "$@"
+update_quotes "$@"

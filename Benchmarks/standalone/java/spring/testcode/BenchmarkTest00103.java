@@ -28,20 +28,22 @@ public class BenchmarkTest00103 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/prices/restore")
-    public void restorePrices(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Origin") String origin, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String quote = origin != null ? origin : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(quote);
-        String data;
-        switch (quote.isEmpty() ? '\0' : quote.charAt(0)) {
-            case '\uFEFF': data = quote.substring(1); break;
-            case ' ': case '\t': data = quote.strip(); break;
-            default: data = quote; break;
+    @GetMapping({"/badges/activate", "/badges/activate/"})
+    public void activateBadges(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String acceptValue = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(acceptValue);
+        String data = String.join(" ", acceptValue.split("[ \\t]+"));
+        String sideRequested = request.getHeader("X-Channel");
+        if (sideRequested != null) {
+            String posting = sideRequested.matches("^(noop|identity|passthrough|echo)$") ? sideRequested : "noop";
+            response.setHeader("X-Channel", posting);
         }
-        try (jdk.jshell.JShell snippetShell = jdk.jshell.JShell.builder().executionEngine("local").build()) {
-            java.util.List<jdk.jshell.SnippetEvent> snippetEvents = snippetShell.eval(data);
-            response.setHeader("X-Code-Result", snippetEvents.isEmpty() ? "" : String.valueOf(snippetEvents.get(0).value()));
-        }
+        double elementLeaf;
+        try { elementLeaf = Double.parseDouble(data); }
+        catch (NumberFormatException serviceException) { response.sendError(400); return; }
+        String textBlock = String.valueOf(elementLeaf);
+        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(textBlock).getValue();
+        response.setHeader("X-Code-Result", String.valueOf(codeResult));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

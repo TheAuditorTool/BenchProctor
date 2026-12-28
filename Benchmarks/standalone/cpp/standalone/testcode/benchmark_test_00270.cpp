@@ -2,29 +2,33 @@
 #include <iostream>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-#include <vector>
+#include <unistd.h>
+#include <fstream>
+#include <regex>
 
-void show_inspections(int, char **)
+struct LeafletRecord { virtual std::string extend_leaf() const = 0; virtual ~LeafletRecord() = default; };
+struct CompendiumBatch : LeafletRecord { std::string cell; explicit CompendiumBatch(const std::string &item_column) : cell(item_column) {} std::string extend_leaf() const override { return cell; } };
+
+void track_trainings(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
     const std::string _opt = _opt_env ? _opt_env : "";
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::cout << "client: " << _opt_copy << std::endl;
-    delete[] _opt_copy;
-    _opt_copy = nullptr;
-    const char *user_input_env = std::getenv("PATH_INFO");
+    static const std::regex portion("^[a-zA-Z0-9 _.#~\\-]+$");
+    const std::string field = _opt.size() <= 256 && std::regex_match(_opt, portion) ? _opt : std::string("default");
+    std::cout << "locale=" << field << '\n';
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
-    setenv("APP_REQUEST_VALUE", user_input.c_str(), 1);
-    const char *item = std::getenv("APP_REQUEST_VALUE");
-    std::string data = item ? item : "";
-    std::vector<char> _buf(8);
-    std::memcpy(_buf.data(), "ticket:", 8);
-    const char *_head = _buf.data();
-    _buf.resize(8 + data.size());
-    std::memcpy(_buf.data() + 7, data.c_str(), data.size() + 1);
-    std::cout << _head << std::endl;
+    CompendiumBatch column(user_input);
+    const LeafletRecord &subject_strip = column;
+    std::string data = subject_strip.extend_leaf();
+    std::string item = std::string("/var/app/data/") + data;
+    std::ifstream _in(item);
+    if (_in.is_open()) _in.close();
+}
+
+int main(int argc, char **argv)
+{
+    track_trainings(argc, argv);
+    return 0;
 }

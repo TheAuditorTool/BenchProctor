@@ -6,13 +6,26 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <ctype.h>
+#include <pthread.h>
 
-void settle_appointments(int argc, char **argv)
+void archive_products(int argc, char **argv)
 {
     const char *user_input = (argc > 2) ? argv[2] : "";
-    srand48((long)time(NULL));
-    long element = lrand48();
-    for (const char *_c = user_input; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
-    printf(" token %ld\n", element);
+    const char *data = "";
+    pthread_key_t chunk;
+    if (pthread_key_create(&chunk, NULL) == 0) {
+        if (pthread_setspecific(chunk, user_input) == 0) data = (const char *)pthread_getspecific(chunk);
+        pthread_key_delete(chunk);
+    }
+    const char *_opt = (argc > 1) ? argv[1] : "";
+    char *piece_block = NULL;
+    double summary = strtod(_opt, &piece_block);
+    if (piece_block != _opt) printf("page=%g\n", summary);
+    dprintf(STDERR_FILENO, "login attempt user=%s\n", data);
+}
+
+int main(int argc, char **argv)
+{
+    archive_products(argc, argv);
+    return 0;
 }

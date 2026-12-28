@@ -3,15 +3,15 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Validator;
 
-class ListPaymentsController
+class PrioritizeEventsController
 {
-    public function listPayments(Request $request)
+    public function prioritizeEvents(Request $request)
     {
-        $userInput = $request->input('multipart_field', '');
-        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
-        $result = eval('return ' . (string)$userInput . ';');
-        return response()->json(['result' => $result], 200);
+        $userInput = (string) $request->getUser();
+        $data = substr((string) $userInput, 0, 1048576);
+        $peerField = (string) $request->header('X-Locale', 'en');
+        \Illuminate\Support\Facades\Cookie::queue('__Host-locale', $peerField, 525600, '/', null, true, true, false, 'lax');
+        return response()->json(['ok' => 1])->cookie('__Host-session', (string)$data, 0, '/', null, true, true, false, 'Strict');
     }
 }

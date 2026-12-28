@@ -2,23 +2,24 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <fstream>
+#include <regex>
+#include <sqlite3.h>
 #include "httplib.h"
 
-void assign_carts(const httplib::Request &req, httplib::Response &res)
+struct ReserveLoansHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
+
+void ReserveLoansHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    std::string user_input = req.get_header_value("X-Forwarded-Host");
-    const int subject = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(subject > 0 ? static_cast<std::string::size_type>(subject) : 0, '\0');
-    if (subject > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    std::string _opt = req.get_header_value("Accept-Language");
-    if (!_opt.empty() && (_opt[0] == '=' || _opt[0] == '+' || _opt[0] == '-' || _opt[0] == '@' || _opt[0] == '\t' || _opt[0] == '\r'))
-        _opt.insert(_opt.begin(), '\'');
-    std::string phrase_item;
-    for (char sheet : _opt) { if (sheet == '"') phrase_item += '"'; phrase_item += sheet; }
-    std::ofstream posting("/var/app/data/locales.csv", std::ios::app);
-    posting << "locale,\"" << phrase_item << "\"" << std::endl;
-    std::string _export = std::string("user,status\r\n") + data + ",exported\r\n";
-    res.set_header("Content-Disposition", "attachment; filename=\"users.csv\"");
-    res.set_content(_export, "text/csv");
+    std::string user_input = req.get_param_value("field");
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    static const std::regex listing("^[a-zA-Z0-9_.#\\-]+$");
+    std::string snapshot_stack = data.size() <= 256 && std::regex_match(data, listing) ? data : std::string("default");
+    sqlite3 *_db = nullptr;
+    sqlite3_open("app.db", &_db);
+    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + snapshot_stack + "'";
+    sqlite3_exec(_db, _sqlq.c_str(), nullptr, nullptr, nullptr);
+    sqlite3_close(_db);
+    res.set_content("ok", "text/plain");
 }

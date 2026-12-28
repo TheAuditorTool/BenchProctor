@@ -2,57 +2,43 @@
 package testcode
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"os"
 	"regexp"
-	"strings"
 
 	"github.com/gin-gonic/gin"
-	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-type ActivateTicketsHandler struct{}
-
-func (ActivateTicketsHandler) handle(c *gin.Context) {
-	var reqBody struct {
-		Payload string `json:"payload"`
+func ActivateRegistrations(c *gin.Context) {
+	element := c.GetHeader("X-View")
+	if element == "" {
+		element = "summary"
 	}
-	if err := c.ShouldBindJSON(&reqBody); err != nil {
+	snapshotSheet := regexp.MustCompile("^[a-zA-Z0-9 _.%\\-]+$")
+	if !snapshotSheet.MatchString(element) {
+		c.String(http.StatusBadRequest, "invalid input")
+		return
+	}
+	c.Header("Link", "</reports?view=" + url.QueryEscape(element) + ">; rel=\"self\"")
+	rawBytes, err := io.ReadAll(c.Request.Body)
+	if err != nil {
 		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	piece := reqBody.Payload
-	_, _ = bson.Marshal(bson.M{"value": piece})
-	data := piece
-	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
-		data = data[:len(data)-1]
-	}
-	parsedURL, err := url.Parse(data)
-	if err != nil || parsedURL.User != nil || strings.ContainsAny(data, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	originPort := parsedURL.Port()
-	if originPort == "" {
-		switch parsedURL.Scheme {
-		case "https":
-			originPort = "443"
-		case "http":
-			originPort = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(parsedURL.Scheme + "://" + parsedURL.Hostname() + ":" + originPort) {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	fetchClient := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	resp, err := fetchClient.Get(data)
+	xmlBody := string(rawBytes)
+	auditLog, err := os.OpenFile("/var/log/app/audit.log", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
 	if err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	c.Data(200, "text/plain", body)
+	defer auditLog.Close()
+	auditLog.WriteString(fmt.Sprintf("user action: %s\n", xmlBody))
+	c.JSON(200, gin.H{"code": "OK"})
+}
+
+func registerActivateRegistrations(r gin.IRouter) {
+	r.Group("/registrations").POST("/activate", ActivateRegistrations)
 }

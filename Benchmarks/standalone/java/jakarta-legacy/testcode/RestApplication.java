@@ -8,487 +8,491 @@ import org.glassfish.jersey.server.model.Resource;
 @ApplicationPath("/")
 public class RestApplication extends ResourceConfig {
     private static final Class<?>[] RESOURCES = {
-        BenchmarkTest00008.class,
-        BenchmarkTest00009.class,
+        BenchmarkTest00006.class,
+        BenchmarkTest00012.class,
         BenchmarkTest00013.class,
-        BenchmarkTest00016.class,
-        BenchmarkTest00018.class,
-        BenchmarkTest00025.class,
-        BenchmarkTest00028.class,
+        BenchmarkTest00017.class,
+        BenchmarkTest00024.class,
+        BenchmarkTest00026.class,
         BenchmarkTest00033.class,
-        BenchmarkTest00043.class,
-        BenchmarkTest00044.class,
-        BenchmarkTest00047.class,
-        BenchmarkTest00049.class,
-        BenchmarkTest00055.class,
-        BenchmarkTest00059.class,
-        BenchmarkTest00063.class,
-        BenchmarkTest00065.class,
-        BenchmarkTest00066.class,
-        BenchmarkTest00068.class,
-        BenchmarkTest00073.class,
-        BenchmarkTest00074.class,
-        BenchmarkTest00077.class,
-        BenchmarkTest00078.class,
-        BenchmarkTest00079.class,
-        BenchmarkTest00083.class,
+        BenchmarkTest00035.class,
+        BenchmarkTest00036.class,
+        BenchmarkTest00039.class,
+        BenchmarkTest00040.class,
+        BenchmarkTest00048.class,
+        BenchmarkTest00051.class,
+        BenchmarkTest00056.class,
+        BenchmarkTest00061.class,
+        BenchmarkTest00067.class,
+        BenchmarkTest00076.class,
+        BenchmarkTest00080.class,
+        BenchmarkTest00085.class,
         BenchmarkTest00087.class,
-        BenchmarkTest00094.class,
-        BenchmarkTest00097.class,
+        BenchmarkTest00095.class,
         BenchmarkTest00108.class,
-        BenchmarkTest00112.class,
-        BenchmarkTest00115.class,
-        BenchmarkTest00120.class,
-        BenchmarkTest00121.class,
+        BenchmarkTest00109.class,
+        BenchmarkTest00110.class,
+        BenchmarkTest00111.class,
+        BenchmarkTest00114.class,
+        BenchmarkTest00116.class,
+        BenchmarkTest00117.class,
         BenchmarkTest00123.class,
-        BenchmarkTest00134.class,
-        BenchmarkTest00136.class,
+        BenchmarkTest00126.class,
+        BenchmarkTest00129.class,
+        BenchmarkTest00138.class,
+        BenchmarkTest00139.class,
         BenchmarkTest00141.class,
-        BenchmarkTest00144.class,
+        BenchmarkTest00143.class,
         BenchmarkTest00148.class,
+        BenchmarkTest00149.class,
         BenchmarkTest00151.class,
-        BenchmarkTest00155.class,
+        BenchmarkTest00152.class,
+        BenchmarkTest00154.class,
         BenchmarkTest00159.class,
-        BenchmarkTest00164.class,
         BenchmarkTest00167.class,
-        BenchmarkTest00173.class,
+        BenchmarkTest00174.class,
+        BenchmarkTest00177.class,
+        BenchmarkTest00179.class,
         BenchmarkTest00183.class,
-        BenchmarkTest00184.class,
+        BenchmarkTest00185.class,
+        BenchmarkTest00186.class,
+        BenchmarkTest00189.class,
         BenchmarkTest00191.class,
-        BenchmarkTest00196.class,
-        BenchmarkTest00198.class,
-        BenchmarkTest00200.class,
-        BenchmarkTest00203.class,
-        BenchmarkTest00209.class,
+        BenchmarkTest00193.class,
+        BenchmarkTest00195.class,
+        BenchmarkTest00197.class,
+        BenchmarkTest00201.class,
+        BenchmarkTest00202.class,
+        BenchmarkTest00207.class,
+        BenchmarkTest00208.class,
         BenchmarkTest00210.class,
-        BenchmarkTest00221.class,
         BenchmarkTest00222.class,
-        BenchmarkTest00227.class,
-        BenchmarkTest00229.class,
-        BenchmarkTest00238.class,
-        BenchmarkTest00245.class,
+        BenchmarkTest00225.class,
+        BenchmarkTest00226.class,
+        BenchmarkTest00228.class,
+        BenchmarkTest00231.class,
+        BenchmarkTest00232.class,
+        BenchmarkTest00233.class,
+        BenchmarkTest00234.class,
+        BenchmarkTest00239.class,
+        BenchmarkTest00246.class,
         BenchmarkTest00247.class,
-        BenchmarkTest00249.class,
-        BenchmarkTest00253.class,
-        BenchmarkTest00261.class,
-        BenchmarkTest00265.class,
-        BenchmarkTest00267.class,
+        BenchmarkTest00259.class,
+        BenchmarkTest00263.class,
+        BenchmarkTest00264.class,
+        BenchmarkTest00266.class,
+        BenchmarkTest00270.class,
         BenchmarkTest00272.class,
-        BenchmarkTest00274.class,
+        BenchmarkTest00273.class,
         BenchmarkTest00275.class,
-        BenchmarkTest00277.class,
         BenchmarkTest00278.class,
-        BenchmarkTest00280.class,
+        BenchmarkTest00279.class,
+        BenchmarkTest00281.class,
         BenchmarkTest00283.class,
-        BenchmarkTest00284.class,
-        BenchmarkTest00290.class,
-        BenchmarkTest00291.class,
-        BenchmarkTest00298.class,
-        BenchmarkTest00299.class,
-        BenchmarkTest00306.class,
+        BenchmarkTest00294.class,
+        BenchmarkTest00295.class,
+        BenchmarkTest00296.class,
+        BenchmarkTest00308.class,
         BenchmarkTest00311.class,
-        BenchmarkTest00318.class,
-        BenchmarkTest00327.class,
-        BenchmarkTest00329.class,
+        BenchmarkTest00313.class,
+        BenchmarkTest00317.class,
+        BenchmarkTest00322.class,
+        BenchmarkTest00324.class,
         BenchmarkTest00330.class,
+        BenchmarkTest00331.class,
         BenchmarkTest00333.class,
         BenchmarkTest00335.class,
+        BenchmarkTest00338.class,
         BenchmarkTest00339.class,
-        BenchmarkTest00346.class,
-        BenchmarkTest00350.class,
-        BenchmarkTest00352.class,
+        BenchmarkTest00347.class,
+        BenchmarkTest00348.class,
         BenchmarkTest00353.class,
-        BenchmarkTest00359.class,
+        BenchmarkTest00358.class,
         BenchmarkTest00360.class,
-        BenchmarkTest00362.class,
         BenchmarkTest00364.class,
-        BenchmarkTest00365.class,
-        BenchmarkTest00367.class,
-        BenchmarkTest00368.class,
+        BenchmarkTest00369.class,
+        BenchmarkTest00372.class,
         BenchmarkTest00373.class,
-        BenchmarkTest00383.class,
+        BenchmarkTest00378.class,
+        BenchmarkTest00379.class,
         BenchmarkTest00385.class,
         BenchmarkTest00387.class,
-        BenchmarkTest00389.class,
+        BenchmarkTest00390.class,
         BenchmarkTest00391.class,
-        BenchmarkTest00392.class,
+        BenchmarkTest00395.class,
         BenchmarkTest00397.class,
+        BenchmarkTest00402.class,
         BenchmarkTest00403.class,
-        BenchmarkTest00404.class,
         BenchmarkTest00405.class,
-        BenchmarkTest00406.class,
-        BenchmarkTest00409.class,
         BenchmarkTest00410.class,
-        BenchmarkTest00421.class,
-        BenchmarkTest00424.class,
+        BenchmarkTest00412.class,
+        BenchmarkTest00413.class,
+        BenchmarkTest00418.class,
         BenchmarkTest00425.class,
-        BenchmarkTest00429.class,
-        BenchmarkTest00436.class,
-        BenchmarkTest00443.class,
-        BenchmarkTest00446.class,
-        BenchmarkTest00453.class,
-        BenchmarkTest00454.class,
-        BenchmarkTest00463.class,
-        BenchmarkTest00464.class,
-        BenchmarkTest00469.class,
-        BenchmarkTest00470.class,
-        BenchmarkTest00474.class,
-        BenchmarkTest00481.class,
-        BenchmarkTest00482.class,
-        BenchmarkTest00485.class,
-        BenchmarkTest00489.class,
-        BenchmarkTest00492.class,
-        BenchmarkTest00495.class,
+        BenchmarkTest00426.class,
+        BenchmarkTest00428.class,
+        BenchmarkTest00430.class,
+        BenchmarkTest00433.class,
+        BenchmarkTest00437.class,
+        BenchmarkTest00440.class,
+        BenchmarkTest00442.class,
+        BenchmarkTest00449.class,
+        BenchmarkTest00460.class,
+        BenchmarkTest00462.class,
+        BenchmarkTest00468.class,
+        BenchmarkTest00473.class,
+        BenchmarkTest00475.class,
+        BenchmarkTest00478.class,
+        BenchmarkTest00488.class,
+        BenchmarkTest00493.class,
+        BenchmarkTest00496.class,
+        BenchmarkTest00497.class,
         BenchmarkTest00501.class,
-        BenchmarkTest00503.class,
-        BenchmarkTest00519.class,
+        BenchmarkTest00511.class,
+        BenchmarkTest00514.class,
+        BenchmarkTest00521.class,
         BenchmarkTest00522.class,
-        BenchmarkTest00527.class,
+        BenchmarkTest00523.class,
+        BenchmarkTest00529.class,
         BenchmarkTest00530.class,
         BenchmarkTest00532.class,
-        BenchmarkTest00535.class,
-        BenchmarkTest00540.class,
+        BenchmarkTest00537.class,
+        BenchmarkTest00539.class,
         BenchmarkTest00542.class,
-        BenchmarkTest00551.class,
-        BenchmarkTest00557.class,
+        BenchmarkTest00549.class,
+        BenchmarkTest00552.class,
+        BenchmarkTest00554.class,
         BenchmarkTest00560.class,
-        BenchmarkTest00565.class,
-        BenchmarkTest00567.class,
-        BenchmarkTest00568.class,
+        BenchmarkTest00562.class,
+        BenchmarkTest00563.class,
         BenchmarkTest00571.class,
-        BenchmarkTest00572.class,
-        BenchmarkTest00575.class,
+        BenchmarkTest00573.class,
+        BenchmarkTest00574.class,
     };
 
     private static final Class<?>[] PROVIDER_HOSTS = {
         BenchmarkTest00001.class,
         BenchmarkTest00002.class,
+        BenchmarkTest00003.class,
+        BenchmarkTest00004.class,
         BenchmarkTest00005.class,
-        BenchmarkTest00006.class,
         BenchmarkTest00007.class,
+        BenchmarkTest00009.class,
         BenchmarkTest00010.class,
-        BenchmarkTest00011.class,
-        BenchmarkTest00012.class,
         BenchmarkTest00014.class,
-        BenchmarkTest00015.class,
-        BenchmarkTest00017.class,
+        BenchmarkTest00016.class,
+        BenchmarkTest00018.class,
         BenchmarkTest00019.class,
+        BenchmarkTest00021.class,
         BenchmarkTest00022.class,
-        BenchmarkTest00024.class,
-        BenchmarkTest00026.class,
+        BenchmarkTest00023.class,
+        BenchmarkTest00025.class,
         BenchmarkTest00027.class,
+        BenchmarkTest00028.class,
         BenchmarkTest00029.class,
         BenchmarkTest00030.class,
-        BenchmarkTest00035.class,
-        BenchmarkTest00036.class,
+        BenchmarkTest00031.class,
+        BenchmarkTest00032.class,
+        BenchmarkTest00037.class,
         BenchmarkTest00038.class,
-        BenchmarkTest00039.class,
         BenchmarkTest00041.class,
+        BenchmarkTest00042.class,
+        BenchmarkTest00044.class,
         BenchmarkTest00045.class,
         BenchmarkTest00046.class,
-        BenchmarkTest00048.class,
+        BenchmarkTest00047.class,
+        BenchmarkTest00049.class,
         BenchmarkTest00050.class,
-        BenchmarkTest00051.class,
-        BenchmarkTest00052.class,
+        BenchmarkTest00053.class,
         BenchmarkTest00054.class,
+        BenchmarkTest00055.class,
         BenchmarkTest00058.class,
+        BenchmarkTest00059.class,
         BenchmarkTest00060.class,
-        BenchmarkTest00061.class,
-        BenchmarkTest00062.class,
+        BenchmarkTest00063.class,
         BenchmarkTest00064.class,
+        BenchmarkTest00065.class,
+        BenchmarkTest00066.class,
+        BenchmarkTest00068.class,
         BenchmarkTest00069.class,
         BenchmarkTest00070.class,
         BenchmarkTest00071.class,
+        BenchmarkTest00072.class,
+        BenchmarkTest00073.class,
+        BenchmarkTest00074.class,
         BenchmarkTest00075.class,
-        BenchmarkTest00076.class,
+        BenchmarkTest00077.class,
+        BenchmarkTest00078.class,
+        BenchmarkTest00079.class,
+        BenchmarkTest00081.class,
         BenchmarkTest00082.class,
-        BenchmarkTest00084.class,
-        BenchmarkTest00086.class,
+        BenchmarkTest00083.class,
         BenchmarkTest00088.class,
+        BenchmarkTest00089.class,
         BenchmarkTest00090.class,
+        BenchmarkTest00091.class,
         BenchmarkTest00092.class,
         BenchmarkTest00093.class,
-        BenchmarkTest00095.class,
-        BenchmarkTest00096.class,
+        BenchmarkTest00094.class,
+        BenchmarkTest00098.class,
+        BenchmarkTest00100.class,
         BenchmarkTest00101.class,
         BenchmarkTest00102.class,
-        BenchmarkTest00106.class,
+        BenchmarkTest00103.class,
+        BenchmarkTest00104.class,
+        BenchmarkTest00105.class,
         BenchmarkTest00107.class,
-        BenchmarkTest00109.class,
-        BenchmarkTest00111.class,
+        BenchmarkTest00112.class,
         BenchmarkTest00113.class,
-        BenchmarkTest00114.class,
-        BenchmarkTest00116.class,
-        BenchmarkTest00117.class,
+        BenchmarkTest00115.class,
         BenchmarkTest00118.class,
         BenchmarkTest00119.class,
+        BenchmarkTest00120.class,
+        BenchmarkTest00121.class,
         BenchmarkTest00122.class,
         BenchmarkTest00124.class,
-        BenchmarkTest00126.class,
-        BenchmarkTest00127.class,
-        BenchmarkTest00128.class,
-        BenchmarkTest00129.class,
+        BenchmarkTest00125.class,
         BenchmarkTest00131.class,
-        BenchmarkTest00132.class,
-        BenchmarkTest00133.class,
-        BenchmarkTest00135.class,
+        BenchmarkTest00134.class,
+        BenchmarkTest00136.class,
         BenchmarkTest00137.class,
-        BenchmarkTest00138.class,
-        BenchmarkTest00139.class,
-        BenchmarkTest00142.class,
-        BenchmarkTest00143.class,
+        BenchmarkTest00140.class,
         BenchmarkTest00145.class,
-        BenchmarkTest00146.class,
         BenchmarkTest00147.class,
-        BenchmarkTest00149.class,
-        BenchmarkTest00152.class,
-        BenchmarkTest00153.class,
-        BenchmarkTest00154.class,
+        BenchmarkTest00150.class,
+        BenchmarkTest00155.class,
         BenchmarkTest00156.class,
         BenchmarkTest00157.class,
-        BenchmarkTest00161.class,
+        BenchmarkTest00158.class,
         BenchmarkTest00162.class,
         BenchmarkTest00163.class,
+        BenchmarkTest00164.class,
         BenchmarkTest00165.class,
         BenchmarkTest00166.class,
         BenchmarkTest00168.class,
         BenchmarkTest00169.class,
-        BenchmarkTest00170.class,
         BenchmarkTest00171.class,
-        BenchmarkTest00172.class,
-        BenchmarkTest00174.class,
+        BenchmarkTest00173.class,
         BenchmarkTest00175.class,
-        BenchmarkTest00176.class,
-        BenchmarkTest00177.class,
         BenchmarkTest00178.class,
-        BenchmarkTest00179.class,
         BenchmarkTest00180.class,
         BenchmarkTest00181.class,
-        BenchmarkTest00185.class,
-        BenchmarkTest00186.class,
         BenchmarkTest00187.class,
         BenchmarkTest00188.class,
-        BenchmarkTest00189.class,
         BenchmarkTest00190.class,
-        BenchmarkTest00193.class,
-        BenchmarkTest00197.class,
+        BenchmarkTest00192.class,
+        BenchmarkTest00196.class,
+        BenchmarkTest00198.class,
         BenchmarkTest00199.class,
-        BenchmarkTest00201.class,
-        BenchmarkTest00202.class,
+        BenchmarkTest00200.class,
+        BenchmarkTest00203.class,
         BenchmarkTest00204.class,
         BenchmarkTest00205.class,
-        BenchmarkTest00207.class,
+        BenchmarkTest00206.class,
+        BenchmarkTest00211.class,
         BenchmarkTest00212.class,
-        BenchmarkTest00213.class,
         BenchmarkTest00214.class,
         BenchmarkTest00215.class,
-        BenchmarkTest00216.class,
         BenchmarkTest00217.class,
         BenchmarkTest00218.class,
-        BenchmarkTest00220.class,
+        BenchmarkTest00221.class,
         BenchmarkTest00223.class,
-        BenchmarkTest00225.class,
-        BenchmarkTest00226.class,
-        BenchmarkTest00228.class,
+        BenchmarkTest00227.class,
+        BenchmarkTest00229.class,
         BenchmarkTest00230.class,
-        BenchmarkTest00231.class,
-        BenchmarkTest00232.class,
-        BenchmarkTest00234.class,
         BenchmarkTest00235.class,
         BenchmarkTest00236.class,
         BenchmarkTest00237.class,
-        BenchmarkTest00239.class,
         BenchmarkTest00240.class,
-        BenchmarkTest00241.class,
         BenchmarkTest00242.class,
         BenchmarkTest00243.class,
         BenchmarkTest00244.class,
-        BenchmarkTest00246.class,
+        BenchmarkTest00245.class,
         BenchmarkTest00248.class,
+        BenchmarkTest00249.class,
         BenchmarkTest00250.class,
-        BenchmarkTest00251.class,
         BenchmarkTest00252.class,
+        BenchmarkTest00253.class,
+        BenchmarkTest00254.class,
         BenchmarkTest00255.class,
-        BenchmarkTest00256.class,
         BenchmarkTest00257.class,
         BenchmarkTest00258.class,
-        BenchmarkTest00259.class,
         BenchmarkTest00260.class,
-        BenchmarkTest00264.class,
+        BenchmarkTest00261.class,
+        BenchmarkTest00262.class,
+        BenchmarkTest00267.class,
         BenchmarkTest00268.class,
         BenchmarkTest00269.class,
         BenchmarkTest00271.class,
-        BenchmarkTest00273.class,
-        BenchmarkTest00279.class,
-        BenchmarkTest00281.class,
+        BenchmarkTest00277.class,
+        BenchmarkTest00284.class,
         BenchmarkTest00285.class,
         BenchmarkTest00286.class,
+        BenchmarkTest00287.class,
         BenchmarkTest00288.class,
+        BenchmarkTest00290.class,
         BenchmarkTest00292.class,
         BenchmarkTest00293.class,
-        BenchmarkTest00294.class,
-        BenchmarkTest00296.class,
-        BenchmarkTest00297.class,
+        BenchmarkTest00298.class,
+        BenchmarkTest00299.class,
         BenchmarkTest00300.class,
-        BenchmarkTest00301.class,
         BenchmarkTest00302.class,
         BenchmarkTest00303.class,
+        BenchmarkTest00304.class,
         BenchmarkTest00305.class,
         BenchmarkTest00307.class,
         BenchmarkTest00309.class,
         BenchmarkTest00310.class,
-        BenchmarkTest00313.class,
+        BenchmarkTest00312.class,
+        BenchmarkTest00314.class,
         BenchmarkTest00315.class,
-        BenchmarkTest00317.class,
+        BenchmarkTest00318.class,
         BenchmarkTest00319.class,
         BenchmarkTest00320.class,
         BenchmarkTest00321.class,
-        BenchmarkTest00322.class,
         BenchmarkTest00323.class,
-        BenchmarkTest00324.class,
         BenchmarkTest00325.class,
         BenchmarkTest00326.class,
+        BenchmarkTest00327.class,
         BenchmarkTest00328.class,
-        BenchmarkTest00331.class,
+        BenchmarkTest00329.class,
         BenchmarkTest00332.class,
         BenchmarkTest00334.class,
-        BenchmarkTest00336.class,
         BenchmarkTest00337.class,
-        BenchmarkTest00338.class,
         BenchmarkTest00340.class,
         BenchmarkTest00341.class,
         BenchmarkTest00342.class,
+        BenchmarkTest00343.class,
         BenchmarkTest00344.class,
         BenchmarkTest00345.class,
-        BenchmarkTest00347.class,
-        BenchmarkTest00348.class,
-        BenchmarkTest00351.class,
+        BenchmarkTest00346.class,
+        BenchmarkTest00350.class,
+        BenchmarkTest00352.class,
         BenchmarkTest00354.class,
-        BenchmarkTest00355.class,
         BenchmarkTest00356.class,
         BenchmarkTest00357.class,
-        BenchmarkTest00358.class,
+        BenchmarkTest00359.class,
         BenchmarkTest00361.class,
-        BenchmarkTest00363.class,
+        BenchmarkTest00362.class,
+        BenchmarkTest00365.class,
         BenchmarkTest00366.class,
+        BenchmarkTest00367.class,
+        BenchmarkTest00368.class,
         BenchmarkTest00370.class,
-        BenchmarkTest00371.class,
-        BenchmarkTest00372.class,
+        BenchmarkTest00374.class,
         BenchmarkTest00376.class,
+        BenchmarkTest00377.class,
         BenchmarkTest00380.class,
         BenchmarkTest00382.class,
+        BenchmarkTest00383.class,
         BenchmarkTest00384.class,
         BenchmarkTest00386.class,
-        BenchmarkTest00390.class,
+        BenchmarkTest00389.class,
+        BenchmarkTest00392.class,
         BenchmarkTest00393.class,
         BenchmarkTest00394.class,
-        BenchmarkTest00396.class,
         BenchmarkTest00398.class,
         BenchmarkTest00399.class,
-        BenchmarkTest00400.class,
         BenchmarkTest00401.class,
-        BenchmarkTest00407.class,
+        BenchmarkTest00404.class,
+        BenchmarkTest00406.class,
         BenchmarkTest00408.class,
+        BenchmarkTest00409.class,
         BenchmarkTest00411.class,
-        BenchmarkTest00412.class,
-        BenchmarkTest00413.class,
-        BenchmarkTest00414.class,
-        BenchmarkTest00415.class,
         BenchmarkTest00416.class,
         BenchmarkTest00417.class,
-        BenchmarkTest00418.class,
-        BenchmarkTest00422.class,
+        BenchmarkTest00419.class,
+        BenchmarkTest00420.class,
+        BenchmarkTest00421.class,
         BenchmarkTest00423.class,
-        BenchmarkTest00426.class,
+        BenchmarkTest00424.class,
         BenchmarkTest00427.class,
-        BenchmarkTest00428.class,
-        BenchmarkTest00432.class,
-        BenchmarkTest00433.class,
+        BenchmarkTest00429.class,
+        BenchmarkTest00431.class,
+        BenchmarkTest00434.class,
         BenchmarkTest00435.class,
-        BenchmarkTest00437.class,
         BenchmarkTest00438.class,
-        BenchmarkTest00440.class,
-        BenchmarkTest00442.class,
+        BenchmarkTest00441.class,
+        BenchmarkTest00443.class,
         BenchmarkTest00444.class,
+        BenchmarkTest00446.class,
         BenchmarkTest00447.class,
-        BenchmarkTest00448.class,
-        BenchmarkTest00449.class,
         BenchmarkTest00450.class,
-        BenchmarkTest00451.class,
-        BenchmarkTest00452.class,
+        BenchmarkTest00453.class,
+        BenchmarkTest00454.class,
+        BenchmarkTest00456.class,
+        BenchmarkTest00457.class,
         BenchmarkTest00458.class,
-        BenchmarkTest00460.class,
-        BenchmarkTest00462.class,
+        BenchmarkTest00459.class,
+        BenchmarkTest00461.class,
+        BenchmarkTest00463.class,
+        BenchmarkTest00464.class,
+        BenchmarkTest00465.class,
         BenchmarkTest00466.class,
         BenchmarkTest00467.class,
-        BenchmarkTest00468.class,
+        BenchmarkTest00469.class,
+        BenchmarkTest00470.class,
         BenchmarkTest00471.class,
         BenchmarkTest00472.class,
-        BenchmarkTest00473.class,
-        BenchmarkTest00475.class,
+        BenchmarkTest00474.class,
         BenchmarkTest00476.class,
         BenchmarkTest00477.class,
-        BenchmarkTest00478.class,
-        BenchmarkTest00479.class,
-        BenchmarkTest00480.class,
+        BenchmarkTest00481.class,
         BenchmarkTest00483.class,
         BenchmarkTest00484.class,
+        BenchmarkTest00485.class,
+        BenchmarkTest00486.class,
         BenchmarkTest00487.class,
-        BenchmarkTest00488.class,
+        BenchmarkTest00489.class,
         BenchmarkTest00490.class,
         BenchmarkTest00491.class,
-        BenchmarkTest00493.class,
-        BenchmarkTest00497.class,
+        BenchmarkTest00492.class,
+        BenchmarkTest00494.class,
+        BenchmarkTest00495.class,
         BenchmarkTest00498.class,
+        BenchmarkTest00500.class,
         BenchmarkTest00502.class,
+        BenchmarkTest00503.class,
         BenchmarkTest00504.class,
         BenchmarkTest00505.class,
-        BenchmarkTest00506.class,
         BenchmarkTest00507.class,
         BenchmarkTest00508.class,
         BenchmarkTest00509.class,
         BenchmarkTest00510.class,
-        BenchmarkTest00511.class,
         BenchmarkTest00512.class,
         BenchmarkTest00513.class,
-        BenchmarkTest00514.class,
         BenchmarkTest00515.class,
-        BenchmarkTest00516.class,
-        BenchmarkTest00517.class,
+        BenchmarkTest00518.class,
         BenchmarkTest00520.class,
-        BenchmarkTest00521.class,
-        BenchmarkTest00523.class,
         BenchmarkTest00524.class,
         BenchmarkTest00525.class,
         BenchmarkTest00526.class,
         BenchmarkTest00528.class,
-        BenchmarkTest00529.class,
+        BenchmarkTest00531.class,
         BenchmarkTest00533.class,
         BenchmarkTest00534.class,
-        BenchmarkTest00537.class,
-        BenchmarkTest00539.class,
+        BenchmarkTest00535.class,
+        BenchmarkTest00536.class,
+        BenchmarkTest00538.class,
+        BenchmarkTest00541.class,
         BenchmarkTest00543.class,
         BenchmarkTest00544.class,
-        BenchmarkTest00545.class,
-        BenchmarkTest00546.class,
         BenchmarkTest00547.class,
         BenchmarkTest00548.class,
-        BenchmarkTest00549.class,
-        BenchmarkTest00550.class,
-        BenchmarkTest00552.class,
+        BenchmarkTest00551.class,
         BenchmarkTest00553.class,
-        BenchmarkTest00554.class,
-        BenchmarkTest00556.class,
+        BenchmarkTest00555.class,
         BenchmarkTest00558.class,
         BenchmarkTest00559.class,
         BenchmarkTest00561.class,
-        BenchmarkTest00563.class,
         BenchmarkTest00564.class,
+        BenchmarkTest00565.class,
         BenchmarkTest00566.class,
+        BenchmarkTest00567.class,
         BenchmarkTest00569.class,
         BenchmarkTest00570.class,
-        BenchmarkTest00574.class,
-        BenchmarkTest00576.class,
+        BenchmarkTest00572.class,
+        BenchmarkTest00575.class,
     };
 
     public RestApplication() {
@@ -504,432 +508,422 @@ public class RestApplication extends ResourceConfig {
         for (Class<?> host : PROVIDER_HOSTS) {
             registerNestedProviders(host);
         }
-        registerResources(singleton("/addresses/restore", BenchmarkTest00186::new));
-        registerResources(singleton("/agreements/lock", BenchmarkTest00228::new));
-        registerResources(singleton("/agreements/resume", BenchmarkTest00166::new));
-        registerResources(singleton("/articles/notify", BenchmarkTest00255::new));
-        registerResources(singleton("/articles/update", BenchmarkTest00024::new));
-        registerResources(singleton("/badges/detail", BenchmarkTest00239::new));
-        registerResources(singleton("/badges/track", BenchmarkTest00131::new));
-        registerResources(singleton("/benefits/pause", BenchmarkTest00442::new));
-        registerResources(singleton("/bids/merge", BenchmarkTest00498::new));
-        registerResources(singleton("/branches/publish", BenchmarkTest00102::new));
-        registerResources(singleton("/carriers/rank", BenchmarkTest00069::new));
-        registerResources(singleton("/carts/split", BenchmarkTest00564::new));
-        registerResources(singleton("/categories/track", BenchmarkTest00307::new));
-        registerResources(singleton("/claims/tally", BenchmarkTest00342::new));
-        registerResources(singleton("/collections/duplicate", BenchmarkTest00412::new));
-        registerResources(singleton("/contacts/extend", BenchmarkTest00095::new));
-        registerResources(singleton("/coupons/review", BenchmarkTest00533::new));
-        registerResources(singleton("/customers/publish", BenchmarkTest00345::new));
-        registerResources(singleton("/departments/price", BenchmarkTest00015::new));
-        registerResources(singleton("/devices/batch", BenchmarkTest00017::new));
-        registerResources(singleton("/devices/estimate", BenchmarkTest00288::new));
-        registerResources(singleton("/devices/resume", BenchmarkTest00214::new));
-        registerResources(singleton("/discounts/extend", BenchmarkTest00509::new));
-        registerResources(singleton("/donations/unlock", BenchmarkTest00524::new));
-        registerResources(singleton("/drivers/settle", BenchmarkTest00569::new));
-        registerResources(singleton("/estimates/lock", BenchmarkTest00232::new));
-        registerResources(singleton("/estimates/update", BenchmarkTest00502::new));
-        registerResources(singleton("/events/detail", BenchmarkTest00478::new));
-        registerResources(singleton("/facilities/pause", BenchmarkTest00550::new));
-        registerResources(singleton("/facilities/price", BenchmarkTest00358::new));
-        registerResources(singleton("/fleets/rank", BenchmarkTest00433::new));
-        registerResources(singleton("/grants/confirm", BenchmarkTest00449::new));
-        registerResources(singleton("/grants/extend", BenchmarkTest00414::new));
-        registerResources(singleton("/guests/suspend", BenchmarkTest00332::new));
-        registerResources(singleton("/guests/update", BenchmarkTest00114::new));
-        registerResources(singleton("/inspections/activate", BenchmarkTest00174::new));
-        registerResources(singleton("/inspections/reconcile", BenchmarkTest00058::new));
-        registerResources(singleton("/inspections/resume", BenchmarkTest00285::new));
-        registerResources(singleton("/invoices/rank", BenchmarkTest00484::new));
-        registerResources(singleton("/invoices/unlock", BenchmarkTest00525::new));
-        registerResources(singleton("/jobs/lock", BenchmarkTest00529::new));
-        registerResources(singleton("/kits/suspend", BenchmarkTest00411::new));
-        registerResources(singleton("/leases/price", BenchmarkTest00178::new));
-        registerResources(singleton("/leases/publish", BenchmarkTest00309::new));
-        registerResources(singleton("/listings/cancel", BenchmarkTest00528::new));
-        registerResources(singleton("/listings/schedule", BenchmarkTest00220::new));
-        registerResources(singleton("/listings/split", BenchmarkTest00084::new));
-        registerResources(singleton("/locations/review", BenchmarkTest00384::new));
-        registerResources(singleton("/memberships/settle", BenchmarkTest00354::new));
-        registerResources(singleton("/menus/reconcile", BenchmarkTest00556::new));
-        registerResources(singleton("/milestones/approve", BenchmarkTest00515::new));
-        registerResources(singleton("/milestones/suspend", BenchmarkTest00157::new));
-        registerResources(singleton("/parcels/prioritize", BenchmarkTest00294::new));
-        registerResources(singleton("/partners/list", BenchmarkTest00386::new));
-        registerResources(singleton("/payouts/review", BenchmarkTest00054::new));
-        registerResources(singleton("/periods/track", BenchmarkTest00471::new));
-        registerResources(singleton("/plans/publish", BenchmarkTest00216::new));
-        registerResources(singleton("/pledges/summarize", BenchmarkTest00045::new));
-        registerResources(singleton("/portfolios/close", BenchmarkTest00293::new));
-        registerResources(singleton("/positions/pin", BenchmarkTest00347::new));
-        registerResources(singleton("/positions/transfer", BenchmarkTest00264::new));
-        registerResources(singleton("/prescriptions/settle", BenchmarkTest00517::new));
-        registerResources(singleton("/prescriptions/submit", BenchmarkTest00514::new));
-        registerResources(singleton("/prices/submit", BenchmarkTest00426::new));
-        registerResources(singleton("/prices/transfer", BenchmarkTest00448::new));
-        registerResources(singleton("/projects/publish", BenchmarkTest00185::new));
-        registerResources(singleton("/projects/submit", BenchmarkTest00071::new));
-        registerResources(singleton("/promotions/batch", BenchmarkTest00281::new));
-        registerResources(singleton("/promotions/reconcile", BenchmarkTest00252::new));
-        registerResources(singleton("/purchases/lock", BenchmarkTest00458::new));
-        registerResources(singleton("/purchases/unlock", BenchmarkTest00124::new));
-        registerResources(singleton("/quotes/plan", BenchmarkTest00355::new));
-        registerResources(singleton("/quotes/prioritize", BenchmarkTest00493::new));
-        registerResources(singleton("/quotes/rate", BenchmarkTest00423::new));
-        registerResources(singleton("/receipts/list", BenchmarkTest00340::new));
-        registerResources(singleton("/receipts/pin", BenchmarkTest00154::new));
-        registerResources(singleton("/refunds/transfer", BenchmarkTest00027::new));
-        registerResources(singleton("/registrations/merge", BenchmarkTest00001::new));
-        registerResources(singleton("/rentals/track", BenchmarkTest00117::new));
-        registerResources(singleton("/returns/rank", BenchmarkTest00462::new));
-        registerResources(singleton("/seasons/prioritize", BenchmarkTest00472::new));
-        registerResources(singleton("/seasons/settle", BenchmarkTest00417::new));
-        registerResources(singleton("/segments/submit", BenchmarkTest00334::new));
-        registerResources(singleton("/stores/estimate", BenchmarkTest00361::new));
-        registerResources(singleton("/tasks/review", BenchmarkTest00126::new));
-        registerResources(singleton("/teams/track", BenchmarkTest00092::new));
-        registerResources(singleton("/tenants/duplicate", BenchmarkTest00447::new));
-        registerResources(singleton("/tickets/price", BenchmarkTest00215::new));
-        registerResources(singleton("/timesheets/activate", BenchmarkTest00297::new));
-        registerResources(singleton("/transfers/activate", BenchmarkTest00064::new));
-        registerResources(singleton("/trips/summarize", BenchmarkTest00052::new));
-        registerResources(singleton("/units/estimate", BenchmarkTest00483::new));
-        registerResources(singleton("/visits/pin", BenchmarkTest00320::new));
-        registerResources(singleton("/visits/summarize", BenchmarkTest00370::new));
-        registerResources(singleton("/warranties/finalize", BenchmarkTest00014::new));
-        registerResources(singleton("/warranties/pause", BenchmarkTest00127::new));
-        registerResources(singleton("/workorders/pin", BenchmarkTest00096::new));
-        registerResources(singleton("/workorders/unlock", BenchmarkTest00062::new));
-        registerResources(locator("/accounts/confirm", () -> BenchmarkTest00337.class));
-        registerResources(locator("/accounts/reconcile", () -> BenchmarkTest00539.class));
-        registerResources(locator("/allocations/hold", () -> BenchmarkTest00257.class));
-        registerResources(locator("/allocations/show", () -> BenchmarkTest00301.class));
-        registerResources(locator("/appointments/settle", () -> BenchmarkTest00376.class));
-        registerResources(locator("/appointments/split", () -> BenchmarkTest00400.class));
-        registerResources(locator("/articles/publish", () -> BenchmarkTest00559.class));
-        registerResources(locator("/articles/reconcile", () -> BenchmarkTest00181.class));
-        registerResources(locator("/assets/list", () -> BenchmarkTest00225.class));
-        registerResources(locator("/badges/notify", () -> BenchmarkTest00326.class));
-        registerResources(locator("/batches/duplicate", () -> BenchmarkTest00547.class));
-        registerResources(locator("/batches/prioritize", () -> BenchmarkTest00325.class));
-        registerResources(locator("/budgets/extend", () -> BenchmarkTest00357.class));
-        registerResources(locator("/campaigns/finalize", () -> BenchmarkTest00201.class));
-        registerResources(locator("/categories/approve", () -> BenchmarkTest00213.class));
-        registerResources(locator("/channels/lock", () -> BenchmarkTest00172.class));
-        registerResources(locator("/channels/split", () -> BenchmarkTest00393.class));
-        registerResources(locator("/collections/rate", () -> BenchmarkTest00170.class));
-        registerResources(locator("/contracts/duplicate", () -> BenchmarkTest00113.class));
-        registerResources(locator("/contracts/lock", () -> BenchmarkTest00323.class));
-        registerResources(locator("/contracts/suspend", () -> BenchmarkTest00427.class));
-        registerResources(locator("/contracts/tally", () -> BenchmarkTest00036.class));
-        registerResources(locator("/coupons/plan", () -> BenchmarkTest00259.class));
-        registerResources(locator("/coupons/tally", () -> BenchmarkTest00336.class));
-        registerResources(locator("/courses/reserve", () -> BenchmarkTest00394.class));
-        registerResources(locator("/courses/settle", () -> BenchmarkTest00076.class));
-        registerResources(locator("/customers/estimate", () -> BenchmarkTest00002.class));
-        registerResources(locator("/deliveries/review", () -> BenchmarkTest00070.class));
-        registerResources(locator("/deliveries/settle", () -> BenchmarkTest00341.class));
-        registerResources(locator("/departments/summarize", () -> BenchmarkTest00133.class));
-        registerResources(locator("/deposits/pin", () -> BenchmarkTest00269.class));
-        registerResources(locator("/devices/unlock", () -> BenchmarkTest00418.class));
-        registerResources(locator("/discounts/hold", () -> BenchmarkTest00544.class));
-        registerResources(locator("/discounts/publish", () -> BenchmarkTest00199.class));
-        registerResources(locator("/discounts/restore", () -> BenchmarkTest00116.class));
-        registerResources(locator("/discounts/review", () -> BenchmarkTest00010.class));
-        registerResources(locator("/dispatches/confirm", () -> BenchmarkTest00468.class));
-        registerResources(locator("/donations/archive", () -> BenchmarkTest00246.class));
-        registerResources(locator("/donations/lock", () -> BenchmarkTest00118.class));
-        registerResources(locator("/drivers/cancel", () -> BenchmarkTest00537.class));
-        registerResources(locator("/enrollments/activate", () -> BenchmarkTest00226.class));
-        registerResources(locator("/enrollments/pause", () -> BenchmarkTest00520.class));
-        registerResources(locator("/estimates/finalize", () -> BenchmarkTest00075.class));
-        registerResources(locator("/estimates/summarize", () -> BenchmarkTest00048.class));
-        registerResources(locator("/events/publish", () -> BenchmarkTest00163.class));
-        registerResources(locator("/events/rate", () -> BenchmarkTest00137.class));
-        registerResources(locator("/events/update", () -> BenchmarkTest00534.class));
-        registerResources(locator("/expenses/confirm", () -> BenchmarkTest00026.class));
-        registerResources(locator("/expenses/summarize", () -> BenchmarkTest00473.class));
-        registerResources(locator("/facilities/unlock", () -> BenchmarkTest00153.class));
-        registerResources(locator("/fleets/reschedule", () -> BenchmarkTest00401.class));
-        registerResources(locator("/fleets/summarize", () -> BenchmarkTest00142.class));
-        registerResources(locator("/forecasts/restore", () -> BenchmarkTest00460.class));
-        registerResources(locator("/fulfillments/notify", () -> BenchmarkTest00566.class));
-        registerResources(locator("/grants/prioritize", () -> BenchmarkTest00223.class));
-        registerResources(locator("/grants/unlock", () -> BenchmarkTest00190.class));
-        registerResources(locator("/guests/finalize", () -> BenchmarkTest00268.class));
-        registerResources(locator("/guests/publish", () -> BenchmarkTest00319.class));
-        registerResources(locator("/guests/summarize", () -> BenchmarkTest00296.class));
-        registerResources(locator("/inspections/archive", () -> BenchmarkTest00479.class));
-        registerResources(locator("/invoices/assign", () -> BenchmarkTest00549.class));
-        registerResources(locator("/invoices/batch", () -> BenchmarkTest00039.class));
-        registerResources(locator("/invoices/notify", () -> BenchmarkTest00168.class));
-        registerResources(locator("/leads/plan", () -> BenchmarkTest00061.class));
-        registerResources(locator("/leases/unlock", () -> BenchmarkTest00165.class));
-        registerResources(locator("/lessons/confirm", () -> BenchmarkTest00242.class));
-        registerResources(locator("/listings/merge", () -> BenchmarkTest00193.class));
-        registerResources(locator("/loans/create", () -> BenchmarkTest00286.class));
-        registerResources(locator("/locations/resume", () -> BenchmarkTest00505.class));
-        registerResources(locator("/milestones/price", () -> BenchmarkTest00202.class));
-        registerResources(locator("/partners/unlock", () -> BenchmarkTest00428.class));
-        registerResources(locator("/payments/approve", () -> BenchmarkTest00237.class));
-        registerResources(locator("/payouts/assign", () -> BenchmarkTest00179.class));
-        registerResources(locator("/periods/approve", () -> BenchmarkTest00497.class));
-        registerResources(locator("/periods/reopen", () -> BenchmarkTest00545.class));
-        registerResources(locator("/periods/reschedule", () -> BenchmarkTest00187.class));
-        registerResources(locator("/plans/rate", () -> BenchmarkTest00466.class));
-        registerResources(locator("/plans/settle", () -> BenchmarkTest00317.class));
-        registerResources(locator("/positions/confirm", () -> BenchmarkTest00305.class));
-        registerResources(locator("/positions/finalize", () -> BenchmarkTest00451.class));
-        registerResources(locator("/positions/price", () -> BenchmarkTest00452.class));
-        registerResources(locator("/positions/summarize", () -> BenchmarkTest00171.class));
-        registerResources(locator("/prescriptions/reconcile", () -> BenchmarkTest00475.class));
-        registerResources(locator("/prescriptions/suspend", () -> BenchmarkTest00231.class));
-        registerResources(locator("/prices/create", () -> BenchmarkTest00558.class));
-        registerResources(locator("/prices/extend", () -> BenchmarkTest00258.class));
-        registerResources(locator("/prices/merge", () -> BenchmarkTest00300.class));
-        registerResources(locator("/prices/plan", () -> BenchmarkTest00554.class));
-        registerResources(locator("/prices/reassign", () -> BenchmarkTest00035.class));
-        registerResources(locator("/purchases/batch", () -> BenchmarkTest00273.class));
-        registerResources(locator("/quotes/cancel", () -> BenchmarkTest00106.class));
-        registerResources(locator("/refunds/detail", () -> BenchmarkTest00563.class));
-        registerResources(locator("/refunds/price", () -> BenchmarkTest00038.class));
-        registerResources(locator("/registrations/reserve", () -> BenchmarkTest00111.class));
-        registerResources(locator("/reservations/confirm", () -> BenchmarkTest00235.class));
-        registerResources(locator("/returns/submit", () -> BenchmarkTest00415.class));
-        registerResources(locator("/reviews/batch", () -> BenchmarkTest00356.class));
-        registerResources(locator("/reviews/track", () -> BenchmarkTest00177.class));
-        registerResources(locator("/rewards/reschedule", () -> BenchmarkTest00331.class));
-        registerResources(locator("/rosters/rate", () -> BenchmarkTest00371.class));
-        registerResources(locator("/shifts/cancel", () -> BenchmarkTest00526.class));
-        registerResources(locator("/shifts/suspend", () -> BenchmarkTest00162.class));
-        registerResources(locator("/shipments/approve", () -> BenchmarkTest00576.class));
-        registerResources(locator("/shipments/duplicate", () -> BenchmarkTest00197.class));
-        registerResources(locator("/stores/extend", () -> BenchmarkTest00176.class));
-        registerResources(locator("/subscriptions/price", () -> BenchmarkTest00122.class));
-        registerResources(locator("/subscriptions/reconcile", () -> BenchmarkTest00256.class));
-        registerResources(locator("/surveys/reschedule", () -> BenchmarkTest00169.class));
-        registerResources(locator("/tasks/lock", () -> BenchmarkTest00363.class));
-        registerResources(locator("/tasks/reschedule", () -> BenchmarkTest00119.class));
-        registerResources(locator("/teams/unlock", () -> BenchmarkTest00218.class));
-        registerResources(locator("/terms/confirm", () -> BenchmarkTest00440.class));
-        registerResources(locator("/terms/merge", () -> BenchmarkTest00046.class));
-        registerResources(locator("/terms/price", () -> BenchmarkTest00260.class));
-        registerResources(locator("/tickets/reschedule", () -> BenchmarkTest00090.class));
-        registerResources(locator("/timesheets/tally", () -> BenchmarkTest00005.class));
-        registerResources(locator("/tours/suspend", () -> BenchmarkTest00030.class));
-        registerResources(locator("/transfers/tally", () -> BenchmarkTest00313.class));
-        registerResources(locator("/vehicles/list", () -> BenchmarkTest00248.class));
-        registerResources(locator("/venues/approve", () -> BenchmarkTest00407.class));
-        registerResources(locator("/venues/cancel", () -> BenchmarkTest00382.class));
-        registerResources(locator("/venues/duplicate", () -> BenchmarkTest00019.class));
-        registerResources(locator("/visits/suspend", () -> BenchmarkTest00205.class));
-        registerResources(locator("/visits/transfer", () -> BenchmarkTest00512.class));
-        registerResources(locator("/vouchers/plan", () -> BenchmarkTest00328.class));
-        registerResources(locator("/vouchers/publish", () -> BenchmarkTest00491.class));
-        registerResources(locator("/warehouses/batch", () -> BenchmarkTest00007.class));
-        registerResources(locator("/warranties/merge", () -> BenchmarkTest00244.class));
-        registerResources(locator("/warranties/unlock", () -> BenchmarkTest00207.class));
-        registerResources(locator("/wishlists/extend", () -> BenchmarkTest00060.class));
-        registerResources(locator("/wishlists/rate", () -> BenchmarkTest00082.class));
-        registerResources(locator("/wishlists/track", () -> BenchmarkTest00135.class));
-        registerResources(locator("/workorders/extend", () -> BenchmarkTest00507.class));
-        registerResources(locator("/workorders/reassign", () -> BenchmarkTest00366.class));
-        mountAt("/accounts/notify", BenchmarkTest00081.class);
-        mountAt("/agreements/unlock", BenchmarkTest00314.class);
-        mountAt("/articles/reschedule", BenchmarkTest00369.class);
-        mountAt("/articles/split", BenchmarkTest00456.class);
-        mountAt("/assets/hold", BenchmarkTest00536.class);
-        mountAt("/balances/batch", BenchmarkTest00099.class);
-        mountAt("/balances/pin", BenchmarkTest00194.class);
-        mountAt("/benefits/update", BenchmarkTest00420.class);
-        mountAt("/bids/lock", BenchmarkTest00431.class);
-        mountAt("/bookings/review", BenchmarkTest00254.class);
-        mountAt("/branches/lock", BenchmarkTest00276.class);
-        mountAt("/branches/suspend", BenchmarkTest00461.class);
-        mountAt("/branches/tally", BenchmarkTest00140.class);
-        mountAt("/budgets/activate", BenchmarkTest00004.class);
-        mountAt("/budgets/pause", BenchmarkTest00003.class);
-        mountAt("/campaigns/review", BenchmarkTest00381.class);
-        mountAt("/collections/summarize", BenchmarkTest00130.class);
-        mountAt("/contacts/reopen", BenchmarkTest00262.class);
-        mountAt("/contacts/reschedule", BenchmarkTest00125.class);
-        mountAt("/contracts/reopen", BenchmarkTest00104.class);
-        mountAt("/coupons/hold", BenchmarkTest00374.class);
-        mountAt("/deliveries/archive", BenchmarkTest00282.class);
-        mountAt("/deliveries/schedule", BenchmarkTest00289.class);
-        mountAt("/deposits/suspend", BenchmarkTest00439.class);
-        mountAt("/dispatches/duplicate", BenchmarkTest00042.class);
-        mountAt("/enrollments/pin", BenchmarkTest00266.class);
-        mountAt("/enrollments/settle", BenchmarkTest00195.class);
-        mountAt("/events/rank", BenchmarkTest00192.class);
-        mountAt("/forecasts/tally", BenchmarkTest00270.class);
-        mountAt("/fulfillments/reserve", BenchmarkTest00158.class);
-        mountAt("/fulfillments/update", BenchmarkTest00037.class);
-        mountAt("/grants/reschedule", BenchmarkTest00496.class);
-        mountAt("/guests/duplicate", BenchmarkTest00020.class);
-        mountAt("/guests/reschedule", BenchmarkTest00057.class);
-        mountAt("/invoices/lock", BenchmarkTest00457.class);
-        mountAt("/invoices/reassign", BenchmarkTest00091.class);
-        mountAt("/itineraries/reschedule", BenchmarkTest00455.class);
-        mountAt("/jobs/finalize", BenchmarkTest00378.class);
-        mountAt("/kits/unlock", BenchmarkTest00053.class);
-        mountAt("/leads/resume", BenchmarkTest00219.class);
-        mountAt("/lessons/submit", BenchmarkTest00445.class);
-        mountAt("/lessons/unlock", BenchmarkTest00465.class);
-        mountAt("/lots/summarize", BenchmarkTest00224.class);
-        mountAt("/memberships/reconcile", BenchmarkTest00555.class);
-        mountAt("/milestones/merge", BenchmarkTest00263.class);
-        mountAt("/milestones/tally", BenchmarkTest00067.class);
-        mountAt("/orders/summarize", BenchmarkTest00538.class);
-        mountAt("/partners/duplicate", BenchmarkTest00211.class);
-        mountAt("/patients/restore", BenchmarkTest00072.class);
-        mountAt("/payouts/approve", BenchmarkTest00375.class);
-        mountAt("/payouts/submit", BenchmarkTest00402.class);
-        mountAt("/payouts/tally", BenchmarkTest00304.class);
-        mountAt("/payouts/unlock", BenchmarkTest00312.class);
-        mountAt("/plans/review", BenchmarkTest00494.class);
-        mountAt("/pledges/assign", BenchmarkTest00182.class);
-        mountAt("/positions/assign", BenchmarkTest00040.class);
-        mountAt("/prescriptions/pin", BenchmarkTest00150.class);
-        mountAt("/programs/list", BenchmarkTest00110.class);
-        mountAt("/programs/plan", BenchmarkTest00032.class);
-        mountAt("/programs/submit", BenchmarkTest00233.class);
-        mountAt("/projects/create", BenchmarkTest00089.class);
-        mountAt("/projects/rank", BenchmarkTest00023.class);
-        mountAt("/projects/transfer", BenchmarkTest00395.class);
-        mountAt("/proposals/transfer", BenchmarkTest00377.class);
-        mountAt("/purchases/reschedule", BenchmarkTest00160.class);
-        mountAt("/purchases/review", BenchmarkTest00085.class);
-        mountAt("/ratings/plan", BenchmarkTest00103.class);
-        mountAt("/receipts/cancel", BenchmarkTest00098.class);
-        mountAt("/receipts/publish", BenchmarkTest00100.class);
-        mountAt("/refunds/pin", BenchmarkTest00105.class);
-        mountAt("/registrations/confirm", BenchmarkTest00056.class);
-        mountAt("/registrations/extend", BenchmarkTest00388.class);
-        mountAt("/rentals/rank", BenchmarkTest00308.class);
-        mountAt("/reservations/tally", BenchmarkTest00430.class);
-        mountAt("/reservations/transfer", BenchmarkTest00343.class);
-        mountAt("/returns/settle", BenchmarkTest00500.class);
-        mountAt("/reviews/assign", BenchmarkTest00499.class);
-        mountAt("/reviews/resume", BenchmarkTest00541.class);
-        mountAt("/reviews/settle", BenchmarkTest00034.class);
-        mountAt("/rosters/finalize", BenchmarkTest00287.class);
-        mountAt("/shifts/estimate", BenchmarkTest00459.class);
-        mountAt("/shifts/rank", BenchmarkTest00434.class);
-        mountAt("/subscriptions/estimate", BenchmarkTest00531.class);
-        mountAt("/suppliers/pause", BenchmarkTest00208.class);
-        mountAt("/surveys/archive", BenchmarkTest00573.class);
-        mountAt("/tickets/batch", BenchmarkTest00206.class);
-        mountAt("/tickets/reserve", BenchmarkTest00021.class);
-        mountAt("/tours/detail", BenchmarkTest00441.class);
-        mountAt("/trainings/reopen", BenchmarkTest00518.class);
-        mountAt("/transfers/rate", BenchmarkTest00295.class);
-        mountAt("/units/archive", BenchmarkTest00080.class);
-        mountAt("/units/pin", BenchmarkTest00419.class);
-        mountAt("/vendors/confirm", BenchmarkTest00379.class);
-        mountAt("/visits/tally", BenchmarkTest00486.class);
-        mountAt("/warehouses/restore", BenchmarkTest00562.class);
-        mountAt("/wishlists/confirm", BenchmarkTest00031.class);
-        mountAt("/workorders/estimate", BenchmarkTest00349.class);
-        mountAt("/workorders/reschedule", BenchmarkTest00316.class);
-        registerResources(Resource.builder(BenchmarkTest00344.class).path("/agreements/archive").build());
-        registerResources(Resource.builder(BenchmarkTest00480.class).path("/agreements/close").build());
-        registerResources(Resource.builder(BenchmarkTest00236.class).path("/agreements/duplicate").build());
-        registerResources(Resource.builder(BenchmarkTest00051.class).path("/agreements/hold").build());
-        registerResources(Resource.builder(BenchmarkTest00321.class).path("/appointments/activate").build());
-        registerResources(Resource.builder(BenchmarkTest00348.class).path("/appointments/approve").build());
-        registerResources(Resource.builder(BenchmarkTest00477.class).path("/badges/publish").build());
-        registerResources(Resource.builder(BenchmarkTest00086.class).path("/bids/pin").build());
-        registerResources(Resource.builder(BenchmarkTest00292.class).path("/branches/unlock").build());
-        registerResources(Resource.builder(BenchmarkTest00510.class).path("/carriers/update").build());
-        registerResources(Resource.builder(BenchmarkTest00240.class).path("/categories/estimate").build());
-        registerResources(Resource.builder(BenchmarkTest00156.class).path("/channels/prioritize").build());
-        registerResources(Resource.builder(BenchmarkTest00521.class).path("/channels/rank").build());
-        registerResources(Resource.builder(BenchmarkTest00476.class).path("/claims/reschedule").build());
-        registerResources(Resource.builder(BenchmarkTest00508.class).path("/claims/reserve").build());
-        registerResources(Resource.builder(BenchmarkTest00372.class).path("/clinics/pin").build());
-        registerResources(Resource.builder(BenchmarkTest00302.class).path("/clinics/plan").build());
-        registerResources(Resource.builder(BenchmarkTest00189.class).path("/contracts/transfer").build());
-        registerResources(Resource.builder(BenchmarkTest00435.class).path("/coupons/settle").build());
-        registerResources(Resource.builder(BenchmarkTest00050.class).path("/coupons/transfer").build());
-        registerResources(Resource.builder(BenchmarkTest00546.class).path("/courses/reconcile").build());
-        registerResources(Resource.builder(BenchmarkTest00487.class).path("/customers/assign").build());
-        registerResources(Resource.builder(BenchmarkTest00109.class).path("/customers/merge").build());
-        registerResources(Resource.builder(BenchmarkTest00147.class).path("/departments/hold").build());
-        registerResources(Resource.builder(BenchmarkTest00548.class).path("/departments/lock").build());
-        registerResources(Resource.builder(BenchmarkTest00175.class).path("/deposits/review").build());
-        registerResources(Resource.builder(BenchmarkTest00139.class).path("/deposits/submit").build());
-        registerResources(Resource.builder(BenchmarkTest00145.class).path("/discounts/reserve").build());
-        registerResources(Resource.builder(BenchmarkTest00444.class).path("/discounts/split").build());
-        registerResources(Resource.builder(BenchmarkTest00408.class).path("/donations/merge").build());
-        registerResources(Resource.builder(BenchmarkTest00490.class).path("/drivers/reopen").build());
-        registerResources(Resource.builder(BenchmarkTest00088.class).path("/enrollments/update").build());
-        registerResources(Resource.builder(BenchmarkTest00138.class).path("/facilities/resume").build());
-        registerResources(Resource.builder(BenchmarkTest00217.class).path("/facilities/tally").build());
-        registerResources(Resource.builder(BenchmarkTest00152.class).path("/fleets/list").build());
-        registerResources(Resource.builder(BenchmarkTest00149.class).path("/forecasts/assign").build());
-        registerResources(Resource.builder(BenchmarkTest00279.class).path("/invoices/reschedule").build());
-        registerResources(Resource.builder(BenchmarkTest00513.class).path("/jobs/restore").build());
-        registerResources(Resource.builder(BenchmarkTest00230.class).path("/kits/reopen").build());
-        registerResources(Resource.builder(BenchmarkTest00504.class).path("/loans/tally").build());
-        registerResources(Resource.builder(BenchmarkTest00467.class).path("/locations/archive").build());
-        registerResources(Resource.builder(BenchmarkTest00315.class).path("/locations/reassign").build());
-        registerResources(Resource.builder(BenchmarkTest00241.class).path("/milestones/rank").build());
-        registerResources(Resource.builder(BenchmarkTest00438.class).path("/packages/lock").build());
-        registerResources(Resource.builder(BenchmarkTest00396.class).path("/packages/reschedule").build());
-        registerResources(Resource.builder(BenchmarkTest00523.class).path("/packages/split").build());
-        registerResources(Resource.builder(BenchmarkTest00437.class).path("/parcels/activate").build());
-        registerResources(Resource.builder(BenchmarkTest00212.class).path("/parcels/close").build());
-        registerResources(Resource.builder(BenchmarkTest00543.class).path("/partners/close").build());
-        registerResources(Resource.builder(BenchmarkTest00161.class).path("/patients/rank").build());
-        registerResources(Resource.builder(BenchmarkTest00012.class).path("/payments/create").build());
-        registerResources(Resource.builder(BenchmarkTest00552.class).path("/payments/list").build());
-        registerResources(Resource.builder(BenchmarkTest00413.class).path("/payouts/duplicate").build());
-        registerResources(Resource.builder(BenchmarkTest00022.class).path("/payouts/reserve").build());
-        registerResources(Resource.builder(BenchmarkTest00506.class).path("/pickups/activate").build());
-        registerResources(Resource.builder(BenchmarkTest00107.class).path("/pickups/assign").build());
-        registerResources(Resource.builder(BenchmarkTest00271.class).path("/pickups/cancel").build());
-        registerResources(Resource.builder(BenchmarkTest00188.class).path("/pledges/reassign").build());
-        registerResources(Resource.builder(BenchmarkTest00006.class).path("/prescriptions/resume").build());
-        registerResources(Resource.builder(BenchmarkTest00398.class).path("/products/submit").build());
-        registerResources(Resource.builder(BenchmarkTest00129.class).path("/products/update").build());
-        registerResources(Resource.builder(BenchmarkTest00303.class).path("/projects/unlock").build());
-        registerResources(Resource.builder(BenchmarkTest00250.class).path("/proposals/plan").build());
-        registerResources(Resource.builder(BenchmarkTest00399.class).path("/purchases/finalize").build());
-        registerResources(Resource.builder(BenchmarkTest00432.class).path("/purchases/notify").build());
-        registerResources(Resource.builder(BenchmarkTest00553.class).path("/ratings/pause").build());
-        registerResources(Resource.builder(BenchmarkTest00143.class).path("/receipts/unlock").build());
-        registerResources(Resource.builder(BenchmarkTest00516.class).path("/refunds/suspend").build());
-        registerResources(Resource.builder(BenchmarkTest00029.class).path("/refunds/tally").build());
-        registerResources(Resource.builder(BenchmarkTest00338.class).path("/rewards/close").build());
-        registerResources(Resource.builder(BenchmarkTest00011.class).path("/rewards/restore").build());
-        registerResources(Resource.builder(BenchmarkTest00322.class).path("/rosters/cancel").build());
-        registerResources(Resource.builder(BenchmarkTest00101.class).path("/rosters/schedule").build());
-        registerResources(Resource.builder(BenchmarkTest00251.class).path("/seasons/create").build());
-        registerResources(Resource.builder(BenchmarkTest00324.class).path("/segments/extend").build());
-        registerResources(Resource.builder(BenchmarkTest00351.class).path("/shipments/reconcile").build());
-        registerResources(Resource.builder(BenchmarkTest00180.class).path("/subscriptions/archive").build());
-        registerResources(Resource.builder(BenchmarkTest00416.class).path("/surveys/reassign").build());
-        registerResources(Resource.builder(BenchmarkTest00422.class).path("/teams/rate").build());
-        registerResources(Resource.builder(BenchmarkTest00450.class).path("/teams/reopen").build());
-        registerResources(Resource.builder(BenchmarkTest00380.class).path("/terms/finalize").build());
-        registerResources(Resource.builder(BenchmarkTest00128.class).path("/terms/update").build());
-        registerResources(Resource.builder(BenchmarkTest00041.class).path("/tickets/archive").build());
-        registerResources(Resource.builder(BenchmarkTest00561.class).path("/timesheets/notify").build());
-        registerResources(Resource.builder(BenchmarkTest00093.class).path("/timesheets/resume").build());
-        registerResources(Resource.builder(BenchmarkTest00204.class).path("/tours/close").build());
-        registerResources(Resource.builder(BenchmarkTest00574.class).path("/tours/review").build());
-        registerResources(Resource.builder(BenchmarkTest00390.class).path("/trainings/pin").build());
-        registerResources(Resource.builder(BenchmarkTest00234.class).path("/trips/activate").build());
-        registerResources(Resource.builder(BenchmarkTest00511.class).path("/trips/duplicate").build());
-        registerResources(Resource.builder(BenchmarkTest00310.class).path("/vendors/transfer").build());
-        registerResources(Resource.builder(BenchmarkTest00243.class).path("/venues/price").build());
-        registerResources(Resource.builder(BenchmarkTest00146.class).path("/venues/publish").build());
-        registerResources(Resource.builder(BenchmarkTest00132.class).path("/vouchers/cancel").build());
-        registerResources(Resource.builder(BenchmarkTest00570.class).path("/vouchers/reschedule").build());
-        registerResources(Resource.builder(BenchmarkTest00488.class).path("/wishlists/resume").build());
+        registerResources(singleton("/articles/rank", BenchmarkTest00509::new));
+        registerResources(singleton("/balances/batch", BenchmarkTest00235::new));
+        registerResources(singleton("/benefits/assign", BenchmarkTest00257::new));
+        registerResources(singleton("/benefits/show", BenchmarkTest00081::new));
+        registerResources(singleton("/benefits/update", BenchmarkTest00299::new));
+        registerResources(singleton("/bids/schedule", BenchmarkTest00543::new));
+        registerResources(singleton("/bids/track", BenchmarkTest00314::new));
+        registerResources(singleton("/bookings/estimate", BenchmarkTest00082::new));
+        registerResources(singleton("/branches/track", BenchmarkTest00505::new));
+        registerResources(singleton("/budgets/pause", BenchmarkTest00508::new));
+        registerResources(singleton("/campaigns/reconcile", BenchmarkTest00115::new));
+        registerResources(singleton("/carriers/show", BenchmarkTest00380::new));
+        registerResources(singleton("/carts/settle", BenchmarkTest00510::new));
+        registerResources(singleton("/carts/summarize", BenchmarkTest00001::new));
+        registerResources(singleton("/categories/close", BenchmarkTest00165::new));
+        registerResources(singleton("/categories/pause", BenchmarkTest00334::new));
+        registerResources(singleton("/clinics/prioritize", BenchmarkTest00023::new));
+        registerResources(singleton("/collections/hold", BenchmarkTest00483::new));
+        registerResources(singleton("/collections/reconcile", BenchmarkTest00121::new));
+        registerResources(singleton("/collections/settle", BenchmarkTest00230::new));
+        registerResources(singleton("/deliveries/rank", BenchmarkTest00320::new));
+        registerResources(singleton("/devices/list", BenchmarkTest00310::new));
+        registerResources(singleton("/devices/lock", BenchmarkTest00561::new));
+        registerResources(singleton("/devices/submit", BenchmarkTest00214::new));
+        registerResources(singleton("/donations/tally", BenchmarkTest00343::new));
+        registerResources(singleton("/drivers/duplicate", BenchmarkTest00350::new));
+        registerResources(singleton("/enrollments/pause", BenchmarkTest00243::new));
+        registerResources(singleton("/enrollments/reconcile", BenchmarkTest00389::new));
+        registerResources(singleton("/enrollments/reopen", BenchmarkTest00248::new));
+        registerResources(singleton("/estimates/activate", BenchmarkTest00472::new));
+        registerResources(singleton("/fleets/list", BenchmarkTest00284::new));
+        registerResources(singleton("/fulfillments/show", BenchmarkTest00101::new));
+        registerResources(singleton("/grants/prioritize", BenchmarkTest00411::new));
+        registerResources(singleton("/grants/suspend", BenchmarkTest00446::new));
+        registerResources(singleton("/guests/finalize", BenchmarkTest00512::new));
+        registerResources(singleton("/invoices/approve", BenchmarkTest00392::new));
+        registerResources(singleton("/kits/assign", BenchmarkTest00443::new));
+        registerResources(singleton("/kits/restore", BenchmarkTest00286::new));
+        registerResources(singleton("/leases/finalize", BenchmarkTest00229::new));
+        registerResources(singleton("/lessons/settle", BenchmarkTest00009::new));
+        registerResources(singleton("/listings/extend", BenchmarkTest00438::new));
+        registerResources(singleton("/loans/reconcile", BenchmarkTest00408::new));
+        registerResources(singleton("/loans/suspend", BenchmarkTest00203::new));
+        registerResources(singleton("/locations/reconcile", BenchmarkTest00485::new));
+        registerResources(singleton("/locations/summarize", BenchmarkTest00162::new));
+        registerResources(singleton("/memberships/resume", BenchmarkTest00003::new));
+        registerResources(singleton("/menus/prioritize", BenchmarkTest00535::new));
+        registerResources(singleton("/menus/reopen", BenchmarkTest00292::new));
+        registerResources(singleton("/milestones/rank", BenchmarkTest00164::new));
+        registerResources(singleton("/milestones/suspend", BenchmarkTest00513::new));
+        registerResources(singleton("/orders/cancel", BenchmarkTest00156::new));
+        registerResources(singleton("/orders/price", BenchmarkTest00107::new));
+        registerResources(singleton("/parcels/rank", BenchmarkTest00175::new));
+        registerResources(singleton("/parcels/reassign", BenchmarkTest00463::new));
+        registerResources(singleton("/partners/detail", BenchmarkTest00002::new));
+        registerResources(singleton("/payments/rank", BenchmarkTest00269::new));
+        registerResources(singleton("/payments/reconcile", BenchmarkTest00401::new));
+        registerResources(singleton("/pickups/settle", BenchmarkTest00267::new));
+        registerResources(singleton("/plans/extend", BenchmarkTest00014::new));
+        registerResources(singleton("/pledges/prioritize", BenchmarkTest00049::new));
+        registerResources(singleton("/portfolios/pause", BenchmarkTest00253::new));
+        registerResources(singleton("/prices/submit", BenchmarkTest00377::new));
+        registerResources(singleton("/products/list", BenchmarkTest00060::new));
+        registerResources(singleton("/products/restore", BenchmarkTest00258::new));
+        registerResources(singleton("/products/split", BenchmarkTest00204::new));
+        registerResources(singleton("/projects/lock", BenchmarkTest00477::new));
+        registerResources(singleton("/promotions/create", BenchmarkTest00016::new));
+        registerResources(singleton("/promotions/merge", BenchmarkTest00221::new));
+        registerResources(singleton("/promotions/pause", BenchmarkTest00531::new));
+        registerResources(singleton("/proposals/assign", BenchmarkTest00538::new));
+        registerResources(singleton("/purchases/split", BenchmarkTest00367::new));
+        registerResources(singleton("/ratings/assign", BenchmarkTest00074::new));
+        registerResources(singleton("/ratings/hold", BenchmarkTest00053::new));
+        registerResources(singleton("/ratings/list", BenchmarkTest00487::new));
+        registerResources(singleton("/receipts/merge", BenchmarkTest00441::new));
+        registerResources(singleton("/refunds/duplicate", BenchmarkTest00079::new));
+        registerResources(singleton("/refunds/reserve", BenchmarkTest00450::new));
+        registerResources(singleton("/registrations/confirm", BenchmarkTest00288::new));
+        registerResources(singleton("/registrations/list", BenchmarkTest00409::new));
+        registerResources(singleton("/reservations/lock", BenchmarkTest00155::new));
+        registerResources(singleton("/rewards/submit", BenchmarkTest00427::new));
+        registerResources(singleton("/rosters/update", BenchmarkTest00342::new));
+        registerResources(singleton("/seasons/approve", BenchmarkTest00525::new));
+        registerResources(singleton("/segments/finalize", BenchmarkTest00461::new));
+        registerResources(singleton("/shifts/rank", BenchmarkTest00119::new));
+        registerResources(singleton("/shifts/show", BenchmarkTest00548::new));
+        registerResources(singleton("/shipments/reassign", BenchmarkTest00044::new));
+        registerResources(singleton("/shipments/submit", BenchmarkTest00178::new));
+        registerResources(singleton("/stores/reconcile", BenchmarkTest00150::new));
+        registerResources(singleton("/stores/track", BenchmarkTest00254::new));
+        registerResources(singleton("/suppliers/detail", BenchmarkTest00484::new));
+        registerResources(singleton("/surveys/show", BenchmarkTest00147::new));
+        registerResources(singleton("/teams/schedule", BenchmarkTest00500::new));
+        registerResources(singleton("/tenants/submit", BenchmarkTest00075::new));
+        registerResources(singleton("/terms/pin", BenchmarkTest00337::new));
+        registerResources(singleton("/tickets/reconcile", BenchmarkTest00022::new));
+        registerResources(singleton("/tickets/show", BenchmarkTest00077::new));
+        registerResources(singleton("/timesheets/activate", BenchmarkTest00059::new));
+        registerResources(singleton("/timesheets/reserve", BenchmarkTest00421::new));
+        registerResources(singleton("/trips/detail", BenchmarkTest00089::new));
+        registerResources(singleton("/trips/suspend", BenchmarkTest00277::new));
+        registerResources(singleton("/units/cancel", BenchmarkTest00533::new));
+        registerResources(singleton("/units/confirm", BenchmarkTest00027::new));
+        registerResources(singleton("/visits/pause", BenchmarkTest00125::new));
+        registerResources(singleton("/visits/reschedule", BenchmarkTest00447::new));
+        registerResources(singleton("/vouchers/create", BenchmarkTest00166::new));
+        registerResources(singleton("/vouchers/duplicate", BenchmarkTest00205::new));
+        registerResources(singleton("/vouchers/prioritize", BenchmarkTest00217::new));
+        registerResources(singleton("/vouchers/publish", BenchmarkTest00200::new));
+        registerResources(singleton("/vouchers/unlock", BenchmarkTest00050::new));
+        registerResources(singleton("/warehouses/estimate", BenchmarkTest00236::new));
+        registerResources(singleton("/warranties/activate", BenchmarkTest00025::new));
+        registerResources(singleton("/warranties/assign", BenchmarkTest00271::new));
+        registerResources(singleton("/wishlists/archive", BenchmarkTest00018::new));
+        registerResources(singleton("/wishlists/pin", BenchmarkTest00180::new));
+        registerResources(singleton("/workorders/extend", BenchmarkTest00559::new));
+        registerResources(locator("/accounts/cancel", () -> BenchmarkTest00384.class));
+        registerResources(locator("/accounts/restore", () -> BenchmarkTest00492.class));
+        registerResources(locator("/articles/confirm", () -> BenchmarkTest00199.class));
+        registerResources(locator("/badges/duplicate", () -> BenchmarkTest00321.class));
+        registerResources(locator("/badges/notify", () -> BenchmarkTest00092.class));
+        registerResources(locator("/batches/confirm", () -> BenchmarkTest00190.class));
+        registerResources(locator("/batches/transfer", () -> BenchmarkTest00211.class));
+        registerResources(locator("/bids/cancel", () -> BenchmarkTest00498.class));
+        registerResources(locator("/bookings/resume", () -> BenchmarkTest00376.class));
+        registerResources(locator("/branches/reserve", () -> BenchmarkTest00575.class));
+        registerResources(locator("/branches/review", () -> BenchmarkTest00420.class));
+        registerResources(locator("/campaigns/notify", () -> BenchmarkTest00544.class));
+        registerResources(locator("/carts/transfer", () -> BenchmarkTest00361.class));
+        registerResources(locator("/channels/rate", () -> BenchmarkTest00093.class));
+        registerResources(locator("/claims/estimate", () -> BenchmarkTest00346.class));
+        registerResources(locator("/claims/summarize", () -> BenchmarkTest00352.class));
+        registerResources(locator("/clinics/close", () -> BenchmarkTest00120.class));
+        registerResources(locator("/collections/extend", () -> BenchmarkTest00459.class));
+        registerResources(locator("/collections/submit", () -> BenchmarkTest00063.class));
+        registerResources(locator("/contacts/update", () -> BenchmarkTest00341.class));
+        registerResources(locator("/contracts/tally", () -> BenchmarkTest00046.class));
+        registerResources(locator("/courses/publish", () -> BenchmarkTest00168.class));
+        registerResources(locator("/credits/update", () -> BenchmarkTest00169.class));
+        registerResources(locator("/deposits/create", () -> BenchmarkTest00526.class));
+        registerResources(locator("/devices/restore", () -> BenchmarkTest00113.class));
+        registerResources(locator("/donations/rank", () -> BenchmarkTest00196.class));
+        registerResources(locator("/drivers/publish", () -> BenchmarkTest00102.class));
+        registerResources(locator("/estimates/transfer", () -> BenchmarkTest00393.class));
+        registerResources(locator("/events/archive", () -> BenchmarkTest00356.class));
+        registerResources(locator("/expenses/reschedule", () -> BenchmarkTest00055.class));
+        registerResources(locator("/fulfillments/plan", () -> BenchmarkTest00031.class));
+        registerResources(locator("/installments/track", () -> BenchmarkTest00470.class));
+        registerResources(locator("/itineraries/transfer", () -> BenchmarkTest00066.class));
+        registerResources(locator("/leads/review", () -> BenchmarkTest00047.class));
+        registerResources(locator("/listings/show", () -> BenchmarkTest00030.class));
+        registerResources(locator("/locations/price", () -> BenchmarkTest00524.class));
+        registerResources(locator("/lots/update", () -> BenchmarkTest00181.class));
+        registerResources(locator("/menus/summarize", () -> BenchmarkTest00370.class));
+        registerResources(locator("/milestones/split", () -> BenchmarkTest00491.class));
+        registerResources(locator("/packages/reassign", () -> BenchmarkTest00019.class));
+        registerResources(locator("/packages/settle", () -> BenchmarkTest00518.class));
+        registerResources(locator("/parcels/rate", () -> BenchmarkTest00323.class));
+        registerResources(locator("/partners/confirm", () -> BenchmarkTest00255.class));
+        registerResources(locator("/partners/transfer", () -> BenchmarkTest00328.class));
+        registerResources(locator("/pledges/archive", () -> BenchmarkTest00429.class));
+        registerResources(locator("/pledges/detail", () -> BenchmarkTest00471.class));
+        registerResources(locator("/prescriptions/rank", () -> BenchmarkTest00290.class));
+        registerResources(locator("/projects/estimate", () -> BenchmarkTest00073.class));
+        registerResources(locator("/proposals/suspend", () -> BenchmarkTest00486.class));
+        registerResources(locator("/purchases/price", () -> BenchmarkTest00565.class));
+        registerResources(locator("/purchases/settle", () -> BenchmarkTest00262.class));
+        registerResources(locator("/ratings/reserve", () -> BenchmarkTest00307.class));
+        registerResources(locator("/refunds/estimate", () -> BenchmarkTest00354.class));
+        registerResources(locator("/returns/activate", () -> BenchmarkTest00173.class));
+        registerResources(locator("/returns/review", () -> BenchmarkTest00091.class));
+        registerResources(locator("/returns/tally", () -> BenchmarkTest00054.class));
+        registerResources(locator("/returns/unlock", () -> BenchmarkTest00515.class));
+        registerResources(locator("/rosters/archive", () -> BenchmarkTest00245.class));
+        registerResources(locator("/rosters/extend", () -> BenchmarkTest00163.class));
+        registerResources(locator("/seasons/lock", () -> BenchmarkTest00541.class));
+        registerResources(locator("/segments/approve", () -> BenchmarkTest00309.class));
+        registerResources(locator("/segments/price", () -> BenchmarkTest00242.class));
+        registerResources(locator("/segments/reserve", () -> BenchmarkTest00489.class));
+        registerResources(locator("/shifts/reschedule", () -> BenchmarkTest00158.class));
+        registerResources(locator("/stores/merge", () -> BenchmarkTest00112.class));
+        registerResources(locator("/stores/resume", () -> BenchmarkTest00212.class));
+        registerResources(locator("/subscriptions/plan", () -> BenchmarkTest00094.class));
+        registerResources(locator("/subscriptions/review", () -> BenchmarkTest00502.class));
+        registerResources(locator("/suppliers/schedule", () -> BenchmarkTest00042.class));
+        registerResources(locator("/teams/reschedule", () -> BenchmarkTest00252.class));
+        registerResources(locator("/tenants/approve", () -> BenchmarkTest00362.class));
+        registerResources(locator("/tickets/prioritize", () -> BenchmarkTest00058.class));
+        registerResources(locator("/timesheets/pin", () -> BenchmarkTest00045.class));
+        registerResources(locator("/timesheets/settle", () -> BenchmarkTest00072.class));
+        registerResources(locator("/tours/close", () -> BenchmarkTest00041.class));
+        registerResources(locator("/tours/unlock", () -> BenchmarkTest00374.class));
+        registerResources(locator("/trips/notify", () -> BenchmarkTest00131.class));
+        registerResources(locator("/units/activate", () -> BenchmarkTest00312.class));
+        registerResources(locator("/units/finalize", () -> BenchmarkTest00467.class));
+        registerResources(locator("/vendors/estimate", () -> BenchmarkTest00038.class));
+        registerResources(locator("/vendors/suspend", () -> BenchmarkTest00237.class));
+        registerResources(locator("/vendors/unlock", () -> BenchmarkTest00325.class));
+        registerResources(locator("/warranties/suspend", () -> BenchmarkTest00481.class));
+        registerResources(locator("/warranties/tally", () -> BenchmarkTest00469.class));
+        mountAt("/accounts/lock", BenchmarkTest00142.class);
+        mountAt("/addresses/transfer", BenchmarkTest00220.class);
+        mountAt("/agreements/batch", BenchmarkTest00517.class);
+        mountAt("/assets/create", BenchmarkTest00480.class);
+        mountAt("/batches/approve", BenchmarkTest00540.class);
+        mountAt("/batches/summarize", BenchmarkTest00557.class);
+        mountAt("/benefits/submit", BenchmarkTest00161.class);
+        mountAt("/bookings/track", BenchmarkTest00355.class);
+        mountAt("/branches/reconcile", BenchmarkTest00282.class);
+        mountAt("/branches/schedule", BenchmarkTest00127.class);
+        mountAt("/budgets/extend", BenchmarkTest00306.class);
+        mountAt("/carriers/resume", BenchmarkTest00130.class);
+        mountAt("/categories/activate", BenchmarkTest00407.class);
+        mountAt("/channels/duplicate", BenchmarkTest00436.class);
+        mountAt("/claims/extend", BenchmarkTest00550.class);
+        mountAt("/claims/plan", BenchmarkTest00396.class);
+        mountAt("/collections/prioritize", BenchmarkTest00011.class);
+        mountAt("/contacts/restore", BenchmarkTest00445.class);
+        mountAt("/contracts/archive", BenchmarkTest00432.class);
+        mountAt("/contracts/extend", BenchmarkTest00251.class);
+        mountAt("/contracts/list", BenchmarkTest00224.class);
+        mountAt("/courses/reschedule", BenchmarkTest00516.class);
+        mountAt("/deliveries/batch", BenchmarkTest00213.class);
+        mountAt("/departments/activate", BenchmarkTest00452.class);
+        mountAt("/departments/pause", BenchmarkTest00132.class);
+        mountAt("/departments/unlock", BenchmarkTest00062.class);
+        mountAt("/departments/update", BenchmarkTest00439.class);
+        mountAt("/dispatches/archive", BenchmarkTest00265.class);
+        mountAt("/dispatches/transfer", BenchmarkTest00519.class);
+        mountAt("/drivers/archive", BenchmarkTest00448.class);
+        mountAt("/drivers/reserve", BenchmarkTest00388.class);
+        mountAt("/enrollments/archive", BenchmarkTest00241.class);
+        mountAt("/enrollments/notify", BenchmarkTest00363.class);
+        mountAt("/events/plan", BenchmarkTest00280.class);
+        mountAt("/expenses/list", BenchmarkTest00527.class);
+        mountAt("/expenses/split", BenchmarkTest00084.class);
+        mountAt("/facilities/submit", BenchmarkTest00086.class);
+        mountAt("/fleets/confirm", BenchmarkTest00106.class);
+        mountAt("/fleets/plan", BenchmarkTest00172.class);
+        mountAt("/fulfillments/archive", BenchmarkTest00546.class);
+        mountAt("/fulfillments/create", BenchmarkTest00043.class);
+        mountAt("/fulfillments/price", BenchmarkTest00146.class);
+        mountAt("/fulfillments/schedule", BenchmarkTest00301.class);
+        mountAt("/inspections/archive", BenchmarkTest00349.class);
+        mountAt("/installments/prioritize", BenchmarkTest00316.class);
+        mountAt("/invoices/archive", BenchmarkTest00096.class);
+        mountAt("/invoices/cancel", BenchmarkTest00153.class);
+        mountAt("/jobs/publish", BenchmarkTest00545.class);
+        mountAt("/leads/summarize", BenchmarkTest00099.class);
+        mountAt("/leases/plan", BenchmarkTest00144.class);
+        mountAt("/leases/settle", BenchmarkTest00219.class);
+        mountAt("/lessons/activate", BenchmarkTest00256.class);
+        mountAt("/memberships/approve", BenchmarkTest00455.class);
+        mountAt("/memberships/reschedule", BenchmarkTest00238.class);
+        mountAt("/menus/create", BenchmarkTest00020.class);
+        mountAt("/milestones/settle", BenchmarkTest00422.class);
+        mountAt("/partners/schedule", BenchmarkTest00336.class);
+        mountAt("/periods/duplicate", BenchmarkTest00375.class);
+        mountAt("/pledges/hold", BenchmarkTest00568.class);
+        mountAt("/pledges/reconcile", BenchmarkTest00057.class);
+        mountAt("/portfolios/estimate", BenchmarkTest00351.class);
+        mountAt("/prescriptions/reassign", BenchmarkTest00381.class);
+        mountAt("/prices/estimate", BenchmarkTest00133.class);
+        mountAt("/purchases/estimate", BenchmarkTest00400.class);
+        mountAt("/quotes/estimate", BenchmarkTest00291.class);
+        mountAt("/ratings/reschedule", BenchmarkTest00194.class);
+        mountAt("/receipts/reopen", BenchmarkTest00576.class);
+        mountAt("/refunds/update", BenchmarkTest00556.class);
+        mountAt("/registrations/rank", BenchmarkTest00216.class);
+        mountAt("/registrations/resume", BenchmarkTest00170.class);
+        mountAt("/returns/close", BenchmarkTest00371.class);
+        mountAt("/rosters/create", BenchmarkTest00451.class);
+        mountAt("/segments/list", BenchmarkTest00034.class);
+        mountAt("/shifts/track", BenchmarkTest00274.class);
+        mountAt("/subscriptions/settle", BenchmarkTest00176.class);
+        mountAt("/tasks/finalize", BenchmarkTest00506.class);
+        mountAt("/teams/assign", BenchmarkTest00008.class);
+        mountAt("/teams/pause", BenchmarkTest00499.class);
+        mountAt("/terms/pause", BenchmarkTest00415.class);
+        mountAt("/timesheets/price", BenchmarkTest00052.class);
+        mountAt("/tours/finalize", BenchmarkTest00184.class);
+        mountAt("/trainings/extend", BenchmarkTest00209.class);
+        mountAt("/trips/approve", BenchmarkTest00128.class);
+        mountAt("/units/schedule", BenchmarkTest00160.class);
+        mountAt("/units/transfer", BenchmarkTest00276.class);
+        mountAt("/vehicles/close", BenchmarkTest00482.class);
+        mountAt("/vehicles/notify", BenchmarkTest00182.class);
+        mountAt("/venues/estimate", BenchmarkTest00297.class);
+        mountAt("/venues/notify", BenchmarkTest00289.class);
+        mountAt("/venues/submit", BenchmarkTest00097.class);
+        mountAt("/warehouses/transfer", BenchmarkTest00414.class);
+        mountAt("/warranties/lock", BenchmarkTest00135.class);
+        mountAt("/wishlists/price", BenchmarkTest00015.class);
+        mountAt("/workorders/suspend", BenchmarkTest00479.class);
+        registerResources(Resource.builder(BenchmarkTest00064.class).path("/agreements/list").build());
+        registerResources(Resource.builder(BenchmarkTest00244.class).path("/allocations/schedule").build());
+        registerResources(Resource.builder(BenchmarkTest00285.class).path("/appointments/estimate").build());
+        registerResources(Resource.builder(BenchmarkTest00004.class).path("/articles/activate").build());
+        registerResources(Resource.builder(BenchmarkTest00423.class).path("/articles/extend").build());
+        registerResources(Resource.builder(BenchmarkTest00564.class).path("/articles/review").build());
+        registerResources(Resource.builder(BenchmarkTest00315.class).path("/assets/extend").build());
+        registerResources(Resource.builder(BenchmarkTest00083.class).path("/badges/reconcile").build());
+        registerResources(Resource.builder(BenchmarkTest00250.class).path("/badges/tally").build());
+        registerResources(Resource.builder(BenchmarkTest00137.class).path("/benefits/close").build());
+        registerResources(Resource.builder(BenchmarkTest00187.class).path("/benefits/split").build());
+        registerResources(Resource.builder(BenchmarkTest00569.class).path("/budgets/estimate").build());
+        registerResources(Resource.builder(BenchmarkTest00088.class).path("/budgets/unlock").build());
+        registerResources(Resource.builder(BenchmarkTest00383.class).path("/campaigns/price").build());
+        registerResources(Resource.builder(BenchmarkTest00100.class).path("/carts/assign").build());
+        registerResources(Resource.builder(BenchmarkTest00300.class).path("/categories/duplicate").build());
+        registerResources(Resource.builder(BenchmarkTest00344.class).path("/categories/lock").build());
+        registerResources(Resource.builder(BenchmarkTest00157.class).path("/categories/transfer").build());
+        registerResources(Resource.builder(BenchmarkTest00386.class).path("/channels/batch").build());
+        registerResources(Resource.builder(BenchmarkTest00122.class).path("/channels/reconcile").build());
+        registerResources(Resource.builder(BenchmarkTest00192.class).path("/channels/restore").build());
+        registerResources(Resource.builder(BenchmarkTest00406.class).path("/claims/create").build());
+        registerResources(Resource.builder(BenchmarkTest00558.class).path("/claims/pin").build());
+        registerResources(Resource.builder(BenchmarkTest00454.class).path("/contacts/rank").build());
+        registerResources(Resource.builder(BenchmarkTest00566.class).path("/coupons/close").build());
+        registerResources(Resource.builder(BenchmarkTest00304.class).path("/coupons/rate").build());
+        registerResources(Resource.builder(BenchmarkTest00555.class).path("/courses/detail").build());
+        registerResources(Resource.builder(BenchmarkTest00302.class).path("/credits/reserve").build());
+        registerResources(Resource.builder(BenchmarkTest00037.class).path("/customers/lock").build());
+        registerResources(Resource.builder(BenchmarkTest00287.class).path("/customers/update").build());
+        registerResources(Resource.builder(BenchmarkTest00198.class).path("/deliveries/restore").build());
+        registerResources(Resource.builder(BenchmarkTest00551.class).path("/devices/show").build());
+        registerResources(Resource.builder(BenchmarkTest00260.class).path("/discounts/create").build());
+        registerResources(Resource.builder(BenchmarkTest00327.class).path("/donations/reconcile").build());
+        registerResources(Resource.builder(BenchmarkTest00399.class).path("/drivers/track").build());
+        registerResources(Resource.builder(BenchmarkTest00098.class).path("/drivers/transfer").build());
+        registerResources(Resource.builder(BenchmarkTest00134.class).path("/estimates/rate").build());
+        registerResources(Resource.builder(BenchmarkTest00071.class).path("/events/reopen").build());
+        registerResources(Resource.builder(BenchmarkTest00570.class).path("/facilities/cancel").build());
+        registerResources(Resource.builder(BenchmarkTest00547.class).path("/facilities/rank").build());
+        registerResources(Resource.builder(BenchmarkTest00507.class).path("/fleets/lock").build());
+        registerResources(Resource.builder(BenchmarkTest00495.class).path("/fleets/reschedule").build());
+        registerResources(Resource.builder(BenchmarkTest00359.class).path("/fleets/review").build());
+        registerResources(Resource.builder(BenchmarkTest00105.class).path("/fleets/show").build());
+        registerResources(Resource.builder(BenchmarkTest00070.class).path("/fulfillments/pin").build());
+        registerResources(Resource.builder(BenchmarkTest00293.class).path("/installments/hold").build());
+        registerResources(Resource.builder(BenchmarkTest00326.class).path("/installments/rate").build());
+        registerResources(Resource.builder(BenchmarkTest00145.class).path("/installments/reserve").build());
+        registerResources(Resource.builder(BenchmarkTest00329.class).path("/invoices/confirm").build());
+        registerResources(Resource.builder(BenchmarkTest00431.class).path("/kits/notify").build());
+        registerResources(Resource.builder(BenchmarkTest00103.class).path("/leases/publish").build());
+        registerResources(Resource.builder(BenchmarkTest00005.class).path("/listings/lock").build());
+        registerResources(Resource.builder(BenchmarkTest00520.class).path("/listings/pause").build());
+        registerResources(Resource.builder(BenchmarkTest00318.class).path("/lots/reserve").build());
+        registerResources(Resource.builder(BenchmarkTest00503.class).path("/menus/assign").build());
+        registerResources(Resource.builder(BenchmarkTest00118.class).path("/milestones/estimate").build());
+        registerResources(Resource.builder(BenchmarkTest00032.class).path("/milestones/finalize").build());
+        registerResources(Resource.builder(BenchmarkTest00434.class).path("/parcels/restore").build());
+        registerResources(Resource.builder(BenchmarkTest00319.class).path("/partners/assign").build());
+        registerResources(Resource.builder(BenchmarkTest00218.class).path("/payouts/assign").build());
+        registerResources(Resource.builder(BenchmarkTest00534.class).path("/payouts/merge").build());
+        registerResources(Resource.builder(BenchmarkTest00065.class).path("/periods/estimate").build());
+        registerResources(Resource.builder(BenchmarkTest00268.class).path("/periods/extend").build());
+        registerResources(Resource.builder(BenchmarkTest00404.class).path("/periods/reconcile").build());
+        registerResources(Resource.builder(BenchmarkTest00453.class).path("/periods/summarize").build());
+        registerResources(Resource.builder(BenchmarkTest00007.class).path("/plans/estimate").build());
+        registerResources(Resource.builder(BenchmarkTest00078.class).path("/plans/plan").build());
+        registerResources(Resource.builder(BenchmarkTest00140.class).path("/plans/split").build());
+        registerResources(Resource.builder(BenchmarkTest00090.class).path("/pledges/restore").build());
+        registerResources(Resource.builder(BenchmarkTest00368.class).path("/positions/split").build());
+        registerResources(Resource.builder(BenchmarkTest00456.class).path("/prescriptions/assign").build());
+        registerResources(Resource.builder(BenchmarkTest00398.class).path("/prescriptions/reconcile").build());
+        registerResources(Resource.builder(BenchmarkTest00424.class).path("/prices/lock").build());
+        registerResources(Resource.builder(BenchmarkTest00457.class).path("/prices/merge").build());
+        registerResources(Resource.builder(BenchmarkTest00458.class).path("/products/close").build());
+        registerResources(Resource.builder(BenchmarkTest00345.class).path("/programs/lock").build());
+        registerResources(Resource.builder(BenchmarkTest00528.class).path("/proposals/extend").build());
+        registerResources(Resource.builder(BenchmarkTest00572.class).path("/purchases/close").build());
+        registerResources(Resource.builder(BenchmarkTest00357.class).path("/purchases/reschedule").build());
+        registerResources(Resource.builder(BenchmarkTest00206.class).path("/quotes/create").build());
+        registerResources(Resource.builder(BenchmarkTest00340.class).path("/quotes/reschedule").build());
+        registerResources(Resource.builder(BenchmarkTest00332.class).path("/ratings/approve").build());
+        registerResources(Resource.builder(BenchmarkTest00365.class).path("/receipts/confirm").build());
+        registerResources(Resource.builder(BenchmarkTest00124.class).path("/receipts/reconcile").build());
+        registerResources(Resource.builder(BenchmarkTest00366.class).path("/receipts/resume").build());
+        registerResources(Resource.builder(BenchmarkTest00435.class).path("/receipts/tally").build());
+        registerResources(Resource.builder(BenchmarkTest00188.class).path("/refunds/rate").build());
+        registerResources(Resource.builder(BenchmarkTest00382.class).path("/registrations/archive").build());
+        registerResources(Resource.builder(BenchmarkTest00249.class).path("/registrations/track").build());
+        registerResources(Resource.builder(BenchmarkTest00416.class).path("/rentals/cancel").build());
+        registerResources(Resource.builder(BenchmarkTest00010.class).path("/rewards/split").build());
+        registerResources(Resource.builder(BenchmarkTest00474.class).path("/rosters/close").build());
+        registerResources(Resource.builder(BenchmarkTest00464.class).path("/rosters/detail").build());
+        registerResources(Resource.builder(BenchmarkTest00215.class).path("/segments/split").build());
+        registerResources(Resource.builder(BenchmarkTest00227.class).path("/shifts/notify").build());
+        registerResources(Resource.builder(BenchmarkTest00068.class).path("/shifts/pin").build());
+        registerResources(Resource.builder(BenchmarkTest00104.class).path("/shipments/schedule").build());
+        registerResources(Resource.builder(BenchmarkTest00303.class).path("/surveys/estimate").build());
+        registerResources(Resource.builder(BenchmarkTest00476.class).path("/surveys/rank").build());
+        registerResources(Resource.builder(BenchmarkTest00567.class).path("/surveys/reconcile").build());
+        registerResources(Resource.builder(BenchmarkTest00536.class).path("/surveys/split").build());
+        registerResources(Resource.builder(BenchmarkTest00417.class).path("/surveys/update").build());
+        registerResources(Resource.builder(BenchmarkTest00298.class).path("/teams/list").build());
+        registerResources(Resource.builder(BenchmarkTest00465.class).path("/tenants/publish").build());
+        registerResources(Resource.builder(BenchmarkTest00504.class).path("/tenants/review").build());
+        registerResources(Resource.builder(BenchmarkTest00028.class).path("/tenants/summarize").build());
+        registerResources(Resource.builder(BenchmarkTest00261.class).path("/tickets/archive").build());
+        registerResources(Resource.builder(BenchmarkTest00490.class).path("/tickets/unlock").build());
+        registerResources(Resource.builder(BenchmarkTest00444.class).path("/timesheets/list").build());
+        registerResources(Resource.builder(BenchmarkTest00394.class).path("/timesheets/rank").build());
+        registerResources(Resource.builder(BenchmarkTest00419.class).path("/trainings/batch").build());
+        registerResources(Resource.builder(BenchmarkTest00466.class).path("/transfers/estimate").build());
+        registerResources(Resource.builder(BenchmarkTest00069.class).path("/transfers/extend").build());
+        registerResources(Resource.builder(BenchmarkTest00171.class).path("/trips/batch").build());
+        registerResources(Resource.builder(BenchmarkTest00553.class).path("/vehicles/publish").build());
+        registerResources(Resource.builder(BenchmarkTest00136.class).path("/vendors/close").build());
+        registerResources(Resource.builder(BenchmarkTest00240.class).path("/vendors/resume").build());
+        registerResources(Resource.builder(BenchmarkTest00029.class).path("/visits/confirm").build());
+        registerResources(Resource.builder(BenchmarkTest00494.class).path("/visits/publish").build());
+        registerResources(Resource.builder(BenchmarkTest00223.class).path("/vouchers/pause").build());
+        registerResources(Resource.builder(BenchmarkTest00305.class).path("/warranties/finalize").build());
+        registerResources(Resource.builder(BenchmarkTest00021.class).path("/wishlists/rank").build());
     }
 
     private void registerNestedProviders(Class<?> host) {

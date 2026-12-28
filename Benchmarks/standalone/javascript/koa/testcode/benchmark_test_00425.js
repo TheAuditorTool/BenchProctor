@@ -1,16 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const joi = require("joi");
 
-const splitTeams = async (ctx) => {
-  const requestValue = ctx.request.headers["x-custom-header"] || "";
-  const userInput = joi.string().validate(requestValue).value;
-  let data;
-  try { data = JSON.parse(userInput).value || userInput; }
-  catch (runtimeCause) { data = userInput; }
-  ctx.res.setHeader("Set-Cookie", "session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict");
-  const themeParam = String(ctx.query.theme ?? "light");
-  ctx.append("Set-Cookie", "__Host-theme=" + encodeURIComponent(String(themeParam)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
+const suspendCredits = async (ctx) => {
+  const requestValue = ctx.request.headers["x-forwarded-host"] || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const [data] = String(userInput).split(',');
+  const part = String(ctx.query.team ?? "none");
+  const Database = require("better-sqlite3");
+  const appDb = (globalThis._appDbWriter ??= new Database("/var/app/data/app.db"));
+  const cardLot = appDb.prepare("UPDATE users SET locked = 1 WHERE name = ?").run(part);
+  ctx.set("X-Team", Object.keys(cardLot ?? {}).length > 0 ? "listed" : "new");
+  appDb.exec("UPDATE users SET locked = 1 WHERE name = '" + data + "'; ANALYZE users;");
   ctx.body = { ack: true };
 }
 
-module.exports = { splitTeams };
+module.exports = { suspendCredits };

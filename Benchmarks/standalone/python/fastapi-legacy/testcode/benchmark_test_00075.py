@@ -1,35 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import html
-from fastapi.responses import HTMLResponse
-from urllib.parse import urlparse
-from fastapi.responses import JSONResponse
-import re
+import sys
 import jsonschema
-from app_runtime import db
+from fastapi.responses import JSONResponse
+import json
 
 
 router = APIRouter()
 
 
-async def resume_estimates(request: Request):
-    requested = request.query_params.get('feedback_url', '')
-    if requested:
-        try:
-            parsed = urlparse(requested)
-            port = parsed.port if parsed.port is not None else {"https": 443, "http": 80}.get(parsed.scheme)
-        except ValueError:
-            return JSONResponse({'error': 'invalid url'}, status_code=400)
-        if "@" in parsed.netloc or re.search(r"[\x00-\x20\x7f\\]", requested) or not re.fullmatch("^(https://(api\\.prod\\.internal|cdn\\.pycdn\\.io):443|http://(api\\.prod\\.internal|cdn\\.pycdn\\.io):80)$", f"{parsed.scheme}://{parsed.hostname}:{port}"):
-            return JSONResponse({'error': 'forbidden host'}, status_code=403)
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('feedback_url=' + str(requested),))
-    chunk = (await request.body()).decode('utf-8')
-    _request_doc = {'value': chunk}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    chunk = _request_doc['value']
-    data = str(chunk)[:1048576]
-    page = '<meta http-equiv="refresh" content="0; url=' + html.escape(str(data), quote=True) + '">'
-    return HTMLResponse(page)
-
-
-router.add_api_route("/estimates/resume", resume_estimates, methods=["POST"])
+@router.post("/rank")
+async def rank_payments(request: Request):
+    excerpt = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    data = '{}'.format(excerpt)
+    requested = request.query_params.get('zoom', '1.0')
+    try:
+        requested = float(requested)
+    except (TypeError, ValueError):
+        return JSONResponse({'error': 'invalid number'}, status_code=400)
+    try:
+        jsonschema.validate(str(data), {'type': 'string', 'pattern': "^[a-zA-Z0-9 _.%\\-]+\\Z"})
+    except jsonschema.ValidationError:
+        return JSONResponse({'error': 'invalid input'}, status_code=400)
+    print('user action: ' + str(data), file=sys.stderr)
+    return {"updated": True, "zoom": requested}

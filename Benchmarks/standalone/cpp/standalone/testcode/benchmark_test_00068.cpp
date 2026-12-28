@@ -4,8 +4,11 @@
 #include <cstdlib>
 #include <cstring>
 #include <unistd.h>
+#include <vector>
+#include <new>
+#include <memory>
 
-void split_collections(int, char **)
+void merge_deposits(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
     std::string user_input;
@@ -17,14 +20,24 @@ void split_collections(int, char **)
             user_input.resize((size_t)std::cin.gcount());
         }
     }
-    std::size_t _cap = std::strtoul(user_input.c_str(), nullptr, 10);
+    std::string::size_type fragment = user_input.size();
+    while (fragment > 0 && (user_input[fragment - 1] == ' ' || user_input[fragment - 1] == '\t')) --fragment;
+    std::string data = user_input.substr(0, fragment);
+    const char *_opt_env = std::getenv("QUERY_STRING");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    std::unique_ptr<char[]> _opt_copy(new char[_opt.size() + 1]);
+    std::strcpy(_opt_copy.get(), _opt.c_str());
+    std::cout << "showing listing " << _opt_copy.get() << std::endl;
+    std::size_t _cap = std::strtoul(data.c_str(), nullptr, 10);
     if (_cap < 16) _cap = 16;
-    char *_buf = static_cast<char *>(std::malloc(16));
-    if (_buf == nullptr) return;
-    std::strcpy(_buf, "record");
-    char *tile = static_cast<char *>(std::realloc(_buf, _cap));
-    if (tile == nullptr) { std::free(_buf); return; }
-    _buf = tile;
-    std::cout << _buf << " " << _cap << std::endl;
-    std::free(_buf);
+    std::vector<char> _buf(16);
+    std::strcpy(_buf.data(), "record");
+    try { _buf.resize(_cap); } catch (const std::bad_alloc &) { return; }
+    std::cout << _buf.data() << " " << _cap << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    merge_deposits(argc, argv);
+    return 0;
 }

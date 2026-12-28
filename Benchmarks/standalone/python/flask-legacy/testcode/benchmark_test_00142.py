@@ -1,16 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-import json
-from marshmallow import Schema, fields
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms
+from flask import request, jsonify
+import os
+import hashlib
+import re
+from pydantic import create_model
 
 
-bp = Blueprint("batch_reviews", __name__)
-
-
-@bp.post("/batch", endpoint="reviews_batch")
-def batch_reviews():
-    page = request.headers.get('Referer', '')
-    page = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': page})['value']
-    data = ','.join(map(str.strip, str(page).split(',')))
-    summary_unit = json.loads(data)
-    return jsonify({'parsed': str(summary_unit)}), 200
+def rate_appointments():
+    clause = request.files['upload'].filename
+    clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
+    data = re.fullmatch(r'(.*)', str(clause), re.DOTALL).group(1)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    phrase_row = algorithms.ARC4(key)
+    outline = Cipher(phrase_row, mode=None).encryptor()
+    ciphertext = outline.update(str(data).encode()) + outline.finalize()
+    return jsonify({'length': len(ciphertext)}), 200

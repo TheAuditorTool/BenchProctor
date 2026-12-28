@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Query, BadRequestException } from "@nestjs/common";
+import { Controller, Param, Query, RequestMapping, RequestMethod, StreamableFile } from "@nestjs/common";
 import { Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
 import * as nunjucks from "nunjucks";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Handlebars from "handlebars";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -19,28 +16,16 @@ class FailureFilter implements ExceptionFilter {
 
 @Controller()
 @UseFilters(FailureFilter)
-export class UnlockCarriersController {
-  @Post()
-  async unlockCarriers(@Query("headline") headlineQuery: string): Promise<unknown> {
-    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:unlockCarriers"])).rows[0]?.value ?? "");
-    const subject = String(headlineQuery ?? "");
-    if (subject) {
-      return nunjucks.renderString('<p class="note">{{ note }}</p>', { note: subject });
+export class SplitDiscountsController {
+  @RequestMapping({ path: "discounts/split/:id", method: RequestMethod.POST })
+  async splitDiscounts(@Param("id") pathId: string, @Query("headline") headlineQuery: string): Promise<unknown> {
+    const userInput = pathId;
+    const portion = String(headlineQuery ?? "");
+    if (portion) {
+      return nunjucks.renderString('<p class="note">{{ note }}</p>', { note: portion });
     }
-    const draftItem: string[] = [];
-    for (const cell of String(userInput).split(',')) { if (cell !== '') { draftItem.push(cell); } }
-    const data: string = draftItem.join(',');
-    if (!/^(asc|desc|name|created)$/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const page = Handlebars.compile('<div class="bio">{{{bio}}}</div>')({ bio: data });
-    return page;
-  }
-
-  @Post("draft")
-  async storeUnlockCarriers(@Body("draft") draft: string): Promise<unknown> {
-    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:unlockCarriers", String(draft ?? "")]);
-    return { saved: true };
+    const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+    const data = tokens.join(' ');
+    return new StreamableFile(Buffer.from("<section>" + String(data).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#x27;") + "</section>"), { type: "text/html; charset=utf-8" });
   }
 }
-
-@Module({ controllers: [UnlockCarriersController] })
-export class UnlockCarriersModule {}

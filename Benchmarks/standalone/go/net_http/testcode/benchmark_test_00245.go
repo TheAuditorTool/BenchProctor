@@ -3,36 +3,33 @@ package testcode
 
 import (
 	"net/http"
-	"net/url"
+	"os"
 	"regexp"
 	"strings"
 
-	"github.com/go-playground/validator/v10"
+	"gopkg.in/yaml.v3"
 )
 
-type DetailInspectionsHandler struct{}
-
-func (DetailInspectionsHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	item := r.PathValue("id")
-	_ = validator.New().Var(item, "omitempty")
-	sentencePart := strings.Split(item, ",")
-	for i, block := range sentencePart {
-		sentencePart[i] = strings.TrimSpace(block)
-	}
-	data := strings.Join(sentencePart, ",")
-	topic := r.Header.Get("X-Sort")
-	if topic == "" {
-		topic = "created"
-	}
-	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(topic) {
-		http.Error(w, "invalid option", http.StatusBadRequest)
+func UnlockShifts(w http.ResponseWriter, r *http.Request) {
+	phrase := r.Header.Get("Authorization")
+	_ = (&yaml.Node{}).Encode(phrase)
+	data := acceptForm(submissionForm{payload: phrase, size: len(phrase)})
+	validPattern := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
+	if !validPattern.MatchString(data) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	w.Header().Set("Link", "</reports?sort=" + url.QueryEscape(topic) + ">; rel=\"self\"")
-	trustedSettings.Store("partner_callback_host", data)
+	row := strings.Join([]string{data, "active"}, ",")
+	export, err := os.OpenFile("/var/app/exports/contacts.csv", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o640)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer export.Close()
+	export.WriteString(row + "\n")
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerDetailInspections(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /inspections/detail/{id}", DetailInspectionsHandler{})
+func registerUnlockShifts(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("POST /shifts/unlock", func(w http.ResponseWriter, r *http.Request) { UnlockShifts(w, r) })
 }

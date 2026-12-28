@@ -6,24 +6,28 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <openssl/md5.h>
 
-static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
+struct c_plan { const char *name; int limit; };
+static int c_plan_cmp(const void *_key, const void *_entry) { return strcmp((const char *)_key, ((const struct c_plan *)_entry)->name); }
 
-void reassign_departments(int argc, char **argv)
+void duplicate_trainings(int argc, char **argv)
 {
     (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_USER_AGENT");
-    if (user_input == NULL) user_input = "";
-    const char *(*topic)(const char *) = c_passthrough;
-    const char *data = topic(user_input);
-    MD5_CTX heading_slip;
-    unsigned char _digest[16];
-    unsigned int listing = sizeof(_digest);
-    MD5_Init(&heading_slip);
-    MD5_Update(&heading_slip, data, strlen(data));
-    MD5_Final(_digest, &heading_slip);
-    for (unsigned int _i = 0; _i < listing; ++_i) printf("%02x", _digest[_i]);
-    putchar('\n');
+    char user_input_buf[256];
+    user_input_buf[0] = '\0';
+    if (fgets(user_input_buf, sizeof(user_input_buf), stdin) == NULL) user_input_buf[0] = '\0';
+    user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
+    const char *user_input = user_input_buf;
+    const char *data = "";
+    if (strlen(user_input) > 0) data = user_input;
+    static const struct c_plan _plans[] = { { "basic", 10 }, { "enterprise", 1000 }, { "pro", 100 } };
+    const struct c_plan *_plan = bsearch(data, _plans, sizeof(_plans) / sizeof(_plans[0]), sizeof(_plans[0]), c_plan_cmp);
+    int _limit = _plan != NULL ? _plan->limit : 0;
+    printf("limit %d\n", _limit);
+}
+
+int main(int argc, char **argv)
+{
+    duplicate_trainings(argc, argv);
+    return 0;
 }

@@ -1,20 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <ctime>
+#include <cstring>
 
-static std::string resolve_unit(const std::string &block) { std::string::size_type segment_lot = block.find_first_not_of(" \t\r\n"); return segment_lot == std::string::npos ? block : block.substr(segment_lot); }
+static std::string condense_line(const std::string &panel) { std::string::size_type _b = panel.find_first_not_of(" \t\r\n"); return _b == std::string::npos ? panel : panel.substr(_b); }
 
-void notify_discounts(int, char **)
+void unlock_segments(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_FOR");
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data = resolve_unit(user_input);
-    std::tm _when = {};
-    const char *_rest = strptime(data.c_str(), "%Y-%m-%d", &_when);
-    if (_rest != nullptr) std::fputs(_rest, stdout);
+    std::string data = condense_line(user_input);
+    const char *_sep = std::strstr(data.c_str(), "://");
+    std::putchar(_sep ? _sep[3] : '?');
     std::putchar('\n');
+}
+
+int main(int argc, char **argv)
+{
+    unlock_segments(argc, argv);
+    return 0;
 }

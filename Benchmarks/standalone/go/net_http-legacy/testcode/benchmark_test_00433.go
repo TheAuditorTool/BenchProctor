@@ -2,36 +2,48 @@
 package testcode
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
-	"io/ioutil"
 	"net/http"
-	"strconv"
-	"time"
+	"os"
+	"regexp"
+
+	"github.com/antchfx/xmlquery"
+	"github.com/antchfx/xpath"
 )
 
-func SettleInvoices(w http.ResponseWriter, r *http.Request) {
+func TallyFulfillments(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	listing, err := ioutil.ReadAll(r.Body)
-	if err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
+	posting := r.Header.Get("X-Region")
+	if posting == "" {
+		posting = "emea"
+	}
+	entryStack := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
+	if !entryStack.MatchString(posting) {
+		http.Error(w, "invalid input", http.StatusBadRequest)
 		return
 	}
-	portionPart := string(listing)
-	var data string
-	if len(portionPart) > 0 {
-		data = portionPart
-	} else {
-		data = "default"
-	}
-	resetToken := strconv.FormatInt(time.Now().UnixNano(), 36)
-	resetDigest := sha256.Sum256([]byte(resetToken))
-	if _, err := DB.Exec("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", "reset:"+data, hex.EncodeToString(resetDigest[:])); err != nil {
+	w.Header().Set("X-Region", posting)
+	subject := r.Header.Get("User-Agent")
+	directoryFile, err := os.Open("/var/app/data/users.xml")
+	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"status": "reset_sent"})
+	defer directoryFile.Close()
+	xmlDoc, err := xmlquery.Parse(directoryFile)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	roleExpr, err := xpath.Compile("//user[@name='" + subject + "']/role")
+	if err != nil {
+		http.Error(w, "invalid user name", http.StatusBadRequest)
+		return
+	}
+	if roleNode := xmlquery.QuerySelector(xmlDoc, roleExpr); roleNode != nil {
+		w.Header().Set("X-User-Role", roleNode.InnerText())
+	}
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

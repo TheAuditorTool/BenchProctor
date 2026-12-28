@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Post, Query, Res, Scope } from "@nestjs/common";
+import { Body, Controller, Module, RequestMapping, RequestMethod } from "@nestjs/common";
 import { Response } from "express";
+import * as shared from "./shared";
+const { db } = shared;
+import * as fs from "fs";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,19 +16,23 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller({ path: "jobs", scope: Scope.DEFAULT })
+@Controller("surveys")
 @UseFilters(FailureFilter)
-export class ApproveJobsController {
-  @Post("approve")
-  async approveJobs(@Headers("origin") origin: string, @Query("currency") currencyQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = origin || "";
-    const userInput = joi.string().validate(requestValue).value;
-    let data;
-    try { data = JSON.parse(userInput).value || userInput; }
-    catch (storeFailure) { data = userInput; }
-    res.setHeader("Set-Cookie", "__Host-session=" + encodeURIComponent(String(data)) + "; Path=/; HttpOnly; SameSite=Strict; Secure");
-    const currencyParam = String(currencyQuery ?? "eur");
-    res.cookie("currency", currencyParam, { secure: true, httpOnly: true, sameSite: "strict" });
+export class CloseSurveysController {
+  @RequestMapping({ path: "close", method: RequestMethod.POST })
+  async closeSurveys(): Promise<unknown> {
+    const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:closeSurveys"])).rows[0]?.value ?? "");
+    const [data] = String(userInput).split(',');
+    fs.appendFileSync("/var/log/app/audit.log", "user action: " + String(data) + "\n");
     return { created: true };
   }
+
+  @RequestMapping({ path: "close/draft", method: RequestMethod.POST })
+  async storeCloseSurveys(@Body("draft") draft: string): Promise<unknown> {
+    await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:closeSurveys", String(draft ?? "")]);
+    return { saved: true };
+  }
 }
+
+@Module({ controllers: [CloseSurveysController] })
+export class CloseSurveysModule {}

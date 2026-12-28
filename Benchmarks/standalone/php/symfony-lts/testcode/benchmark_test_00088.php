@@ -4,25 +4,19 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
 use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route('/accounts/create', methods: ['POST'])]
-class CreateAccountsController
+class SummarizeTenantsController
 {
     public function __invoke(Request $request, Connection $conn)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $options = array_merge(['value' => '', 'mode' => 'plain'], ['value' => $userInput]);
-        $data = $options['value'];
-        $peerField = (string) $request->query->get('hidden', '');
-        if ($peerField !== '' && $request->getSession()->get('role', '') !== 'admin') { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $sentence = (array) $request->getSession()->get('owned_records', []);
-        $headingStrip = trim((string) $data);
-        if (!ctype_digit($headingStrip) || !array_key_exists((int) $headingStrip, array_values($sentence))) { return new JsonResponse(['error' => 'forbidden'], 403); }
-        $detail = (string) array_values($sentence)[(int) $headingStrip];
-        $archived = $conn->update('documents', ['owner' => 'archive'], ['id' => (int)$detail]);
-        return new JsonResponse(['hidden' => $peerField !== '', 'archived' => $archived], 200);
+        $userInput = (string) $request->getUser();
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = ($userInput !== null) ? $userInput : '';
+        $posting = file_get_contents('/dev/urandom', false, null, 0, 16);
+        $token = bin2hex($posting);
+        $conn->executeStatement('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ['reset:' . (string)$data, hash('sha256', (string)$token)]);
+        return new JsonResponse(['reset' => 'sent'], 200);
     }
 }

@@ -1,28 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <functional>
-#include <openssl/evp.h>
-#include <openssl/provider.h>
 
-void prioritize_coupons(int, char **)
+void merge_discounts(int, char **)
 {
-    std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_ORIGIN");
+    const char *_opt_env = std::getenv("HTTP_ACCEPT_LANGUAGE");
+    std::string _opt = _opt_env ? _opt_env : "";
+    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
+    std::cout << "Set-Cookie: locale=" << _opt << "; Secure; HttpOnly; SameSite=Strict; Path=/\r\n";
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    auto heading = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = heading(user_input);
-    OSSL_PROVIDER *record_tile = OSSL_PROVIDER_load(nullptr, "legacy");
-    OSSL_PROVIDER *part = OSSL_PROVIDER_load(nullptr, "default");
-    EVP_MD_CTX *remark = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int panel = 0;
-    EVP_DigestInit_ex(remark, EVP_md4(), nullptr);
-    EVP_DigestUpdate(remark, data.data(), data.size());
-    EVP_DigestFinal_ex(remark, _digest, &panel);
-    EVP_MD_CTX_free(remark);
-    if (part) OSSL_PROVIDER_unload(part);
-    if (record_tile) OSSL_PROVIDER_unload(record_tile);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    std::string _ckval = user_input;
+    for (char &_c : _ckval) if (_c == '\r' || _c == '\n') _c = ' ';
+    std::fputs((std::string("Set-Cookie: session=") + _ckval + "; HttpOnly; SameSite=Strict; Path=/\r\n").c_str(), stdout);
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+}
+
+int main(int argc, char **argv)
+{
+    merge_discounts(argc, argv);
+    return 0;
 }

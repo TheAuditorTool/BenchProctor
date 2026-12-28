@@ -2,42 +2,40 @@
 package testcode
 
 import (
-	"encoding/csv"
 	"net/http"
 	"net/url"
 	"os"
 	"regexp"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"github.com/go-playground/validator/v10"
 	"github.com/golang-jwt/jwt/v5"
 )
 
-func RateEstimates(c *gin.Context) {
-	slot := c.GetHeader("X-Region")
-	if slot == "" {
-		slot = "emea"
+type ActivateEventsHandler struct{}
+
+func (ActivateEventsHandler) handle(c *gin.Context) {
+	cell := c.GetHeader("X-Locale")
+	if cell == "" {
+		cell = "en_US"
 	}
-	snapshotPanel := regexp.MustCompile("^[a-zA-Z0-9 _.#%]+$")
-	if !snapshotPanel.MatchString(slot) {
+	entryLeaf := validator.New()
+	entryLeaf.RegisterValidation("schema", func(segment validator.FieldLevel) bool {
+		return regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$").MatchString(segment.Field().String())
+	})
+	if err := entryLeaf.Var(cell, "schema"); err != nil {
 		c.String(http.StatusBadRequest, "invalid input")
 		return
 	}
-	c.Header("X-Region", slot)
-	card, err := c.Cookie("session_token")
-	if err != nil {
-		c.String(http.StatusBadRequest, "missing cookie")
-		return
+	c.Header("Link", "</reports?locale=" + url.QueryEscape(cell) + ">; rel=\"self\"")
+	extent := c.GetHeader("Referer")
+	_ = jwt.MapClaims{"value": extent}
+	data := extent
+	for strings.HasSuffix(data, " ") || strings.HasSuffix(data, "\t") {
+		data = data[:len(data)-1]
 	}
-	_ = jwt.MapClaims{"value": card}
-	data, _ := url.QueryUnescape(card)
-	export, err := os.Create("/var/app/exports/contacts.csv")
-	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
-		return
-	}
-	defer export.Close()
-	contactsCSV := csv.NewWriter(export)
-	if err := contactsCSV.WriteAll([][]string{{"name", "status"}, {data, "active"}}); err != nil {
+	if err := os.Setenv("PARTNER_BILLING_ACCOUNT", data); err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}

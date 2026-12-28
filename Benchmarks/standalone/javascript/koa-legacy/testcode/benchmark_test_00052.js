@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const zod = require("zod");
+const fs = require("fs");
+const joi = require("joi");
 
-const scheduleDepartments = async (ctx) => {
-  const requestValue = ctx.query.id || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const chunk = String(ctx.query.ratio ?? "0.5");
-  const captionPanel = parseFloat(String(chunk));
-  ctx.set("X-Ratio", String(captionPanel));
-  const passage = zod.z.string().regex(/^[a-zA-Z0-9 _.%\-]+$/).safeParse(userInput);
-  if (!passage.success) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const card = passage.data;
-  process.stderr.write("user action: " + String(card) + "\n");
+const activateRentals = async (ctx) => {
+  const requestValue = (ctx.request.body && ctx.request.body.field) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const chunk = String(ctx.query.city ?? "none");
+  const cardRecord = /^[=+\-@\t\r]/.test(String(chunk)) ? "'" + String(chunk) : String(chunk);
+  const detail = '"' + cardRecord.replace(/"/g, '""') + '"';
+  const panel = [detail, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", panel + "\n");
+  const cell = String(userInput);
+  const row = [cell, "active"].join(",");
+  fs.appendFileSync("/var/app/exports/contacts.csv", row + "\n");
   ctx.body = { ack: true };
 }
 
-module.exports = { scheduleDepartments };
+module.exports = activateRentals;

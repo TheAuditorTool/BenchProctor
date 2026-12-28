@@ -4,13 +4,9 @@ require "json"
 require "uri"
 require "openssl"
 require "active_model"
-require "securerandom"
-require "digest"
-require "sequel"
+require "nokogiri"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class MergeSurveys < Sinatra::Base
+class PausePlans < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -25,21 +21,19 @@ class MergeSurveys < Sinatra::Base
   post "/" do
     user_input = request.body.read
     ActiveModel::Type::String.new.cast(user_input)
-    draft = -> { user_input.to_s.strip }
-    data = draft.call
-    peer_field_value = request.env["HTTP_X_RECOVERY_CODE"].to_s
-    unless peer_field_value.empty?
-      peer_salt = SecureRandom.hex(16)
-      peer_kept = peer_salt + ":" + OpenSSL::KDF.pbkdf2_hmac(peer_field_value, salt: peer_salt, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
-      DB[:recovery_codes].insert(code_hash: peer_kept)
+    attrs = { value: user_input.to_s }
+    data = attrs[:value]
+    reader = Nokogiri::XML::Reader(data) { |config| config.nonet.nodtdload }
+    excerpt = false
+    values = reader.each_with_object([]) do |node, strip_line|
+      excerpt ||= node.node_type == Nokogiri::XML::Reader::TYPE_DOCUMENT_TYPE
+      strip_line << node.value if node.value?
     end
-    hasher = Digest::SHA384.new
-    hasher.update(data.to_s)
-    passage_panel = SecureRandom.hex(16)
-    stored = passage_panel + ":" + OpenSSL::KDF.scrypt(hasher.base64digest, salt: passage_panel, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: stored)
+    if excerpt
+      halt 400, JSON.generate({ error: "document type declarations are refused" })
+      return
+    end
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ values: values })
   end
 end

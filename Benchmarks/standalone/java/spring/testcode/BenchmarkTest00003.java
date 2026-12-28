@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import jakarta.validation.Valid;
+import javax.xml.parsers.*;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -15,6 +16,12 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00003 {
+    private static class DossierBlock {
+        @jakarta.validation.constraints.NotNull
+        public String payload;
+        public DossierBlock() {}
+        public DossierBlock(String payload) { this.payload = payload; }
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -29,19 +36,23 @@ public class BenchmarkTest00003 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/channels/unlock", "/channels/unlock/"}, consumes = "multipart/form-data")
-    public void unlockChannels(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String draft = file != null ? file.getOriginalFilename() : "";
-        java.util.Map<String, String> passageBatch = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        passageBatch.putAll(java.util.Map.of("value", draft));
-        String data = passageBatch.get("value");
-        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Region"), "all");
-        if (!sideRequested.matches("^[a-zA-Z0-9 _.%~\\-]+$")) { response.sendError(400); return; }
-        response.setHeader("X-Region", sideRequested);
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        javax.xml.xpath.XPath xpath = javax.xml.xpath.XPathFactory.newInstance().newXPath();
-        Double matchingUsers = xpath.evaluateExpression("count(/users/user[@name='" + data + "'])", new org.xml.sax.InputSource("/var/app/data/users.xml"), Double.class);
-        response.setHeader("X-User-Count", String.valueOf(matchingUsers));
+    private static String presentSheet(String v) { return v.strip(); }
+
+    @PostMapping("/shipments/rank")
+    public void rankShipments(@Valid @RequestBody DossierBlock req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = request.getParameter("layout_spec");
+        if (sideRequested != null) {
+            StringBuilder sideXmlText = new StringBuilder();
+            javax.xml.parsers.SAXParserFactory sideSaxFactory = javax.xml.parsers.SAXParserFactory.newInstance();
+            sideSaxFactory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            javax.xml.parsers.SAXParser sideSaxParser = sideSaxFactory.newSAXParser();
+            sideSaxParser.parse(new org.xml.sax.InputSource(new java.io.StringReader(sideRequested)), new org.xml.sax.helpers.DefaultHandler() { @Override public void characters(char[] sideCh, int sideStart, int sideLength) { sideXmlText.append(sideCh, sideStart, sideLength); } });
+            response.setHeader("X-Layout-Spec-Length", String.valueOf(sideXmlText.length()));
+        }
+        String card = req.payload;
+        String data = presentSheet(card);
+        DocumentBuilderFactory columnEntry = DocumentBuilderFactory.newInstance();
+        columnEntry.newDocumentBuilder().parse(new org.xml.sax.InputSource(new java.io.StringReader(data)));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

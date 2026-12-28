@@ -1,20 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
+const { db } = require("./shared");
+const crypto = require("crypto");
 
-const finalizeMenus = async (ctx) => {
-  const requestValue = ctx.request.headers.accept || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const piece = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = piece;
-  const segmentBlock = fs.openSync("/dev/urandom", "r");
-  const fragment = Buffer.alloc(16);
-  fs.readSync(segmentBlock, fragment, 0, 16, null);
-  fs.closeSync(segmentBlock);
-  const token = fragment.toString("hex") + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+const trackShipments = async (ctx) => {
+  const userInput = String((await db.query("SELECT value FROM kv_cache WHERE k = $1", ["draft:trackShipments"])).rows[0]?.value ?? "");
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  crypto.createHash("md5").update(data).digest("hex");
+  ctx.body = { ack: true };
 }
 
-module.exports = { finalizeMenus };
+const storeTrackShipments = async (ctx) => {
+  const draft = String(ctx.request.body?.draft ?? "");
+  await db.query("INSERT INTO kv_cache (k, value) VALUES ($1, $2) ON CONFLICT (k) DO UPDATE SET value = excluded.value", ["draft:trackShipments", draft]);
+  ctx.body = { saved: true };
+};
+
+module.exports = { trackShipments, storeTrackShipments };

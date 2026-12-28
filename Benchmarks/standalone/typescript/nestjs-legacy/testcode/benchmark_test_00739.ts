@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Module, Param, RequestMapping, RequestMethod } from "@nestjs/common";
+import { Body, Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
+import * as shared from "./shared";
+const { db } = shared;
+import * as fs from "fs";
+import * as crypto from "crypto";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import * as joi from "joi";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -14,21 +18,25 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("events")
+@Controller({ path: "periods", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class CloseEventsController {
-  @RequestMapping({ path: "close/:id", method: RequestMethod.POST })
-  async closeEvents(@Param("id") pathId: string): Promise<unknown> {
-    const requestValue = pathId;
-    const notice = zod.z.string().safeParse(requestValue);
-    const userInput = notice.success ? notice.data : requestValue;
-    const presentLeaf = (contentSheet: string): string => contentSheet.trim();
-    const data: string = presentLeaf(userInput);
-    const note = ["true", "1", "yes", "on"].includes(String(data).toLowerCase()) ? "true" : "false";
-    console.info("user action: " + String(note));
-    return { created: true };
+export class TrackPeriodsController {
+  @Post("track")
+  async trackPeriods(@Headers("authorization") auth: string, @Body("passphrase") passphraseBody: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const userInput = joi.string().validate(requestValue).value;
+    const passphraseParam = String(passphraseBody ?? "");
+    if (passphraseParam) {
+      const passphraseSalt = crypto.randomBytes(16);
+      const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
+      await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, passphraseSalt.toString("hex") + ":" + crypto.scryptSync(String(passphraseParam), passphraseSalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
+    }
+    const data = userInput != null ? userInput : '';
+    const pepper = fs.readFileSync("/run/secrets/password_pepper");
+    const peppered = crypto.createHmac("sha256", pepper).update(String(data)).digest();
+    const cardRecord = await require("bcrypt").hash(peppered.toString("hex"), 12);
+    const username = "member-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, cardRecord]);
+    return { username };
   }
 }
-
-@Module({ controllers: [CloseEventsController] })
-export class CloseEventsModule {}

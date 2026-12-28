@@ -1,25 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <sqlite3.h>
+#include <cstdio>
 #include <regex>
+#include <curl/curl.h>
 #include "httplib.h"
 
-void update_refunds(const httplib::Request &req, httplib::Response &res)
-{
-    const std::string _opt = req.get_param_value("sort");
-    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(asc|desc|name|created)$")) ? _opt : std::string("asc");
-    std::cout << "showing sort order " << _opt_kept << std::endl;
-    std::string user_input = req.matches[1].str();
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string memo = std::string("SELECT * FROM users WHERE name = '") + user_input + "'";
-    sqlite3_exec(_db, memo.c_str(), nullptr, nullptr, nullptr);
-    sqlite3_close(_db);
-    res.set_content("ok", "text/plain");
-}
+struct NotifyClinicsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
 
-void register_update_refunds(httplib::Server &svr)
+void NotifyClinicsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
 {
-    svr.Post("/refunds/update/(.+)", [](const httplib::Request &req, httplib::Response &res) { update_refunds(req, res); });
+    std::string user_input = req.form.get_field("multipart_field");
+    const int _len = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(_len > 0 ? static_cast<std::string::size_type>(_len) : 0, '\0');
+    if (_len > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    static const std::regex _hw("^https?://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com).*$");
+    if (data.size() > 2048 || !std::regex_match(data, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string paragraph = data;
+    std::string _hurl = paragraph;
+    CURL *_curl = curl_easy_init();
+    curl_easy_setopt(_curl, CURLOPT_URL, _hurl.c_str());
+    curl_easy_perform(_curl);
+    curl_easy_cleanup(_curl);
+    res.set_content("ok", "text/plain");
 }

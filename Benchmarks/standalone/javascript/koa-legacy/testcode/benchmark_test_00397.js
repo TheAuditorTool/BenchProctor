@@ -1,18 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
-const ldapjs = require("ldapjs");
-const joi = require("joi");
+const https = require("https");
+const fs = require("fs");
+const path = require("path");
 
-const publishPrescriptions = async (ctx) => {
-  const requestValue = ctx.request.body || "";
-  const userInput = joi.string().validate(requestValue).value;
-  function presentLeaf(topic) { return String(topic).normalize("NFC"); }
-  const data = presentLeaf(userInput);
-  if (!/^[a-zA-Z0-9 _.#%\-]+/.test(data)) { ctx.status = 400; ctx.body = {error:"invalid"}; return; }
-  const accountFilter = ldapjs.parseFilter("(&(objectClass=inetOrgPerson)(uid=" + data + "))");
-  const ldapClient = ldapjs.createClient({ url: process.env.LDAP_URL || "ldap://directory:1389" });
-  ldapClient.on("error", () => {});
-  ldapClient.search("ou=people,dc=example,dc=com", { filter: accountFilter, scope: "sub", attributes: ["cn", "mail"] }, (_err, _res) => (_res ? _res.on("end", () => ldapClient.unbind()).on("error", () => ldapClient.unbind()) : ldapClient.unbind()));
+const resumeSuppliers = async (ctx) => {
+  const userInput = ctx.request.body || "";
+  const channelParam = String(ctx.query.channel ?? "web");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)), { ca: fs.readdirSync("/etc/app/tls/certs").map((topic) => fs.readFileSync(path.join("/etc/app/tls/certs", topic))) });
+  const data = String(userInput).replace(/\u0000/g, "");
+  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { ca: fs.readdirSync("/etc/app/tls/certs").map((stripLine) => fs.readFileSync(path.join("/etc/app/tls/certs", stripLine))) });
   ctx.body = { ack: true };
 }
 
-module.exports = { publishPrescriptions };
+module.exports = { resumeSuppliers };

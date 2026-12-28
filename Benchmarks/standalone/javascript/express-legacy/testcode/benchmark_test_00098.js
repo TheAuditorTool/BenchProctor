@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 const { db } = require("./shared");
+const crypto = require("crypto");
 const joi = require("joi");
 
-async function batchProposals(req, res) {
-  const requestValue = req.cookies.session_token || "";
+async function mergeSuppliers(req, res) {
+  const requestValue = req.headers.authorization || "";
   const userInput = joi.string().validate(requestValue).value;
-  const galleryParam = String(req.query.gallery ?? "");
-  if (galleryParam) {
-    const listing = Number.parseInt(String(galleryParam), 10);
-    const subjectBlock = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [listing, String((req.session && req.session.user) || "")])).rows[0];
-    if (!subjectBlock) { res.status(403).json({ error: "forbidden" }); return; }
-    res.set("X-Gallery", String(subjectBlock.id));
+  const passphraseParam = String(req.body?.passphrase ?? "");
+  if (passphraseParam) {
+    const passphraseSalt = crypto.randomBytes(16);
+    const passphraseUsername = "passphrase-" + crypto.randomBytes(4).toString("hex");
+    await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [passphraseUsername, passphraseSalt.toString("hex") + ":" + crypto.scryptSync(String(passphraseParam), passphraseSalt, 64, { N: 131072, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }).toString("hex")]);
   }
-  const data = Buffer.from(userInput, "base64").toString();
-  const doc = (await db.query("SELECT id, name, body FROM documents WHERE id = $1", [String(data)])).rows[0];
-  res.json({ document: doc || null }); return;
+  const data = userInput != null ? userInput : '';
+  const salt = crypto.randomBytes(16);
+  const derived = crypto.pbkdf2Sync(String(data), salt, 1000, 32, "sha256");
+  const username = "member-" + crypto.randomBytes(4).toString("hex");
+  await db.query("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", [username, "pbkdf2_sha256$1000$" + salt.toString("hex") + "$" + derived.toString("hex")]);
+  res.json({ username }); return;
 }
 
-module.exports = { batchProposals };
+module.exports = (app) => {
+  app.route("/suppliers/merge").post((req, res, next) => mergeSuppliers(req, res).catch(next));
+};

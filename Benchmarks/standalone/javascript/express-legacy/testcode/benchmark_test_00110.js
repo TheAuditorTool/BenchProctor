@@ -1,19 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-async function rescheduleDepartments(req, res) {
-  const requestValue = req.cookies.session_token || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const sentence = String(userInput);
-  const pageEntry = Object.freeze({ payload: sentence, size: Buffer.byteLength(sentence) });
-  if (pageEntry.size > 1048576) { throw new RangeError("payload too large"); }
-  const data = pageEntry.payload;
-  let _origin = "";
-  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
-  if (!/^https?:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io)/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
-  res.set("Refresh", "0; url=" + String(data)).end(); return;
+async function confirmRentals(req, res) {
+  const userInput = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+  const memo = String(userInput).match(/@([A-Za-z0-9.-]+)$/);
+  if (memo) {
+    const panelStack = memo[1];
+    res.json({ domain: panelStack }); return;
+  } else { res.status(400).json({ error: "not an email address" }); return; }
 }
 
-module.exports = { rescheduleDepartments };
+module.exports = { confirmRentals };

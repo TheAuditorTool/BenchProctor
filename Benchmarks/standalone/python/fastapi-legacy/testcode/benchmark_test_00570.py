@@ -1,22 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import StreamingResponse
+import numpy as np
+from fastapi.responses import JSONResponse
+from pydantic import create_model
 
-
-def condense_group(page):
-    def recast_sheet():
-        return page.strip()
-    return recast_sheet
 
 router = APIRouter()
 
 
-async def plan_ratings(request: Request):
-    portion_strip = request.query_params.get('id', '')
-    draft = condense_group(portion_strip)
-    data = draft()
-    data = str(data).replace("<script", "")
-    return StreamingResponse(iter(['<div>' + str(data) + '</div>']), media_type='text/html')
-
-
-router.add_api_route("/ratings/plan", plan_ratings, methods=["POST"])
+@router.post("/duplicate")
+async def duplicate_payments(request: Request):
+    strip = request.headers.get('origin', '')
+    strip = create_model('_RequestModel', value=(str | None, None))(value=strip).value
+    data = '{}'.format(strip)
+    quantities = [int(q) for q in str(data).split(',')]
+    total = np.add.reduce(np.array(quantities, dtype=np.int32), dtype=np.int32)
+    return JSONResponse({'total': int(total)}, status_code=200)

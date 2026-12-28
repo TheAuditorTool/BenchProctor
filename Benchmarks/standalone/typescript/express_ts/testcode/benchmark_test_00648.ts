@@ -1,15 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as path from "path";
+import * as joi from "joi";
+import { Script } from "node:vm";
 
-export const notifyJobs = async (req: Request, res: Response): Promise<void> => {
-  const userInput = (req.body as string) || "";
-  let data;
-  try { data = JSON.parse(userInput).value || ""; }
-  catch (networkError) { data = String(userInput); }
-  const part = path.resolve("/var/app/data", data);
-  if (!part.startsWith("/var/app/data/")) { res.status(403).json({error:"forbidden"}); return; }
-  fs.writeFileSync(part, "data");
+export const rescheduleArticles = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.origin as string) || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const compactParam = String(req.query.compact ?? "false");
+  const compactProcessed = ["true", "1", "yes", "on"].includes(String(compactParam).toLowerCase()) ? "true" : "false";
+  res.set("X-Compact", compactProcessed);
+  const data = (/^([\s\S]*)$/.exec(String(userInput)) as RegExpExecArray)[1];
+  new Script(String(data)).runInNewContext({ Math });
   res.json({ accepted: true });
 }

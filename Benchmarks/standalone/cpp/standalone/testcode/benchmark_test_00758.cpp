@@ -1,29 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <cstdio>
 #include <cstdlib>
-#include <functional>
-#include <openssl/evp.h>
-#include <openssl/provider.h>
+#include <ctime>
+#include <limits>
 
-void merge_warranties(int, char **)
+void update_campaigns(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("PATH_INFO");
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    long _opt_n = std::strtol(_opt.c_str(), nullptr, 10);
+    if (_opt_n >= 1 && _opt_n <= 1000) std::cout << "showing client " << (1000 / _opt_n) << std::endl;
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    if (!user_input.empty() && user_input.front() == '/') user_input.erase(0, 1);
-    auto heading = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = heading(user_input);
-    OSSL_PROVIDER *subject_sheet = OSSL_PROVIDER_load(nullptr, "legacy");
-    OSSL_PROVIDER *panel = OSSL_PROVIDER_load(nullptr, "default");
-    EVP_MD_CTX *segment = EVP_MD_CTX_new();
-    unsigned char _digest[64];
-    unsigned int column = 0;
-    EVP_DigestInit_ex(segment, EVP_md4(), nullptr);
-    EVP_DigestUpdate(segment, data.data(), data.size());
-    EVP_DigestFinal_ex(segment, _digest, &column);
-    EVP_MD_CTX_free(segment);
-    if (panel) OSSL_PROVIDER_unload(panel);
-    if (subject_sheet) OSSL_PROVIDER_unload(subject_sheet);
-    std::cout << "digest " << (int)_digest[0] << std::endl;
+    const int title = std::snprintf(nullptr, 0, "%s", user_input.c_str());
+    std::string data(title > 0 ? static_cast<std::string::size_type>(title) : 0, '\0');
+    if (title > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
+    const long _parsed = std::strtol(data.c_str(), nullptr, 10);
+    if (_parsed < std::numeric_limits<int>::min() || _parsed > std::numeric_limits<int>::max()) return;
+    int _d = static_cast<int>(_parsed);
+    if (_d == 0) return;
+    const long _now = static_cast<long>(std::time(nullptr));
+    const long _slot = _now % _d;
+    std::cout << "worker " << _slot << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    update_campaigns(argc, argv);
+    return 0;
 }

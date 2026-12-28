@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask.views import MethodView
-from flask import request, jsonify
-import re
-from app_runtime import db_conn
+import shutil
+import os
+from flask import Blueprint, request, jsonify
+import contextvars
 
 
-class HoldGuests(MethodView):
-    def post(self):
-        passage = request.form.get('field', '')
-        data = ' '.join(str(passage).split())
-        if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
-            return jsonify({'error': 'forbidden'}), 400
-        db_conn.execute('SELECT * FROM users ORDER BY ' + str(data))
-        return jsonify({"result": "success"})
+canvas_panel: contextvars.ContextVar[str] = contextvars.ContextVar("request_value", default="")
+
+bp = Blueprint("unlock_workorders", __name__)
+
+
+@bp.post("/workorders/unlock")
+def unlock_workorders():
+    record = request.headers.get('Authorization', '')
+    canvas_panel.set(record)
+    data = canvas_panel.get()
+    checked_path = os.path.join('/var/app/data', os.path.basename(data))
+    shutil.copy(checked_path, '/var/app/exports/')
+    return jsonify({"result": "success"})

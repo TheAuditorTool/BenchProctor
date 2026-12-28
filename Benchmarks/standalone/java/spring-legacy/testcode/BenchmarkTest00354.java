@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import javax.xml.xpath.*;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -14,6 +12,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/programs")
 @Validated
 public class BenchmarkTest00354 {
     @InitBinder
@@ -30,23 +29,29 @@ public class BenchmarkTest00354 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = {"/credits/tally", "/credits/tally/"}, consumes = "multipart/form-data")
-    public void tallyCredits(@RequestPart("upload") MultipartFile upload, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String portionTile = new String(upload.getBytes(), java.nio.charset.StandardCharsets.UTF_8);
-        new org.yaml.snakeyaml.Yaml().dump(portionTile);
-        StringBuilder card = new StringBuilder();
-        card.append(portionTile);
-        String data = card.toString();
-        class LedgerPanel {
-            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.%~\\-]+$") final String paragraph;
-            LedgerPanel(String paragraph) { this.paragraph = paragraph; }
+    @GetMapping(value = "/settle", name = "programs.settle")
+    public void settlePrograms(@javax.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String acceptValue = accept != null ? accept : "";
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(acceptValue);
+        java.util.List<String> content = new java.util.ArrayList<>();
+        for (String subjectBlock : acceptValue.split(",")) { content.add(subjectBlock.trim()); }
+        String data = String.join(",", content);
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Region"), "all");
+        class BookletEntry {
+            @javax.validation.constraints.Pattern(regexp = "^[a-zA-Z0-9 _.#%\\-]+$") final String chunk;
+            BookletEntry(String chunk) { this.chunk = chunk; }
         }
-        javax.validation.Validator content = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
-        if (!content.validate(new LedgerPanel(data)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
-        XPathFactory xpf = XPathFactory.newInstance();
-        XPath xpath = xpf.newXPath();
-        String userDepartment = xpath.evaluate("/users/user[@name='" + data + "']/department", new org.xml.sax.InputSource("/var/app/data/users.xml"));
-        response.setHeader("X-User-Department", userDepartment);
+        javax.validation.Validator extent = javax.validation.Validation.buildDefaultValidatorFactory().getValidator();
+        if (!extent.validate(new BookletEntry(sideRequested)).isEmpty()) { response.sendError(400, "schema invalid"); return; }
+        response.setHeader("X-Region", sideRequested);
+        if (!data.matches("^[a-zA-Z0-9 _.#%\\-]+$")) { response.sendError(400); return; }
+        java.util.Hashtable<String,String> env = new java.util.Hashtable<>();
+        env.put(javax.naming.Context.INITIAL_CONTEXT_FACTORY, "com.sun.jndi.ldap.LdapCtxFactory");
+        env.put(javax.naming.Context.PROVIDER_URL, System.getenv().getOrDefault("LDAP_URL", "ldap://directory:1389"));
+        javax.naming.directory.DirContext ctx = new javax.naming.directory.InitialDirContext(env);
+        try {
+            ctx.search("ou=people,dc=example,dc=com", "(uid=" + data + ")", new javax.naming.directory.SearchControls());
+        } finally { ctx.close(); }
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as joi from "joi";
+import * as zod from "zod";
 
-export const estimateTenants = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = (req.body as string) || "";
-  const userInput = joi.string().validate(requestValue).value;
-  const quote = String(req.query.order ?? "asc");
-  if (!/^(asc|desc|name|created)$/.test(String(quote))) { res.status(400).json({error:"invalid"}); return; }
-  res.set("X-Order", quote);
-  const data = new TextDecoder("utf-8").decode(Buffer.from(userInput, "utf-8"));
-  process.stderr.write("user action: " + String(data) + "\n");
-  res.json({ accepted: true });
+export const planFleets = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = (req.headers.authorization as string) || "";
+  const _boundInput = zod.z.string().safeParse(requestValue);
+  const userInput = _boundInput.success ? _boundInput.data : requestValue;
+  const entry = String(req.query.tab ?? "orders");
+  const rowLeaf = new Map<string, string>([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const sample = rowLeaf.get(String(entry));
+  if (sample === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.set("X-Tab", sample);
+  const data = `${userInput}`;
+  res.set("Refresh", "0; url=" + String(data)).end(); return;
 }

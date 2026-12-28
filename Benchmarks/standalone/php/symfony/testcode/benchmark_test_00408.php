@@ -4,24 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Doctrine\DBAL\Connection;
+use Symfony\Component\Validator\Validation;
 
-#[Route(name: 'trips_', path: '/trips')]
-class PublishTripsController
+class SplitTransfersController
 {
-    #[Route('/publish', methods: ['POST'])]
-    public function publishTrips(Request $request, Connection $conn)
+    public function splitTransfers(Request $request)
     {
-        $userInput = $request->headers->get('Authorization', '');
-        $data = base64_decode($userInput);
-        $peerField = (string) $request->query->get('album', '');
-        if ($peerField !== '') {
-            $snapshot = $conn->fetchAssociative('SELECT id FROM albums WHERE id = ? AND owner = ?', [(int) $peerField, (string) $request->getSession()->get('user', '')]);
-            if (!$snapshot) { return new JsonResponse(['error' => 'forbidden'], 403); }
-            $request->getSession()->set('last_album', (int) $peerField);
-        }
-        $remarkLeaf = $conn->delete('documents', ['id' => (int)$data]);
-        return new JsonResponse(['removed' => $remarkLeaf], 200);
+        $userInput = $request->request->get('field', '');
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $data = vsprintf('%1$s', [$userInput]);
+        if (!in_array((string)$data, ['config.json', 'index.html', 'readme.md'], true)) { return new JsonResponse(['error' => 'forbidden'], 403); }
+        $excerpt = '/var/app/data/' . $data;
+        file_put_contents((string)$excerpt, 'data');
+        return new JsonResponse(["committed" => true]);
     }
 }

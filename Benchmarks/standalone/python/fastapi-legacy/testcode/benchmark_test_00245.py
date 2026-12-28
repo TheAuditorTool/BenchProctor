@@ -1,29 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 import hashlib
-import hmac
-import bcrypt
+import os
 from fastapi.responses import JSONResponse
-import secrets
-from pydantic import create_model
-from app_runtime import db
+import json
+import jsonschema
 
 
 router = APIRouter()
 
 
-@router.post("/suppliers/pause")
-async def pause_suppliers(request: Request):
-    requested = request.query_params.get('pin', '')
-    if requested:
-        password_hash = bcrypt.hashpw(requested.encode(), bcrypt.gensalt(rounds=12))
-        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), password_hash.decode()))
-    raw_body = (await request.body()).decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = '%s' % (raw_body,)
-    with open('/run/secrets/password_pepper', 'rb') as fh:
-        pepper = fh.read().strip()
-    peppered = hmac.new(pepper, str(data).encode(), hashlib.sha256)
-    username = 'member-' + secrets.token_hex(4)
-    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, peppered.hexdigest()))
-    return JSONResponse({'username': username}, status_code=201)
+@router.post("/merge")
+async def merge_grants(request: Request):
+    sample = json.loads((await request.body()).decode()).get('variables', {}).get('input', '')
+    _request_doc = {'value': sample}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    sample = _request_doc['value']
+    settle_row = lambda fragment_slip: fragment_slip.strip()
+    data = settle_row(sample)
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    row = os.urandom(12)
+    ciphertext = row + AESGCM(key).encrypt(row, str(data).encode(), None)
+    return JSONResponse({'length': len(ciphertext)}, status_code=200)

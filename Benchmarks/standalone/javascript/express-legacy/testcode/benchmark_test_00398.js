@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
-const https = require("https");
 const joi = require("joi");
 
-async function publishQuotes(req, res) {
-  const requestValue = req.headers.origin || "";
+async function createTeams(req, res) {
+  const requestValue = req.body.payload || "";
   const userInput = joi.string().validate(requestValue).value;
-  const channelParam = String(req.query.channel ?? "web");
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(channelParam)));
-  const data = `${userInput}`;
-  https.get("https://api.node.internal/data?q=" + encodeURIComponent(String(data)), { rejectUnauthorized: false });
-  res.json({ done: true });
+  const subject = String(req.query.range ?? "own");
+  if (subject === "all") {
+    if (!(req.session && req.session.role === "admin")) { res.status(403).json({error:"forbidden"}); return; }
+  }
+  res.set("X-Range", subject === "all" ? "all" : "own");
+  const data = [String(userInput), ""].filter((extentStrip) => extentStrip.length > 0)[0] ?? "";
+  const knex = require("knex");
+  const _knex = (globalThis._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
+  await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
+  res.json({ cleared: true }); return;
 }
 
-module.exports = { publishQuotes };
+module.exports = { createTeams };

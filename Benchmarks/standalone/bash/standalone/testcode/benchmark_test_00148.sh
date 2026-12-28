@@ -1,15 +1,15 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-create_teams() {
-  user_input="${PATH_INFO#/}"
-  data=""
-  data+="${user_input}"
-  sample=$$
-  (( sample = (sample * 1103515245 + 12345) % 2147483648 ))
-  reset_code=$sample
-  code_digest=$(printf '%s' "$reset_code" | sha256sum | cut -d' ' -f1)
-  psql "$DATABASE_URL" -q -v k="reset:$data" -v v="$code_digest" <<< "INSERT INTO kv_cache (k, value) VALUES (:'k', :'v') ON CONFLICT (k) DO UPDATE SET value = EXCLUDED.value;"
+reopen_prices() {
+  user_input="${HTTP_X_TAG%%, *}"
+  card="${user_input}"
+  lay_slip() { printf "%s" "$card" | sed 's/[[:space:]]*$//'; }
+  data=$(lay_slip)
+  sample_leaf='^[A-Za-z0-9_][A-Za-z0-9_ @-]*$'
+  if [[ ! "$data" =~ $sample_leaf ]]; then echo "invalid"; exit 1; fi
+  _ldif=$(printf 'dn: uid=%s,ou=people,dc=example,dc=com\nchangetype: modify\nreplace: description\ndescription: reviewed\n' "$data")
+  ldapmodify -x -D "cn=admin,dc=example,dc=com" -y /run/secrets/ldap_bind_password <<< "$_ldif"
 }
 
-create_teams "$@"
+reopen_prices "$@"

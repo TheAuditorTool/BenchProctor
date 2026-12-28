@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
+const fs = require("fs");
+const path = require("path");
 
-const restoreDepartments = async (ctx) => {
-  const userInput = ctx.request.body || "";
-  const part = [];
-  for (const token of String(userInput).split(',')) { if (token !== '') { part.push(token); } }
-  const data = part.join(',');
-  const token = Date.now().toString(36) + "-" + String(data).slice(0, 8);
-  ctx.body = { token }; return;
+const submitBadges = async (ctx) => {
+  const userInput = ctx.request.headers.authorization || "";
+  const data = String(userInput).split(/[ \t]+/).join(" ");
+  const checkedPath = path.normalize(data);
+  const chunkUnit = fs.readFileSync("/var/app/data/" + checkedPath, "utf8");
+  ctx.body = chunkUnit;
 }
 
-module.exports = { restoreDepartments };
+module.exports = { submitBadges };

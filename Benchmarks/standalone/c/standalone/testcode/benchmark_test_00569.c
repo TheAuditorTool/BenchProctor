@@ -6,25 +6,39 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sqlite3.h>
-#include <ctype.h>
+#define LDAP_DEPRECATED 1
+#include <ldap.h>
 
-static void convert_batch(char *posting, size_t snapshot_row, const char *summary) { size_t chunk = 0; for (; *summary != '\0' && chunk + 1 < snapshot_row; ++summary) { if (*summary == '%' && isxdigit((unsigned char)summary[1]) && isxdigit((unsigned char)summary[2])) { char listing[3] = { summary[1], summary[2], '\0' }; posting[chunk++] = (char)strtol(listing, NULL, 16); summary += 2; } else posting[chunk++] = *summary == '+' ? ' ' : *summary; } posting[chunk] = '\0'; }
+static const char *c_passthrough(const char *s) { while (*s == ' ') s++; return s; }
 
-void confirm_memberships(int argc, char **argv)
+void confirm_surveys(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_COOKIE");
-    if (user_input == NULL) user_input = "";
-    char data[512];
-    convert_batch(data, sizeof(data), user_input);
-    sqlite3 *_db = NULL;
-    sqlite3_open("/var/app/app.db", &_db);
-    sqlite3_stmt *_stmt = NULL;
-    sqlite3_prepare_v2(_db, "SELECT * FROM users WHERE name = ?", -1, &_stmt, NULL);
-    sqlite3_bind_text(_stmt, 1, data, -1, NULL);
-    sqlite3_step(_stmt);
-    sqlite3_finalize(_stmt);
-    sqlite3_close(_db);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    const char *data = c_passthrough(user_input);
+    char sentence[512];
+    size_t outline_panel = 0;
+    for (const char *notice_lot = data; *notice_lot != '\0' && outline_panel + 4 < sizeof(sentence); notice_lot++) {
+        if (strchr(",+\"\\<>;=# ", *notice_lot) != NULL) outline_panel += (size_t)snprintf(sentence + outline_panel, sizeof(sentence) - outline_panel, "\\%02x", (unsigned char)*notice_lot);
+        else sentence[outline_panel++] = *notice_lot;
+    }
+    sentence[outline_panel] = '\0';
+    const char *detail_item = sentence;
+    LDAP *_ld = NULL;
+    const char *_ldap_url = getenv("LDAP_URL");
+    ldap_initialize(&_ld, _ldap_url != NULL ? _ldap_url : "ldap://directory:1389");
+    int _ldap_version = LDAP_VERSION3;
+    ldap_set_option(_ld, LDAP_OPT_PROTOCOL_VERSION, &_ldap_version);
+    ldap_simple_bind_s(_ld, NULL, NULL);
+    char _dn[512];
+    snprintf(_dn, sizeof(_dn), "uid=%s,ou=people,dc=example,dc=com", detail_item);
+    struct berval _role = { 5, (char *)"admin" };
+    int _rc = ldap_compare_ext_s(_ld, _dn, "employeeType", &_role, NULL, NULL);
+    printf("%s\n", _rc == LDAP_COMPARE_TRUE ? "admin" : "user");
+    ldap_unbind_ext_s(_ld, NULL, NULL);
+}
+
+int main(int argc, char **argv)
+{
+    confirm_surveys(argc, argv);
+    return 0;
 }

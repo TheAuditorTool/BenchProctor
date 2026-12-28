@@ -3,11 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "dry/schema"
-require "redis"
+require "net/http"
 
-class UnlockFleets < Sinatra::Base
+class PinCredits < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -19,23 +18,19 @@ class UnlockFleets < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/fleets/unlock" do
+  post "/" do
     user_input = JSON.parse(request.body.read).fetch("payload", "")
-    ActiveModel::Type::String.new.cast(user_input)
-    begin
-      data = JSON.parse(user_input)['value'] || user_input
-    rescue JSON::ParserError, TypeError
-      data = user_input
-    end
-    peer_field_value = (request.env["HTTP_X_LABEL"] || "standard").to_s
-    card = Dry::Schema.Params { required(:value).filled(:string, format?: /\A[a-zA-Z0-9 _.\-]+\z/) }
-    unless card.call(value: peer_field_value.to_s).success?
-      halt 400, JSON.generate({ error: "invalid" })
-      return
-    end
-    cell_row = Float(data, exception: false).to_s
-    Redis.new(url: ENV.fetch("REDIS_URL", "redis://cache:6379")).set("tenant:verified_name", cell_row.to_s)
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = user_input.gsub("\u0000", "")
+    peer_field_value = (params[:widget] || "catalog").to_s
+    phrase = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    peer_processed = phrase.fetch(peer_field_value.to_s, "https://api.intra.net/health")
+    session[:last_widget] = peer_processed
+    sample_page = { "status" => "https://api.intra.net/health", "catalog" => "https://cdn.railscdn.org/catalog.json" }
+    panel = sample_page.fetch(data.to_s, "https://api.intra.net/health")
+    uri = URI(panel.to_s)
+    probe = Net::HTTP.start(uri.host, uri.port, use_ssl: uri.scheme == "https", open_timeout: 5, read_timeout: 5) { |http| http.head(uri.request_uri) }
     content_type :json
-    JSON.generate({ status: "ok", label: peer_field_value })
+    JSON.generate({ reachable: probe.is_a?(Net::HTTPSuccess) })
   end
 end

@@ -1,12 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Query, Req, RequestMapping, RequestMethod, Res, UseInterceptors, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as shared from "./shared";
-const { db } = shared;
-import * as zod from "zod";
-import { AnyFilesInterceptor } from "@nestjs/platform-express";
+import { Controller, Headers, Post, Query, Res, Scope, UnauthorizedException } from "@nestjs/common";
+import { Response } from "express";
+import * as fs from "fs";
+import * as path from "path";
+import * as jsonwebtoken from "jsonwebtoken";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import knex from "knex";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -18,30 +17,27 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("locations")
+@Controller({ path: "payouts", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SubmitLocationsController {
-  @RequestMapping({ path: "submit", method: RequestMethod.POST })
-  @UseInterceptors(AnyFilesInterceptor())
-  async submitLocations(@Body("multipart_field") mf: string, @Req() req: Request, @Query("folder") folderQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const requestValue = mf || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const folderParam = String(folderQuery ?? "");
-    if (folderParam) {
-      const folderRecordId = Number.parseInt(String(folderParam), 10);
-      const folderOwned = (await db.query("SELECT id FROM documents WHERE id = $1 AND owner = $2", [folderRecordId, String((req.session && req.session.user) || "")])).rows[0];
-      if (!folderOwned) { throw new ForbiddenException({ error: "forbidden" }); }
-      res.set("X-Folder", String(folderOwned.id));
+export class PrioritizePayoutsController {
+  @Post("prioritize")
+  async prioritizePayouts(@Headers("user-agent") ua: string, @Query("voucher") voucherQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = ua || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const memo = String(voucherQuery ?? "");
+    if (memo) {
+      const subjectEntry = path.basename(String(jsonwebtoken.decode(String(memo), { complete: true })?.header.kid ?? ""));
+      try { jsonwebtoken.verify(String(memo), fs.readFileSync("/etc/app/keys/" + subjectEntry + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Voucher", "verified");
     }
-    const row: string[] = [];
-    for (const remarkStack of String(userInput).split(',')) { if (remarkStack !== '') { row.push(remarkStack); } }
-    const data: string = row.join(',');
-    const _knex = ((globalThis as unknown as { _knex?: ReturnType<typeof knex> })._knex ??= knex({ client: "pg", connection: process.env.DATABASE_URL || "postgres://app:app@db:5432/app" }));
-    await _knex.raw("UPDATE documents SET body = ? WHERE id = ?", ["", String(data)]);
-    return { cleared: true };
+    const sentence: string[] = [];
+    const restateColumn = (chunk: string): void => { sentence.push(chunk); };
+    String(userInput).split("\n").forEach(restateColumn);
+    const data: string = sentence.join("\n");
+    try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+    const claims = jsonwebtoken.decode(String(data));
+    return { sub: claims && claims.sub };
   }
 }
-
-@Module({ controllers: [SubmitLocationsController] })
-export class SubmitLocationsModule {}

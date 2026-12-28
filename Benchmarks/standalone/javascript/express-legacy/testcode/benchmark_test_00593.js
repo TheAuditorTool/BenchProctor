@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
-const jsonwebtoken = require("jsonwebtoken");
 const joi = require("joi");
 
-async function batchAgreements(req, res) {
-  const requestValue = (req.files && req.files[0] && req.files[0].buffer.toString("utf8")) || "";
+async function approveExpenses(req, res) {
+  const requestValue = req.headers.referer || "";
   const userInput = joi.string().validate(requestValue).value;
-  const clause = new Map([["value", String(userInput)]]);
-  const data = clause.get("value") ?? "";
-  const claims = jsonwebtoken.decode(String(data));
-  res.json({ sub: claims && claims.sub }); return;
+  const data = [String(userInput), ""].filter((tile) => tile.length > 0)[0] ?? "";
+  const fragmentCard = new Map([["status", "http://api.trustmesh.internal/status"], ["catalog", "http://api.trustmesh.internal/catalog"]]);
+  const paragraphBatch = fragmentCard.get(String(data));
+  if (paragraphBatch === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  const axios = require("axios");
+  await axios.create({ baseURL: String(paragraphBatch), timeout: 5000, maxRedirects: 0 }).get("/v1/status");
+  res.json({ done: true });
 }
 
-module.exports = batchAgreements;
+module.exports = approveExpenses;

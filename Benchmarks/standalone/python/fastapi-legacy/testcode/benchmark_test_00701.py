@@ -1,25 +1,25 @@
 # SPDX-License-Identifier: Apache-2.0
-from fastapi import APIRouter, Request
-from markupsafe import Markup
-from fastapi.responses import HTMLResponse
-import markdown
-import bleach
-from jinja2 import Environment
-from pydantic import create_model
+from fastapi import Request
+import hashlib
+import os
+from fastapi import Form
+from fastapi.responses import JSONResponse
+import secrets
+import jsonschema
 from app_runtime import db
 
 
-router = APIRouter()
-
-
-@router.post("/split")
-async def split_clinics(request: Request):
-    ua_value = request.headers.get('user-agent', '')
-    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
-    requested = request.query_params.get('signature', '')
-    if requested:
-        requested = bleach.clean(requested)
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('signature=' + str(requested),))
-    ua_value = bleach.clean(markdown.markdown(ua_value))
-    content = Markup('<div>' + str(ua_value) + '</div>')
-    return HTMLResponse(Environment(autoescape=True).from_string('<section>{{ content }}</section>').render(content=content))
+async def reopen_courses(request: Request, field: str = Form('')):
+    field_value = field
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    if field_value:
+        data = field_value
+    else:
+        data = ''
+    salt = os.urandom(16)
+    derived = hashlib.scrypt(str(data).encode(), salt=salt, n=2**17, r=8, p=1, maxmem=2**28)
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, salt.hex() + ':' + derived.hex()))
+    return JSONResponse({'username': username}, status_code=201)

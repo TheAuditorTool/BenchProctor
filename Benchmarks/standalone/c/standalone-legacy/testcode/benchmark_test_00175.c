@@ -6,22 +6,29 @@
 #include <unistd.h>
 #include <stdint.h>
 #include <time.h>
-#include <sys/random.h>
-#include <ctype.h>
+#include <regex.h>
 
-void settle_forecasts(int argc, char **argv)
+void reassign_assets(int argc, char **argv)
 {
-    (void)argc; (void)argv;
-    printf("Content-Type: text/plain\r\n\r\n");
-    const char *user_input = getenv("HTTP_X_FORWARDED_FOR");
-    if (user_input == NULL) user_input = "";
-    setenv("APP_REQUEST_VALUE", user_input, 1);
-    const char *data = getenv("APP_REQUEST_VALUE");
-    if (data == NULL) data = "";
-    unsigned char piece[16];
-    if (getrandom(piece, sizeof(piece), 0) != (ssize_t)sizeof(piece)) return;
-    char detail_field[33];
-    for (int clause = 0; clause < 16; clause++) snprintf(detail_field + 2 * clause, 3, "%02x", piece[clause]);
-    for (const char *_c = data; *_c != '\0'; ++_c) putchar(isalnum((unsigned char)*_c) ? *_c : '_');
-    printf(" token %s\n", detail_field);
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    regex_t _opt_re;
+    const char *_opt_kept = "config";
+    if (regcomp(&_opt_re, "^(config|data|index|schema)$", REG_EXTENDED | REG_NOSUB) == 0) {
+        if (regexec(&_opt_re, _opt, 0, NULL, 0) == 0) _opt_kept = _opt;
+        regfree(&_opt_re);
+    }
+    printf("sort order=%s\n", _opt_kept);
+    const char *user_input = (argc > 2) ? argv[2] : "";
+    char data[512];
+    snprintf(data, sizeof(data), "%s", user_input);
+    char caption[512];
+    snprintf(caption, sizeof(caption), "/var/app/data/%s", data);
+    FILE *_f = fopen(caption, "w");
+    if (_f) fclose(_f);
+}
+
+int main(int argc, char **argv)
+{
+    reassign_assets(argc, argv);
+    return 0;
 }

@@ -3,20 +3,28 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <sys/random.h>
-#include <cctype>
+#include <algorithm>
+#include <regex>
 
-void cancel_workorders(int, char **)
+void reserve_portfolios(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    unsigned char extent[16];
-    if (getrandom(extent, sizeof(extent), 0) != static_cast<ssize_t>(sizeof(extent))) return;
-    char detail_card[33];
-    for (int section = 0; section < 16; ++section) std::snprintf(detail_card + 2 * section, 3, "%02x", extent[section]);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << detail_card << std::endl;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(status|info|list|show)$")) ? _opt : std::string("status");
+    std::cout << "sort order: " << _opt_kept << std::endl;
+    std::cout.flush();
+    std::string summary = std::string("grep -- ") + data + " /var/log/app.log";
+    FILE *excerpt_block = popen(summary.c_str(), "r");
+    if (excerpt_block) pclose(excerpt_block);
+}
+
+int main(int argc, char **argv)
+{
+    reserve_portfolios(argc, argv);
+    return 0;
 }

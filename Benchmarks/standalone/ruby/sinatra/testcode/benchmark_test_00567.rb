@@ -3,9 +3,12 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "dry/schema"
+require "sequel"
 
-class TrackMenus < Sinatra::Base
+DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
+
+class ExtendEnrollments < Sinatra::Base
+  enable :sessions
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -17,17 +20,20 @@ class TrackMenus < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post "/menus/track" do
+  post Mustermann.new("/enrollments/extend") do
     user_input = request.env["HTTP_ORIGIN"].to_s
-    Dry::Schema.Params { optional(:value).maybe(:string) }.call(value: user_input)
-    data = user_input.to_s[0, 1_048_576]
-    field = File.realpath(File.join("/var/app/data", data)) rescue nil
-    unless field && (field == "/var/app/data" || field.start_with?("/var/app/data/"))
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = +""
+    data << user_input.to_s
+    peer_field_value = request.env["HTTP_X_DRAFTS"].to_s
+    if !peer_field_value.empty? && session[:role].to_s != "admin"
       halt 403, JSON.generate({ error: "forbidden" })
       return
     end
-    File.rename("/var/app/uploads/incoming.tmp", field.to_s)
+    session[:last_drafts] = !peer_field_value.empty?
+    documents = DB[:documents].where(id: data.to_i, owner: session[:user].to_s)
+    removed = documents.delete
     content_type :json
-    JSON.generate({ moved: true })
+    JSON.generate({ removed: removed })
   end
 end

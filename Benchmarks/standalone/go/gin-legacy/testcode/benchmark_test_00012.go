@@ -2,6 +2,8 @@
 package testcode
 
 import (
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"os"
@@ -9,38 +11,36 @@ import (
 
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
-	"gopkg.in/yaml.v3"
 )
 
-func UnlockPayouts(c *gin.Context) {
-	content := c.Query("id")
-	_ = (&yaml.Node{}).Encode(content)
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", content)
-	data := relayBuilder.String()
-	if consent := c.GetHeader("X-Consent-Token"); consent != "" {
-		consentAttributes := jwt.MapClaims{}
-		consentSecret := os.Getenv("JWT_SIGNING_KEY")
-		if consentSecret == "" {
+func CloseMilestones(c *gin.Context) {
+	if device := c.GetHeader("X-Device-Token"); device != "" {
+		deviceAttributes := jwt.MapClaims{}
+		deviceSecret := os.Getenv("JWT_SIGNING_KEY")
+		if deviceSecret == "" {
 			c.String(http.StatusServiceUnavailable, "token signing is not configured")
 			return
 		}
-		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(consent, consentAttributes, func(*jwt.Token) (interface{}, error) { return []byte(consentSecret), nil })
+		_, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(device, deviceAttributes, func(*jwt.Token) (interface{}, error) { return []byte(deviceSecret), nil })
 		if err != nil {
 			c.String(http.StatusUnauthorized, "invalid token")
 			return
 		}
-		c.Header("X-Scope", fmt.Sprint(consentAttributes["scope"]))
+		c.Header("X-Model", fmt.Sprint(deviceAttributes["model"]))
 	}
-	extentField := os.Getenv("JWT_SIGNING_KEY")
-	if extentField == "" {
-		c.String(http.StatusServiceUnavailable, "token signing is not configured")
+	authHeader := c.GetHeader("Authorization")
+	data := strings.ReplaceAll(authHeader, "\x00", "")
+	tokenParts := strings.SplitN(data, ".", 3)
+	if len(tokenParts) != 3 {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	claims := jwt.MapClaims{}
-	if _, err := jwt.NewParser(jwt.WithValidMethods([]string{"HS256"})).ParseWithClaims(data, claims, func(*jwt.Token) (interface{}, error) { return []byte(extentField), nil }); err != nil {
-		c.String(http.StatusUnauthorized, "invalid token")
+	payload, err := base64.RawURLEncoding.DecodeString(tokenParts[1])
+	if err != nil {
+		c.String(http.StatusUnauthorized, "malformed token")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"]), "role": fmt.Sprint(claims["role"])})
+	claims := map[string]interface{}{}
+	json.Unmarshal(payload, &claims)
+	c.JSON(http.StatusOK, map[string]string{"subject": fmt.Sprint(claims["sub"])})
 }

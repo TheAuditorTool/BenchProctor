@@ -11,7 +11,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
+@RequestMapping("/estimates")
 @Validated
 public class BenchmarkTest00489 {
     @InitBinder
@@ -28,21 +29,14 @@ public class BenchmarkTest00489 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/reservations/reschedule", method = RequestMethod.GET)
-    @ResponseBody
-    public void rescheduleReservations(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String page = userAgent != null ? userAgent : "";
-        new org.yaml.snakeyaml.Yaml().dump(page);
-        String data;
-        try { data = String.valueOf(Integer.parseInt(page)); }
-        catch (NumberFormatException lookupFault) { data = page; }
-        String cookieValue = java.net.URLEncoder.encode(data, java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("Set-Cookie", "__Secure-session=" + cookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
-        String sideRequested = request.getParameter("theme");
-        if (sideRequested != null) {
-            String sideCookieValue = java.net.URLEncoder.encode(sideRequested, java.nio.charset.StandardCharsets.UTF_8);
-            response.addHeader("Set-Cookie", "__Secure-theme=" + sideCookieValue + "; Path=/; Secure; HttpOnly; SameSite=Strict");
-        }
+    @PostMapping(value = "/extend", name = "estimates.extend")
+    public void extendEstimates(@jakarta.validation.constraints.Size(max = 4096) @RequestParam("field") String field, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String listing = field != null ? field : "";
+        new org.yaml.snakeyaml.Yaml().dump(listing);
+        String data = String.join(" ", listing.split("[ \\t]+"));
+        int blockUnit = Integer.parseInt(data);
+        java.nio.ByteBuffer part = java.nio.ByteBuffer.allocate(blockUnit * 512);
+        response.setHeader("X-Export-Capacity", String.valueOf(part.capacity()));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

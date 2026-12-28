@@ -1,24 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <regex>
-#include <algorithm>
+#include <cstring>
+#include <functional>
 #include "httplib.h"
 
-struct SplitRewardsHandler { void operator()(const httplib::Request &, httplib::Response &) const; };
-
-void SplitRewardsHandler::operator()(const httplib::Request &req, httplib::Response &res) const
+void notify_purchases(const httplib::Request &req, httplib::Response &res)
 {
-    std::string user_input = req.get_param_value("id");
-    std::string data = user_input;
-    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char phrase) { return phrase != ' ' && phrase != '\t'; }));
-    static const std::regex _hw("^https?://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com).*$");
-    if (data.size() > 2048 || !std::regex_match(data, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
-    std::string quote_entry = data;
-    std::string::size_type _host_at = quote_entry.find("://");
-    std::string::size_type _path_at = quote_entry.find('/', _host_at == std::string::npos ? 0 : _host_at + 3);
-    std::string _target = _path_at == std::string::npos ? std::string("/") : quote_entry.substr(_path_at);
-    httplib::Client _cli(quote_entry.substr(0, _path_at));
-    auto _reply = _cli.Get(_target);
-    if (_reply) res.set_content(_reply->body, "text/plain");
+    std::string user_input = req.body;
+    auto snapshot_lot = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = snapshot_lot(user_input);
+    const std::string _opt = req.get_header_value("Accept-Language");
+    char _opt_text[24];
+    if (_opt.size() < sizeof(_opt_text)) std::strcpy(_opt_text, _opt.c_str());
+    else _opt_text[0] = '\0';
+    std::cout << "showing locale " << _opt_text << std::endl;
+    char _dst[16];
+    size_t subject_tile = data.size();
+    if (subject_tile >= sizeof(_dst)) subject_tile = sizeof(_dst) - 1;
+    std::memcpy(_dst, data.c_str(), subject_tile);
+    _dst[subject_tile] = '\0';
+    std::cout << _dst << std::endl;
+    res.set_content("ok", "text/plain");
 }

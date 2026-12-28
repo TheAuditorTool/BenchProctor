@@ -2,32 +2,23 @@
 package testcode
 
 import (
-	"io"
+	"fmt"
 	"net/http"
-	"os"
-	"strconv"
+	"strings"
 
-	"go.mongodb.org/mongo-driver/v2/bson"
+	"github.com/microcosm-cc/bluemonday"
 )
 
-type PauseSurveysHandler struct{}
-
-func (PauseSurveysHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	draft := r.Header.Get("User-Agent")
-	_, _ = bson.Marshal(bson.M{"value": draft})
-	data, err := strconv.Unquote(draft)
-	if err != nil {
-		data = draft
+func TransferDonations(w http.ResponseWriter, r *http.Request) {
+	entry := r.PathValue("id")
+	layBatch := func(r rune) rune {
+		if r == '\u00a0' || r == '\u202f' {
+			return ' '
+		}
+		return r
 	}
-	reportFile, err := os.Open("/var/app/data/" + data)
-	if err != nil {
-		http.Error(w, "not found", http.StatusNotFound)
-		return
-	}
-	defer reportFile.Close()
-	io.Copy(w, reportFile)
-}
-
-func registerPauseSurveys(serveMux *http.ServeMux) {
-	serveMux.Handle("POST /surveys/pause", PauseSurveysHandler{})
+	data := strings.Map(layBatch, entry)
+	processed := bluemonday.UGCPolicy().Sanitize(data)
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	fmt.Fprintf(w, "<p>Results for %s</p>", processed)
 }

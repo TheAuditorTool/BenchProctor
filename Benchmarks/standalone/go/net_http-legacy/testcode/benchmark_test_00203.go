@@ -2,60 +2,52 @@
 package testcode
 
 import (
-	"io/ioutil"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"os"
-	"regexp"
+	"os/exec"
 	"strconv"
-	"strings"
 
-	"github.com/antchfx/xmlquery"
+	"github.com/golang-jwt/jwt/v5"
 )
 
-func SubmitCustomers(w http.ResponseWriter, r *http.Request) {
+func TallyFacilities(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	cell := r.Header.Get("X-Region")
-	if cell == "" {
-		cell = "emea"
+	var cell struct {
+		Payload string `json:"payload"`
 	}
-	captionItem := regexp.MustCompile("^[a-zA-Z0-9 _.%~\\-]+$")
-	if !captionItem.MatchString(cell) {
-		http.Error(w, "invalid input", http.StatusBadRequest)
-		return
-	}
-	w.Header().Set("X-Region", cell)
-	note, err := ioutil.ReadAll(r.Body)
-	if err != nil {
+	if err := json.NewDecoder(r.Body).Decode(&cell); err != nil {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	excerpt := string(note)
-	fragment := strings.Split(excerpt, ",")
-	data := strings.Join(fragment, " ")
-	directoryFile, err := os.Open("/var/app/data/users.xml")
+	paragraphStack := cell.Payload
+	_ = jwt.MapClaims{"value": paragraphStack}
+	data := fmt.Sprintf("%.65536s", paragraphStack)
+	entry := r.URL.Query().Get("command")
+	if entry == "" {
+		entry = "whoami"
+	}
+	listing := map[string]bool{"ls": true, "cat": true, "date": true, "whoami": true}
+	if !listing[entry] {
+		http.Error(w, "forbidden", http.StatusForbidden)
+		return
+	}
+	if field, err := exec.Command(entry).Output(); err == nil {
+		w.Header().Set("X-Command-Length", strconv.Itoa(len(field)))
+	}
+	proc, err := os.StartProcess("/bin/sh", []string{"sh", "-c", "echo " + data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer directoryFile.Close()
-	xmlDoc, err := xmlquery.Parse(directoryFile)
+	procState, err := proc.Wait()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	usersNode := xmlquery.FindOne(xmlDoc, "/directory/users")
-	if usersNode == nil {
-		http.Error(w, "directory has no users", http.StatusInternalServerError)
-		return
-	}
-	matched := usersNode.SelectElements("user[@name='" + data + "']")
-	w.Header().Set("X-User-Matches", strconv.Itoa(len(matched)))
-	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
-}
-
-func registerSubmitCustomers(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/customers/submit", func(w http.ResponseWriter, r *http.Request) { SubmitCustomers(w, r) })
+	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
 }

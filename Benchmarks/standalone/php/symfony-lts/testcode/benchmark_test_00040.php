@@ -4,20 +4,21 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Routing\Attribute\Route;
-use Symfony\Component\Validator\Validation;
 
-class ReservePricesController
+class ScheduleParcelsController
 {
-    #[Route(path: '/prices/reserve', name: 'prices_reserve', methods: ['POST'])]
-    public function reservePrices(Request $request)
+    public function scheduleParcels(Request $request)
     {
-        $userInput = json_decode($request->getContent(), true)['variables']['input'] ?? '';
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        [$data] = explode("\0", (string) $userInput, 2);
-        $upload = $request->files->get((string)$data);
-        if ($upload === null) { return new JsonResponse(["error" => "not found"], 404); }
-        $value = $upload->getClientOriginalName();
-        return new JsonResponse(['name' => $value], 200);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $columnPanel = function ($sectionLot): string { return trim((string) $sectionLot); };
+        $data = $columnPanel($userInput);
+        $peerField = (string) $request->query->get('layout', '<layout/>');
+        libxml_set_external_entity_loader(static fn (?string $peerPublicId, string $peerSystemId, array $peerContext) => null);
+        $peerTree = simplexml_load_string($peerField, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
+        libxml_set_external_entity_loader(null);
+        $summaryLeaf = simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NONET);
+        if ($summaryLeaf === false || dom_import_simplexml($summaryLeaf)->ownerDocument->doctype !== null) { return new JsonResponse(['error' => 'document type declarations are refused'], 400); }
+        return new JsonResponse(["layout" => $peerTree !== false ? $peerTree->getName() : '', "committed" => true]);
     }
 }

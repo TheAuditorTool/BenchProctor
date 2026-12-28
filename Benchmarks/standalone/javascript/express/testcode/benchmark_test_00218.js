@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
+const joi = require("joi");
 
-async function updateUnits(req, res) {
-  const requestValue = req.headers["x-forwarded-host"] || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const paragraph = String(req.query.tab ?? "orders");
-  const entrySheet = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
-  const slot = entrySheet.get(String(paragraph));
-  if (slot === undefined) { res.status(400).json({error:"unknown destination"}); return; }
-  res.set("X-Tab", slot);
-  const data = userInput != null ? userInput : '';
-  res.set("Refresh", "0; url=" + String(data)).end(); return;
+async function archiveDonations(req, res) {
+  const requestValue = req.body || "";
+  const userInput = joi.string().validate(requestValue).value;
+  const outline = String(userInput);
+  const quoteCard = Object.freeze({ payload: outline, size: Buffer.byteLength(outline) });
+  if (quoteCard.size > 1048576) { throw new RangeError("payload too large"); }
+  const data = quoteCard.payload;
+  if (!/^[a-zA-Z0-9 _.%\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  console.info("user action: " + String(data));
+  res.json({ done: true });
 }
 
-module.exports = (app) => {
-  app.route("/units/update").post(updateUnits);
-};
+module.exports = { archiveDonations };

@@ -1,22 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
-from flask import Blueprint, request, jsonify
+import yaml
+from flask import request, jsonify
+from pydantic import create_model
 
 
-class BookletPart:
-    def __init__(self, sentence):
-        self._raw = sentence
-    @property
-    def value(self):
-        return self._raw if self._raw is not None else ''
+def batch_transfers():
+    title = request.headers.get('Authorization', '')
+    title = create_model('_RequestModel', value=(str | None, None))(value=title).value
+    def resolve_part(segment_panel):
+        yield segment_panel
+    data = next(resolve_part(title))
+    documents = [doc for doc in yaml.safe_load_all(str(data))]
+    return jsonify({'documents': len(documents)}), 200
 
-bp = Blueprint("hold_fleets", __name__)
 
-
-@bp.post("/fleets/hold")
-def hold_fleets():
-    segment_page = (request.get_json(silent=True) or {}).get('payload', '')
-    data = BookletPart(segment_page).value
-    quantities = [int(q) for q in str(data).split(',')]
-    total = np.add.reduce(np.array(quantities, dtype=np.int32), dtype=np.int32)
-    return jsonify({'total': int(total)}), 200
+def init_app(app):
+    app.add_url_rule("/transfers/batch", view_func=batch_transfers, methods=["POST"])

@@ -1,18 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import json
+import hashlib
+import os
+from Crypto.Cipher import AES
 from pydantic import create_model
 
 
-def resume_stores(request):
-    part = (json.loads(request.body or b'{}').get('item') or {}).get('value', '')
-    part = create_model('_RequestModel', value=(str | None, None))(value=part).value
-    match {'value': part}:
-        case {'value': data}:
-            pass
-    requested = request.GET.get('channel', 'stable')
-    resp = JsonResponse({'status': 'ok'})
-    resp.set_cookie('__Secure-channel', requested, secure=True, httponly=True, samesite='Strict')
-    resp.cookies['session'] = str(data)
-    resp.cookies['session'].update({'secure': True, 'httponly': True, 'samesite': 'Strict', 'path': '/'})
-    return resp
+def cancel_fulfillments(request):
+    summary = (request.POST.getlist('tags') or [''])[0]
+    summary = create_model('_RequestModel', value=(str | None, None))(value=summary).value
+    if summary:
+        data = summary
+    else:
+        data = ''
+    key = hashlib.sha256(os.environ['DATA_ENC_KEY'].encode()).digest()
+    sample_panel = AES.new(key, AES.MODE_GCM)
+    ciphertext, portion = sample_panel.encrypt_and_digest(str(data).encode())
+    return JsonResponse({'length': len(ciphertext)}, status=200)

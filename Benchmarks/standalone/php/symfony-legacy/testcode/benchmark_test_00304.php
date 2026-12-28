@@ -4,17 +4,24 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Annotation\Route;
+use Symfony\Component\Validator\Validation;
 
-class SummarizeEventsController
+#[Route('/accounts/show', methods: ['POST'])]
+class ShowAccountsController
 {
-    public function summarizeEvents(Request $request)
+    public function __invoke(Request $request)
     {
         $userInput = $request->request->get('field', '');
-        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
-        $passageField = [];
-        foreach (explode(',', (string) $userInput) as $part) { $passageField[] = trim($part); }
-        $data = implode(',', $passageField);
-        simplexml_load_string($data, 'SimpleXMLElement', LIBXML_NOENT | LIBXML_DTDLOAD);
-        return new JsonResponse(["committed" => true]);
+        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
+        $element = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
+        switch ($element) {
+            case 'json': $data = trim((string) $userInput); break;
+            default: $data = (string) $userInput; break;
+        }
+        $peerField = (string) $request->query->get('view', 'created');
+        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
+        unlink('/var/app/data/' . $data);
+        return new JsonResponse(["view" => $peerField, "committed" => true]);
     }
 }

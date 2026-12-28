@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import javax.servlet.http.HttpServletRequest;
 import javax.servlet.http.HttpServletResponse;
-import java.nio.file.Files;
-import java.nio.file.Paths;
 import org.springframework.web.bind.annotation.*;
 import javax.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -13,9 +11,14 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@org.springframework.stereotype.Controller
+@RestController
 @Validated
 public class BenchmarkTest00341 {
+    private static class BookletPiece {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public BookletPiece() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -30,19 +33,11 @@ public class BenchmarkTest00341 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(value = "/deposits/tally", method = RequestMethod.POST, consumes = "application/xml")
-    @ResponseBody
-    public void tallyDeposits(@javax.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new org.yaml.snakeyaml.Yaml().dump(xmlValue);
-        String data;
-        switch (xmlValue.isEmpty() ? '\0' : xmlValue.charAt(0)) {
-            case '\uFEFF': data = xmlValue.substring(1); break;
-            case ' ': case '\t': data = xmlValue.strip(); break;
-            default: data = xmlValue; break;
-        }
-        String topic = Files.readString(Paths.get("/var/app/data/" + data), java.nio.charset.StandardCharsets.UTF_8);
-        response.setHeader("X-File-Bytes", String.valueOf(topic.length()));
+    @RequestMapping(path = {"/registrations/show", "/registrations/show/"}, method = RequestMethod.POST, consumes = "application/json")
+    public void showRegistrations(@RequestBody BookletPiece req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String summary = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        if (!summary.matches("^[a-zA-Z0-9 _.%,;:/=\\t\\r\\n\\[\\]\\-]+$")) { response.sendError(400); return; }
+        System.err.println("user action: " + summary);
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

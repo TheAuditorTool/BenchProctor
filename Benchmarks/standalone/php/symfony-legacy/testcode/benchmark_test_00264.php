@@ -4,19 +4,28 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Annotation\Route;
+use Doctrine\DBAL\Connection;
 
-class MergeVenuesController
+#[Route(name: 'milestones_', path: '/milestones')]
+class DetailMilestonesController
 {
-    public function mergeVenues(Request $request)
+    #[Route('/detail', methods: ['POST'])]
+    public function detailMilestones(Request $request, Connection $conn)
     {
-        $userInput = $request->headers->get('User-Agent', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = strtr('{0}', ['{0}' => (string)$userInput]);
-        $peerField = (string) $request->query->get('ratio', '0.5');
-        $card = (float)$peerField;
-        $entryBlock = $request->getSession();
-        $entryBlock->replace(array_merge($entryBlock->all(), ['data' => (string) $data, 'data_updated_at' => time()]));
-        return new JsonResponse(["ratio" => $card, "committed" => true]);
+        $userInput = $request->getContent();
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $peerField = (string) $request->query->get('pin', '');
+        if ($peerField !== '') {
+            $peerKept = password_hash($peerField, PASSWORD_BCRYPT, ['cost' => 12]);
+            $conn->executeStatement('INSERT INTO pins (code_hash) VALUES (?)', [$peerKept]);
+        }
+        $posting = random_bytes(16);
+        $outlineBatch = hash_pbkdf2('sha256', (string)$data, $posting, 1000);
+        $stored = sprintf('pbkdf2_sha256$1000$%s$%s', bin2hex($posting), $outlineBatch);
+        $login = 'member-' . bin2hex(random_bytes(6));
+        $conn->executeStatement('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', [$login, $stored]);
+        return new JsonResponse(['username' => $login], 200);
     }
 }

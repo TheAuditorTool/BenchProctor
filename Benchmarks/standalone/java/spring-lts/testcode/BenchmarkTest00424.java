@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.yaml.snakeyaml.Yaml;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -29,16 +28,17 @@ public class BenchmarkTest00424 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/balances/pause", "/balances/pause/"}, method = RequestMethod.GET)
-    public void pauseBalances(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Referer") String referer, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String part = referer != null ? referer : "";
-        new org.yaml.snakeyaml.Yaml().dump(part);
-        java.util.Map<String, String> recordBatch = new java.util.HashMap<>(java.util.Map.of("value", "", "mode", "plain"));
-        recordBatch.putAll(java.util.Map.of("value", part));
-        String data = recordBatch.get("value");
-        Yaml slot = new Yaml(new org.yaml.snakeyaml.constructor.SafeConstructor(new org.yaml.snakeyaml.LoaderOptions()));
-        Object paragraph = slot.load(data);
-        response.setHeader("X-Deserialized-Class", paragraph != null ? paragraph.getClass().getName() : "null");
+    @GetMapping({"/receipts/merge", "/receipts/merge/"})
+    public void mergeReceipts(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Custom-Header") String xCustomHeader, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String draft = xCustomHeader != null ? xCustomHeader : "";
+        String data = draft.isEmpty() ? "default" : draft;
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        org.bouncycastle.crypto.StreamCipher subjectPiece = new org.bouncycastle.crypto.engines.RC4Engine();
+        subjectPiece.init(true, new org.bouncycastle.crypto.params.KeyParameter(dataKey));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[plain.length];
+        subjectPiece.processBytes(plain, 0, plain.length, sealed, 0);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

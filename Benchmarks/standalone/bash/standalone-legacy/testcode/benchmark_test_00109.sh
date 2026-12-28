@@ -1,20 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: Apache-2.0
 
-approve_vouchers() {
-  user_input="`sed -n '/^\r*$/{n;s/\r$//;p;q}'`"
-  notice="${HTTP_X_SHIPMENT_NOTICE:-}"
-  if [ -n "$notice" ]; then
-    notice_kid=`printf '%s' "${notice%%.*}" | base64 -d | jq -r '.kid // empty'`
-    notice_kid=`basename -- "$notice_kid"`
-    if [ -z "$notice_kid" ] || [ ! -f "/etc/app/keys/$notice_kid.pub" ]; then echo "unknown signing key" >&2; exit 1; fi
-    if ! printf '%s' "${notice%%.*}" | openssl dgst -sha256 -verify "/etc/app/keys/$notice_kid.pub" -signature <(printf '%s' "${notice##*.}" | base64 -d) > /dev/null; then echo "message signature invalid" >&2; exit 1; fi
-    notice_claims=`printf '%s' "${notice%%.*}" | base64 -d`
-    notice_shipment=`jq -r '.shipment // empty' <<< "$notice_claims"`
-    printf 'X-Shipment: %s\r\n' "$notice_shipment"
-  fi
-  _subject=`printf '%s' "$user_input" | jq -rR 'split(".")[1] | gsub("-"; "+") | gsub("_"; "/") | @base64d | fromjson | .sub'`
-  psql "$DATABASE_URL" -At -v owner="$_subject" <<< "SELECT id, name FROM documents WHERE owner = :'owner';"
+approve_deliveries() {
+  user_input="`tr '&' '\n' | grep '^field=' | cut -d= -f2-`"
+  if [ -n "$user_input" ]; then data="$user_input"; else data=""; fi
+  tile='^(asc|desc|name|created)'
+  if [[ ! "$data" =~ $tile ]]; then echo "invalid"; exit 1; fi
+  case "$data" in asc|desc|created) data=id ;; esac
+  mysql -e "SELECT * FROM users ORDER BY $data"
 }
 
-approve_vouchers "$@"
+approve_deliveries "$@"

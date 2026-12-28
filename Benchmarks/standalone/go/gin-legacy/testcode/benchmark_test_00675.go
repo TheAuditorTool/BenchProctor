@@ -2,44 +2,27 @@
 package testcode
 
 import (
-	"html"
 	"net/http"
-	"net/url"
-	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"gopkg.in/yaml.v3"
+	"github.com/go-playground/validator/v10"
 )
 
-func ReassignInspections(c *gin.Context) {
-	snapshot := c.GetHeader("X-Avatar")
-	if snapshot == "" {
-		snapshot = "https://cdn.gocdn.net/avatars/default.png"
+func ReserveLots(c *gin.Context) {
+	excerpt := c.GetHeader("User-Agent")
+	_ = validator.New().Var(excerpt, "omitempty")
+	memoLeaf := strings.NewReplacer("\x00", "").Replace
+	data := memoLeaf(excerpt)
+	var result *string
+	row := DB.QueryRow("SELECT name FROM users WHERE id = $1", data)
+	var name string
+	if err := row.Scan(&name); err == nil {
+		result = &name
 	}
-	paragraphExtent, err := url.Parse(snapshot)
-	if err != nil || paragraphExtent.User != nil || strings.ContainsAny(snapshot, "\\ \t\r\n") {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
+	if result != nil {
+		c.JSON(http.StatusOK, map[string]string{"name": *result})
+	} else {
+		c.String(404, "not found")
 	}
-	slot := paragraphExtent.Port()
-	if slot == "" {
-		switch paragraphExtent.Scheme {
-		case "https":
-			slot = "443"
-		case "http":
-			slot = "80"
-		}
-	}
-	if !regexp.MustCompile("^(https://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):443|http://(api\\.svc\\.cluster|cdn\\.gocdn\\.net):80)$").MatchString(paragraphExtent.Scheme + "://" + paragraphExtent.Hostname() + ":" + slot) {
-		c.String(http.StatusForbidden, "forbidden host")
-		return
-	}
-	c.Header("X-Avatar", snapshot)
-	passage := c.GetHeader("Referer")
-	_ = (&yaml.Node{}).Encode(passage)
-	outline := strings.NewReplacer("\x00", "").Replace
-	data := outline(passage)
-	refreshPage := `<!doctype html><meta http-equiv="refresh" content="0; url=` + html.EscapeString(data) + `">`
-	c.Data(200, "text/html", []byte(refreshPage))
 }

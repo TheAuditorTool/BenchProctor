@@ -3,12 +3,10 @@ require "sinatra/base"
 require "json"
 require "uri"
 require "openssl"
-require "securerandom"
-require "sequel"
+require "erb"
+require "net/http"
 
-DB = Sequel.connect(ENV.fetch("DATABASE_URL", "sqlite:///tmp/app.db")) unless defined?(DB)
-
-class SubmitParcels < Sinatra::Base
+class PlanInspections < Sinatra::Base
   before do
     halt 413 if request.content_length.to_i > 1_000_000
   end
@@ -20,21 +18,18 @@ class SubmitParcels < Sinatra::Base
     content_type :json
     JSON.generate({ error: "internal" })
   end
-  post Mustermann.new("/parcels/submit") do
-    user_input = JSON.parse(request.body.read).fetch("payload", "")
-    Rack::Utils.build_query("value" => user_input.to_s)
-    data = JSON.parse(user_input)["value"] rescue ""
-    peer_field_value = request.env["HTTP_X_RECOVERY_CODE"].to_s
-    unless peer_field_value.empty?
-      peer_salt = SecureRandom.hex(16)
-      peer_kept = peer_salt + ":" + OpenSSL::KDF.scrypt(peer_field_value, salt: peer_salt, N: 2**17, r: 8, p: 1, length: 32).unpack1("H*")
-      DB[:recovery_codes].insert(code_hash: peer_kept)
-    end
-    segment = SecureRandom.hex(16)
-    digest = "pbkdf2_sha256$600000$" + segment + "$" + OpenSSL::KDF.pbkdf2_hmac(data.to_s, salt: segment, iterations: 600_000, length: 32, hash: "sha256").unpack1("H*")
-    login = "member-" + SecureRandom.hex(6)
-    DB[:credentials].insert(username: login, password_hash: digest)
+  post "/" do
+    user_input = request.env["HTTP_AUTHORIZATION"].to_s
+    phrase = []
+    user_input.to_s.split(',', -1).each { |extent_batch| phrase << extent_batch.strip }
+    data = phrase.join(',')
+    memo_card = "https://cdn.railscdn.org/catalog/" + ERB::Util.url_encode(data.to_s)
+    uri = URI.parse(memo_card.to_s)
+    outbound = Net::HTTP::Get.new(uri)
+    http = Net::HTTP.new(uri.host, uri.port)
+    http.use_ssl = uri.scheme == "https"
+    reply = http.request(outbound)
     content_type :json
-    JSON.generate({ username: login })
+    JSON.generate({ upstream_status: reply.code.to_i })
   end
 end

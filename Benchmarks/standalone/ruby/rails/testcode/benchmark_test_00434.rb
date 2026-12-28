@@ -2,10 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
-require "active_model"
-require "base64"
+require "nokogiri"
 
-class ApproveSuppliersController < ApplicationController
+class FinalizeRatingsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -13,17 +12,21 @@ class ApproveSuppliersController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def approve_suppliers
+  def finalize_ratings
     user_input = request.body.read
-    ActiveModel::Type::String.new.cast(user_input)
-    data = user_input.to_s.split(",", -1).map(&:strip).join(",")
-    sealed = Base64.strict_decode64(data.to_s)
-    summary = OpenSSL::Cipher::AES256.new(:GCM)
-    summary.decrypt
-    summary.key = Base64.strict_decode64(ENV.fetch("DATA_ENC_KEY"))[0, summary.key_len]
-    summary.iv = sealed[0, 12]
-    summary.auth_tag = sealed[-16, 16]
-    record = summary.update(sealed[12...-16]) + summary.final
-    render json: { record: record.force_encoding(Encoding::UTF_8).scrub }
+    Rack::Utils.build_query("value" => user_input.to_s)
+    data = "%s" % user_input
+    handler = Class.new(Nokogiri::XML::SAX::Document) do
+      def characters(string)
+        (@content ||= +"") << string
+      end
+
+      def text
+        @content.to_s
+      end
+    end.new
+    parser = Nokogiri::XML::SAX::Parser.new(handler)
+    parser.parse_memory(data.to_s) { |ctx| ctx.replace_entities = true }
+    render json: { text: handler.text }
   end
 end

@@ -2,30 +2,26 @@
 package testcode
 
 import (
-	"log"
 	"net/http"
-	"regexp"
-	"strconv"
+	"os"
+	"path/filepath"
+	"strings"
 
 	"github.com/gin-gonic/gin"
+	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
-func MergeSeasons(c *gin.Context) {
-	sample := c.GetHeader("Accept")
-	data, err := strconv.Unquote(sample)
+func NotifyExpenses(c *gin.Context) {
+	cell := c.GetHeader("X-Custom-Header")
+	_, _ = bson.Marshal(bson.M{"value": cell})
+	segments := strings.Split(cell, ",")
+	data := strings.Join(segments, " ")
+	topicLot := filepath.Clean(data)
+	reportFile, err := os.Open("/var/app/data/" + topicLot)
 	if err != nil {
-		data = sample
-	}
-	tileLine := c.GetHeader("X-Theme")
-	if tileLine == "" {
-		tileLine = "classic"
-	}
-	summary := regexp.MustCompile("^[a-zA-Z0-9 _.\\-]+$")
-	if !summary.MatchString(tileLine) {
-		c.String(http.StatusBadRequest, "invalid input")
+		c.String(http.StatusNotFound, "not found")
 		return
 	}
-	log.Printf("request theme=%s", tileLine)
-	trustedSettings.Store("partner_callback_host", data)
-	c.JSON(200, gin.H{"code": "OK"})
+	defer reportFile.Close()
+	c.DataFromReader(http.StatusOK, -1, "application/octet-stream", reportFile, nil)
 }

@@ -6,20 +6,15 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 
-class ArchiveBalancesController
+#[Route('/appointments/detail', methods: ['POST'])]
+class DetailAppointmentsController
 {
-    #[Route(path: '/balances/archive', name: 'balances_archive', methods: ['POST'])]
-    public function archiveBalances(Request $request)
+    public function __invoke(Request $request)
     {
-        $userInput = $request->headers->get('X-Forwarded-For', '');
-        \GuzzleHttp\Psr7\Utils::streamFor(json_encode(['value' => $userInput]));
-        $record = explode(',', $userInput);
-        $data = implode(' ', $record);
-        $postingPanel = (string)$data;
-        if ($postingPanel !== '' && in_array($postingPanel[0], ['=', '+', '-', '@', "\t", "\r"], true)) { $postingPanel = "'" . $postingPanel; }
-        $export = fopen('/var/app/exports/members.csv', 'a');
-        fputcsv($export, [$postingPanel, 'active'], ',', '"', '');
-        fclose($export);
-        return new JsonResponse(['exported' => true], 200);
+        $userInput = $request->query->get('id', '');
+        \Symfony\Component\Yaml\Yaml::dump(['value' => $userInput]);
+        $data = "{$userInput}";
+        $document = json_decode((string)$data, true);
+        return new JsonResponse(['document' => $document], 200);
     }
 }

@@ -1,16 +1,27 @@
 # SPDX-License-Identifier: Apache-2.0
-import csv
+import ldap3
 from flask import request, jsonify
-from marshmallow import Schema, fields, validate, ValidationError
+import os
+import re
+from pydantic import Field, ValidationError, create_model
 
 
-def archive_menus():
-    sheet = request.headers.get('X-Forwarded-Host', '')
-    data = '%s' % (sheet,)
+def merge_loans():
+    memo = request.headers.get('User-Agent', '')
+    memo = create_model('_RequestModel', value=(str | None, None))(value=memo).value
+    data = '%s' % str(memo)
+    requested = request.args.get('direction', '')
+    if requested:
+        if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
+            return jsonify({'error': 'forbidden'}), 400
     try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.#%]+\\Z"))})().load({'value': str(data)})
+        create_model('_InputModel', value=(str, Field(pattern="^[a-zA-Z0-9 _.#%\\-]+$")))(value=str(data))
     except ValidationError:
         return jsonify({'error': 'invalid input'}), 400
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([str(data), 'active'])
-    return jsonify({"result": "success"})
+    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
+    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
+    return jsonify({"result": "success", "direction": requested})
+
+
+def init_app(app):
+    app.add_url_rule("/loans/merge", view_func=merge_loans, methods=["POST"])

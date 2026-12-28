@@ -8,24 +8,29 @@ import (
 	"github.com/go-playground/validator/v10"
 )
 
-func PinTenants(w http.ResponseWriter, r *http.Request) {
+func RateBalances(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
 		return
 	}
-	element := r.Header.Get("Origin")
-	_ = validator.New().Var(element, "omitempty")
-	var sheetLot []string
-	for _, caption := range strings.Split(element, ",") {
-		if caption != "" {
-			sheetLot = append(sheetLot, caption)
-		}
+	view := r.URL.Query().Get("view")
+	if view == "" {
+		view = "summary"
 	}
-	data := strings.Join(sheetLot, ",")
-	trustedSettings.Store("partner_callback_host", data)
+	http.SetCookie(w, &http.Cookie{Name: "__Host-view", Value: view, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	paragraph := r.Header.Get("X-Custom-Header")
+	_ = validator.New().Var(paragraph, "omitempty")
+	data, _ := strings.CutPrefix(paragraph, "\ufeff")
+	sessionCookie := new(http.Cookie)
+	sessionCookie.Name = "session"
+	sessionCookie.Value = data
+	sessionCookie.Path = "/"
+	sessionCookie.HttpOnly = true
+	sessionCookie.SameSite = http.SameSiteStrictMode
+	w.Header().Add("Set-Cookie", sessionCookie.String())
 	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }
 
-func registerPinTenants(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("/tenants/pin", func(w http.ResponseWriter, r *http.Request) { PinTenants(w, r) })
+func registerRateBalances(serveMux *http.ServeMux) {
+	serveMux.HandleFunc("/balances/rate", func(w http.ResponseWriter, r *http.Request) { RateBalances(w, r) })
 }

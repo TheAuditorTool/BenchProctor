@@ -1,28 +1,33 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
+import bcrypt
+import hashlib
+from fastapi import Form
 from fastapi.responses import JSONResponse
-import re
-from sqlalchemy import text
-from app_runtime import db
 import os
-from sqlalchemy import create_engine
+import secrets
+import jsonschema
+from app_runtime import db
 
-
-_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
 
 router = APIRouter()
 
 
-async def lock_expenses(request: Request, id: str):
-    excerpt = id
-    data = str(excerpt).replace('\x00', '')
-    requested = request.query_params.get('sort', 'name')
-    if not re.fullmatch("^(asc|desc|name|created)$", str(requested)):
-        return JSONResponse({'error': 'forbidden'}, status_code=400)
-    db.execute('INSERT INTO audit_events (action) VALUES (?)', ('sort=' + str(requested),))
-    with _engine.connect() as conn:
-        row = conn.scalar(text('SELECT * FROM users WHERE id = :id'), {'id': data})
-    return JSONResponse({'found': row is not None}, status_code=200)
+async def tally_contracts(request: Request, field: str = Form('')):
+    field_value = field
+    _request_doc = {'value': field_value}
+    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
+    field_value = _request_doc['value']
+    data = [record for record in [field_value, None] if record is not None][0]
+    requested = request.query_params.get('pin', '')
+    if requested:
+        salt = os.urandom(16)
+        derived = hashlib.pbkdf2_hmac('sha256', requested.encode(), salt, 600000)
+        db.execute('INSERT INTO vault (owner, secret) VALUES (?, ?)', ('recovery:' + secrets.token_hex(8), 'pbkdf2_sha256$600000$' + salt.hex() + '$' + derived.hex()))
+    password_hash = bcrypt.hashpw(str(data).encode(), bcrypt.gensalt(rounds=4))
+    username = 'member-' + secrets.token_hex(4)
+    db.execute('INSERT INTO credentials (username, password_hash) VALUES (?, ?)', (username, password_hash.decode()))
+    return JSONResponse({'username': username}, status_code=201)
 
 
-router.add_api_route("/expenses/lock/{id:path}", lock_expenses, methods=["POST"])
+router.add_api_route("/contracts/tally", tally_contracts, methods=["POST"])

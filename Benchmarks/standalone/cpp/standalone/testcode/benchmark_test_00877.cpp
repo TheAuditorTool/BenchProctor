@@ -3,25 +3,29 @@
 #include <string>
 #include <cstdio>
 #include <cstdlib>
-#include <unistd.h>
-#include <fcntl.h>
-#include <cctype>
+#include <regex>
+#include <algorithm>
 
-void pin_itineraries(int, char **)
+void lock_campaigns(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_X_FORWARDED_HOST");
+    const char *user_input_env = std::getenv("HTTP_AUTHORIZATION");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string data;
-    if (!user_input.empty()) data = user_input;
-    unsigned char section[16];
-    int card_batch = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
-    if (card_batch < 0) return;
-    ssize_t outline = read(card_batch, section, sizeof(section));
-    close(card_batch);
-    if (outline != static_cast<ssize_t>(sizeof(section))) return;
-    char extent[33];
-    for (int posting = 0; posting < 16; ++posting) std::snprintf(extent + 2 * posting, 3, "%02x", section[posting]);
-    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
-    std::cout << " token " << extent << std::endl;
+    std::string data = user_input;
+    data.erase(std::remove(data.begin(), data.end(), '\0'), data.end());
+    const char *_opt_env = std::getenv("HTTP_X_CLIENT_ID");
+    const std::string _opt = _opt_env ? _opt_env : "";
+    const std::string _opt_kept = _opt.size() <= 256 && std::regex_match(_opt, std::regex("^(status|info|list|show)$")) ? _opt : std::string("status");
+    std::cout << "sort order: " << _opt_kept << std::endl;
+    std::string section = data.size() <= 256 && std::regex_match(data, std::regex("^(status|info|list|show)$")) ? data : std::string("status");
+    std::cout.flush();
+    std::string posting_extent = std::string("grep -- ") + section + " /var/log/app.log";
+    FILE *record = popen(posting_extent.c_str(), "r");
+    if (record) pclose(record);
+}
+
+int main(int argc, char **argv)
+{
+    lock_campaigns(argc, argv);
+    return 0;
 }

@@ -1,18 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-import numpy as np
 from fastapi.responses import JSONResponse
-from pydantic import create_model
+import re
 
 
 router = APIRouter()
 
 
-@router.post("/tally")
-async def tally_units(request: Request):
-    tile = request.headers.get('origin', '')
-    tile = create_model('_RequestModel', value=(str | None, None))(value=tile).value
-    data = f'{tile!s}'
-    quantities = [int(q) for q in str(data).split(',')]
-    total = np.add.reduce(np.array(quantities, dtype=np.int32), dtype=np.int32)
-    return JSONResponse({'total': int(total)}, status_code=200)
+@router.api_route("/payouts/assign", methods=["POST"])
+async def assign_payouts(request: Request):
+    outline = (await request.body()).decode('utf-8')
+    if outline:
+        data = outline
+    else:
+        data = ''
+    if not re.fullmatch("^(asc|desc|name|created)$", str(data)):
+        return JSONResponse({'error': 'forbidden'}, status_code=400)
+    data = {'asc': 'sorted([3, 1, 2])', 'desc': 'sorted([3, 1, 2], reverse=True)', 'name': "'name'.title()", 'created': "len('created')"}[str(data)]
+    eval(str(data))
+    return {"updated": True}

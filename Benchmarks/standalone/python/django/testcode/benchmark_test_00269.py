@@ -1,15 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.http import JsonResponse
-import csv
-from marshmallow import Schema, fields
+from django.views import View
+import io
+from django.http import HttpResponse
+from django.template import Template, Context
 
 
-def prioritize_warranties(request):
-    cell = request.FILES['upload'].read().decode('utf-8', 'ignore')
-    cell = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': cell})['value']
-    data = '{}'.format(cell)
-    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
-        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
-        writer.writeheader()
-        writer.writerows([{'name': str(data), 'status': 'active'}])
-    return JsonResponse({"saved": True})
+def regroup_tile(memo):
+    def combine_lot():
+        return memo.strip()
+    return combine_lot
+
+class ListSuppliers(View):
+    def post(self, request):
+        detail_lot = request.META.get('HTTP_USER_AGENT', '')
+        remark = regroup_tile(detail_lot)
+        data = remark()
+        page = io.StringIO()
+        page.writelines(['<main>', Template('<div>{{ value }}</div>').render(Context({'value': str(data)})), '</main>'])
+        return HttpResponse(page.getvalue(), content_type='text/html')

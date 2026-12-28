@@ -33,18 +33,20 @@ public class BenchmarkTest00260 {
         }
     }
 
-    @POST
+    @GET
     @Path("/")
-    @Consumes("text/plain")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response priceTerms(@javax.validation.constraints.Size(max = 4096) String rawBody, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String sentence = rawBody != null ? rawBody : "";
-        new org.yaml.snakeyaml.Yaml().dump(sentence);
-        String data = java.util.Optional.ofNullable(sentence).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> sentence);
-        try (java.io.BufferedWriter exportOut = java.nio.file.Files.newBufferedWriter(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), java.nio.charset.StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE, java.nio.file.StandardOpenOption.APPEND)) {
-            exportOut.write(data + ",active" + System.lineSeparator());
-        }
-        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
-        return Response.ok().build();
+    public Response createDiscounts(@javax.validation.constraints.Size(max = 4096) @HeaderParam("Authorization") String authorization, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String authHeader = authorization != null ? authorization : "";
+        new org.yaml.snakeyaml.Yaml().dump(authHeader);
+        java.util.Properties subject = new java.util.Properties();
+        subject.setProperty("value", "");
+        java.util.Properties rowColumn = new java.util.Properties(subject);
+        if (!authHeader.isBlank()) { rowColumn.setProperty("value", authHeader); }
+        String data = rowColumn.getProperty("value");
+        int summary = Integer.parseInt(data);
+        int chunk = summary + 1;
+        response.setHeader("X-Alloc-Size", String.valueOf(chunk));
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

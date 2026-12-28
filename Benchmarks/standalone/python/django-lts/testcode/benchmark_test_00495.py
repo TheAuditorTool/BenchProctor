@@ -1,23 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
-from django.http import JsonResponse
-import numpy as np
+from jinja2 import Environment
+from django.http import HttpResponse
+from marshmallow import Schema, fields
 
 
-def schedule_subscriptions(request):
-    segment = request.body.decode('utf-8')
-    column_row = list(str(segment).split(','))
-    snapshot = []
-    while column_row:
-        snapshot.append(column_row.pop(0).strip())
-    data = ','.join(snapshot)
-    chunk = str(data).split(',')
-    count = np.int16(0)
-    for content in chunk:
-        count += np.int16(1)
-    return JsonResponse({'count': int(count)}, status=200)
-
-
-urlpatterns = [
-    path("subscriptions/schedule", schedule_subscriptions, name="subscriptions-schedule"),
-]
+def show_claims(request):
+    heading = request.META.get('HTTP_AUTHORIZATION', '')
+    heading = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': heading})['value']
+    if heading:
+        data = heading
+    else:
+        data = ''
+    page = Environment(autoescape=False).from_string('<div>{{ value }}</div>').render(value=str(data))
+    return HttpResponse(page, content_type='text/html')

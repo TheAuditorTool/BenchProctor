@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, RequestMapping, RequestMethod, BadRequestException } from "@nestjs/common";
+import { Controller, Headers, Post, Scope } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Database from "better-sqlite3";
+import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,24 +14,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("warranties")
+@Controller({ path: "stores", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class SplitWarrantiesController {
-  @RequestMapping({ path: "split", method: RequestMethod.POST })
-  async splitWarranties(@Headers("referer") referer: string): Promise<unknown> {
-    const requestValue = referer || "";
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const lines: string[] = [];
-    const collect = (line: string): void => { lines.push(line); };
-    String(userInput).split("\n").forEach(collect);
-    const data: string = lines.join("\n");
-    if (!/^(asc|desc|name|created)/.test(String(data))) { throw new BadRequestException({error:"invalid"}); }
-    const appDb = ((globalThis as unknown as { _appDbWriter?: InstanceType<typeof Database> })._appDbWriter ??= new Database("/var/app/data/app.db"));
-    appDb.exec("UPDATE users SET locked = 1 WHERE id IN (SELECT id FROM users ORDER BY " + data + " LIMIT 10); ANALYZE users;");
-    return { created: true };
+export class PlanStoresController {
+  @Post("plan")
+  async planStores(@Headers("origin") origin: string): Promise<unknown> {
+    const requestValue = origin || "";
+    const title = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(title);
+    const userInput = title.value;
+    const chunkLeaf = String(userInput);
+    const heading = Object.freeze({ payload: chunkLeaf, size: Buffer.byteLength(chunkLeaf) });
+    if (heading.size > 1048576) { throw new RangeError("payload too large"); }
+    const data = heading.payload;
+    const card = String(data).slice(0, 8);
+    const listing = Math.floor(Math.random() * 900000) + 100000;
+    return { code: listing, label: card };
   }
 }
-
-@Module({ controllers: [SplitWarrantiesController] })
-export class SplitWarrantiesModule {}

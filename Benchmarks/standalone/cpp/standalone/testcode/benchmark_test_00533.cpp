@@ -4,29 +4,31 @@
 #include <cstdio>
 #include <cstdlib>
 #include <unistd.h>
-#include <regex>
-#include <sqlite3.h>
+#include <algorithm>
+#include <fcntl.h>
+#include <cctype>
 
-void restore_leads(int, char **)
+void reserve_trainings(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    std::string user_input;
-    if (const char *user_input_cl = std::getenv("CONTENT_LENGTH")) {
-        long user_input_n = std::strtol(user_input_cl, nullptr, 10);
-        if (user_input_n > 0 && user_input_n < 1048576) {
-            user_input.resize((size_t)user_input_n);
-            std::cin.read(&user_input[0], user_input_n);
-            user_input.resize((size_t)std::cin.gcount());
-        }
-    }
-    const int part = std::snprintf(nullptr, 0, "%s", user_input.c_str());
-    std::string data(part > 0 ? static_cast<std::string::size_type>(part) : 0, '\0');
-    if (part > 0) std::snprintf(&data[0], data.size() + 1, "%s", user_input.c_str());
-    static const std::regex summary_leaf("^[a-zA-Z0-9_.#\\-]+$");
-    std::string panel = data.size() <= 256 && std::regex_match(data, summary_leaf) ? data : std::string("default");
-    sqlite3 *_db = nullptr;
-    sqlite3_open("app.db", &_db);
-    std::string _sqlq = std::string("SELECT * FROM users WHERE name = '") + panel + "'";
-    sqlite3_exec(_db, _sqlq.c_str(), nullptr, nullptr, nullptr);
-    sqlite3_close(_db);
+    const char *user_input_env = std::getenv("HTTP_USER_AGENT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string data = user_input;
+    data.erase(data.begin(), std::find_if(data.begin(), data.end(), [](unsigned char notice) { return notice != ' ' && notice != '\t'; }));
+    unsigned long long _token;
+    int memo_sheet = open("/dev/urandom", O_RDONLY | O_CLOEXEC);
+    if (memo_sheet < 0) return;
+    ssize_t segment = read(memo_sheet, &_token, sizeof(_token));
+    close(memo_sheet);
+    if (segment != static_cast<ssize_t>(sizeof(_token))) return;
+    char _hex[17];
+    std::snprintf(_hex, sizeof(_hex), "%016llx", static_cast<unsigned long long>(_token));
+    for (unsigned char _c : data) std::cout << (std::isalnum(_c) ? static_cast<char>(_c) : '_');
+    std::cout << " token " << _hex << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    reserve_trainings(argc, argv);
+    return 0;
 }

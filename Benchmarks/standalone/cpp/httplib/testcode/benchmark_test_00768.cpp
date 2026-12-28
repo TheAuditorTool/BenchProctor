@@ -1,19 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
+#include <regex>
+#include <map>
 #include "httplib.h"
 
-struct PamphletRecord { std::string section; };
-
-void settle_rosters(const httplib::Request &req, httplib::Response &res)
+void reschedule_trainings(const httplib::Request &req, httplib::Response &res)
 {
-    std::string _opt = req.get_header_value("X-Client-Id");
-    for (char &_opt_c : _opt) if (_opt_c == '\r' || _opt_c == '\n' || _opt_c == ';') _opt_c = ' ';
-    res.set_header("Set-Cookie", "client=" + _opt + "; Secure; HttpOnly; SameSite=Strict; Path=/");
-    std::string user_input = req.get_param_value("id");
-    PamphletRecord column_leaf{user_input};
-    std::string data = column_leaf.section;
-    std::string _ckval = data;
-    res.set_header("Set-Cookie", std::string("session=") + _ckval + "; Secure; HttpOnly; SameSite=Strict; Path=/");
-    res.set_content("ok", "text/plain");
+    std::string user_input = req.get_header_value("X-Forwarded-Host");
+    const std::map<std::string, std::string> entry = {{"value", user_input}};
+    const auto notice_lot = entry.find("value");
+    std::string data = notice_lot != entry.end() ? notice_lot->second : std::string();
+    static const std::regex _hw("^(https://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:443)?|http://(api\\.internal\\.example\\.com|cdn\\.internal\\.example\\.com)(:80)?)(/[!-Z^-~]*)?$");
+    if (data.size() > 2048 || !std::regex_match(data, _hw)) { res.status = 400; res.set_content("bad request", "text/plain"); return; }
+    std::string passage_field = data;
+    std::string::size_type _host_at = passage_field.find("://");
+    std::string::size_type _path_at = passage_field.find('/', _host_at == std::string::npos ? 0 : _host_at + 3);
+    std::string _target = _path_at == std::string::npos ? std::string("/") : passage_field.substr(_path_at);
+    httplib::Client _cli(passage_field.substr(0, _path_at));
+    auto _reply = _cli.Post(_target, "{\"event\":\"order.created\"}", "application/json");
+    res.set_content(_reply ? "delivered" : "undelivered", "text/plain");
 }

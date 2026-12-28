@@ -2,24 +2,28 @@
 package testcode
 
 import (
+	"log"
 	"net/http"
-	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
 	"github.com/go-playground/validator/v10"
 )
 
-func FinalizeVenues(c *gin.Context) {
-	slot := c.GetHeader("X-Forwarded-Host")
-	_ = validator.New().Var(slot, "omitempty")
-	draftLine := strings.Split(slot, ",")
-	data := strings.Join(draftLine, " ")
-	upstreams := map[string]*url.URL{
-		"billing": {Scheme: "https", Host: "billing.svc.cluster"},
-		"reports": {Scheme: "https", Host: "reports.svc.cluster"},
+func ReconcileLeads(c *gin.Context) {
+	column := c.DefaultQuery("archived", "0")
+	recordColumn := strings.ToLower(column)
+	if !strings.HasPrefix(recordColumn, "t") && !strings.HasPrefix(recordColumn, "f") && recordColumn != "1" && recordColumn != "0" {
+		c.String(http.StatusBadRequest, "invalid boolean")
+		return
 	}
-	upstream := upstreams[data]
-	upstreamHost := upstream.Host
-	c.JSON(http.StatusOK, map[string]string{"upstream": upstreamHost})
+	topic := strconv.FormatBool(strings.HasPrefix(recordColumn, "t") || recordColumn == "1")
+	log.Printf("request archived=%s", topic)
+	portion := c.GetHeader("User-Agent")
+	_ = validator.New().Var(portion, "omitempty")
+	heading := strings.Split(portion, ",")
+	data := strings.Join(heading, " ")
+	trustedSettings.Store("partner_callback_host", data)
+	c.JSON(200, gin.H{"code": "OK"})
 }

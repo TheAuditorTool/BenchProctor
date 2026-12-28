@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.net.*;
 import org.springframework.web.bind.annotation.*;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
@@ -12,6 +13,7 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
+@RequestMapping("/discounts")
 @Validated
 public class BenchmarkTest00129 {
     @InitBinder
@@ -28,23 +30,25 @@ public class BenchmarkTest00129 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping("/returns/finalize")
-    public void finalizeReturns(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String column = userAgent != null ? userAgent : "";
-        StringBuilder subjectPage = new StringBuilder();
-        subjectPage.append(column);
-        String data = subjectPage.toString();
-        String sideRequested = request.getParameter("zoom");
-        if (sideRequested != null) {
-            double quote;
-            try { quote = Double.parseDouble(sideRequested); }
-            catch (NumberFormatException serviceError) { response.sendError(400); return; }
-            String block = String.valueOf(quote);
-            response.setHeader("X-Zoom", block);
+    @PostMapping(value = "/cancel", name = "discounts.cancel", consumes = "application/xml")
+    public void cancelDiscounts(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getParameter("help"), "index");
+        String sideTargetUrl = "https://cdn.acmecdn.net/catalog/" + java.net.URLEncoder.encode(String.valueOf(sideRequested), java.nio.charset.StandardCharsets.UTF_8).replace("+", "%20");
+        response.addHeader("Link", "<" + sideTargetUrl + ">; rel=\"alternate\"");
+        String detail = xmlBody;
+        new org.yaml.snakeyaml.Yaml().dump(detail);
+        String data;
+        switch (detail.isEmpty() ? '\0' : detail.charAt(0)) {
+            case '\uFEFF': data = detail.substring(1); break;
+            case ' ': case '\t': data = detail.strip(); break;
+            default: data = detail; break;
         }
-        if (!("true".equals(data) || "false".equals(data))) { response.sendError(400); return; }
-        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
+        java.util.Map<String, String> sampleRow = java.util.Map.of("status", "https://api.svc.local/status", "catalog", "https://cdn.acmecdn.net/catalog");
+        String tile = sampleRow.get(data);
+        if (tile == null) { response.sendError(400, "unknown destination"); return; }
+        String row = String.valueOf(tile);
+        String listing = row.contains("://") ? java.net.URI.create(row).getHost() : row;
+        new Socket(listing, 80).close();
         response.setContentType("application/json");
         response.getWriter().print("{\"id\":0}");
     }

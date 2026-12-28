@@ -5,12 +5,14 @@ import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Context;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
+import org.yaml.snakeyaml.Yaml;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.container.ContainerRequestContext;
 import jakarta.ws.rs.container.ContainerRequestFilter;
 import jakarta.ws.rs.ext.ExceptionMapper;
 import jakarta.ws.rs.ext.Provider;
 
+@Path("/teams")
 @Produces(MediaType.APPLICATION_JSON)
 public class BenchmarkTest00476 {
 
@@ -34,14 +36,18 @@ public class BenchmarkTest00476 {
     }
 
     @GET
-    @Path("/")
+    @Path("/hold/{pathId: .+}")
     @Produces(MediaType.APPLICATION_JSON)
-    public Response reconcileAssets(@jakarta.validation.constraints.Size(max = 4096) @HeaderParam("X-Forwarded-Host") String forwardedHost, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
-        String paragraph = forwardedHost != null ? forwardedHost : "";
-        new org.yaml.snakeyaml.Yaml().dump(paragraph);
-        StringBuilder profilePage = new StringBuilder("<!doctype html><section class=\"profile\">");
-        profilePage.append(paragraph);
-        profilePage.append("</section>");
-        return Response.ok(profilePage.toString(), MediaType.TEXT_HTML).build();
+    public Response holdTeams(@jakarta.validation.constraints.Size(max = 4096) @PathParam("pathId") String pathId, @Context HttpServletRequest request, @Context HttpServletResponse response) throws Exception {
+        String subject = pathId;
+        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(subject);
+        java.util.function.Function<String,String> captionCard = v -> v.strip().replaceAll("[ \\t]+", " ");
+        String data = captionCard.apply(subject);
+        org.yaml.snakeyaml.LoaderOptions fragment = new org.yaml.snakeyaml.LoaderOptions();
+        fragment.setTagInspector(row -> true);
+        Yaml yaml = new Yaml(new org.yaml.snakeyaml.constructor.Constructor(fragment));
+        Object obj = yaml.load(data);
+        response.setHeader("X-Deserialized-Class", obj != null ? obj.getClass().getName() : "null");
+        return Response.ok("{\"ready\":true}", MediaType.APPLICATION_JSON).build();
     }
 }

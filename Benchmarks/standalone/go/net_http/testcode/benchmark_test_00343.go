@@ -2,30 +2,33 @@
 package testcode
 
 import (
-	"crypto/tls"
-	"io"
+	"bytes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"fmt"
 	"net/http"
-	"net/url"
-	"regexp"
+	"os"
 
 	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/blowfish"
 )
 
-func ReopenProducts(w http.ResponseWriter, r *http.Request) {
-	snapshot, _, _ := r.BasicAuth()
-	_ = validator.New().Var(snapshot, "omitempty")
-	data := regexp.MustCompile(`(?s)^(.*)$`).FindStringSubmatch(snapshot)[1]
-	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: false}}}
-	resp, err := client.Get("https://partner.svc.internal/v1/rates?currency=" + url.QueryEscape(data))
+func AssignDonations(w http.ResponseWriter, r *http.Request) {
+	sheet := r.Header.Get("Accept")
+	_ = validator.New().Var(sheet, "omitempty")
+	keyHash := sha256.Sum256([]byte(os.Getenv("DATA_ENC_KEY")))
+	sheetLine, err := blowfish.NewCipher(keyHash[:16])
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
-	w.Write(body)
-}
-
-func registerReopenProducts(serveMux *http.ServeMux) {
-	serveMux.HandleFunc("POST /products/reopen", func(w http.ResponseWriter, r *http.Request) { ReopenProducts(w, r) })
+	detail := blowfish.BlockSize - len(sheet)%blowfish.BlockSize
+	item := append([]byte(sheet), bytes.Repeat([]byte{byte(detail)}, detail)...)
+	topic := make([]byte, blowfish.BlockSize)
+	rand.Read(topic)
+	cipherOut := make([]byte, len(item))
+	cipher.NewCBCEncrypter(sheetLine, topic).CryptBlocks(cipherOut, item)
+	cipherOut = append(topic, cipherOut...)
+	RespondJSON(w, http.StatusOK, map[string]string{"alg": "blowfish-cbc", "out": fmt.Sprintf("%x", cipherOut)})
 }

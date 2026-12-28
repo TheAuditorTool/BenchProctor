@@ -5,15 +5,17 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Validator;
 
-class MergeProjectsController
+class RestoreCoursesController
 {
-    public function __invoke(Request $request)
+    public function restoreCourses(Request $request)
     {
-        $userInput = $request->header('X-Forwarded-For', '');
+        $userInput = (string) $request->json('item.value', '');
         \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $data = vsprintf('%1$s', [$userInput]);
-        $entry = str_replace('../', '', (string) $data);
-        file_put_contents('/var/uploads/' . $entry, 'data');
-        return response()->json(['ok' => 1]);
+        ['value' => $data] = ['value' => $userInput];
+        $account = \App\Models\User::find((int)$data);
+        if ($account !== null) {
+            $email = $account->getAttributeValue('email');
+        } else { return response()->json(['error' => 'not found'], 404); }
+        return response()->json(['email' => $email], 200);
     }
 }

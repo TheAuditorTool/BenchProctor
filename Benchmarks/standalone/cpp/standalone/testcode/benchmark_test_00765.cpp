@@ -1,21 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <iostream>
 #include <string>
-#include <cstdio>
 #include <cstdlib>
-#include <pwd.h>
+#include <cstring>
+#include <functional>
 
-void pin_prices(int, char **)
+void reserve_payouts(int, char **)
 {
     std::cout << "Content-Type: text/plain\r\n\r\n";
-    const char *user_input_env = std::getenv("HTTP_COOKIE");
+    const char *user_input_env = std::getenv("QUERY_STRING");
     std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
-    std::string::size_type card = user_input.size();
-    while (card > 0 && (user_input[card - 1] == ' ' || user_input[card - 1] == '\t')) --card;
-    std::string data = user_input.substr(0, card);
-    struct passwd _pwd;
-    struct passwd *_pw = nullptr;
-    char _pwbuf[1024];
-    if (getpwnam_r(data.c_str(), &_pwd, _pwbuf, sizeof(_pwbuf), &_pw) != 0) return;
-    std::fprintf(stdout, "%s\n", _pw->pw_dir);
+    auto item_stack = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
+    std::string data = item_stack(user_input);
+    char *_p = new char[data.size() + 1];
+    std::strcpy(_p, data.c_str());
+    std::cout << _p << std::endl;
+}
+
+int main(int argc, char **argv)
+{
+    reserve_payouts(argc, argv);
+    return 0;
 }

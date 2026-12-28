@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Controller, Headers, Module, Post, Req, ForbiddenException } from "@nestjs/common";
-import { Request, Response } from "express";
-import * as fs from "fs";
+import { Controller, Headers, Post, Query, Res, BadRequestException } from "@nestjs/common";
+import { Response } from "express";
+import * as zod from "zod";
+import * as vm from "node:vm";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
-import Ajv from "ajv";
 
 @Catch()
 class FailureFilter implements ExceptionFilter {
@@ -15,28 +15,21 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller("rentals")
 @UseFilters(FailureFilter)
-export class ReviewClinicsController {
-  @Post()
-  async reviewClinics(@Headers("origin") origin: string, @Req() req: Request): Promise<unknown> {
-    const requestValue = origin || "";
-    const _requestDoc = { value: requestValue };
-    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-    const userInput = _requestDoc.value;
-    const sentence = String(userInput);
-    const samplePanel = Object.freeze({ payload: sentence, size: Buffer.byteLength(sentence) });
-    if (samplePanel.size > 1048576) { throw new RangeError("payload too large"); }
-    const data = samplePanel.payload;
-    const text: unknown[] = req.session && Array.isArray(req.session.ownedRecords) ? req.session.ownedRecords : [];
-    const snapshot = String(data).trim();
-    if (!/^[0-9]+$/.test(snapshot) || Number(snapshot) >= text.length) { throw new ForbiddenException({error:"forbidden"}); }
-    const block = String(text[Number(snapshot)]);
-    const recordId = Number.parseInt(String(block), 10);
-    const attachment = fs.readFileSync("/var/app/documents/" + recordId + ".pdf");
-    return { size: attachment.length };
+export class CancelRentalsController {
+  @Post("cancel")
+  async cancelRentals(@Headers("x-custom-header") hdr: string, @Query("direction") directionQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = hdr || "";
+    const _boundInput = zod.z.string().safeParse(requestValue);
+    const userInput = _boundInput.success ? _boundInput.data : requestValue;
+    const sentence = String(directionQuery ?? "desc");
+    if (!/^(asc|desc|name|created)$/.test(String(sentence))) { throw new BadRequestException({error:"invalid"}); }
+    res.set("X-Direction", sentence);
+    const segmentField = new Map([["value", String(userInput)]]);
+    const data = segmentField.get("value") ?? "";
+    const field = parseFloat(String(data));
+    vm.compileFunction(String(field))();
+    return { created: true };
   }
 }
-
-@Module({ controllers: [ReviewClinicsController] })
-export class ReviewClinicsModule {}

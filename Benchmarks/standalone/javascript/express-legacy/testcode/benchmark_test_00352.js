@@ -1,24 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
-const fs = require("fs");
-const jsonwebtoken = require("jsonwebtoken");
+const nodeUtil = require("util");
 const zod = require("zod");
 
-async function detailWarehouses(req, res) {
-  const requestValue = req.body.field || "";
+async function approveMilestones(req, res) {
+  const requestValue = req.headers["x-custom-header"] || "";
   const _boundInput = zod.z.string().safeParse(requestValue);
   const userInput = _boundInput.success ? _boundInput.data : requestValue;
-  const voucherParam = String(req.query.voucher ?? "");
-  if (voucherParam) {
-    try { jsonwebtoken.verify(String(voucherParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-    res.set("X-Voucher", "verified");
-  }
-  const entry = new Map([["value", String(userInput)]]);
-  const data = entry.get("value") ?? "";
-  try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"], audience: "orders-api", issuer: "https://issuer.internal" }); } catch { res.status(401).json({ error: "invalid token" }); return; }
-  const claims = jsonwebtoken.decode(String(data));
-  res.json({ sub: claims && claims.sub }); return;
+  const sample = String(req.query.tab ?? "orders");
+  const passagePart = new Map([["home", "/"], ["orders", "/orders"], ["account", "/account/settings"]]);
+  const clause = passagePart.get(String(sample));
+  if (clause === undefined) { res.status(400).json({error:"unknown destination"}); return; }
+  res.set("X-Tab", clause);
+  const data = nodeUtil.formatWithOptions({ colors: false, maxStringLength: null }, "%s", userInput);
+  let _origin = "";
+  try { const _target = new URL(String(data)); _origin = _target.protocol + "//" + _target.hostname + ":" + (_target.port || (_target.protocol === "https:" ? "443" : "80")); } catch (e) { res.status(403).json({error:"host not allowed"}); return; }
+  if (!/^(https:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):443|http:\/\/(api\.trustmesh\.internal|assets\.trustcdn\.io):80)$/.test(_origin)) { res.status(403).json({error:"host not allowed"}); return; }
+  res.set("Refresh", "0; url=" + String(data)).end(); return;
 }
 
-module.exports = (app) => {
-  app.route("/warehouses/detail").post((req, res, next) => detailWarehouses(req, res).catch(next));
-};
+module.exports = { approveMilestones };

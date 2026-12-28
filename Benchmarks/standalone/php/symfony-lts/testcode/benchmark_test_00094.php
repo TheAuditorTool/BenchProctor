@@ -4,21 +4,18 @@ namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\JsonResponse;
-use Symfony\Component\Validator\Validation;
+use Symfony\Component\Routing\Attribute\Route;
 
-class PinPeriodsController
+#[Route(name: 'allocations_', path: '/allocations')]
+class RankAllocationsController
 {
-    public function pinPeriods(Request $request)
+    #[Route('/rank', methods: ['POST'])]
+    public function rankAllocations(Request $request)
     {
-        $userInput = $request->request->get('multipart_field', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $strip = " \t";
-        $data = implode("\n", array_map(function (string $slotLot) use ($strip): string { return rtrim($slotLot, $strip); }, explode("\n", (string) $userInput)));
-        $peerField = (string) $request->query->get('order', 'asc');
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$peerField)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        if (!preg_match('#^(asc|desc|name|created)$#D', (string)$data)) { error_log('enum validation failed'); return new JsonResponse(['error'=>'invalid'], 400); }
-        $slot = ['asc' => 'sort_asc', 'desc' => 'sort_desc', 'name' => 'by_name', 'created' => 'by_date'];
-        $result = $slot[(string)$data] ?? 'noop';
-        return new JsonResponse(['order' => $peerField, 'result' => $result], 200);
+        $userInput = $request->headers->get('Accept', '');
+        $data = ($userInput !== null) ? $userInput : '';
+        $column = '/var/app/data/' . basename($data);
+        $content = file_get_contents($column);
+        return new JsonResponse(['content' => $content], 200);
     }
 }

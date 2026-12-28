@@ -1,23 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { Request, Response } from "express";
-import * as fs from "fs";
-import * as xpath from "xpath";
-import * as xmldom from "@xmldom/xmldom";
-import { Router } from "express";
-import Ajv from "ajv";
+import * as nodeUtil from "util";
+import * as zod from "zod";
 
-const resumeForecasts = async (req: Request, res: Response): Promise<void> => {
-  const requestValue = ((req.body?.variables?.input) as string) || "";
-  const sample = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(sample);
-  const userInput = sample.value;
-  const [data] = String(userInput).split(',');
-  if (!/^[a-zA-Z0-9 _.%~\-]+/.test(data)) { res.status(400).json({error:"invalid"}); return; }
-  const xmlDoc = new (xmldom.DOMParser)().parseFromString(fs.readFileSync("/var/app/data/users.xml", "utf8"), "text/xml");
-  const accounts = xpath.select("//user[name='" + data + "']", xmlDoc);
-  res.json({ found: Array.isArray(accounts) ? accounts.length : 0 }); return;
+const reconcileEvents = async (req: Request, res: Response): Promise<void> => {
+  const requestValue = Buffer.from(String(req.headers.authorization || "").split(" ")[1] || "", "base64").toString("utf8").split(":")[0];
+  const fragment = zod.z.string().safeParse(requestValue);
+  const userInput = fragment.success ? fragment.data : requestValue;
+  const data = nodeUtil.format("%s", userInput);
+  res.set("Content-Type", "text/html; charset=utf-8");
+  res.end("<section>" + data + "</section>"); return;
 }
 
-const router = Router();
-router.post("/resume", resumeForecasts);
-export default router;
+export default reconcileEvents;

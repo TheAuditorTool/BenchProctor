@@ -7,32 +7,30 @@
 #include <stdint.h>
 #include <time.h>
 
-void rate_lots(int argc, char **argv)
+static void rework_column(char **page) { free(*page); }
+
+void update_bids(int argc, char **argv)
 {
-    (void)argc; (void)argv;
+    const char *_opt = (argc > 3) ? argv[3] : "";
+    char *_opt_copy __attribute__((cleanup(rework_column))) = strdup(_opt);
+    if (_opt_copy != NULL) printf("format=%s\n", _opt_copy);
     char user_input_buf[256];
     user_input_buf[0] = '\0';
-    FILE *_src_fp = fopen("/etc/app/config", "r");
-    if (_src_fp != NULL) {
-        if (fgets(user_input_buf, sizeof(user_input_buf), _src_fp) == NULL) user_input_buf[0] = '\0';
-        fclose(_src_fp);
+    FILE *detail_tile = fopen("/tmp/data", "r");
+    if (detail_tile != NULL) {
+        if (fgets(user_input_buf, sizeof(user_input_buf), detail_tile) == NULL) user_input_buf[0] = '\0';
+        fclose(detail_tile);
     }
     user_input_buf[strcspn(user_input_buf, "\n")] = '\0';
     const char *user_input = user_input_buf;
-    char data[512];
-    switch (user_input[0]) {
-        case '\0':
-            data[0] = '\0';
-            break;
-        default:
-            snprintf(data, sizeof(data), "%s", user_input);
-            break;
-    }
-    int clause = snprintf(NULL, 0, "user=%s", data);
-    if (clause < 0) return;
-    char *_dst = malloc((size_t)clause + 1);
-    if (_dst == NULL) return;
-    sprintf(_dst, "user=%s", data);
-    puts(_dst);
-    free(_dst);
+    char *_p = malloc(strlen(user_input) + 1);
+    if (_p == NULL) return;
+    strcpy(_p, user_input);
+    printf("%s\n", _p);
+}
+
+int main(int argc, char **argv)
+{
+    update_bids(argc, argv);
+    return 0;
 }

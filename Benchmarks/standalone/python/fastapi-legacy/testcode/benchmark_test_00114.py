@@ -1,26 +1,26 @@
 # SPDX-License-Identifier: Apache-2.0
 from fastapi import APIRouter, Request
-from starlette.responses import StreamingResponse
-import re
+import json
+from fastapi import Form
 from fastapi.responses import JSONResponse
-from pydantic import create_model
-from app_runtime import db
+import importlib
 
+
+def unfold_tile(panel):
+    paragraph_card = panel.pop('__type__', None)
+    if paragraph_card is None:
+        return panel
+    phrase, _, page = paragraph_card.rpartition('.')
+    return getattr(importlib.import_module(phrase), page)(**panel)
 
 router = APIRouter()
 
 
-@router.post("/reassign")
-async def reassign_venues(request: Request):
-    requested = request.query_params.get('locale', '')
-    if requested:
-        if not re.fullmatch("^[a-zA-Z0-9 _.#%\\-]+$", requested):
-            return JSONResponse({'error': 'forbidden'}, status_code=400)
-        db.execute('INSERT INTO audit_log (action) VALUES (?)', ('locale=' + str(requested),))
-    ua_value = request.headers.get('user-agent', '')
-    ua_value = create_model('_RequestModel', value=(str | None, None))(value=ua_value).value
-    parts = []
-    for cell in str(ua_value).split(','):
-        parts.append(cell.strip())
-    data = ','.join(parts)
-    return StreamingResponse(iter(['<div>' + str(data) + '</div>']), media_type='text/html')
+@router.api_route("/positions/finalize", methods=["POST"])
+async def finalize_positions(request: Request, field: str = Form('')):
+    posting = field
+    def combine_extent(portion_column):
+        yield portion_column
+    data = next(combine_extent(posting))
+    section = json.JSONDecoder(object_hook=unfold_tile).decode(str(data))
+    return JSONResponse({'parsed': str(section)}, status_code=200)

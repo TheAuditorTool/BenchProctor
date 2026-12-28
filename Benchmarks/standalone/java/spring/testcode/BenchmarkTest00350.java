@@ -14,6 +14,11 @@ import org.springframework.web.server.ResponseStatusException;
 @RestController
 @Validated
 public class BenchmarkTest00350 {
+    private static class RosterCard {
+        public String query;
+        public java.util.Map<String, Object> variables;
+        public RosterCard() {}
+    }
     @InitBinder
     public void restrictBinding(WebDataBinder binder) {
         binder.setDisallowedFields("id");
@@ -28,23 +33,16 @@ public class BenchmarkTest00350 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/bids/merge", "/bids/merge/"}, method = RequestMethod.GET)
-    public void mergeBids(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("User-Agent") String userAgent, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String quote = userAgent != null ? userAgent : "";
-        StringBuilder draftBlock = new StringBuilder();
-        draftBlock.append(quote);
-        String data = draftBlock.toString();
-        String sideRequested = request.getParameter("zoom");
-        if (sideRequested != null) {
-            double block;
-            try { block = Double.parseDouble(sideRequested); }
-            catch (NumberFormatException lookupError) { response.sendError(400); return; }
-            String column = String.valueOf(block);
-            response.setHeader("X-Zoom", column);
-        }
-        Object codeResult = new org.springframework.expression.spel.standard.SpelExpressionParser().parseExpression(data).getValue();
-        response.setHeader("X-Code-Result", String.valueOf(codeResult));
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    private static String presentField(String v) { return v.strip(); }
+
+    @PostMapping(value = {"/prescriptions/approve", "/prescriptions/approve/"}, consumes = "application/json")
+    public void approvePrescriptions(@RequestBody RosterCard req, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String fragment = (req != null && req.variables != null ? String.valueOf(req.variables.get("payload")) : "");
+        new org.yaml.snakeyaml.Yaml().dump(fragment);
+        String data = presentField(fragment);
+        if (!data.matches("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$")) { response.sendError(400); return; }
+        String contactRow = String.join(",", data, "active");
+        java.nio.file.Files.writeString(java.nio.file.Paths.get("/var/app/exports/contacts.csv"), "name,status" + System.lineSeparator() + contactRow + System.lineSeparator(), java.nio.charset.StandardCharsets.UTF_8);
+        response.setHeader("X-Export-Ready", "/exports/contacts.csv");
     }
 }

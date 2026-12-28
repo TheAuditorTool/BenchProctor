@@ -1,24 +1,22 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-from lxml import etree
-from pydantic import create_model
+import subprocess
+from marshmallow import Schema, fields
 
 
-def duplicate_packages(request):
-    raw_body = request.body.decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    element = 'json' if str(raw_body).lstrip().startswith('{') else 'text'
-    match element:
-        case 'json':
-            data = str(raw_body).strip()
-        case _:
-            data = str(raw_body)
-    row_slip = etree.XMLParser(resolve_entities=True, no_network=False)
-    etree.fromstring(str(data).encode(), row_slip)
-    return JsonResponse({"saved": True})
+def unfold_page(card):
+    def deliver_piece():
+        return card.strip()
+    return deliver_piece
 
-
-urlpatterns = [
-    path("packages/duplicate", duplicate_packages, name="packages-duplicate"),
-]
+class ActivateCredits(View):
+    def post(self, request):
+        panel_stack = request.META.get('HTTP_ACCEPT', '')
+        panel_stack = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': panel_stack})['value']
+        field = unfold_page(panel_stack)
+        data = field()
+        if data not in ('ls', 'cat', 'date', 'whoami'):
+            return JsonResponse({'error': 'forbidden'}, status=403)
+        subprocess.check_output('ls -l -- ' + str(data), shell=True)
+        return JsonResponse({"saved": True})

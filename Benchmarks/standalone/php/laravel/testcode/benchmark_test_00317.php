@@ -4,12 +4,13 @@ namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
 
-class ActivateTripsController
+class ListContractsController
 {
     public function __invoke(Request $request)
     {
-        $userInput = $request->json('variables.input', '');
-        ['value' => $data] = ['value' => $userInput];
+        $userInput = $request->header('X-Custom-Header', '');
+        $topicLot = ['value' => $userInput];
+        $data = $topicLot['value'] ?? '';
         $hashCtx = hash_init('md4');
         hash_update($hashCtx, (string)$data);
         $digest = hash_final($hashCtx);

@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, RequestMapping, RequestMethod, UsePipes, ValidationPipe } from "@nestjs/common";
+import { Controller, Module, Post, Query, Res, UploadedFile, UseInterceptors, UnauthorizedException } from "@nestjs/common";
 import { Response } from "express";
-import * as zod from "zod";
-import { IsString } from "class-validator";
+import * as fs from "fs";
+import * as path from "path";
+import * as jsonwebtoken from "jsonwebtoken";
+import { FileInterceptor } from "@nestjs/platform-express";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
+import Ajv from "ajv";
 
-class UserInputDto {
-  @IsString()
-  payload!: string;
-}
 @Catch()
 class FailureFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost): void {
@@ -19,20 +18,29 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller("pickups")
+@Controller()
 @UseFilters(FailureFilter)
-export class RankPickupsController {
-  @RequestMapping({ path: "rank", method: RequestMethod.POST })
-  @UsePipes(new ValidationPipe())
-  async rankPickups(@Body() dto: UserInputDto): Promise<unknown> {
-    const requestValue = dto.payload;
-    const _boundInput = zod.z.string().safeParse(requestValue);
-    const userInput = _boundInput.success ? _boundInput.data : requestValue;
-    const planQuotas = new Map([["basic", { quota: 10 }], ["team", { quota: 50 }], ["enterprise", { quota: 500 }]]);
-    const { quota } = planQuotas.get(String(userInput))!;
-    return { quota };
+export class ResumePaymentsController {
+  @Post()
+  @UseInterceptors(FileInterceptor("file"))
+  async resumePayments(@UploadedFile() file: Express.Multer.File, @Query("receipt") receiptQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
+    const requestValue = file?.originalname || "";
+    const _requestDoc = { value: requestValue };
+    new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+    const userInput = _requestDoc.value;
+    const receiptParam = String(receiptQuery ?? "");
+    if (receiptParam) {
+      try { jsonwebtoken.verify(String(receiptParam), fs.readFileSync("/etc/app/keys/issuer.pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+      res.set("X-Receipt", "verified");
+    }
+    function combineExtent(listing: string): string { return listing.normalize("NFC"); }
+    const data: string = combineExtent(userInput);
+    const fragmentField = path.basename(String(jsonwebtoken.decode(String(data), { complete: true })?.header.kid ?? ""));
+    try { jsonwebtoken.verify(String(data), fs.readFileSync("/etc/app/keys/" + fragmentField + ".pub", "utf8"), { algorithms: ["RS256"] }); } catch { throw new UnauthorizedException({ error: "invalid token" }); }
+    const claims = jsonwebtoken.decode(String(data));
+    return { sub: claims && claims.sub };
   }
 }
 
-@Module({ controllers: [RankPickupsController] })
-export class RankPickupsModule {}
+@Module({ controllers: [ResumePaymentsController] })
+export class ResumePaymentsModule {}

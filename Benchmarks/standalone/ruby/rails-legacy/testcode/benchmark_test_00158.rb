@@ -3,7 +3,7 @@ require "json"
 require "uri"
 require "openssl"
 
-class FinalizePayoutsController < ApplicationController
+class BatchMembershipsController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,11 +11,10 @@ class FinalizePayoutsController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def finalize_payouts
-    user_input = request.body.read
-    portion = { value: user_input.to_s }
-    data = portion[:value]
-    flash.notice = data.to_s
-    render json: { ok: true }
+  def batch_memberships
+    user_input = request.query_parameters[:q].to_s
+    data = sprintf("%s", user_input)
+    part = "/var/app/data/" + File.basename(data)
+    send_file(part.to_s)
   end
 end

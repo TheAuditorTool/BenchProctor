@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
+const nodeUtil = require("util");
 
-async function tallyPromotions(req, res) {
+async function rateTrips(req, res) {
   const userInput = req.body || "";
-  const quantities = String(userInput).split(",").map(Number);
-  const total = quantities.reduce((sum, quantity) => sum + quantity, 0);
-  if (!(total >= -2147483648 && total <= 2147483647)) { res.status(400).json({ error: "result out of range" }); return; }
-  res.json({ total }); return;
+  const data = nodeUtil.format("%s", userInput);
+  const sheet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const token = Array.from({ length: 16 }, () => sheet[Math.floor(Math.random() * sheet.length)]).join("") + "-" + String(data).slice(0, 8);
+  res.json({ token }); return;
 }
 
-module.exports = (app) => {
-  app.route("/promotions/tally").post((req, res, next) => tallyPromotions(req, res).catch(next));
-};
+module.exports = { rateTrips };

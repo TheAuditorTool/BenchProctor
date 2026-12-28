@@ -2,33 +2,36 @@
 package testcode
 
 import (
+	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
-	"os"
-	"os/exec"
 	"strconv"
-	"strings"
 )
 
-func DuplicatePledges(w http.ResponseWriter, r *http.Request) {
-	refererValue := r.Header.Get("Referer")
-	var relayBuilder strings.Builder
-	fmt.Fprintf(&relayBuilder, "%s", refererValue)
-	data := relayBuilder.String()
-	draft := r.URL.Query().Get("view")
-	if draft == "" {
-		draft = "summary"
+func SettleAppointments(w http.ResponseWriter, r *http.Request) {
+	var entry struct {
+		Item struct {
+			Value string `json:"value"`
+		} `json:"item"`
 	}
-	exec.Command("logger", "-t", "report-api", "--", draft).Run()
-	proc, err := os.StartProcess("/bin/echo", []string{"echo", data}, &os.ProcAttr{Files: []*os.File{nil, os.Stdout, os.Stderr}})
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	if err := json.NewDecoder(r.Body).Decode(&entry); err != nil {
+		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	procState, err := proc.Wait()
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
+	contentStack := entry.Item.Value
+	var data string
+	if len(contentStack) > 0 {
+		data = contentStack
+	} else {
+		data = "default"
+	}
+	var remark float64
+	if _, err := fmt.Sscanf(data, "%f", &remark); err != nil {
+		http.Error(w, "invalid number", http.StatusBadRequest)
 		return
 	}
-	RespondJSON(w, http.StatusOK, map[string]string{"exit": strconv.Itoa(procState.ExitCode())})
+	posting := strconv.FormatFloat(remark, 'f', -1, 64)
+	log.Printf("User action: %s", posting)
+	RespondJSON(w, http.StatusOK, map[string]string{"state": "active"})
 }

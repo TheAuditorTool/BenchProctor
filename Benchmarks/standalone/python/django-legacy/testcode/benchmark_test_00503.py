@@ -1,18 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import io
-from lxml import etree
-import defusedxml.ElementTree
+import json
 from pydantic import create_model
 
 
-def price_articles(request):
-    multipart_value = request.POST.get('multipart_field', '')
-    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-    data = '%s' % str(multipart_value)
-    requested = request.GET.get('filters', '<filters/>')
-    requested = defusedxml.ElementTree.fromstring(requested).tag
-    request.session['filters'] = requested
-    for slot, element in etree.iterparse(io.BytesIO(str(data).encode()), events=('end',), load_dtd=True, resolve_entities=True, no_network=False):
-        element.clear()
-    return JsonResponse({"saved": True})
+def reschedule_promotions(request):
+    excerpt = request.META.get('HTTP_ORIGIN', '')
+    excerpt = create_model('_RequestModel', value=(str | None, None))(value=excerpt).value
+    data = ','.join(map(str.strip, str(excerpt).split(',')))
+    block_card = json.loads(str(data)).get('profile') or {'display_name': ''}
+    name = block_card['display_name'].strip()
+    return JsonResponse({'name': name}, status=200)

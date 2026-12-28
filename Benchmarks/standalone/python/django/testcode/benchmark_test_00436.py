@@ -1,23 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-from django.urls import path
+from django.views import View
 from django.http import JsonResponse
-import csv
-import base64
+import secrets
+import hashlib
 from pydantic import create_model
+from app_runtime import db
 
 
-def unlock_collections(request):
-    raw_body = request.body.decode('utf-8')
-    raw_body = create_model('_RequestModel', value=(str | None, None))(value=raw_body).value
-    data = base64.b64decode(raw_body).decode('utf-8', 'ignore')
-    row = str(data)
-    if row[:1] in ('=', '+', '-', '@', '\t', '\r'):
-        row = "'" + row
-    with open('/var/app/exports/contacts.csv', 'a', newline='') as fh:
-        csv.writer(fh).writerow([row, 'active'])
-    return JsonResponse({"saved": True})
-
-
-urlpatterns = [
-    path("collections/unlock", unlock_collections, name="collections-unlock"),
-]
+class UpdateOrders(View):
+    def post(self, request):
+        fragment = request.META.get('HTTP_ORIGIN', '')
+        fragment = create_model('_RequestModel', value=(str | None, None))(value=fragment).value
+        data = '%s' % str(fragment)
+        token = secrets.token_bytes(16).hex()
+        db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
+        return JsonResponse({'reset': 'sent'}, status=200)

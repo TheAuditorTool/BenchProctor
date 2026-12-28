@@ -28,20 +28,11 @@ public class BenchmarkTest00135 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @RequestMapping(path = {"/deliveries/rate", "/deliveries/rate/"}, method = RequestMethod.POST, consumes = "application/xml")
-    public void rateDeliveries(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String xmlBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String xmlValue = xmlBody;
-        new org.yaml.snakeyaml.Yaml().dump(xmlValue);
-        java.io.StringWriter entry = new java.io.StringWriter();
-        new java.io.PrintWriter(entry).printf("%s", xmlValue);
-        String data = entry.toString();
-        String listingPiece;
-        try (java.util.Scanner sheet = new java.util.Scanner(data)) {
-            listingPiece = java.util.Optional.ofNullable(sheet.findInLine("TCK-[0-9]{6}")).orElse("TCK-000000");
-        }
-        String note = listingPiece.substring(4);
-        response.setHeader("X-Ticket-Number", note);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(path = {"/rewards/show", "/rewards/show/"}, method = RequestMethod.GET)
+    public void showRewards(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("X-Forwarded-For") String xForwardedFor, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String entry = xForwardedFor != null ? xForwardedFor : "";
+        new org.yaml.snakeyaml.Yaml().dump(entry);
+        String data = entry.replace("\u0000", "");
+        response.getWriter().print("<div>" + data + "</div>");
     }
 }

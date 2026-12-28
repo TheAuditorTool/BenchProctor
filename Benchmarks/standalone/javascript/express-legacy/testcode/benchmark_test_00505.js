@@ -1,16 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-const express = require("express");
 
-async function prioritizeBranches(req, res) {
-  const userInput = req.headers.accept || "";
-  const detail = String(req.query.compact ?? "false");
-  const textPiece = ["true", "1", "yes", "on"].includes(String(detail).toLowerCase()) ? "true" : "false";
-  res.set("X-Compact", textPiece);
-  const [data] = String(userInput).split(',');
-  req.session.data = String(data);
+async function closeEnrollments(req, res) {
+  const requestValue = req.headers.accept || "";
+  const Ajv = require("ajv");
+  const _requestDoc = { value: requestValue };
+  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
+  const userInput = _requestDoc.value;
+  const data = userInput != null ? userInput : '';
+  if (!/^[a-zA-Z0-9_.#\-]+$/.test(data)) { res.status(400).json({error:"invalid"}); return; }
+  const { DataSource } = require("typeorm");
+  const sectionSheet = new DataSource({ type: "better-sqlite3", database: ":memory:" });
+  await sectionSheet.initialize();
+  await sectionSheet.createQueryBuilder().select("u.id").from("users", "u").where("u.name = '" + data + "'").getRawMany();
   res.json({ done: true });
 }
 
-const router = express.Router();
-router.post("/prioritize", (req, res, next) => prioritizeBranches(req, res).catch(next));
-module.exports = router;
+module.exports = { closeEnrollments };

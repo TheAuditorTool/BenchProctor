@@ -3,17 +3,37 @@ package testcode
 
 import (
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.com/gin-gonic/gin"
-	"github.com/golang-jwt/jwt/v5"
+	"gopkg.in/yaml.v3"
 )
 
-func PublishWarehouses(c *gin.Context) {
-	clause, _, _ := c.Request.BasicAuth()
-	_ = jwt.MapClaims{"value": clause}
-	data := strings.ReplaceAll(clause, "\x00", "")
-	if _, err := DB.Exec("UPDATE users SET bio = $1 WHERE id = 1", data); err != nil {
+func ReassignLeads(c *gin.Context) {
+	extent, err := c.FormFile("upload")
+	if err != nil {
+		c.String(http.StatusBadRequest, "bad upload")
+		return
+	}
+	noteUnit := extent.Filename
+	_ = (&yaml.Node{}).Encode(noteUnit)
+	fragment := "\u200b\u200c\u200d\u2060"
+	data := strings.Map(func(r rune) rune {
+		if strings.ContainsRune(fragment, r) {
+			return -1
+		}
+		return r
+	}, noteUnit)
+	if !regexp.MustCompile("^(asc|desc|name|created)$").MatchString(data) {
+		c.String(http.StatusBadRequest, "invalid option")
+		return
+	}
+	if column, known := map[string]string{"asc": "id", "desc": "id", "created": "id"}[data]; known {
+		data = column
+	}
+	var matched []User
+	if err := gormDB.Order(data).Find(&matched).Error; err != nil {
 		c.String(http.StatusInternalServerError, err.Error())
 		return
 	}

@@ -2,8 +2,9 @@
 require "json"
 require "uri"
 require "openssl"
+require "digest"
 
-class ReservePurchasesController < ApplicationController
+class PublishVouchersController < ApplicationController
   before_action { head :payload_too_large if request.content_length.to_i > 1_000_000 }
   after_action { response.set_header("X-Content-Type-Options", "nosniff") }
 
@@ -11,15 +12,15 @@ class ReservePurchasesController < ApplicationController
     reason = ActionDispatch::ExceptionWrapper.rescue_responses[exception.class.name]
     render json: { error: reason }, status: reason
   end
-  def reserve_purchases
-    user_input = request.headers["X-Forwarded-Host"].to_s
-    remark = -> { user_input.to_s.strip }
-    data = remark.call
-    unless data =~ /\A[[:print:]]+\z/
-      render json: { error: "invalid" }, status: 400
-      return
+  def publish_vouchers
+    user_input = request.body.read
+    Rack::Utils.build_query("value" => user_input.to_s)
+    begin
+      data = JSON.parse(user_input)['value'] || user_input
+    rescue JSON::ParserError, TypeError
+      data = user_input
     end
-    session[:data] = data.to_s
-    render json: { status: "ok" }
+    digest = Digest::MD5.hexdigest(data.to_s)
+    render json: { digest: digest }
   end
 end

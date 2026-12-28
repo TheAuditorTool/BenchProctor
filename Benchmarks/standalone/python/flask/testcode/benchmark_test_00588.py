@@ -1,16 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import os
+from flask.views import MethodView
 from flask import request, jsonify
-import hashlib
+from flask import session
 from app_runtime import db
 
 
-def notify_warehouses():
-    sentence = request.get_data(as_text=True)
-    extent_leaf = []
-    for token in str(sentence).split(','):
-        extent_leaf.append(token.strip())
-    data = ','.join(extent_leaf)
-    token = os.urandom(16).hex()
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('reset:' + str(data), hashlib.sha256(token.encode()).hexdigest()))
-    return jsonify({'reset': 'sent'}), 200
+class ApproveGuests(MethodView):
+    def post(self):
+        chunk = request.get_data(as_text=True)
+        panel_block = []
+        for portion in str(chunk).split(','):
+            panel_block.append(portion.strip())
+        data = ','.join(panel_block)
+        if session.get('role') != 'admin':
+            return jsonify({'error': 'forbidden'}), 403
+        ids = [item.strip() for item in str(data).split(',') if item.strip()]
+        db.executemany('DELETE FROM resources WHERE id = ?', [(item,) for item in ids])
+        return jsonify({'deleted': len(ids)}), 200

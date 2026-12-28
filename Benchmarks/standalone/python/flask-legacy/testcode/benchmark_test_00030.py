@@ -1,18 +1,28 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import request, jsonify
-from marshmallow import Schema, fields, validate, ValidationError
+import csv
+import re
+from flask import Blueprint, request, jsonify
 from pydantic import create_model
-from app_runtime import db
 
 
-def notify_tasks():
-    sentence = (request.form.getlist('tags') or [''])[0]
-    sentence = create_model('_RequestModel', value=(str | None, None))(value=sentence).value
-    phrase_sheet = str(sentence).split(',')
-    data = ' '.join(phrase_sheet)
-    try:
-        Schema.from_dict({'value': fields.Str(validate=validate.Regexp("^[a-zA-Z0-9 _.\\-]+\\Z"))})().load({'value': str(data)})
-    except ValidationError:
-        return jsonify({'error': 'invalid input'}), 400
-    db.execute("INSERT OR REPLACE INTO kv_cache (k, value) VALUES ('verified_account', ?)", (str(data),))
+def settle_record(summary):
+    def regroup_group():
+        return summary.strip()
+    return regroup_group
+
+bp = Blueprint("price_partners", __name__)
+
+
+@bp.post("/partners/price")
+def price_partners():
+    part_unit = request.cookies.get('session_token', '')
+    part_unit = create_model('_RequestModel', value=(str | None, None))(value=part_unit).value
+    remark = settle_record(part_unit)
+    data = remark()
+    if not re.fullmatch("^[a-zA-Z0-9 _.#%',;:/=()|+@!\\-]+$", data):
+        return jsonify({'error': 'forbidden'}), 400
+    with open('/var/app/exports/contacts.csv', 'w', newline='') as fh:
+        writer = csv.DictWriter(fh, fieldnames=['name', 'status'])
+        writer.writeheader()
+        writer.writerows([{'name': str(data), 'status': 'active'}])
     return jsonify({"result": "success"})

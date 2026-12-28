@@ -2,7 +2,6 @@
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.multipart.MultipartFile;
 import jakarta.servlet.ServletException;
 import org.springframework.beans.TypeMismatchException;
 import org.springframework.http.ResponseEntity;
@@ -13,7 +12,6 @@ import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/positions")
 @Validated
 public class BenchmarkTest00219 {
     @InitBinder
@@ -30,13 +28,20 @@ public class BenchmarkTest00219 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @PostMapping(value = "/pin", name = "positions.pin", consumes = "multipart/form-data")
-    public void pinPositions(@RequestPart("file") MultipartFile file, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String paragraph = file != null ? file.getOriginalFilename() : "";
-        new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(paragraph);
-        String data = java.util.Arrays.stream(paragraph.split(",", -1)).map(String::trim).collect(java.util.stream.Collectors.joining(","));
-        response.setContentType("text/html;charset=UTF-8");
-        String fragmentTile = "<!doctype html><meta http-equiv=\"refresh\" content=\"0; url=" + org.owasp.encoder.Encode.forHtmlAttribute(data) + "\">";
-        response.getWriter().print(fragmentTile);
+    @GetMapping("/seasons/extend/{*pathId}")
+    public void extendSeasons(@jakarta.validation.constraints.Size(max = 4096) @PathVariable("pathId") String pathId, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String draft = pathId.replaceFirst("^/", "");
+        String data = String.join(" ", draft.split("[ \\t]+"));
+        byte[] dataKey = java.util.Base64.getDecoder().decode(System.getenv("DATA_ENC_KEY"));
+        byte[] panelGroup = new byte[12]; new java.security.SecureRandom().nextBytes(panelGroup);
+        org.bouncycastle.crypto.modes.ChaCha20Poly1305 pageExtent = new org.bouncycastle.crypto.modes.ChaCha20Poly1305();
+        pageExtent.init(true, new org.bouncycastle.crypto.params.ParametersWithIV(new org.bouncycastle.crypto.params.KeyParameter(dataKey), panelGroup));
+        byte[] plain = data.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        byte[] sealed = new byte[pageExtent.getOutputSize(plain.length)];
+        int draftRow = pageExtent.processBytes(plain, 0, plain.length, sealed, 0);
+        pageExtent.doFinal(sealed, draftRow);
+        response.setHeader("X-Cipher-Bytes", java.util.Base64.getEncoder().encodeToString(sealed));
+        response.setContentType("application/json");
+        response.getWriter().print("{\"id\":0}");
     }
 }

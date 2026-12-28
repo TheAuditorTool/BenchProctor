@@ -1,24 +1,18 @@
 # SPDX-License-Identifier: Apache-2.0
-import io
-import xml.sax
+import timeit
 from flask import Blueprint, request, jsonify
-import defusedxml.ElementTree
-from pydantic import create_model
 
 
-bp = Blueprint("reschedule_articles", __name__)
+bp = Blueprint("restore_terms", __name__)
 
 
-@bp.post("/articles/reschedule")
-def reschedule_articles():
-    requested = request.args.get('filters', '<filters/>')
-    requested = defusedxml.ElementTree.fromstring(requested).tag
-    multipart_value = request.form.get('multipart_field', '')
-    multipart_value = create_model('_RequestModel', value=(str | None, None))(value=multipart_value).value
-    data = '%s' % (multipart_value,)
-    parser = xml.sax.make_parser()
-    parser.setFeature(xml.sax.handler.feature_external_ges, False)
-    parser.setFeature(xml.sax.handler.feature_external_pes, False)
-    parser.setContentHandler(xml.sax.ContentHandler())
-    parser.parse(io.StringIO(str(data)))
-    return jsonify({"result": "success", "filters": requested})
+@bp.post("/restore", endpoint="terms_restore")
+def restore_terms():
+    sample = request.headers.get('Accept', '')
+    match {'value': sample}:
+        case {'value': data}:
+            pass
+    data = 'true' if str(data).lower() in ('true', '1', 'yes', 'on') else 'false'
+    data = str(data == 'true')
+    timeit.timeit(stmt=str(data), number=1)
+    return jsonify({"result": "success"})

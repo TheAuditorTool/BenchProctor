@@ -1,23 +1,21 @@
 # SPDX-License-Identifier: Apache-2.0
-from flask import Blueprint, request, jsonify
-from app_runtime import db
+from flask.views import MethodView
+import re
+from flask import request, jsonify
+import json
+from pydantic import create_model
 
 
-bp = Blueprint("create_carts", __name__)
-
-
-@bp.post("/create", endpoint="carts_create")
-def create_carts():
-    sheet = (db.fetch_one('SELECT value FROM kv_cache WHERE k = ?', ('draft:create_carts',)) or {'value': ''})['value']
-    element_piece = []
-    for listing in str(sheet).split(','):
-        element_piece.append(listing.strip())
-    data = ','.join(element_piece)
-    return '<div>' + str(data) + '</div>'
-
-
-@bp.post("/create/draft")
-def store_create_carts():
-    paragraph = request.form.get('draft', '')
-    db.execute('INSERT INTO kv_cache (k, value) VALUES (?, ?) ON CONFLICT (k) DO UPDATE SET value = excluded.value', ('draft:create_carts', paragraph))
-    return jsonify({'saved': True}), 200
+class ReservePositions(MethodView):
+    def post(self):
+        origin_value = request.headers.get('Origin', '')
+        origin_value = create_model('_RequestModel', value=(str | None, None))(value=origin_value).value
+        try:
+            data = json.loads(origin_value).get('value', origin_value)
+        except (json.JSONDecodeError, AttributeError):
+            data = origin_value
+        match = re.match(r'^[^@]+@([^@]+)$', str(data))
+        if match is None:
+            return jsonify({'error': 'not an email address'}), 400
+        domain = match.group(1)
+        return jsonify({'domain': domain}), 200

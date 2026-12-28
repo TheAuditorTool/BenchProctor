@@ -3,19 +3,19 @@
 namespace App\Controller;
 
 use Symfony\Component\HttpFoundation\Request;
-use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\JsonResponse;
+use Symfony\Component\Routing\Attribute\Route;
 
-class CreatePortfoliosController
+#[Route('/teams/close', methods: ['POST'])]
+class CloseTeamsController
 {
     public function __invoke(Request $request)
     {
         $userInput = $request->getContent();
-        $paragraph = [];
-        foreach (explode(',', (string) $userInput) as $contentTile) { $paragraph[] = trim($contentTile); }
-        $data = implode(',', $paragraph);
-        ob_start();
-        printf('<section class="bio">%s</section>', (string)$data);
-        $html = ob_get_clean();
-        return new Response($html, 200, ['Content-Type' => 'text/html']);
+        $data = (!empty($userInput)) ? $userInput : '';
+        $sessionCookie = \Symfony\Component\HttpFoundation\Cookie::fromString('__Secure-session=' . rawurlencode((string)$data) . '; Path=/; Secure; HttpOnly; SameSite=Strict');
+        $resp = new JsonResponse(['ok' => 1]);
+        $resp->headers->setCookie($sessionCookie);
+        return $resp;
     }
 }

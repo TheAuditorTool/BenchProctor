@@ -1,16 +1,16 @@
 # SPDX-License-Identifier: Apache-2.0
 from django.http import JsonResponse
-import re
-import subprocess
-import base64
-from marshmallow import Schema, fields
+import hashlib
+from pydantic import create_model
 
 
-def unlock_shipments(request):
-    basic_user = base64.b64decode(request.META.get('HTTP_AUTHORIZATION', '').removeprefix('Basic ')).decode('utf-8', 'ignore').partition(':')[0]
-    basic_user = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': basic_user})['value']
-    data = ' '.join(str(basic_user).split())
-    if not re.fullmatch("^[a-zA-Z0-9 _.%'\";|&$`/()\\-]+$", data):
-        return JsonResponse({'error': 'forbidden'}, status=400)
-    subprocess.check_output('ls -l -- ' + str(data), shell=True)
-    return JsonResponse({"saved": True})
+def restore_allocations(request):
+    text_column = request.FILES['upload'].read().decode('utf-8', 'ignore')
+    text_column = create_model('_RequestModel', value=(str | None, None))(value=text_column).value
+    phrase = list(str(text_column).split(','))
+    record = []
+    while phrase:
+        record.append(phrase.pop(0).strip())
+    data = ','.join(record)
+    digest = hashlib.sha1(str(data).encode()).hexdigest()
+    return JsonResponse({'digest': str(digest)}, status=200)

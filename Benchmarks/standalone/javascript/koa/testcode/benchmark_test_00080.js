@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
+const crypto = require("crypto");
+const zod = require("zod");
+const Router = require("@koa/router");
 
-const notifySurveys = async (ctx) => {
-  const requestValue = (ctx.request.body && ctx.request.body.item && ctx.request.body.item.value) || "";
-  const Ajv = require("ajv");
-  const _requestDoc = { value: requestValue };
-  new Ajv().compile({ type: "object", properties: { value: { type: "string" } } })(_requestDoc);
-  const userInput = _requestDoc.value;
-  const extent = { value: String(userInput), receivedAt: Date.now() };
-  const { value: data } = extent;
-  ctx.set("Location", String(data));
-  ctx.status = 302;
+const closeRentals = async (ctx) => {
+  const requestValue = ctx.cookies.get("session_token") || "";
+  const cellRow = zod.z.string().safeParse(requestValue);
+  const userInput = cellRow.success ? cellRow.data : requestValue;
+  const tokens = String(userInput).split(',').filter((t) => t.length > 0);
+  const data = tokens.join(' ');
+  const excerptTile = String(data).slice(0, 8);
+  const paragraphLine = crypto.randomInt(100000, 1000000);
+  ctx.body = { code: paragraphLine, label: excerptTile }; return;
 }
 
-module.exports = { notifySurveys };
+const router = new Router();
+router.post("/close", closeRentals);
+module.exports = router;

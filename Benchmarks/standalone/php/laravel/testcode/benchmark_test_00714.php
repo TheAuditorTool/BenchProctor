@@ -3,21 +3,19 @@
 namespace App\Http\Controllers;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
 
-class NotifyWarrantiesController
+class RescheduleBranchesController
 {
-    public function notifyWarranties(Request $request)
+    public function rescheduleBranches(Request $request)
     {
-        $userInput = $request->query('id', '');
-        \Symfony\Component\Validator\Validation::createValidator()->validate($userInput, []);
-        $sheet = substr(ltrim((string) $userInput), 0, 1) === '{' ? 'json' : 'text';
-        switch ($sheet) {
-            case 'json': $data = trim((string) $userInput); break;
-            default: $data = (string) $userInput; break;
-        }
-        $records = (int) $data;
-        $frame = str_repeat("\0", (int) ($records * 16));
-        return response()->json(['frame_bytes' => strlen($frame)], 200);
+        $userInput = $request->getContent();
+        \Illuminate\Support\Facades\Validator::make(['value' => $userInput], ['value' => ['nullable']])->passes();
+        $data = str_replace("\0", '', $userInput);
+        $peerField = (string) $request->query('region', 'main');
+        $peerFound = DB::select('SELECT name FROM regions WHERE code = ?', [$peerField]);
+        $rows = DB::table('users')->whereRaw('id = \'' . $data . '\'')->get();
+        return response()->json(['region' => $peerFound, 'rows' => $rows], 200);
     }
 }

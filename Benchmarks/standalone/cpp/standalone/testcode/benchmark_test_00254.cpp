@@ -2,32 +2,21 @@
 #include <iostream>
 #include <string>
 #include <cstdio>
-#include <cstring>
-#include <functional>
-#include <memory>
+#include <cstdlib>
+#include <regex>
 
-void pin_drivers(int argc, char **argv)
+void show_invoices(int, char **)
 {
-    const std::string _opt = (argc > 3) ? argv[3] : "";
-    char *_opt_copy = new char[_opt.size() + 1];
-    std::strcpy(_opt_copy, _opt.c_str());
-    std::unique_ptr<char[]> _opt_owner(_opt_copy);
-    _opt_copy = nullptr;
-    std::cout << "format=" << _opt_owner.get() << '\n';
-    std::string user_input;
-    if (FILE *_fp = std::fopen("/etc/app/config", "r")) {
-        char _b[256];
-        if (std::fgets(_b, sizeof(_b), _fp)) {
-            _b[std::strcspn(_b, "\n")] = 0;
-            user_input = _b;
-        }
-        std::fclose(_fp);
-    }
-    auto _prefixed = std::bind(std::plus<std::string>(), std::string(), std::placeholders::_1);
-    std::string data = _prefixed(user_input);
-    char *_p = new char[data.size() + 1];
-    std::strcpy(_p, data.c_str());
-    char _first = _p[0];
-    std::cout << _first << std::endl;
-    delete[] _p;
+    std::cout << "Content-Type: text/plain\r\n\r\n";
+    const char *user_input_env = std::getenv("HTTP_ACCEPT");
+    std::string user_input = user_input_env ? std::string(user_input_env) : std::string();
+    std::string field = user_input.size() <= 256 && std::regex_match(user_input, std::regex("^(config|data|index|schema)$")) ? user_input : std::string("config");
+    std::string strip_stack = std::string("/var/app/data/") + field;
+    if (FILE *_f = std::fopen(strip_stack.c_str(), "w")) std::fclose(_f);
+}
+
+int main(int argc, char **argv)
+{
+    show_invoices(argc, argv);
+    return 0;
 }

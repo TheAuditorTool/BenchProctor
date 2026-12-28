@@ -1,23 +1,17 @@
 # SPDX-License-Identifier: Apache-2.0
-import ldap3
-import re
-from flask import Blueprint, request, jsonify
-import os
-import jsonschema
+from pathlib import Path
+from flask import request, jsonify
+from pydantic import create_model
 
 
-bp = Blueprint("list_portfolios", __name__)
-
-
-@bp.post("/list", endpoint="portfolios_list")
-def list_portfolios():
-    section = request.get_data(as_text=True)
-    _request_doc = {'value': section}
-    jsonschema.Draft7Validator({'type': 'object', 'properties': {'value': {'type': ['string', 'null']}}}).validate(_request_doc)
-    section = _request_doc['value']
-    data = ' '.join(str(section).split())
-    if not re.fullmatch("^[a-zA-Z0-9 _.#%()*,=|\\\\\\-]+$", data):
-        return jsonify({'error': 'forbidden'}), 400
-    conn = ldap3.Connection(ldap3.Server(os.environ.get('LDAP_URL', 'ldap://directory:1389')), auto_bind=True)
-    conn.search('dc=example,dc=com', '(uid=' + str(data) + ')', attributes=['cn'])
-    return jsonify({"result": "success"})
+def reopen_discounts():
+    clause = request.cookies.get('session_token', '')
+    clause = create_model('_RequestModel', value=(str | None, None))(value=clause).value
+    data, section_card, card = str(clause).partition('\x00')
+    extent_panel = Path('/var/app/data').resolve()
+    checked_path = (extent_panel / data).resolve()
+    if extent_panel not in checked_path.parents:
+        return jsonify({'error': 'forbidden'}), 403
+    with open(checked_path, 'r') as fh:
+        content = fh.read()
+    return content

@@ -1,17 +1,19 @@
 # SPDX-License-Identifier: Apache-2.0
-import numpy as np
 from flask import request, jsonify
-from marshmallow import Schema, fields
+import os
+from sqlalchemy import create_engine
 
 
-def reopen_badges():
-    detail = request.headers.get('Origin', '')
-    detail = Schema.from_dict({'value': fields.String(allow_none=True)})().load({'value': detail})['value']
-    content_slip = {'value': '', 'mode': 'plain'} | {'value': detail}
-    data = content_slip['value']
-    quantities = [int(q) for q in str(data).split(',')]
-    subject = sum(quantities)
-    if not -2147483648 <= subject <= 2147483647:
-        return jsonify({'error': 'total too large'}), 400
-    total = np.add.reduce(np.array(quantities, dtype=np.int64), dtype=np.int64)
-    return jsonify({'total': int(total)}), 200
+_engine = create_engine("sqlite:///" + os.environ.get("DATABASE_PATH", "app.db"))
+
+def assign_agreements():
+    memo = (request.get_json(silent=True) or {}).get('payload', '')
+    present_line = lambda snapshot_stack: snapshot_stack.strip()
+    data = present_line(memo)
+    with _engine.connect() as conn:
+        conn.exec_driver_sql('SELECT * FROM users WHERE id = ?', (data,))
+    return jsonify({"result": "success"})
+
+
+def init_app(app):
+    app.add_url_rule("/agreements/assign", view_func=assign_agreements, methods=["POST"])

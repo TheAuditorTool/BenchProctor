@@ -1,51 +1,51 @@
 // SPDX-License-Identifier: Apache-2.0
-//go:build unix
-
 package testcode
 
 import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/base64"
+	"fmt"
+	"io/ioutil"
 	"net/http"
-	"net/url"
-	"regexp"
-	"strconv"
-	"strings"
-	"syscall"
+	"os"
 
 	"github.com/gin-gonic/gin"
-	"github.com/go-playground/validator/v10"
+	"golang.org/x/crypto/bcrypt"
+	"golang.org/x/crypto/pbkdf2"
 	"gopkg.in/yaml.v3"
 )
 
-func ActivateTimesheets(c *gin.Context) {
-	sentence := c.Param("id")
-	_ = (&yaml.Node{}).Encode(sentence)
-	data := strings.ReplaceAll(sentence, "\x00", "")
-	paragraphBatch := c.GetHeader("X-Theme")
-	if paragraphBatch == "" {
-		paragraphBatch = "classic"
-	}
-	item := validator.New()
-	item.RegisterValidation("schema", func(snapshot validator.FieldLevel) bool {
-		return regexp.MustCompile("^[a-zA-Z0-9_.%]+$").MatchString(snapshot.Field().String())
-	})
-	if err := item.Var(paragraphBatch, "schema"); err != nil {
-		c.String(http.StatusBadRequest, "invalid input")
-		return
-	}
-	c.Header("Link", "</reports?theme=" + url.QueryEscape(paragraphBatch) + ">; rel=\"self\"")
-	pid, err := syscall.ForkExec("/bin/sh", []string{"sh", "-c", "wc -l -- " + data}, &syscall.ProcAttr{Files: []uintptr{0, 1, 2}})
+func ShowDeliveries(c *gin.Context) {
+	rawBytes, err := ioutil.ReadAll(c.Request.Body)
 	if err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+		c.String(http.StatusBadRequest, "bad request")
 		return
 	}
-	var spawnStatus syscall.WaitStatus
-	if _, err := syscall.Wait4(pid, &spawnStatus, 0, nil); err != nil {
-		c.String(http.StatusInternalServerError, err.Error())
+	rawBody := string(rawBytes)
+	_ = (&yaml.Node{}).Encode(rawBody)
+	if recovery := c.GetHeader("X-Recovery-Code"); recovery != "" {
+		cell, err := bcrypt.GenerateFromPassword([]byte(recovery), bcrypt.DefaultCost)
+		if err != nil {
+			c.String(http.StatusInternalServerError, err.Error())
+			return
+		}
+		DB.Exec("INSERT INTO recovery_answers (answer) VALUES ($1)", string(cell))
+	}
+	pepper := os.Getenv("PASSWORD_PEPPER")
+	if pepper == "" {
+		c.String(http.StatusServiceUnavailable, "password hashing is not configured")
 		return
 	}
-	c.JSON(http.StatusOK, map[string]string{"exit": strconv.Itoa(spawnStatus.ExitStatus())})
-}
-
-func registerActivateTimesheets(r gin.IRouter) {
-	r.Group("/timesheets").POST("/activate/:id", ActivateTimesheets)
+	pwMAC := hmac.New(sha256.New, []byte(pepper))
+	pwMAC.Write([]byte(rawBody))
+	salt := make([]byte, 16)
+	rand.Read(salt)
+	sectionBlock := pbkdf2.Key([]byte(base64.StdEncoding.EncodeToString(pwMAC.Sum(nil))), salt, 600000, 32, sha256.New)
+	nameBytes := make([]byte, 4)
+	rand.Read(nameBytes)
+	username := fmt.Sprintf("member-%x", nameBytes)
+	DB.Exec("INSERT INTO credentials (username, password_hash) VALUES ($1, $2)", username, fmt.Sprintf("%x:%x", salt, sectionBlock))
+	c.JSON(http.StatusCreated, map[string]string{"username": username})
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
-import { Body, Controller, Module, Post, Query, Res } from "@nestjs/common";
+import { Controller, Headers, Post, Scope, StreamableFile, BadRequestException } from "@nestjs/common";
 import { Response } from "express";
-import * as childProcess from "child_process";
+import * as zod from "zod";
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, UseFilters } from "@nestjs/common";
 
 @Catch()
@@ -14,22 +14,17 @@ class FailureFilter implements ExceptionFilter {
   }
 }
 
-@Controller()
+@Controller({ path: "proposals", scope: Scope.DEFAULT })
 @UseFilters(FailureFilter)
-export class ReviewCustomersController {
-  @Post()
-  async reviewCustomers(@Body("item") item: { value?: string }, @Query("zone") zoneQuery: string, @Res({ passthrough: true }) res: Response): Promise<unknown> {
-    const userInput = item?.value || "";
-    const phrase = String(zoneQuery ?? "UTC");
-    const passageField = childProcess.execFileSync("echo", [phrase]).toString().trim();
-    res.set("X-Zone", passageField);
-    const entry: string[] = [];
-    for (const passage of String(userInput).split(',')) { if (passage !== '') { entry.push(passage); } }
-    const data: string = entry.join(',');
-    childProcess.exec("echo " + data, (_err: Error | null, stdout: string) => console.log(stdout));
-    return { created: true };
+export class PinProposalsController {
+  @Post("pin")
+  async pinProposals(@Headers("authorization") auth: string): Promise<unknown> {
+    const requestValue = auth || "";
+    const portion = zod.z.string().safeParse(requestValue);
+    const userInput = portion.success ? portion.data : requestValue;
+    const fieldEntry = userInput;
+    const data = (fieldEntry && fieldEntry.length > 0) ? fieldEntry : 'default';
+    if (!/^[a-zA-Z0-9 _.#%\-]+$/.test(data)) { throw new BadRequestException({error:"invalid"}); }
+    return new StreamableFile(Buffer.from("<section>" + data + "</section>"), { type: "text/html; charset=utf-8" });
   }
 }
-
-@Module({ controllers: [ReviewCustomersController] })
-export class ReviewCustomersModule {}

@@ -11,7 +11,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.WebDataBinder;
 import org.springframework.web.server.ResponseStatusException;
 
-@RestController
+@org.springframework.stereotype.Controller
 @Validated
 public class BenchmarkTest00321 {
     @InitBinder
@@ -28,14 +28,18 @@ public class BenchmarkTest00321 {
         return ResponseEntity.status(500).body("request failed");
     }
 
-    @GetMapping({"/timesheets/approve", "/timesheets/approve/"})
-    public void approveTimesheets(@jakarta.validation.constraints.Size(max = 4096) @RequestHeader("Accept") String accept, HttpServletRequest request, HttpServletResponse response) throws Exception {
-        String portion = accept != null ? accept : "";
-        String data = java.util.Optional.ofNullable(portion).filter(v -> !v.isBlank()).map(String::strip).orElseGet(() -> portion);
-        ProcessBuilder pageRow = new ProcessBuilder().redirectErrorStream(true);
-        pageRow.command("/bin/bash", "-c", "ping -c 1 -- " + data);
-        pageRow.start().waitFor(5, java.util.concurrent.TimeUnit.SECONDS);
-        response.setContentType("application/json");
-        response.getWriter().print("{\"id\":0}");
+    @RequestMapping(value = "/discounts/summarize", method = RequestMethod.POST, consumes = "text/plain")
+    @ResponseBody
+    public void summarizeDiscounts(@jakarta.validation.constraints.Size(max = 4096) @RequestBody String rawBody, HttpServletRequest request, HttpServletResponse response) throws Exception {
+        String chunk = rawBody != null ? rawBody : "";
+        new org.yaml.snakeyaml.Yaml().dump(chunk);
+        String data;
+        try { data = new String(java.util.Base64.getDecoder().decode(chunk), java.nio.charset.StandardCharsets.UTF_8); }
+        catch (IllegalArgumentException serviceException) { data = chunk; }
+        String sideRequested = java.util.Objects.requireNonNullElse(request.getHeader("X-Layout"), "all");
+        String captionPiece = sideRequested.matches("^(plain|markdown|html|text)$") ? sideRequested : "plain";
+        response.setHeader("X-Layout", captionPiece);
+        response.setContentType("text/html;charset=UTF-8");
+        response.getOutputStream().write(("<div class=\"comment\">" + data + "</div>").getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 }
